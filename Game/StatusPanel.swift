@@ -26,6 +26,7 @@ extension Game {
         return changed.joined(separator:"  ")+"    •    "+(effects.isEmpty ? tr("panel.floor"):effects.joined(separator:"  "))
     }
     func stats() {
+        if showingTitles {titleMenu();return}
         if let n=formulaPage {formulas(n);return}
         let l=mid-225,r=mid+225
         frame(tr("stats.title"),"")
@@ -80,11 +81,17 @@ extension Game {
             label(text,mid,115,15,0x81fadc,false,871)
         }
         let guideY=permanent ? 73.0:80.0
-        box(mid,guideY,427,54,17,0x39587e,0x1b3054,0x92ccea)
-        symbol("book.fill",mid-172,guideY,28,gold)
-        label(tr("panel.title"),mid,guideY,21,white,false,284)
-        symbol("chevron.right",mid+178,guideY,18,blue)
-        button(.formula(0),mid,guideY,427,58)
+        box(l,guideY,427,54,17,0x39587e,0x1b3054,0x92ccea)
+        symbol("book.fill",l-172,guideY,28,gold)
+        label(tr("panel.title"),l,guideY,21,white,false,284)
+        symbol("chevron.right",l+178,guideY,18,blue)
+        button(.formula(0),l,guideY,427,58)
+        box(r,guideY,427,54,17,0x534267,0x221d3b,0xe0ad69)
+        symbol("crown.fill",r-178,guideY,26,gold)
+        label(tr("titles.name"),r-123,guideY,20,white,false,75)
+        titlePlate(p.equippedTitle,r+33,guideY,213,33)
+        symbol("chevron.right",r+178,guideY,18,gold)
+        button(.titles,r,guideY,427,58)
     }
     private func formulas(_ page:Int) {
         let spell=p.job==1,lv=b.stage.id*2

@@ -5,6 +5,7 @@ enum Action:Equatable {
     #if DEBUG
     case admin(AdminCommand)
     #endif
+    case titles,equipTitle(HeroTitle)
     case changeName,saveName,closeName,tutorial(TutorialAction)
     case activity(EventAction)
     case autoConfig(AutoCommand)
@@ -47,6 +48,7 @@ final class Game {
     var autoDraft:AutoOptions?
     var workshop:Workshop?
     var formulaPage:Int?
+    var showingTitles=false
     var apFeedback:String?
     var guide=GuideSelection()
     var sale:BatchSale?
@@ -88,7 +90,7 @@ final class Game {
     }
     func play(_ hero:Int) {
         entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
-        var profile=saves.load(hero) ?? Profile(job:hero)
+        var profile=saves.loadOrCreate(hero)
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger)}
         walking.prompt=nil;walking.resultCard=nil;walking.notice=nil
         let prizes=profile.migrateBestiary()
@@ -176,6 +178,12 @@ final class Game {
         case .admin(let command):adminAction(command);return
         #endif
         case .smith(let action):smith(action);return
+        case .titles:
+            guard old == .stats,formulaPage==nil else {return}
+            showingTitles=true;clear();b.play(.tap);return
+        case .equipTitle(let choice):
+            guard old == .stats,showingTitles,choice.unlocked(p) else {return}
+            b.p.titleID=choice.rawValue;clear()
         case .formula(let tab):
             guard b.screen == .stats else {return}
             formulaPage=tab;clear();b.play(.tap);return
@@ -313,6 +321,7 @@ final class Game {
             if walking.prompt != nil || walking.resultCard != nil {
                 walking.resetPanel();clear();return
             }
+            if old == .stats,showingTitles {showingTitles=false;clear();b.play(.tap);return}
             if old == .stats,formulaPage != nil {formulaPage=nil;clear();return}
             if old == .bag,workshop != nil {smith(.back);return}
             if autoDraft != nil {autoDraft=nil;clear();return}
@@ -353,7 +362,7 @@ final class Game {
             saves.write(p);profiles=(0...3).map{saves.load($0)};b.screen = .select;persist=false
         }
         page=min(page,max(0,p.bag.count-1)/12);index=min(index,max(0,p.bag.count-1))
-        if old != b.screen {workshop=nil;formulaPage=nil;apFeedback=nil;sale=nil;previewStart=nil;clear();if b.screen == .field {prepareSpells()}}
+        if old != b.screen {workshop=nil;showingTitles=false;formulaPage=nil;apFeedback=nil;sale=nil;previewStart=nil;clear();if b.screen == .field {prepareSpells()}}
         if persist {
             let newHP=p.maxHP
             // Free AP resets must not be a way to heal between hits.

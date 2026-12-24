@@ -158,10 +158,21 @@ extension Game {
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
         avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
-        if let name=p.nickname,!b.concealed,!p.veiled {
+        if !b.concealed,!p.veiled {
+            let name=p.displayName
             let width=min(184,Double(paint.fetch(.label(name,16,white,true)).width)*0.5+20)
-            box(px,py-16,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
-            label(name,px,py-16,16,white,true,width-12)
+            // Keep both lines together and clear of the movement pad at spawn,
+            // the warp button and the combat controls on the right.
+            let pad=px<inset+290 || px>right-415
+            let warp=abs(px-mid)<190 && b.nearGate != nil
+            let above=(pad && py<bottom+264) || (warp && py<bottom+167)
+            let nameY=above ? min(436,py+HeroPose.height+75):py-16
+            let margin=max(84,width/2+3)
+            var nameX=px.clamped(inset+margin,right-margin)
+            if nameX>right-286 && nameY<bottom+392 {nameX=right-286}
+            box(nameX,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
+            label(name,nameX,nameY,16,white,true,width-12)
+            titlePlate(p.equippedTitle,nameX,nameY-28,151,25)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
         for shot in b.bullets where shot.delay<=0 {

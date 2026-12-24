@@ -2,7 +2,8 @@ import Foundation
 
 // A species always occupies one slot, even if it appears at several levels.
 enum CardStat:String {
-    case hp="HP", attack="ATK", armor="DEF", mana="MP", critical="CRIT", speed="SPD"
+    // Magic defense already includes physical defense. One armor roll raises both.
+    case hp="HP", attack="ATK", armor="DEF/MDEF", mana="MP", critical="CRIT", speed="SPD"
     static let stats:[CardStat] = [
         .hp,.speed,.armor,.mana,.attack,             // Thailand
         .mana,.critical,.hp,.speed,.attack,         // Thailand 2126
@@ -10,16 +11,30 @@ enum CardStat:String {
         .hp,.mana,.armor,.attack,.speed,            // Japan 2126
         .critical,.hp,.attack,.speed,.armor         // Sky Citadel
     ]
-    func value(_ level:Int,_ rank:Int)->Double {
-        let scale=Double(rank)*(1+Double(level-1)/36)
+    private var base:Int {
         switch self {
-        case .hp:return (22*scale).rounded()
-        case .attack:return (3*scale).rounded()
-        case .armor:return (2*scale).rounded()
-        case .mana:return (2*scale).rounded()
-        case .critical:return (2*scale).rounded()/10
-        case .speed:return (2*scale).rounded()
+        case .hp:return 1000
+        case .attack,.armor:return 50
+        case .mana:return 10
+        case .critical:return 3
+        case .speed:return 5
         }
+    }
+    // Each type starts at its first obtainable level, not necessarily Lv. 1.
+    private static let firstLevel:[CardStat:Int] = {
+        var first=[CardStat:Int]()
+        for id in stats.indices {
+            let card=MonsterCard(id:id)
+            guard let stat=card.stat else {continue}
+            first[stat]=min(first[stat] ?? 100,card.minimum)
+        }
+        return first
+    }()
+    func value(_ level:Int,_ rank:Int)->Double {
+        let growth=max(0,level-(Self.firstLevel[self] ?? 1))
+        let points=base*rank*(100+growth)
+        // Fixed-point rounding keeps displayed bonuses identical to combat.
+        return self == .critical ? Double((points+5)/10)/10 : Double((points+50)/100)
     }
 }
 
@@ -88,6 +103,8 @@ struct CardHealing:Codable,Equatable {
 
 struct CardBook:Codable,Equatable {
     static let limit=10
+    // Room for four full legacy stacks and three redundant five-star cards.
+    static let copyLimit=4*999_999+3*15
     private(set) var ranks=Array(repeating:0,count:29)
     private(set) var copies=Array(repeating:0,count:29)
     private(set) var levels=Array(repeating:0,count:29)
@@ -111,6 +128,40 @@ struct CardBook:Codable,Equatable {
     var healing:CardHealing?
     var teleportWait:Double?
     var collected:Int {ranks.filter{$0>0}.count}
+    // Only independent, pre-sharing saves enter this merge. The caller puts
+    // the last hero first so their active cards have priority if all slots fill.
+    static func combineLegacy(_ books:[Self])->Self {
+        guard var result=books.first else {return Self()}
+        for other in books.dropFirst() {
+            for id in other.ranks.indices where other.ranks[id]>0 {
+                // Keep the higher rank. Return every card invested in the
+                // redundant rank, including the first copy, for manual use.
+                let redundant=min(result.ranks[id],other.ranks[id])
+                let card=MonsterCard(id:id)
+                let refund=(0..<redundant).reduce(0){$0+card.cost($1+1)}
+                result.copies[id]=min(copyLimit,result.copies[id]+other.copies[id]+refund)
+                result.ranks[id]=max(result.ranks[id],other.ranks[id])
+                result.levels[id]=max(result.levels[id],other.levels[id])
+                if other.extra(id)>0 {
+                    if result.bonusSteps==nil {result.bonusSteps=Array(repeating:0,count:result.ranks.count)}
+                    let steps=result.extra(id)+other.extra(id)
+                    result.bonusSteps?[id]=UInt32(clamping:steps)
+                }
+            }
+            for id in other.active where result.active.count<limit && !result.active.contains(id) {
+                result.active.append(id)
+            }
+            if other.veilWait>result.veilWait {
+                result.veilWait=other.veilWait
+                result.veilTime=other.veilTime
+            }
+            if (other.healing?.wait ?? 0)>(result.healing?.wait ?? 0) {result.healing=other.healing}
+            if (other.teleportWait ?? 0)>(result.teleportWait ?? 0) {result.teleportWait=other.teleportWait}
+        }
+        if !result.active.contains(28) {result.veilTime=0}
+        if !result.active.contains(25) {result.healing?.duration=0}
+        return result
+    }
     var valid:Bool {
         guard (0...7).contains(teleportWait ?? 0),ranks.count==29,levels.count==29,copies.count==29,(bonusSteps?.count ?? 29)==29,
               active.count<=Self.limit,Set(active).count==active.count,
@@ -121,7 +172,7 @@ struct CardBook:Codable,Equatable {
             guard heal.valid,heal.duration<=MonsterCard.healDuration(rank(25)) else {return false}
         }
         return ranks.indices.allSatisfy { id in
-            (ranks[id]==5 || extra(id)==0) && (0...5).contains(ranks[id]) && (0...999999).contains(copies[id]) &&
+            (ranks[id]==5 || extra(id)==0) && (0...5).contains(ranks[id]) && (0...Self.copyLimit).contains(copies[id]) &&
             (ranks[id]>0 ? (1...100).contains(levels[id]):levels[id]==0 && copies[id]==0)
         }
     }
@@ -129,7 +180,7 @@ struct CardBook:Codable,Equatable {
         guard ranks.indices.contains(id),(1...100).contains(level) else {return}
         levels[id]=max(levels[id],level)
         if ranks[id]==0 {ranks[id]=1}
-        else {copies[id]=min(999999,copies[id]+1)}
+        else {copies[id]=min(Self.copyLimit,copies[id]+1)}
     }
     @discardableResult mutating func upgrade(_ id:Int)->Bool {
         guard ranks.indices.contains(id),(1...5).contains(ranks[id]) else {return false}

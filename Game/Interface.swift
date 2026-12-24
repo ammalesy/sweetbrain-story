@@ -76,7 +76,7 @@ extension Game {
         let st=b.stage,x=inset+141
         box(x,539,290,94,24,0x253560,0x131735,0xb6c0da,0.95)
         light("haze",p.hero.hue,x-100,540,84,0.56)
-        avatar(p,x-108,508,60)
+        hudHead(p,x-99,541)
         label("\(p.displayName)  Lv. \(p.level)    Job \(p.mastery.level)",x+33,566,18,white,false,207)
         bar(b.hp/p.maxHP,x+37,539,185,19,0xf64b70)
         label("\(Int(ceil(b.hp))) / \(Int(p.maxHP))",x+37,539,14,white,true)

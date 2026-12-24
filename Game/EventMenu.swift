@@ -172,8 +172,9 @@ extension Game {
             if !store {hint=tr("walk.maximum",cap)}
             else if trial || !walking.eligible {hint=tr(trial ? "walk.trial":"walk.storage")}
             else {hint=tr("walk.missing",(item.cost-walking.balance).formatted())}
-        } else if item == .box {hint=tr(store ? "walk.storeInfo":"walk.openInfo",p.displayName)}
-        else {hint=store ? tr("walk.shared"):tr("walk.consume")}
+        } else if item == .box {
+            hint=store ? tr("walk.storeInfo",p.displayName):tr(trial ? "walk.openTrial":"walk.openInfo")
+        } else {hint=store ? tr("walk.shared"):tr("walk.consume")}
         label(hint,mid,208,17,ready ? 0x84ffdc:0xffaba0,false,523)
         pill(.activity(.cancel),tr("walk.cancel"),mid-126,137,233,false,true,54)
         #if DEBUG

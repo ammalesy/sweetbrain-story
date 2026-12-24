@@ -269,6 +269,8 @@
 "card.permanent" = "Permanent bonus  ×%@";
 "card.spend" = "Use 1 copy  •  %@";
 "card.stats" = "Permanent card bonuses  •  Max HP +%@    STR / DEX / INT / LUK +%@ each";
+"card.trial" = "Test save only";
+"card.shared" = "Shared by all heroes";
 
 "walk.menu" = "Events";
 "walk.title" = "Walk to level up";
@@ -309,7 +311,8 @@
 "walk.odds" = "Boss card 0.05%  •  Monster card 99.95%";
 "walk.exchange" = "Cost %@ steps    •    Balance %@ → %@";
 "walk.useInfo" = "In bag %@ → %@";
-"walk.openInfo" = "Receive one card in %@’s collection";
+"walk.openInfo" = "Add one random card to the shared album";
+"walk.openTrial" = "Add one random card to the test album";
 "walk.shared" = "All heroes spend from this device’s shared step balance.";
 "walk.consume" = "Grants EXP now. Excess above the level cap is lost.";
 "walk.insufficient" = "Not enough steps for this reward.";
@@ -416,11 +419,11 @@
 "tip.shop.title" = "Restock potions";
 "tip.shop.body" = "Open the shop and choose a size and quantity.|Check your gold balance before confirming.";
 "tip.book.title" = "Card collection";
-"tip.book.body" = "Open the album to see your cards and their powers.|Each hero has a separate collection.";
+"tip.book.body" = "Open the album to see your cards and their powers.|All heroes share cards, stars and copies.";
 "tip.pickCard.title" = "Inspect a card";
 "tip.pickCard.body" = "Tap the name for abilities or the picture for full art.|Use duplicates to raise the star level.";
 "tip.active.title" = "Activate card powers";
-"tip.active.body" = "You can have up to 10 active cards.|Check the Active tab to see your selection.";
+"tip.active.body" = "Activate up to 10 cards at once.|Your selection applies to every hero.";
 "tip.map.title" = "Travel to the next map";
 "tip.map.body" = "Complete the objective above to open a portal.|Find a diamond on the mini-map and approach it.";
 "tip.warp.title" = "Enter a portal";
@@ -465,3 +468,37 @@
 "tele.see" = "Find it below Class 4 in Skills";
 
 "slots.full" = "Pick another slot or move Basic first.";
+
+"titles.name" = "Titles";
+"titles.count" = "Unlocked %d/%d";
+"titles.hint" = "Tap an unlocked title to equip it";
+"title.rookie" = "Sweet Rookie";
+"goal.rookie" = "Free at the start";
+"title.hunter" = "Hundred Hunter";
+"goal.hunter" = "Defeat 100 monsters";
+"title.scout" = "Trailblazer";
+"goal.scout" = "Reach map 10";
+"title.rising" = "Rising Star";
+"goal.rising" = "Reach Base Lv. 30";
+"title.slayer" = "Giant Slayer";
+"goal.slayer" = "Defeat your first boss";
+"title.collector" = "Card Collector";
+"goal.collector" = "Collect 5 card types";
+"title.adept" = "Artisan";
+"goal.adept" = "Reach Job Lv. 60";
+"title.explorer" = "Realm Scout";
+"goal.explorer" = "Defeat 20 species";
+"title.stylist" = "Runway Star";
+"goal.stylist" = "Own 3 fashion items";
+"title.veteran" = "Battle Legend";
+"goal.veteran" = "Defeat 10,000 monsters";
+"title.guardian" = "Fourfold Guardian";
+"goal.guardian" = "Defeat all 4 bosses";
+"title.stellar" = "Star Weaver";
+"goal.stellar" = "Raise a card to 5 stars";
+"title.champion" = "Sky Conqueror";
+"goal.champion" = "Clear map 50";
+"title.chosen" = "Boss Chosen";
+"goal.chosen" = "Obtain your first boss card";
+"title.sovereign" = "Four-Seal Sovereign";
+"goal.sovereign" = "Collect all 4 boss cards";

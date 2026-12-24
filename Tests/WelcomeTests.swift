@@ -17,8 +17,101 @@ import CoreGraphics
         let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
         CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
     }
+    static func titles() {
+        let suite="HeroTitles."+UUID().uuidString,d=UserDefaults(suiteName:suite)!
+        defer {d.removePersistentDomain(forName:suite)}
+        let saves=Saves(d),art=URL(fileURLWithPath:"Art",isDirectory:true)
+        let game=Game(art,saves)
+        var hero=Profile(job:1)
+        hero.nickname="Lumi";hero.lessons=LessonRecord(muted:true)
+        let titles=HeroTitle.allCases
+        precondition(titles.count==15 && titles.filter{$0.unlocked(hero)} == [.rookie])
+        hero.titleID="gone";precondition(hero.equippedTitle == .rookie)
+        hero.titleID=nil
+        var kills=Bestiary()
+        for _ in 1..<100 {kills.record(0)}
+        hero.bestiary=kills;precondition(!HeroTitle.hunter.unlocked(hero))
+        kills.record(0);hero.bestiary=kills;precondition(HeroTitle.hunter.unlocked(hero))
+        hero.level=30;hero.highest=10
+        saves.write(hero);game.play(1)
+        game.w=1200;game.inset=45;game.bottom=12
+        func tap(_ action:Action) {
+            game.render()
+            guard let button=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing title action \(action)")}
+            game.touch(1,CGPoint(x:button.bounds.midX,y:button.bounds.midY),true)
+            game.touch(1,nil)
+        }
+        game.b.enemies=[];game.b.inv=0
+        snapshot(game,"SpawnTitle")
+        game.b.x=420
+        snapshot(game,"HeadAndTitle")
+        tap(.menu(.stats));snapshot(game,"TitleButton");tap(.titles)
+        game.act(.equipTitle(.chosen));precondition(game.p.equippedTitle == .rookie)
+        for lang in Language.allCases {
+            game.language=lang;game.words=lang.resources(art)
+            for width in [1067.0,1200,1440] {
+                game.w=width;game.render()
+                let live=game.buttons.filter{if case .equipTitle=$0.action {return true};return false}
+                precondition(live.count==3 && !live.contains{$0.action == .equipTitle(.chosen)})
+                for title in titles {
+                    for prefix in ["title.","goal."] {
+                        let key=prefix+title.rawValue
+                        precondition(game.tr(key) != key)
+                    }
+                }
+            }
+        }
+        game.language = .th;game.words=game.language.resources(art);game.w=1200
+        precondition(game.tr("title.rookie")=="มือใหม่หัดหวาน")
+        tap(.equipTitle(.hunter));snapshot(game,"Titles")
+        precondition(Saves(d).load(1)?.equippedTitle == .hunter)
+        tap(.resume);precondition(game.b.screen == .stats && !game.showingTitles)
+        tap(.resume);precondition(game.b.screen == .field)
+        game.act(.heroes);game.play(0)
+        precondition(game.p.equippedTitle == .rookie && !HeroTitle.hunter.unlocked(game.p))
+        game.b.p.book.collect(25,20)
+        game.act(.heroes);game.play(1)
+        precondition(game.p.equippedTitle == .hunter && HeroTitle.chosen.unlocked(game.p))
+        precondition(!HeroTitle.sovereign.unlocked(game.p) && !HeroTitle.slayer.unlocked(game.p))
+        tap(.menu(.stats));tap(.titles);tap(.equipTitle(.chosen))
+        tap(.resume);tap(.resume)
+        precondition(Saves(d).load(1)?.equippedTitle == .chosen && saves.load(0)?.equippedTitle == .rookie)
+        game.b.x=420;game.b.enemies=[];game.b.inv=0
+        snapshot(game,"BossTitle")
+        for id in 1..<29 {kills.record(id)}
+        for _ in kills.total..<10000 {kills.record(1)}
+        game.b.p.bestiary=kills;game.b.p.mastery.level=60;game.b.p.looks.owned=[0,1,2]
+        game.b.p.finished=true;game.b.p.highest=50
+        for id in [26,27,28,0] {game.b.p.book.collect(id,100)}
+        for _ in 0..<4 {game.b.p.book.collect(25,20);precondition(game.b.p.book.upgrade(25))}
+        precondition(titles.allSatisfy{$0.unlocked(game.p)})
+        tap(.menu(.stats));tap(.titles)
+        for title in titles {tap(.equipTitle(title));precondition(game.p.equippedTitle==title)}
+        snapshot(game,"TitlesAll")
+        tap(.resume);tap(.resume)
+        for hair in Appearance.styles.indices {
+            for hat in [nil,0,3,6,9] as [Int?] {
+                var model=Profile(job:hair%4)
+                model.appearance=Appearance(hair:hair,tone:5)
+                if let hat {model.looks.owned.insert(hat);model.looks.toggle(hat)}
+                var heads=0
+                game.draw={ink,_,frame,_,_,_,_ in
+                    precondition(CGRect(x:62,y:61,width:76,height:78).contains(frame))
+                    switch ink {
+                    case .head(let look):heads+=1;precondition(look==model.appearance)
+                    case .mouth:break
+                    case .art(let file):precondition(file.hasPrefix("look") || file=="extra0")
+                    default:preconditionFailure("Unexpected body part in HUD")
+                    }
+                }
+                game.hudHead(model,100,100);game.draw=nil
+                precondition(heads==1)
+            }
+        }
+        print("15 titles, old progress, locked choices, shared boss card, per-hero selection, and 120 head/hat combinations passed")
+    }
     static func main() {
-        setbuf(stdout,nil)
+        setbuf(stdout,nil);titles()
         let key="WelcomeTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults),art=URL(fileURLWithPath:"Art",isDirectory:true)

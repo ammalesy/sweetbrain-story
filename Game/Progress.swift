@@ -155,9 +155,12 @@ struct Profile: Codable {
     var deferredEquipment:[Gear]?
     #endif
     var nickname:String?
+    var titleID:String?
     var lessons:LessonRecord?
     var eventItems:WalkBag?
     var cardBook:CardBook?
+    // Absent in independent hero saves. Stamped copies are snapshots, never loot.
+    var albumRevision:UInt64?
     var bestiary:Bestiary?
     var potions:Int?
     private var stock:Supplies?
@@ -229,7 +232,7 @@ struct Profile: Codable {
         if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
-        (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && (!mastery.slots.contains(Skill.teleport) || teleportRank>0) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && (!mastery.slots.contains(Skill.teleport) || teleportRank>0) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
@@ -241,8 +244,36 @@ struct Profile: Codable {
 final class Saves {
     let defaults:UserDefaults
     init(_ d:UserDefaults = .standard) {defaults=d}
-    func load(_ job:Int)->Profile? {
-        let scope=namespace(job)
+    private struct SharedAlbum:Codable {
+        static let key="cards.shared.v1"
+        let revision:UInt64,job:Int,book:CardBook
+    }
+    private lazy var shared=restoreAlbum()
+    private func restoreAlbum()->SharedAlbum? {
+        // Read at most one valid profile per job, always from the real slots.
+        // A backup is an alternative to its primary, not a fifth collection.
+        let last=defaults.integer(forKey:"lastHero").clamped(0,3)
+        let jobs=[last]+(0...3).filter{$0 != last}
+        let profiles=jobs.compactMap{readSlot($0,scope:"")}
+        var latest:SharedAlbum?
+        if let data=defaults.data(forKey:SharedAlbum.key),
+           let album=try? JSONDecoder().decode(SharedAlbum.self,from:data),
+           album.book.valid,(0...3).contains(album.job),album.revision>0,album.revision<UInt64.max {
+            latest=album
+        }
+        // The profile commits first, together with box use or kill progress.
+        // It can recover a missing or interrupted shared-album write.
+        for p in profiles {
+            if let revision=p.albumRevision,revision>(latest?.revision ?? 0),let book=p.cardBook {
+                latest=SharedAlbum(revision:revision,job:p.job,book:book)
+            }
+        }
+        if let latest {return latest}
+        let books=profiles.compactMap(\.cardBook)
+        guard !books.isEmpty else {return nil}
+        return SharedAlbum(revision:0,job:last,book:CardBook.combineLegacy(books))
+    }
+    private func readSlot(_ job:Int,scope:String)->Profile? {
         for prefix in [scope+"slot.",scope+"backup."] {
             if let data=defaults.data(forKey:prefix+String(job)),
                var p=try? JSONDecoder().decode(Profile.self,from:data),p.valid && p.job==job {
@@ -268,20 +299,55 @@ final class Saves {
         }
         return nil
     }
+    private func withAlbum(_ profile:Profile)->Profile {
+        guard !isPractice(profile.job),let shared else {return profile}
+        var p=profile
+        // The setter also unbinds Teleport when another hero removed Takomaru.
+        p.book=shared.book
+        p.albumRevision=shared.revision
+        return p
+    }
+    func load(_ job:Int)->Profile? {
+        readSlot(job,scope:namespace(job)).map(withAlbum)
+    }
+    func loadOrCreate(_ job:Int)->Profile {
+        load(job) ?? withAlbum(Profile(job:job))
+    }
     private func namespace(_ job:Int)->String {
         #if DEBUG
         if inTrial(job) {return "admin."}
         #endif
         return ""
     }
-    func write(_ p:Profile) {
-        guard p.valid,let data=try? JSONEncoder().encode(p) else {return}
+    func write(_ profile:Profile) {
+        guard profile.valid else {return}
+        var p=profile
         let scope=namespace(p.job)
+        var update:SharedAlbum?
+        if scope.isEmpty {
+            // A new hero or a stale menu snapshot must not reset another hero's book.
+            if let current=shared, p.cardBook==nil ||
+                (p.job != current.job && (p.albumRevision ?? current.revision)<current.revision) {
+                p=withAlbum(p)
+            }
+            if let book=p.cardBook {
+                let revision=shared?.revision ?? 0
+                if revision==0 || shared?.book != book {
+                    update=SharedAlbum(revision:revision+1,job:p.job,book:book)
+                }
+                p.albumRevision=update?.revision ?? revision
+            }
+        }
+        guard let data=try? JSONEncoder().encode(p) else {return}
         let key=scope+"slot.\(p.job)"
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
             defaults.set(old,forKey:scope+"backup.\(p.job)")
         }
         defaults.set(data,forKey:key)
+        if let update {
+            shared=update
+            if let bytes=try? JSONEncoder().encode(update) {defaults.set(bytes,forKey:SharedAlbum.key)}
+        }
         defaults.set(p.job,forKey:"lastHero")
     }
 }

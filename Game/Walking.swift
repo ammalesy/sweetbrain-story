@@ -99,7 +99,7 @@ extension Profile {
             let old=mastery.level;mastery.gain(item.amount);result = .exp(old,mastery.level)
         case .box:
             let id=WalkPrize.card(draw(WalkPrize.denominator),draw)
-            guard book.copies[id]<999999 else {return nil}
+            guard book.copies[id]<CardBook.copyLimit else {return nil}
             book.collect(id,MonsterCard(id:id).minimum)
             result = .card(id)
         default:return nil

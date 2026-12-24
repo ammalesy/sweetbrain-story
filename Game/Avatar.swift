@@ -84,43 +84,53 @@ struct WeaponMount {
         let vector=Joint(tx-x,y-ty)
         return Self(height:height,gripX:x/w,gripY:1-y/h,axis:vector.angle,reach:vector.length*height/h,widthFactor:1)
     }
-    // The grip sits near the butt of the extended handle. All transforms use this
-    // same native-pixel geometry, including muzzle origins and attack trails.
     struct Staff {
-        let source,grip,focus:Joint
+        let source,grip,focus,extensionVector,size:Joint
+        let axis,groundGrip:Double
         static let extra=68.0
-        init(_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double) {
+        // Move the resting grip toward the butt, in source pixels along the shaft.
+        // The wrist and the sword's angle curve stay fixed.
+        static let carrySetback=18.0
+        init(_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double,groundGrip:Double) {
             source=Joint(w,h);grip=Joint(x,h-y);focus=Joint(tx,h-ty)
+            axis=(focus-grip).angle
+            extensionVector=Joint(Self.extra,0).rotated(axis)
+            size=Joint(ceil(w+extensionVector.x),ceil(h+extensionVector.y))
+            self.groundGrip=groundGrip
         }
-        var axis:Double {(focus-grip).angle}
-        var extensionVector:Joint {Joint(Self.extra,0).rotated(axis)}
-        var size:Joint {Joint(ceil(source.x+extensionVector.x),ceil(source.y+extensionVector.y))}
         var center:Joint {grip+extensionVector*0.5}
-        var hand:Joint {grip+extensionVector*0.08}
-        var mount:WeaponMount {
+        func mount(ready:Double)->WeaponMount {
+            // Slide along the shaft during wind-up and recovery. At contact
+            // the original grip near the butt keeps the full casting reach.
+            let carryGrip=groundGrip-Self.carrySetback
+            let offset=carryGrip+(Self.extra*0.08-carryGrip)*ready
+            let hand=grip+extensionVector*(offset/Self.extra)
             let scale=61/source.y
             return WeaponMount(height:size.y*scale,gripX:hand.x/size.x,gripY:hand.y/size.y,
                                axis:axis,reach:(focus+extensionVector-hand).length*scale,widthFactor:1)
         }
+        // Each groundGrip marks where the rim lines up with the sword tip
+        // before applying the common carry setback.
         static let designs=[
-            Staff(164,163,43,121,123,42),Staff(150,164,39,121,116,40),
-            Staff(155,164,38,124,116,38),Staff(155,164,41,120,103,55),
-            Staff(157,164,40,123,119,38)
+            Staff(164,163,43,121,123,42,groundGrip:69),
+            Staff(150,164,39,121,116,40,groundGrip:70),
+            Staff(155,164,38,124,116,38,groundGrip:63.5),
+            Staff(155,164,41,120,103,55,groundGrip:79),
+            Staff(157,164,40,123,119,38,groundGrip:73)
         ]
         static func design(_ name:String)->Self? {
             guard name.hasPrefix("arms"),let i=Int(name.dropFirst(4)),designs.indices.contains(i) else {return nil}
             return designs[i]
         }
     }
-    private static let staffs=Staff.designs.map(\.mount)
     private static let knives=[
         mount(39,159,164,33,131,157,2),mount(39,159,164,32,132,157,2),
         mount(39,160,164,31,130,158,2),mount(39,156,164,32,130,154,2),
         mount(39,164,163,32,131,162,2)
     ]
-    static func resolve(_ job:Int,_ tier:Int)->Self {
+    static func resolve(_ job:Int,_ tier:Int,ready:Double)->Self {
         switch job {
-        case 1:return staffs[tier/2]
+        case 1:return Staff.designs[tier/2].mount(ready:ready)
         case 2:return bow
         case 3:return knives[tier/2]
         default:return sword
@@ -169,7 +179,6 @@ struct HeroPose {
     func angle(near:Bool)->Double {near != rearActive ? weaponAngle:guardAngle}
 
     init(job:Int,motion m:HeroMotion,tier:Int=0) {
-        mount=WeaponMount.resolve(job,tier)
         let g=m.gait,air=m.airborne,run=g.weight*(1-air)
         let step=g.phase*2*Double.pi
         let t=m.attack ?? 0
@@ -190,6 +199,7 @@ struct HeroPose {
         let drive=cut ? eased(t,0.27,Cut.bottom):eased(t,0.23,AttackStyle.contact)
         let recover=eased(t,cut ? 0.72:0.61,1)
         let ready=wind-recover, pull=wind-drive, push=drive-recover
+        mount=WeaponMount.resolve(job,tier,ready:ready)
         let stance=ready*(1-air)*(1-run)
         let shift=run*0.18+m.dash*0.21+air*0.10
         let bodyLean = 0.018*sway-0.078*m.hurt-shift*(1-0.65*ready)+(bow ? 0.055*ready:pull*0.115-push*(cut ? 0.51:0.38))
@@ -302,6 +312,50 @@ struct HeroPose {
 }
 
 extension Game {
+    // Use the same hairstyle, custom face and headwear as the field sprite.
+    // Fit the union of the hair and headpiece without drawing a body or weapon.
+    func hudHead(_ model:Profile,_ x:Double,_ y:Double) {
+        let look=model.appearance,image=paint.fetch(.head(look)),mount=look.mount(image)
+        let width=mount.h*Double(image.width)/Double(image.height)
+        var left = -width*mount.u,right=left+width
+        var bottom = -mount.h*mount.v,top=bottom+mount.h
+        if let hat=headgear(model) {
+            let im=paint.fetch(.art(hat.name))
+            let half=hat.height*Double(im.width)/Double(im.height)*0.5
+            left=min(left,hat.center.x-half);right=max(right,hat.center.x+half)
+            top=max(top,hat.center.y+hat.height/2);bottom=min(bottom,hat.center.y-hat.height/2)
+        }
+        let scale=min(74/(right-left),76/(top-bottom))
+        let rig=RigPainter(self,x-(left+right)*scale/2,y-(bottom+top)*scale/2,100*scale,1)
+        headLayers(model,rig,.zero,0,HeroMotion(),false)
+    }
+    private func headgear(_ model:Profile)->(name:String,center:Joint,height:Double)? {
+        let hair=model.appearance.hair
+        if let hat=model.looks.wearing[0] {
+            let lift=[25.0,25.0,26.0,24.0][hat/3]-(hair==1 ? 6:0)
+            return ("look\(hat)",Joint(hair==3 ? -3:1,lift),hair==1 ? 36:41)
+        }
+        if model.job==1 && hair==1 && b.screen != .studio {return ("extra0",Joint(-5,16),41)}
+        return nil
+    }
+    private func headLayers(_ model:Profile,_ r:RigPainter,_ anchor:Joint,_ turn:Double,_ motion:HeroMotion,_ blink:Bool) {
+        let look=model.appearance
+        let head=Ink.head(look),mount=look.mount(paint.fetch(head))
+        r.layer(head,anchor,mount.h,turn,mount.u,mount.v)
+        if look.photo==nil {
+            let expression:FaceExpression=motion.hurt>0 ? .pain:motion.airborne>0.28 ? .jump:.rest
+            if expression != .rest || look.hair<4 {
+                r.layer(.mouth(look.hair,expression),anchor,mount.h,turn,mount.u,mount.v)
+            }
+        }
+        if blink && look.photo==nil {
+            r.layer(.lids(look.hair),anchor,mount.h,turn,mount.u,mount.v)
+        }
+        if let hat=headgear(model) {
+            r.part(hat.name,anchor+hat.center.rotated(turn),hat.height,turn)
+        }
+    }
+
     func avatar(_ model:Profile,_ x:Double,_ feet:Double,_ h:Double,_ dir:Double=1,
                 _ opacity:Double=1,_ motion:HeroMotion=HeroMotion()) {
         let job=model.job,slots=model.looks.wearing,outfit=Regalia(model)
@@ -397,23 +451,7 @@ extension Game {
             if pose.drawing {glove(pose.rearArm)}
             arm(pose.frontArm,true)
         }
-        let head=Ink.head(look),mount=look.mount(paint.fetch(head))
-        r.layer(head,pose.head,mount.h,pose.headTurn,mount.u,mount.v)
-        if look.photo==nil {
-            let expression:FaceExpression=motion.hurt>0 ? .pain:motion.airborne>0.28 ? .jump:.rest
-            if expression != .rest || look.hair<4 {
-                r.layer(.mouth(look.hair,expression),pose.head,mount.h,pose.headTurn,mount.u,mount.v)
-            }
-        }
-        if pose.eyesClosed && look.photo==nil {
-            r.layer(.lids(look.hair),pose.head,mount.h,pose.headTurn,mount.u,mount.v)
-        }
-        if let hat=slots[0] {
-            let lift=[25.0,25.0,26.0,24.0][hat/3]-(look.hair==1 ? 6:0)
-            r.part("look\(hat)",pose.head+Joint(look.hair==3 ? -3:1,lift).rotated(pose.headTurn),look.hair==1 ? 36:41,pose.headTurn)
-        } else if job==1 && look.hair==1 && b.screen != .studio {
-            r.part("extra0",pose.head+Joint(-5,16).rotated(pose.headTurn),41,pose.headTurn)
-        }
+        headLayers(model,r,pose.head,pose.headTurn,motion,pose.eyesClosed)
         let tip=r.point(pose.weaponTip),palm=r.point(pose.palm)
         if job != 2 {arm(pose.frontArm,true)}
         guard weapon != nil else {return}

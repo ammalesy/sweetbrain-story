@@ -41,7 +41,7 @@ extension Game {
             guard let name=draft.clean else {return}
             if draft.creating {
                 guard b.screen == .select,selected==draft.hero else {return}
-                var model=saves.load(draft.hero) ?? Profile(job:draft.hero)
+                var model=saves.loadOrCreate(draft.hero)
                 model.nickname=name
                 if model.lessons==nil {model.lessons=LessonRecord()}
                 saves.write(model)

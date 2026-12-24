@@ -156,44 +156,56 @@ import ImageIO
         let measurements=WeaponMount.Staff.designs
         let poses:[HeroMotion]=[HeroMotion(),.running(0.35),HeroMotion(airborne:1),
                                HeroMotion(attack:0.45,style:.thrust),HeroMotion(attack:0.565,style:.slash)]
+        let transitions:[HeroMotion]=[AttackStyle.slash,.thrust].flatMap { style -> [HeroMotion] in
+            [0.1,0.85,1.0].map {HeroMotion(attack:$0,style:style)}
+        }
+        let samples=poses+transitions+[HeroMotion(attack:AttackStyle.contact,style:.slash)]
+        let idle=(0..<32).map {HeroMotion(idleTime:Double($0)*0.18)}
+        let running=(0..<32).map {HeroMotion.running(Double($0)/32)}
         var model=sample(1)
         var count=0
         for tier in 0..<10 {
-            let layout=measurements[tier/2],mount=WeaponMount.resolve(1,tier)
+            let layout=measurements[tier/2]
             let unit=61/layout.source.y
             let raw=(layout.focus-layout.grip).length*unit
-            precondition(mount.reach>raw*1.50)
+            let groundReach=raw+(WeaponMount.Staff.extra-layout.groundGrip)*unit
             let focus=layout.focus+layout.extensionVector
-            let tip=Joint((focus.x/layout.size.x-mount.gripX)*layout.size.x*unit,
-                          (focus.y/layout.size.y-mount.gripY)*mount.height)
             let name="arms\(tier/2)"
-            // The ornament should reach the ground at rest, even when
-            // its centre is a few points above the soles. The sword tip
-            // sits slightly below the soles in the selection ring.
-            let rest=HeroPose(job:1,motion:HeroMotion(),tier:tier)
-            let blade=HeroPose(job:0,motion:HeroMotion(),tier:tier)
+            // Compare visible pixels, not the gem at the centre of the ornament.
+            // At the carry angle the lowest opaque pixel in each column suffices.
             let texture=g.paint.fetch(.art(name))
             let data=texture.dataProvider!.data!
             let bytes=CFDataGetBytePtr(data)!
-            var low=Double.infinity
-            let a=rest.weaponAngle-layout.axis,dx=unit*sin(a),dy=unit*cos(a)
-            for y in 0..<texture.height {
-                let row=y*texture.bytesPerRow
-                let base=rest.palm.y+(Double(texture.height-y)-0.5-layout.hand.y)*dy
-                for x in 0..<texture.width where bytes[row+x*4+3]>96 {
-                    low=min(low,base+(Double(x)+0.5-layout.hand.x)*dx)
+            var rim=[Joint]()
+            for x in 0..<texture.width {
+                for y in (0..<texture.height).reversed() where bytes[y*texture.bytesPerRow+x*4+3]>96 {
+                    rim.append(Joint(Double(x)+0.5,Double(texture.height-y)-0.5))
+                    break
                 }
             }
-            precondition(low<=blade.weaponTip.y && abs(rest.weaponTip.y)<4,"\(name) misses ground at rest")
-            let idle=(0..<32).map {HeroMotion(idleTime:Double($0)*0.18)}
-            let running=(0..<32).map {HeroMotion.running(Double($0)/32)}
-            for m in idle+running+poses {
+            for m in idle {
+                let pose=HeroPose(job:1,motion:m,tier:tier)
+                let sword=HeroPose(job:0,motion:m,tier:tier)
+                let hand=Joint(pose.mount.gripX*layout.size.x,pose.mount.gripY*layout.size.y)
+                let low=pose.palm.y+rim.map {($0-hand).rotated(pose.weaponAngle-layout.axis).y*unit}.min()!
+                // A forward slide on the unchanged downward shaft also lowers the rim.
+                let shift=Joint(18*unit,0).rotated(pose.weaponAngle)
+                let tolerance=m.idleTime==0 ? 0.1:1.5
+                precondition(abs(low-sword.weaponTip.y-shift.y)<tolerance,"\(name) unexpected rim height \(low)")
+                let previousX=pose.palm.x+groundReach*cos(pose.weaponAngle)
+                precondition(low<0 && abs(pose.weaponTip.x-previousX-shift.x)<0.001)
+            }
+            for m in idle+running+samples {
                 let pose=HeroPose(job:1,motion:m,tier:tier)
                 let sword=HeroPose(job:0,motion:m,tier:tier)
                 precondition(pose.weaponAngle==sword.weaponAngle && pose.guardAngle==sword.guardAngle)
                 precondition(pose.frontArm.start==sword.frontArm.start && pose.frontArm.joint==sword.frontArm.joint)
                 precondition(pose.palm==sword.palm && pose.rearArm.end==sword.rearArm.end)
                 precondition(pose.rearArm.joint==sword.rearArm.joint)
+                if m.attack==AttackStyle.contact {
+                    precondition(pose.mount.reach>raw*1.50)
+                    precondition(abs(pose.mount.reach-raw-WeaponMount.Staff.extra*0.92*unit)<0.001)
+                }
             }
             for boss in [nil,25,26,27,28] as [Int?] {
                 for star in [false,true] {
@@ -202,16 +214,18 @@ import ImageIO
                     let im=g.paint.fetch(key)
                     precondition(Double(im.width)==layout.size.x && Double(im.height)==layout.size.y)
                     model.worn=[item]
-                    for motion in poses {
+                    for motion in samples {
                         let pose=HeroPose(job:1,motion:motion,tier:tier)
                         let sword=HeroPose(job:0,motion:motion,tier:tier)
+                        let mount=pose.mount
                         for sign in [-1.0,1] {
                             var found=0
                             g.draw={ink,_,rect,rotation,_,flip,_ in
                                 guard ink==key else {return}
                                 let grip=Joint(sign*(mount.gripX-0.5)*rect.width,(mount.gripY-0.5)*rect.height)
-                                let wrist=Joint(rect.midX,rect.midY)+grip.rotated(rotation)
-                                let gem=wrist+Joint(sign*tip.x,tip.y).rotated(rotation)
+                                let center=Joint(rect.midX,rect.midY)
+                                let wrist=center+grip.rotated(rotation)
+                                let gem=center+Joint(sign*(focus.x-layout.size.x/2),focus.y-layout.size.y/2).rotated(rotation)*unit
                                 precondition(abs(rotation+sign*layout.axis-sign*sword.weaponAngle)<0.001)
                                 precondition(flip==(sign<0) && abs(rect.height-mount.height)<0.001)
                                 precondition((wrist-Joint(400+sign*pose.palm.x,100+pose.palm.y)).length<0.001)

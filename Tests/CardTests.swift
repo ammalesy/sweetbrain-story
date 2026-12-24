@@ -184,6 +184,80 @@ import ImageIO
             precondition(book.upgrade(id) && book.ranks[id]==star && book.copies[id]==0)
         }
     }
+    static func sharedAlbum() {
+        let minimum:[CardStat:Double]=[.hp:1000,.attack:50,.armor:50,.mana:10,.critical:3,.speed:5]
+        var stats=Profile(job:0)
+        let base=stats
+        for (type,value) in minimum {
+            let cards=(0..<25).map{MonsterCard(id:$0)}.filter{$0.stat==type}
+            let first=cards.min{$0.minimum<$1.minimum}!
+            for card in cards {
+                precondition(type.value(card.minimum,1)>=value)
+                precondition(type.value(card.minimum,5)>type.value(card.minimum,1))
+            }
+            collect(first.id,1,&stats.book)
+            precondition(stats.book.toggle(first.id) && stats.bonus(type)==value)
+        }
+        precondition(stats.atk-base.atk==50 && stats.defense-base.defense==50 && stats.mdef-base.mdef==50)
+        precondition(stats.maxHP-base.maxHP==1000 && stats.maxMP-base.maxMP==10)
+        precondition(stats.speed-base.speed==5 && stats.crit-base.crit==3)
+
+        let key="SharedCards."+UUID().uuidString
+        let d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        var a=hero(0),b=hero(1)
+        for id in [0,25] {
+            collect(id,5,&a.book);collect(id,5,&b.book)
+            a.book.collect(id,92);b.book.collect(id,95)
+            precondition(a.book.upgrade(id) && b.book.upgrade(id))
+        }
+        collect(4,2,&a.book);collect(4,3,&b.book);a.book.collect(4,99)
+        for id in [0,1,2,3,4,5,6,7,8,9] {
+            if a.book.ranks[id]==0 {collect(id,1,&a.book)}
+            a.book.toggle(id)
+        }
+        for id in [25,12,4] {
+            if b.book.ranks[id]==0 {collect(id,1,&b.book)}
+            b.book.toggle(id)
+        }
+        b.book.teleportWait=5;b.book.healing=CardHealing(duration:9)
+        b.bindSkill(Skill.teleport,to:1)
+        precondition(a.valid && b.valid)
+        let raw=try! JSONEncoder().encode(a)
+        d.set(raw,forKey:"slot.0");d.set(raw,forKey:"backup.0")
+        d.set(Data([1]),forKey:"slot.1");d.set(try! JSONEncoder().encode(b),forKey:"backup.1")
+        d.set(1,forKey:"lastHero")
+        let saved=Saves(d)
+        let book=saved.load(0)!.book
+        precondition(saved.load(1)!.book==book && saved.load(2)==nil && book.valid)
+        precondition(book.active==[25,12,4,0,1,2,3,5,6,7] && book.teleportWait==5 && book.healing?.duration==9)
+        precondition(book.extraHP==200 && book.extraAll==30 && book.copies[25]==5 && book.copies[0]==15)
+        precondition(book.levels[4]==99 && book.copies[4]==4 && book.ranks[4]==3)
+        let game=Game(URL(fileURLWithPath:"Art"),saved)
+        game.play(2);precondition(game.p.book==book && game.p.level==1)
+        let stale=saved.load(0)!
+        precondition(game.b.p.book.upgrade(4) && game.b.p.book.toggle(12))
+        game.b.awardCard(Foe(11,44,100,0,0),0)
+        var bag=WalkBag();bag.delivered[WalkPrize.box.rawValue]=1;game.b.p.eventItems=bag
+        precondition(game.b.p.useReward(.box,draw:{_ in 0}) == .card(25))
+        let updated=game.p.book
+        precondition(updated.copies[4]==0 && updated.ranks[4]==4 && updated.ranks[11]==1 && updated.copies[25]==6)
+        game.act(.heroes);saved.write(stale)
+        precondition(saved.load(1)!.teleportRank==0 && !saved.load(1)!.mastery.slots.contains(Skill.teleport))
+        game.play(3);precondition(game.p.book==updated && game.p.eventItems==nil)
+        #if DEBUG
+        var trial=game.p;trial.book.collect(27,60);saved.beginTrial(trial)
+        precondition(Saves(d).load(3)?.book.ranks[27]==1 && Saves(d).load(1)?.book==updated)
+        precondition(saved.switchTrial(3))
+        #endif
+        d.set(Data([1]),forKey:"cards.shared.v1")
+        for job in 0...3 {
+            let reboot=Saves(d),p=reboot.load(job)!
+            precondition(p.book==updated && p.valid)
+            reboot.write(p)
+        }
+        print("Exact card floors, two legacy books, duplicate refunds, stale save, new heroes, drop, box, trial and recovery passed")
+    }
     static func permanentCards() {
         var legacy=CardBook()
         for id in 0..<29 {
@@ -513,7 +587,7 @@ import ImageIO
         print("Skill hold, primary hold, cancellation, tap, buff strip and veil popup passed")
     }
     static func main() {
-        setbuf(stdout,nil);fight();halfScreen();compareTiers();verifyCards();permanentCards();healing();menus()
+        setbuf(stdout,nil);fight();halfScreen();compareTiers();verifyCards();sharedAlbum();permanentCards();healing();menus()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

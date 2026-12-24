@@ -25,7 +25,8 @@ extension Game {
         for i in 0...2 {
             pill(.albumTab(i),captions[i],mid+[-154.0,-18,139][i],520,[133.0,117,171][i],albumTab==i,true,47)
         }
-        label("สะสม \(book.collected)/29",mid+309,520,19,blue)
+        label("สะสม \(book.collected)/29",mid+309,530,19,blue)
+        label(tr(saves.isPractice(p.job) ? "card.trial":"card.shared"),mid+309,508,15,pale,false,154)
         if albumTab==2 {activeCards(book);return}
         let bossOnly=albumTab==1
         let ids=bossOnly ? Array(25..<29):Array((albumPage*10)..<min(29,albumPage*10+10))
