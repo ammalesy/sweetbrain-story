@@ -582,7 +582,7 @@ extension Checks {
         }
         // Compare draw calls by layer, since the far limb can share a texture
         // with the near one and have a different, fixed size.
-        func verify(swordGlove:Ink?=nil,_ render:(Double,Double)->Void) {
+        func verify(job:Int?=nil,glove:Ink?=nil,_ render:(Double,Double)->Void) {
             let idle=measure {render(0,1)}
             precondition(!idle.isEmpty)
             for i in 1...120 {
@@ -591,11 +591,17 @@ extension Checks {
                 let left=measure {render(t,-1)}
                 precondition(idle.count==right.count && idle.count==left.count)
                 var expected=idle
-                if let glove=swordGlove,SwordGrip.support(t)>0.5 {
-                    // Only the offhand moves in front of the blade and lead cuff.
+                if let job=job,let glove=glove {
+                    // Only the offhand changes depth. The bow hands stay
+                    // below the face and hats even at full draw.
                     precondition(idle.filter{$0.key==glove}.count==2)
-                    let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
-                    expected.append(offhand)
+                    if job==2 && (0.10..<0.68).contains(t) {
+                        let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
+                        expected.insert(offhand,at:expected.firstIndex{$0.key==glove}!)
+                    } else if job<2 && SwordGrip.support(t)>0.5 {
+                        let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
+                        expected.append(offhand)
+                    }
                 }
                 for k in expected.indices {
                     let a=right[k],b=left[k]
@@ -617,8 +623,8 @@ extension Checks {
                     p.looks.owned=Set(0...11)
                     p.looks.wearing=[set*3,set*3+1,set*3+2]
                 }
-                let glove=Ink.art(set<0 ? "unit0_3":"dress\(set)_glove")
-                verify(swordGlove:job==0 ? glove:nil) {t,dir in
+                let glove=Ink.art(set<0 ? "unit\(job)_3":"dress\(set)_glove")
+                verify(job:job,glove:glove) {t,dir in
                     var motion=t==0 ? HeroMotion():.running(t)
                     motion.airborne=t>0.75 ? sin((t-0.75)*4*Double.pi):0
                     if t>0 {motion.attack=t}
@@ -674,6 +680,12 @@ extension Checks {
                     for action in [AttackStyle.slash,.thrust] {
                         motion.style=action
                         let p=HeroPose(job:0,motion:motion)
+                        let mage=HeroPose(job:1,motion:motion)
+                        precondition(p.frontArm.start==mage.frontArm.start && p.frontArm.joint==mage.frontArm.joint && p.palm==mage.palm)
+                        precondition(p.braced==mage.braced)
+                        if action == .thrust || (0.20...0.72).contains(t) {
+                            precondition(p.rearArm.joint==mage.rearArm.joint && p.rearArm.end==mage.rearArm.end)
+                        }
                         let offset=(p.palm-p.rearArm.end).rotated(-p.weaponAngle)
                         if action == .slash {
                             precondition(offset.length>7)
@@ -698,12 +710,9 @@ extension Checks {
         let styles:[[AttackStyle]]=[[.slash,.thrust],[.slash,.thrust],[.shoot],[.nearCut,.farCut]]
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
-            close(idle.weaponAngle*180/Double.pi,job==1 ? -15.5:-22)
+            close(idle.weaponAngle*180/Double.pi,job==1 ? -5:-22)
             let hand=idle.frontArm.end
-            if job==1 {
-                precondition(hand.x>14 && (38...41).contains(hand.y))
-                precondition(idle.frontArm.joint.x>=idle.frontArm.start.x)
-            } else if job==2 {
+            if job==2 {
                 precondition(idle.palm==hand && hand.x>idle.rearArm.end.x+16)
             } else {
                 precondition(hand.x < -10 && (22...27).contains(hand.y))
@@ -770,8 +779,10 @@ extension Checks {
                         precondition(draw.palm==draw.frontArm.end && draw.palm.x>draw.rearArm.end.x)
                         precondition((hit.nock-hit.rearArm.end).length>14)
                         close(draw.weaponAngle,a)
-                        close((draw.nock-draw.palm).length,35)
-                        close((hit.nock-hit.palm).length,Bow.depth)
+                        let pull=(draw.nock-draw.palm).rotated(-a)
+                        close(pull.x,-35);close(pull.y,Bow.arrowRest)
+                        close(hit.nock.x-hit.palm.x,-Bow.depth)
+                        close(hit.nock.y-hit.palm.y,Bow.arrowRest)
                     }
                 }
                 for tier in 0..<10 {
@@ -788,9 +799,9 @@ extension Checks {
                                 return false
                             }
                             precondition(weapons.count==(job==3 ? 2:1))
-                            if job==0 {
+                            if job<2 {
                                 let blade=layers.firstIndex{$0.key==weapons[0].key}!
-                                let gloves=layers.indices.filter{layers[$0].key == .art("unit0_3")}
+                                let gloves=layers.indices.filter{layers[$0].key == .art("unit\(job)_3")}
                                 let braced=style == .slash && (0.10...0.775).contains(t)
                                 precondition(gloves.count==2 && gloves.filter{$0>blade}.count==(braced ? 2:1))
                                 for (i,layer) in gloves.enumerated() {

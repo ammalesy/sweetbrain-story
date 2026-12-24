@@ -172,10 +172,14 @@ import ImageIO
             let data=texture.dataProvider!.data!
             let bytes=CFDataGetBytePtr(data)!
             var low=Double.infinity
-            for m in [HeroMotion(),HeroMotion(idleTime:2.1)]+(0..<16).map({HeroMotion.running(Double($0)/16)}) {
+            let idle=(0..<32).map {HeroMotion(idleTime:Double($0)*0.18)}
+            let running=(0..<32).map {HeroMotion.running(Double($0)/32)}
+            for m in idle+running {
                 let pose=HeroPose(job:1,motion:m,tier:tier)
-                precondition(pose.palm.x>10 && pose.weaponTip.x>65)
-                precondition(pose.frontArm.joint.x>pose.frontArm.start.x-1)
+                let sword=HeroPose(job:0,motion:m,tier:tier)
+                precondition(pose.frontArm.start==sword.frontArm.start && pose.frontArm.joint==sword.frontArm.joint)
+                precondition(pose.palm==sword.palm && pose.rearArm.end==sword.rearArm.end)
+                precondition(pose.rearArm.joint==sword.rearArm.joint)
                 let a=pose.weaponAngle-layout.axis,dx=unit*sin(a),dy=unit*cos(a)
                 for y in 0..<texture.height {
                     let row=y*texture.bytesPerRow
@@ -233,6 +237,15 @@ import ImageIO
     }
     static func bowHands(_ g:Game) {
         var count=0
+        for i in 0...120 {
+            let phase=Double(i)/120
+            for motion in [HeroMotion(idleTime:phase*6),.running(phase),HeroMotion(airborne:1)] {
+                let pose=HeroPose(job:2,motion:motion)
+                precondition(!pose.drawing && pose.palm==pose.frontArm.end)
+                precondition(pose.rearArm.end.x<pose.root.x && pose.palm.x-pose.rearArm.end.x>28)
+                precondition((pose.rearArm.end-pose.frontArm.joint).length>14)
+            }
+        }
         for angle in [-0.45,0,0.54] {
             for i in 0...120 {
                 let t=Double(i)/120
@@ -241,12 +254,46 @@ import ImageIO
                     let pose=HeroPose(job:2,motion:motion)
                     precondition(pose.palm==pose.frontArm.end)
                     if (0.16...0.405).contains(t) {
+                        precondition(pose.drawing && (pose.palm-pose.nock).length>=Bow.depth)
                         precondition((pose.nock-pose.rearArm.end).length<0.001,"draw at \(t) angle \(angle)")
                     }
                     if t==AttackStyle.contact {
                         precondition((pose.nock-pose.rearArm.end).length>14 && pose.arrowAlpha==0)
                     }
                     count+=1
+                }
+            }
+        }
+        // Exercise the class-4 mantle and costume cuffs as well as the
+        // plain outfit. The string must never paint across the gripping arm.
+        for costume in [nil,0,1,2,3] as [Int?] {
+            var archer=sample(2)
+            if let k=costume {archer.looks.wearing=[k*3,k*3+1,k*3+2]}
+            let outfit=Regalia(archer)
+            let cuff=outfit.limb(costume.map{"dress\($0)_glove"} ?? "unit2_3")
+            let sleeve=outfit.limb(costume.map{"dress\($0)_sleeve"} ?? "unit2_2")
+            let string=Ink.panel(4,4,0,0xfff7ca,0x97ffe7,-1)
+            for i in 0..<5 {
+                archer.worn=[Gear(slot:0,level:i*20+1,rarity:0)]
+                for dir in [-1.0,1] {
+                    for m in [HeroMotion(),.running(0.415),HeroMotion(airborne:1),HeroMotion(attack:0.40),HeroMotion(attack:0.88)] {
+                        var keys=[Ink]()
+                        g.draw={k,_,_,_,_,_,_ in keys.append(k)}
+                        g.avatar(archer,400,100,100,dir,1,m)
+                        g.draw=nil
+                        let gloves=keys.indices.filter{keys[$0]==cuff}
+                        let arms=keys.indices.filter{keys[$0]==sleeve}
+                        let strings=keys.indices.filter{keys[$0]==string}
+                        let chest=keys.firstIndex(of:.art(outfit.torso))!
+                        let bow=keys.firstIndex(of:.bow(i+5))!
+                        precondition(arms.count==2 && gloves.count==2 && strings.count==2)
+                        precondition(arms[0]<chest && strings[1]<arms[1] && arms[1]<bow && bow<gloves[1])
+                        if m.attack==0.40 {
+                            precondition(bow<gloves[0] && keys.firstIndex(of:.shaft)!<gloves[0])
+                        } else {
+                            precondition(gloves[0]<chest)
+                        }
+                    }
                 }
             }
         }
