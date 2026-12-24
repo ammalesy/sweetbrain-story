@@ -683,9 +683,9 @@ extension Checks {
                         let mage=HeroPose(job:1,motion:motion)
                         precondition(p.frontArm.start==mage.frontArm.start && p.frontArm.joint==mage.frontArm.joint && p.palm==mage.palm)
                         precondition(p.braced==mage.braced)
-                        if action == .thrust || (0.20...0.72).contains(t) {
-                            precondition(p.rearArm.joint==mage.rearArm.joint && p.rearArm.end==mage.rearArm.end)
-                        }
+                        precondition(p.rearArm.joint==mage.rearArm.joint && p.rearArm.end==mage.rearArm.end)
+                        close(p.weaponAngle,mage.weaponAngle)
+                        close(p.guardAngle,mage.guardAngle)
                         let offset=(p.palm-p.rearArm.end).rotated(-p.weaponAngle)
                         if action == .slash {
                             precondition(offset.length>7)
@@ -710,7 +710,7 @@ extension Checks {
         let styles:[[AttackStyle]]=[[.slash,.thrust],[.slash,.thrust],[.shoot],[.nearCut,.farCut]]
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
-            close(idle.weaponAngle*180/Double.pi,job==1 ? -5:-22)
+            close(idle.weaponAngle*180/Double.pi,-22)
             let hand=idle.frontArm.end
             if job==2 {
                 precondition(idle.palm==hand && hand.x>idle.rearArm.end.x+16)

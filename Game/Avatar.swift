@@ -88,12 +88,8 @@ struct WeaponMount {
     struct Staff {
         let source,grip,focus:Joint
         static let extra=68.0
-        // Resting tilt clears the lowest opaque pixel of each ornament
-        // without changing the hand position or shortening the shaft.
-        let restAngle:Double
-        init(_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double,tilt:Double) {
+        init(_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double) {
             source=Joint(w,h);grip=Joint(x,h-y);focus=Joint(tx,h-ty)
-            restAngle=tilt*Double.pi/180
         }
         var axis:Double {(focus-grip).angle}
         var extensionVector:Joint {Joint(Self.extra,0).rotated(axis)}
@@ -106,9 +102,9 @@ struct WeaponMount {
                                axis:axis,reach:(focus+extensionVector-hand).length*scale,widthFactor:1)
         }
         static let designs=[
-            Staff(164,163,43,121,123,42,tilt:-5),Staff(150,164,39,121,116,40,tilt:3),
-            Staff(155,164,38,124,116,38,tilt:-5),Staff(155,164,41,120,103,55,tilt:-2),
-            Staff(157,164,40,123,119,38,tilt:1)
+            Staff(164,163,43,121,123,42),Staff(150,164,39,121,116,40),
+            Staff(155,164,38,124,116,38),Staff(155,164,41,120,103,55),
+            Staff(157,164,40,123,119,38)
         ]
         static func design(_ name:String)->Self? {
             guard name.hasPrefix("arms"),let i=Int(name.dropFirst(4)),designs.indices.contains(i) else {return nil}
@@ -182,11 +178,10 @@ struct HeroPose {
         let idle=(1-air)*(1-run)*(1-m.dash)*(1-m.hurt)*(m.attack==nil ? 1:0)
         let breath=idle*sin(m.idleTime*2.20)
         let sway=idle*sin(m.idleTime*1.10)
-        // Only the weapon rotates to clear the broad staff head from the
-        // ground. Both long weapons share the exact same shoulder and wrist path.
+        // The long sword and staff share the entire pose, including the
+        // carry angle. WeaponMount compensates for each sprite's native axis.
         let longGrip=job==0 || job==1
-        let restAngle=job==1 ? WeaponMount.Staff.designs[tier/2].restAngle:AttackStyle.rest
-        let carry=restAngle+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
+        let carry=AttackStyle.rest+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
         let cut=action.isCut,stab=action == .thrust,bow=action == .shoot
         let far=action == .farCut
         let wind=eased(t,0,0.20)
