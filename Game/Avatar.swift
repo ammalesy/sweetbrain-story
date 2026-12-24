@@ -83,7 +83,7 @@ struct WeaponMount {
         let vector=Joint(tx-x,y-ty)
         return Self(height:height,gripX:x/w,gripY:1-y/h,axis:vector.angle,reach:vector.length*height/h,widthFactor:1)
     }
-    // The handle grows on both sides of the palm. All transforms use this
+    // The grip sits near the butt of the extended handle. All transforms use this
     // same native-pixel geometry, including muzzle origins and attack trails.
     struct Staff {
         let source,grip,focus:Joint
@@ -95,10 +95,11 @@ struct WeaponMount {
         var extensionVector:Joint {Joint(Self.extra,0).rotated(axis)}
         var size:Joint {Joint(ceil(source.x+extensionVector.x),ceil(source.y+extensionVector.y))}
         var center:Joint {grip+extensionVector*0.5}
+        var hand:Joint {grip+extensionVector*0.08}
         var mount:WeaponMount {
             let scale=61/source.y
-            return WeaponMount(height:size.y*scale,gripX:center.x/size.x,gripY:center.y/size.y,
-                               axis:axis,reach:((focus-grip).length+Self.extra*0.5)*scale,widthFactor:1)
+            return WeaponMount(height:size.y*scale,gripX:hand.x/size.x,gripY:hand.y/size.y,
+                               axis:axis,reach:(focus+extensionVector-hand).length*scale,widthFactor:1)
         }
         static let designs=[
             Staff(164,163,43,121,123,42),Staff(150,164,39,121,116,40),
@@ -158,7 +159,7 @@ struct HeroPose {
     let nock:Joint,arrowAlpha,thrustLight:Double
     static let height=Gait.heroHeight
     let mount:WeaponMount
-    var rearActive:Bool {style == .farCut || style == .shoot}
+    var rearActive:Bool {style == .farCut}
     var palm:Joint {rearActive ? rearArm.end:frontArm.end}
     var weaponTip:Joint {
         if style == .shoot {return nock+Joint(Bow.arrow,0).rotated(weaponAngle)}
@@ -177,7 +178,8 @@ struct HeroPose {
         let idle=(1-air)*(1-run)*(1-m.dash)*(1-m.hurt)*(m.attack==nil ? 1:0)
         let breath=idle*sin(m.idleTime*2.20)
         let sway=idle*sin(m.idleTime*1.10)
-        let carry=AttackStyle.rest+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
+        let restAngle=job==1 ? -15.5*Double.pi/180:AttackStyle.rest
+        let carry=restAngle+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
         let cut=action.isCut,stab=action == .thrust,bow=action == .shoot
         let far=action == .farCut
         let wind=eased(t,0,0.20)
@@ -207,14 +209,23 @@ struct HeroPose {
             return Chain(hips+Joint(sign*5,0),target,16.9,16.7,1)
         }
         frontLeg=leg(-1);rearLeg=leg(1)
-        let front=hips+Joint(-4.6,19.6).rotated(bodyLean)
-        let rear=hips+Joint(6,19).rotated(bodyLean)
+        // Turn the lead shoulder forward as the bow rises, so the upper
+        // limb clears the face without lengthening either arm.
+        let front=hips+Joint(-4.6+(bow ? 7*ready:0),19.6).rotated(bodyLean)
+        // The drawing shoulder rises slightly, keeping the wrist outside
+        // the arm's minimum reach even while aiming up and running.
+        let rear=hips+Joint(6,19+(bow ? 1.5*ready:0)).rotated(bodyLean)
         let pump=cos(step+0.24)*run
-        // Lift the longer staff at the elbow while keeping the same carry
-        // angle. The attack poses still use the original strike and wind-up.
-        let liftStaff=job==1 ? 15.0:0
-        let carried=Joint(-9.6,-29.6+liftStaff).toward(Joint(-8+8*pump,-26.5+1.8*abs(pump)+liftStaff*0.75),run)
-            .toward(Joint(-11,-21+liftStaff*0.4),air)
+        let carried:Joint
+        if job==1 {
+            // Keep the elbow under the shoulder and the hand ahead of the
+            // hips. A shorter running swing steadies the long, forward shaft.
+            carried=Joint(19.5,-15.5).toward(Joint(20-2.6*pump,-15.5+1.5*abs(pump)),run)
+                .toward(Joint(19,-15),air)
+        } else {
+            carried=Joint(-9.6,-29.6).toward(Joint(-8+8*pump,-26.5+1.8*abs(pump)),run)
+                .toward(Joint(-11,-21),air)
+        }
         let balance=job==0 ? Joint(11-8*pump,-22+10*abs(pump)):Joint(9-23*pump,-25+8*abs(pump))
         let grip=Joint(10-7*pump,-26+2*abs(pump))
         let guardHand=job==3 ? grip:balance
@@ -227,24 +238,27 @@ struct HeroPose {
         let supportWeight=job==0 && cut ? SwordGrip.support(t):0
         braced=supportWeight>0.5
         if bow {
-            // The far arm holds the bow. Draw with the near hand, then
-            // release the string independently while the hand follows back.
+            // The near hand grips the riser. The far hand pulls the nock
+            // back, then follows through as the string springs forward.
             let aim=m.aim.clamped(-0.45,0.54)
             let a=carry+(aim-carry)*ready
             weaponAngle=a
-            let press=Joint(29.2,0).rotated(aim)+Joint(0,-3.8)
-            let arm=Chain(rear,rear+Joint(18-5*pump,-22).toward(press,ready),14.6,17,-1)
-            rearArm=arm
+            let press=Joint(28.8,0).rotated(aim)+Joint(0,-5.4)
+            let hold=Joint(22-3*pump,-19+2*abs(pump))
+            let arm=Chain(front,front+hold.toward(press,ready),14.6,17,-1)
+            frontArm=arm
             let line=arm.end-Joint(Bow.depth,0).rotated(a)
             let draw=eased(t,0.16,0.395)
             let tension=draw*(1-eased(t,0.405,AttackStyle.contact))
             nock=line-Joint(17*tension,0).rotated(a)
             let fingers=line-Joint(17*draw+6*eased(t,0.425,0.54),0).rotated(a)
-            frontArm=Chain(front,(front+carried).toward(fingers,ready),14.6,17,-1)
+            let loose=Joint(-12+6*pump,-26+3*abs(pump))
+            let attached=eased(t,0,0.16)-recover
+            rearArm=Chain(rear,(rear+loose).toward(fingers,attached),14.6,17,-1)
         } else if stab {
             nock = .zero
             weaponAngle=carry*(1-ready)
-            let chamber=Joint(-10,-10)
+            let chamber=job==1 ? Joint(-5,-15):Joint(-10,-10)
             let extend=Joint(31.2,-1)
             let hand=carried.toward(chamber,ready)+((extend-chamber)*push)
             let active=Chain(front,front+hand,14.6,17,-1)
@@ -318,13 +332,13 @@ extension Game {
         func arm(_ bone:Chain,_ near:Bool) {
             let sleeve=clothes.map{$0+"sleeve"} ?? base+"2"
             r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79)
-            if let g=weapon,(g.starred || g.royal),(near != (job==2) || job==3),!model.reduced {
+            if let g=weapon,(g.starred || g.royal),(near || job==3),!model.reduced {
                 let center=job==2 ? bone.end:bone.end+Joint(pose.mount.reach*0.57,0).rotated(pose.angle(near:near))
                 let spot=r.point(center)
                 let glow=g.royal ? Wardrobe.colors[(g.bossID ?? 25)-25]:0x52dcff
                 light("haze",glow,spot.x,spot.y,h*(job==2 ? 0.7:pose.mount.reach/86),opacity*(g.starred ? 0.48:0.25),dir*(job==2 ? .pi/2:pose.angle(near:near)),0.39)
             }
-            if let g=weapon,job==2 && !near {
+            if let g=weapon,job==2 && near {
                 let bow=Bow.types[g.set/2]
                 let k=g.texture("arms\(bow.asset)",bow.asset),im=paint.fetch(k)
                 let a=pose.weaponAngle
@@ -339,7 +353,7 @@ extension Game {
             }
             // Keep the far shoulder behind the torso. Draw both gauntlets
             // over the hilt while braced, even with a costume equipped.
-            if near || !pose.braced {glove(bone)}
+            if near || (!pose.braced && job != 2) {glove(bone)}
             if near && pose.braced {glove(pose.rearArm)}
         }
         if let back=slots[1] {
@@ -364,6 +378,26 @@ extension Game {
             let gem=r.point(pose.torso+Joint(6,0).rotated(pose.lean))
             light("star",outfit.tier==3 ? outfit.metal:outfit.hue,gem.x,gem.y,h*(outfit.tier==3 ? 0.27:0.16),opacity*0.72,b.clock*0.7)
         }
+        // At full draw the upper limb and string pass behind the cheek.
+        // Draw the pulling glove above the nock but below the head and hat.
+        if job==2 {
+            arm(pose.frontArm,true)
+            if let g=weapon {
+                let bow=Bow.types[g.set/2]
+                for sign in [-1.0,1] {
+                    let end=pose.palm+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
+                    r.string(end,pose.nock)
+                }
+                if pose.arrowAlpha>0 {
+                    let tip=r.point(pose.weaponTip)
+                    let center=r.point((pose.nock+pose.weaponTip)*0.5)
+                    let length=Bow.arrow*r.scale
+                    send(.shaft,center.x,center.y,length,length*0.16,opacity*pose.arrowAlpha,dir*pose.weaponAngle,dir<0)
+                    light("star",accent,tip.x,tip.y,h*0.17,opacity*pose.arrowAlpha)
+                }
+            }
+            glove(pose.rearArm)
+        }
         let head=Ink.head(look),mount=look.mount(paint.fetch(head))
         r.layer(head,pose.head,mount.h,pose.headTurn,mount.u,mount.v)
         if look.photo==nil {
@@ -382,20 +416,7 @@ extension Game {
             r.part("extra0",pose.head+Joint(-5,16).rotated(pose.headTurn),41,pose.headTurn)
         }
         let tip=r.point(pose.weaponTip),palm=r.point(pose.palm)
-        if let g=weapon,job==2 {
-            let bow=Bow.types[g.set/2]
-            for sign in [-1.0,1] {
-                let end=pose.palm+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
-                r.string(end,pose.nock)
-            }
-        }
-        if weapon != nil && pose.arrowAlpha>0 {
-            let center=r.point((pose.nock+pose.weaponTip)*0.5)
-            let length=Bow.arrow*r.scale
-            send(.shaft,center.x,center.y,length,length*0.16,opacity*pose.arrowAlpha,dir*pose.weaponAngle,dir<0)
-            light("star",accent,tip.x,tip.y,h*0.17,opacity*pose.arrowAlpha)
-        }
-        arm(pose.frontArm,true)
+        if job != 2 {arm(pose.frontArm,true)}
         guard weapon != nil else {return}
         let radius=(tip-palm).length
         if pose.thrustLight>0 {

@@ -698,10 +698,16 @@ extension Checks {
         let styles:[[AttackStyle]]=[[.slash,.thrust],[.slash,.thrust],[.shoot],[.nearCut,.farCut]]
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
-            close(idle.weaponAngle*180/Double.pi,-22)
+            close(idle.weaponAngle*180/Double.pi,job==1 ? -15.5:-22)
             let hand=idle.frontArm.end
-            let restHeight=job==1 ? 39.0...41.0:22.0...27.0
-            precondition(hand.x < -10 && restHeight.contains(hand.y))
+            if job==1 {
+                precondition(hand.x>14 && (38...41).contains(hand.y))
+                precondition(idle.frontArm.joint.x>=idle.frontArm.start.x)
+            } else if job==2 {
+                precondition(idle.palm==hand && hand.x>idle.rearArm.end.x+16)
+            } else {
+                precondition(hand.x < -10 && (22...27).contains(hand.y))
+            }
             precondition(idle.weaponTip.x>idle.palm.x && idle.weaponTip.y<idle.palm.y)
             for style in styles[job] {
                 var last=Double.infinity
@@ -760,7 +766,9 @@ extension Checks {
                 } else {
                     for a in [-0.45,0,0.54] {
                         let draw=HeroPose(job:job,motion:HeroMotion(attack:0.40,style:.shoot,aim:a))
-                        close((draw.nock-draw.frontArm.end).length,0)
+                        close((draw.nock-draw.rearArm.end).length,0)
+                        precondition(draw.palm==draw.frontArm.end && draw.palm.x>draw.rearArm.end.x)
+                        precondition((hit.nock-hit.rearArm.end).length>14)
                         close(draw.weaponAngle,a)
                         close((draw.nock-draw.palm).length,35)
                         close((hit.nock-hit.palm).length,Bow.depth)
@@ -795,7 +803,7 @@ extension Checks {
                             }
                             for (index,part) in weapons.enumerated() {
                                 let w=part.frame.width,h=part.frame.height
-                                let near=job != 2 && index==weapons.count-1
+                                let near=index==weapons.count-1
                                 let wrist=(near ? pose.frontArm:pose.rearArm).end
                                 let grip:Joint
                                 if case .bow(let id)=part.key {

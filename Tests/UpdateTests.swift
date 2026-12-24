@@ -162,7 +162,7 @@ import ImageIO
             let layout=measurements[tier/2],mount=WeaponMount.resolve(1,tier)
             let unit=61/layout.source.y
             let raw=(layout.focus-layout.grip).length*unit
-            precondition(mount.reach>raw*1.25)
+            precondition(mount.reach>raw*1.50)
             let focus=layout.focus+layout.extensionVector
             let tip=Joint((focus.x/layout.size.x-mount.gripX)*layout.size.x*unit,
                           (focus.y/layout.size.y-mount.gripY)*mount.height)
@@ -174,12 +174,14 @@ import ImageIO
             var low=Double.infinity
             for m in [HeroMotion(),HeroMotion(idleTime:2.1)]+(0..<16).map({HeroMotion.running(Double($0)/16)}) {
                 let pose=HeroPose(job:1,motion:m,tier:tier)
+                precondition(pose.palm.x>10 && pose.weaponTip.x>65)
+                precondition(pose.frontArm.joint.x>pose.frontArm.start.x-1)
                 let a=pose.weaponAngle-layout.axis,dx=unit*sin(a),dy=unit*cos(a)
                 for y in 0..<texture.height {
                     let row=y*texture.bytesPerRow
-                    let base=pose.palm.y+(Double(texture.height-y)-0.5-layout.center.y)*dy
+                    let base=pose.palm.y+(Double(texture.height-y)-0.5-layout.hand.y)*dy
                     for x in 0..<texture.width where bytes[row+x*4+3]>96 {
-                        low=min(low,base+(Double(x)+0.5-layout.center.x)*dx)
+                        low=min(low,base+(Double(x)+0.5-layout.hand.x)*dx)
                     }
                 }
             }
@@ -229,13 +231,47 @@ import ImageIO
         }
         print("\(count) staff poses passed for 10 equipment tiers, normal, star and 4 boss finishes, mirrored grips and spell origins")
     }
+    static func bowHands(_ g:Game) {
+        var count=0
+        for angle in [-0.45,0,0.54] {
+            for i in 0...120 {
+                let t=Double(i)/120
+                for var motion in [HeroMotion(),HeroMotion.running(t),HeroMotion(airborne:1)] {
+                    motion.attack=t;motion.aim=angle;motion.style = .shoot
+                    let pose=HeroPose(job:2,motion:motion)
+                    precondition(pose.palm==pose.frontArm.end)
+                    if (0.16...0.405).contains(t) {
+                        precondition((pose.nock-pose.rearArm.end).length<0.001,"draw at \(t) angle \(angle)")
+                    }
+                    if t==AttackStyle.contact {
+                        precondition((pose.nock-pose.rearArm.end).length>14 && pose.arrowAlpha==0)
+                    }
+                    count+=1
+                }
+            }
+        }
+        snapshot(g,"BowHands") {
+            g.box(650,300,1300,600,0,0x394677,0x161831)
+            for row in 0..<3 {
+                var model=sample(2)
+                model.worn=[Gear(slot:0,level:1+row*40,rarity:0,star:row==2,bossID:row==1 ? 26:nil)]
+                let sign=row==1 ? -1.0:1.0
+                let angles=[0.0,0.0,0.22]
+                for (i,t) in [0.0,0.17,0.32,0.40,0.45,0.57].enumerated() {
+                    let pose=HeroMotion(attack:t,style:.shoot,aim:angles[row])
+                    g.avatar(model,108+216*Double(i),Double(2-row)*200+22,155,sign,1,pose)
+                }
+            }
+        }
+        print("\(count) bow samples passed: near hand holds riser, far hand follows nock through draw and releases at contact")
+    }
     static func gameTests() {
         let key="UpdateTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         saves.write(sample(1,3));g.play(1)
-        staffs(g)
+        staffs(g);bowHands(g)
         func press(_ action:Action) {
             g.render()
             guard let r=g.buttons.first(where:{$0.action==action})?.bounds else {fatalError("Missing \(action) on \(g.b.screen)")}

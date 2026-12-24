@@ -1,8 +1,10 @@
 # Sweet Brain Story
 
-เกมแอ็กชัน RPG มุมมองด้านข้างสำหรับ iPhone บน iOS 16 ขึ้นไป รองรับจอแนวนอนทั้งสองด้าน รุ่นพัฒนา 0.18.4 (34) ใช้ Swift, SpriteKit, Core Graphics และ AVFoundation เล่นออฟไลน์ได้
+เกมแอ็กชัน RPG มุมมองด้านข้างสำหรับ iPhone บน iOS 16 ขึ้นไป รองรับจอแนวนอนทั้งสองด้าน รุ่นพัฒนา 0.18.5 (35) ใช้ Swift, SpriteKit, Core Graphics และ AVFoundation เล่นออฟไลน์ได้
 
-คทาของนักเวทย์ทั้ง 5 ทรงมีด้ามยาวขึ้นทั้งสองด้านของมือ ตัวละครยกข้อมือให้หัวคทาพ้นพื้นขณะยืนและวิ่ง จุดกำเนิดกระสุนและแสงอยู่ที่หัวคทา รวมถึงรุ่นติดดาวและรุ่นบอส ระยะโจมตีและดาเมจยังเท่าเดิม
+คทาของนักเวทย์ทั้ง 5 ทรงใช้ท่าถือแบบดาบยาว จับใกล้โคนด้าม มืออยู่หน้าลำตัว ข้อศอกอยู่ใต้ไหล่ และปลายคทายื่นไปด้านหน้าโดยพ้นพื้นขณะยืนและวิ่ง จุดกำเนิดกระสุนและแสงอยู่ที่หัวคทา รวมถึงรุ่นติดดาวและรุ่นบอส ระยะโจมตีและดาเมจยังเท่าเดิม
+
+นักธนูใช้แขนฝั่งใกล้ผู้เล่นถือคันธนู ส่วนมืออีกข้างดึงสายพร้อมท้ายลูกธนูแล้วปล่อยเมื่อยิง การหันกลับด้านจะกลับภาพทั้งท่า
 
 ## ตั้งชื่อตัวละครและคู่มือเล่นเกม
 
@@ -250,7 +252,7 @@ Meteor Storm มีอุกกาบาตลูกเดียว เส้น
 
 โหมดลดเอฟเฟกต์จะค่อย ๆ จางภาพศัตรูโดยไม่มีท่าล้มและเอฟเฟกต์แตกกระจาย
 
-### บอสในรุ่น 0.18.4
+### บอสในรุ่น 0.18.5
 
 เลือกมอนสเตอร์ปกติที่เลเวลสูงสุดในด่านนั้นเป็นฐานเดียวกันทั้งค่าสถานะและรางวัล ด่าน 40 จึงใช้ตัวเลเวล 80 แม้ว่าตัวเลเวล 79 จะมี HP สูงกว่า
 
@@ -434,8 +436,8 @@ swiftc -swift-version 5 "${sources[@]}" Tests/FashionTests.swift -o /tmp/SweetBr
 swiftc -swift-version 5 -O "${sources[@]}" Tests/CombatPerformance.swift -o /tmp/SweetBrainPerformance
 /tmp/SweetBrainPerformance
 swiftc -swift-version 5 "${sources[@]}" Tests/Motion.swift -o /tmp/SweetBrainMotion
-/tmp/SweetBrainMotion /tmp/SweetBrainStory-Motion-0.18.4.gif --sword
-/tmp/SweetBrainMotion /tmp/SweetBrainStory-BossMotion-0.18.4.gif --boss
+/tmp/SweetBrainMotion /tmp/SweetBrainStory-Motion-0.18.5.gif --sword
+/tmp/SweetBrainMotion /tmp/SweetBrainStory-BossMotion-0.18.5.gif --boss
 ```
 
 GIF 80 เฟรมใช้ตัววาดท่าในห้องแฟชั่นบน Mac โดยชะลอให้เทียบท่าฟาดสองมือกับแทงมือเดียวทั้งสองทิศทาง ใช้คำสั่งเดียวกันโดยเอา `--sword` ออกเพื่อดูทั้งสี่อาชีพ ภาพใน Preview ที่ใช้ตรวจท่าได้แก่ Attack, Swing, Eyes, Bow และ TryStrike ส่วน Carry, Run และ Stride0 ถึง Stride2 แสดงท่ายืนและการเคลื่อนที่
