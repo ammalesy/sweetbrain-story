@@ -131,6 +131,7 @@ extension Game {
         label("AUTO",axAuto+12,474,18,auto ? navy:white,false,autoWidth-33)
         button(.toggleHunt,axAuto,474,autoWidth,57)
         buffStrip()
+        duelShortcut(inset+54,339)
         if !nearBoss {
             let mapX=mid-125.0
             box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)

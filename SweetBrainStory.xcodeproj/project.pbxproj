@@ -48,6 +48,10 @@
 		CA12550A0895AAA0BEE15151 /* Classic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA12550A0895AAA0BEE15152 /* Classic.swift */; };
 		CA13550A0895AAA0BEE16131 /* StatusPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16132 /* StatusPanel.swift */; };
 		CA13550A0895AAA0BEE17A41 /* Titles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE17A42 /* Titles.swift */; };
+		DA13550A0895AAA0BEE17A01 /* Duel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A02 /* Duel.swift */; };
+		DA13550A0895AAA0BEE17A11 /* DuelLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A12 /* DuelLink.swift */; };
+		DA13550A0895AAA0BEE17A21 /* DuelRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */; };
+		DA13550A0895AAA0BEE17A31 /* DuelUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A32 /* DuelUI.swift */; };
 		CA13550A0895AAA0BEE16121 /* ForgeArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16122 /* ForgeArt.swift */; };
 		CA13550A0895AAA0BEE16111 /* ForgeMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */; };
 		CA13550A0895AAA0BEE16101 /* Smithing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16102 /* Smithing.swift */; };
@@ -86,6 +90,10 @@
 		CA12550A0895AAA0BEE15152 /* Classic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Classic.swift; sourceTree = "<group>"; };
 		CA13550A0895AAA0BEE16132 /* StatusPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatusPanel.swift; sourceTree = "<group>"; };
 		CA13550A0895AAA0BEE17A42 /* Titles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Titles.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A02 /* Duel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Duel.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A12 /* DuelLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelLink.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelRoom.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A32 /* DuelUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelUI.swift; sourceTree = "<group>"; };
 		CA13550A0895AAA0BEE16122 /* ForgeArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeArt.swift; sourceTree = "<group>"; };
 		CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeMenu.swift; sourceTree = "<group>"; };
 		CA13550A0895AAA0BEE16102 /* Smithing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Smithing.swift; sourceTree = "<group>"; };
@@ -204,6 +212,10 @@
 				CA12550A0895AAA0BEE15152 /* Classic.swift */,
 				CA13550A0895AAA0BEE16132 /* StatusPanel.swift */,
 				CA13550A0895AAA0BEE17A42 /* Titles.swift */,
+				DA13550A0895AAA0BEE17A02 /* Duel.swift */,
+				DA13550A0895AAA0BEE17A12 /* DuelLink.swift */,
+				DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */,
+				DA13550A0895AAA0BEE17A32 /* DuelUI.swift */,
 				CA13550A0895AAA0BEE16122 /* ForgeArt.swift */,
 				CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */,
 				CA13550A0895AAA0BEE16102 /* Smithing.swift */,
@@ -337,6 +349,10 @@
 				CA12550A0895AAA0BEE15151 /* Classic.swift in Sources */,
 				CA13550A0895AAA0BEE16131 /* StatusPanel.swift in Sources */,
 				CA13550A0895AAA0BEE17A41 /* Titles.swift in Sources */,
+				DA13550A0895AAA0BEE17A01 /* Duel.swift in Sources */,
+				DA13550A0895AAA0BEE17A11 /* DuelLink.swift in Sources */,
+				DA13550A0895AAA0BEE17A21 /* DuelRoom.swift in Sources */,
+				DA13550A0895AAA0BEE17A31 /* DuelUI.swift in Sources */,
 				CA13550A0895AAA0BEE16121 /* ForgeArt.swift in Sources */,
 				CA13550A0895AAA0BEE16111 /* ForgeMenu.swift in Sources */,
 				CA13550A0895AAA0BEE16101 /* Smithing.swift in Sources */,
@@ -372,14 +388,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.19.3;
+				MARKETING_VERSION = 0.20.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;
@@ -398,14 +414,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.19.3;
+				MARKETING_VERSION = 0.20.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;

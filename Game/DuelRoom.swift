@@ -1,0 +1,175 @@
+import Foundation
+
+enum DuelCommand:Equatable {
+    case open,back,bots,choose(Int),difficulty(DuelDifficulty),fight
+    case host,search,join(String),accept,exit,cancel
+}
+
+final class DuelRoom {
+    enum Page {case lobby,bots,host,search,connecting,approve,waiting,playing,lost}
+    var page=Page.lobby
+    let local:DuelHero
+    let link=DuelLink()
+    var job=Int.random(in:0...3),difficulty=DuelDifficulty.normal
+    var guest:DuelHero?,match:DuelMatch?
+    var models=[Profile]()
+    var side=0,confirmExit=false
+    var cue:((Cue)->Void)?
+    var clock=0.0
+    private var silence=0.0,sendIn=0.0,pulse=0.0
+    private var linked=false
+    private var previous:DuelFrame?,interpolation=0.0
+    private let interval=1.0/30.0
+    private let model:Profile
+    private let send:(DuelPacket)->Void
+    init(_ p:Profile,transmit:((DuelPacket)->Void)?=nil) {
+        send=transmit ?? link.send
+        model=p;local=DuelHero(p)
+        link.connected={ [weak self] in
+            guard let self else {return}
+            self.linked=true;self.silence=0
+            if self.side==1 {self.page = .waiting;self.send(.join(self.local))}
+        }
+        link.packet={ [weak self] packet in self?.receive(packet) }
+        link.failed={ [weak self] in self?.lost() }
+    }
+    func reset(_ next:Page = .lobby) {
+        link.close();linked=false;guest=nil;match=nil;models=[];previous=nil
+        silence=0;sendIn=0;pulse=0;side=0;confirmExit=false;page=next
+    }
+    private func lost() {
+        if match?.frame.winner != nil {link.close();linked=false;return}
+        reset(.lost)
+    }
+    private func prepare(_ challenger:DuelHero,_ bot:DuelDifficulty?=nil) {
+        let opponent=challenger.model
+        models=side==0 ? [model,opponent]:[opponent,model]
+        match=side==0 ? DuelMatch(local,challenger,bot:bot):DuelMatch(challenger,local)
+        match?.cue=cue;confirmExit=false;sendIn=0;previous=nil
+    }
+    func command(_ command:DuelCommand) {
+        switch command {
+        case .open:break
+        case .back:reset()
+        case .bots:reset(.bots)
+        case .choose(let n):if Job.all.indices.contains(n) {job=n}
+        case .difficulty(let d):difficulty=d
+        case .fight:
+            reset(.playing);prepare(.bot(job,against:local),difficulty)
+        case .host:reset(.host);link.host()
+        case .search:reset(.search);side=1;link.search()
+        case .join(let code):
+            guard page == .search else {return}
+            page = .connecting;silence=0;link.join(code)
+        case .accept:
+            guard page == .approve,let guest else {return}
+            prepare(guest);page = .waiting;send(.start(local))
+        case .exit:confirmExit=true;control(.controls(0,false))
+        case .cancel:confirmExit=false
+        }
+    }
+    func receive(_ packet:DuelPacket) {
+        silence=0
+        switch packet {
+        case .join(let hero) where page == .host && side==0 && hero.valid:
+            guest=hero;page = .approve
+        case .start(let hero) where page == .waiting && side==1 && hero.valid:
+            prepare(hero);page = .playing;send(.ready)
+        case .ready where page == .waiting && side==0:
+            guard let match else {lost();return}
+            page = .playing;send(.state(match.frame))
+        case .move(let move) where page == .playing && side==0:
+            match?.input(1,move)
+        case .state(let frame) where page == .playing && side==1 && frame.valid:
+            guard let match,frame.time>=match.frame.time,match.frame.winner==nil else {return}
+            let last=match.frame
+            if last.time<0 && ceil(-last.time) != ceil(-frame.time) {cue?(frame.time>=0 ? .ultimate:.tap)}
+            if zip(last.players,frame.players).contains(where:{$0.hp>$1.hp}) {cue?(.hurt)}
+            else if zip(last.players,frame.players).contains(where:{$0.swings != $1.swings}) {cue?(.hit)}
+            previous=last;interpolation=0
+            match.frame=frame
+            if frame.winner != nil {confirmExit=false}
+        case .ping:break
+        case .leave:lost()
+        default:lost()
+        }
+    }
+    func control(_ move:DuelMove) {
+        guard page == .playing,let match,match.fighting else {return}
+        if side==0 {match.input(0,move)} else {send(.move(move))}
+    }
+    func position(_ i:Int)->Joint {
+        guard let match else {return .zero}
+        let s=match.frame.players[i],point=Joint(s.x,s.y)
+        guard side==1,let old=previous?.players[i],abs(s.x-old.x)<100 else {return point}
+        return Joint(old.x,old.y).toward(point,min(1,interpolation/interval))
+    }
+    func tick(_ dt:Double) {
+        clock+=dt;interpolation+=dt
+        if linked || page == .connecting {
+            silence+=dt;pulse+=dt
+            if silence>10 {lost();return}
+            if linked && pulse>=1 {pulse=0;send(.ping)}
+        }
+        guard page == .playing,side==0,let match,match.frame.winner==nil else {return}
+        match.tick(dt)
+        if match.frame.winner != nil {confirmExit=false}
+        guard linked else {return}
+        sendIn-=dt
+        if sendIn<=0 || match.frame.winner != nil || match.frame.time==0 {
+            send(.state(match.frame));sendIn=interval
+        }
+    }
+    func suspend() {
+        if linked || page == .connecting {lost()}
+        else if page == .host || page == .search {reset()}
+    }
+}
+
+extension Game {
+    func duelAction(_ command:DuelCommand) {
+        if command == .open {
+            guard b.screen == .field,duel==nil else {return}
+            duel=DuelRoom(p)
+            duel?.cue={ [weak self] sound in self?.b.play(sound) }
+        } else if command == .back && duel?.page == .lobby {
+            duel?.reset();duel=nil
+        } else {duel?.command(command)}
+        clear();b.play(.tap)
+    }
+    func duelControls() {
+        guard let duel,!duel.confirmExit else {return}
+        let axis=(pressed.values.contains(.walk(1)) ? 1:0)-(pressed.values.contains(.walk(-1)) ? 1:0)
+        let held=pressed.values.contains {action in
+            if case .skill(let i)=action {return duel.local.slots[i+1]==0}
+            return action == .hit && duel.local.slots[0]==0
+        }
+        duel.control(.controls(axis,held))
+    }
+    func duelTouch(_ id:Int,_ pt:CGPoint?,_ began:Bool) {
+        guard let duel else {return}
+        guard let pt else {if pressed.removeValue(forKey:id) != nil {duelControls()};return}
+        let action=buttons.reversed().first{$0.bounds.contains(pt)}?.action
+        if !began {
+            if case .walk=pressed[id] {
+                if case .walk=action {pressed[id]=action;duelControls()}
+            }
+            return
+        }
+        guard let action else {return}
+        if case .duel(let command)=action {duelAction(command);return}
+        guard duel.match?.fighting==true,!duel.confirmExit else {return}
+        pressed[id]=action
+        switch action {
+        case .walk:duelControls()
+        case .jump:duel.control(.jump)
+        case .evade:duel.control(.dash)
+        case .hit,.skill:
+            let slot:Int
+            if case .skill(let n)=action {slot=n+1} else {slot=0}
+            let code=duel.local.slots[slot]
+            if code==0 {duelControls()} else if code>0 {duel.control(.cast(code))}
+        default:break
+        }
+    }
+}

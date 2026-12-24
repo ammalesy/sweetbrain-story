@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 
 enum Action:Equatable {
+    case duel(DuelCommand)
     #if DEBUG
     case admin(AdminCommand)
     #endif
@@ -29,6 +30,7 @@ struct Button {
     let bounds:CGRect
 }
 final class Game {
+    var duel:DuelRoom?
     let saves:Saves
     var entry:NameEntry?
     var keyboardEdge=0.0
@@ -120,12 +122,19 @@ final class Game {
         warmArt?(keys)
     }
     func clear(){resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
+    func simulate(_ dt:Double) {
+        if let duel {duel.tick(dt)} else {b.tick(dt)}
+    }
     func suspend(){
+        if let duel {
+            duel.control(.controls(0,false));clear();return
+        }
         if lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
         if b.screen != .select {saves.write(p)}
         clear()
     }
     func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
+        if duel != nil {duelTouch(id,pt,began);return}
         if entry != nil || lesson != nil || lessonList {
             guard began,let pt,let action=buttons.reversed().first(where:{$0.bounds.contains(pt)})?.action else {return}
             switch action {
@@ -166,6 +175,7 @@ final class Game {
         pressed[id]=a;sync();act(a)
     }
     func sync() {
+        if duel != nil {duelControls();return}
         b.left=pressed.values.contains(.walk(-1));b.right=pressed.values.contains(.walk(1));b.held=skillPress.values.contains{$0.immediate}
     }
     func act(_ a:Action) {
@@ -177,6 +187,7 @@ final class Game {
         #if DEBUG
         case .admin(let command):adminAction(command);return
         #endif
+        case .duel(let command):duelAction(command);return
         case .smith(let action):smith(action);return
         case .titles:
             guard old == .stats,formulaPage==nil else {return}
@@ -425,6 +436,7 @@ final class Game {
     }
     func render() {
         buttons.removeAll(keepingCapacity:true);b.viewWidth=w
+        if let duel {duelPage(duel);return}
         if let entry {namePage(entry);return}
         if b.screen == .select {heroSelect();return}
         if lessonList {tutorialIndex();return}

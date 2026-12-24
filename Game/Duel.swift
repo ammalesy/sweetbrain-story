@@ -1,0 +1,325 @@
+import Foundation
+
+// Only public appearance and combat values cross the wire. Never encode Profile,
+// camera photos, inventory, progression or the player's device name.
+struct DuelHero:Codable {
+    var name:String,job:Int,level:Int,hair:Int,tone:Int
+    var costume:[Int?],weapon:Int,rarity:Int,title:String
+    var health:Double,mana:Double,power:Double,armor:Double,magicArmor:Double
+    var speed:Double,crit:Double,critFactor:Double,reduction:Double
+    var ranks:[Int],slots:[Int]
+
+    init(_ hero:Profile) {
+        var p=hero
+        // Campaign timers (including the Veil card) do not carry across modes.
+        p.cardBook?.veilTime=0
+        name=p.displayName;job=p.job;level=p.level
+        hair=p.appearance.hair;tone=p.appearance.tone
+        costume=p.looks.wearing;title=p.equippedTitle.rawValue
+        let gear=p.worn.first{$0.slot==0}
+        weapon=gear?.level ?? 0;rarity=gear?.rarity ?? 0
+        health=p.maxHP;mana=p.maxMP;power=p.strikePower
+        armor=p.defense;magicArmor=p.mdef;speed=p.speed;crit=p.crit;critFactor=p.critFactor
+        reduction=MonsterCard.reduction(p.bossRank(27))
+        ranks=p.mastery.ranks+[p.teleportRank];slots=p.mastery.slots
+    }
+    var maxHP:Double {health*10}
+    var valid:Bool {
+        guard Job.all.indices.contains(job),(1...100).contains(level),
+              NameEntry(hero:job,creating:false,text:name).clean==name,
+              Appearance.styles.indices.contains(hair),Appearance.dyes.indices.contains(tone),
+              (0...100).contains(weapon),Gear.colors.indices.contains(rarity),HeroTitle(rawValue:title) != nil,
+              costume.count==3, Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume).valid,
+              (1...1e12).contains(health),(1...30000).contains(mana),(0...1e15).contains(power),
+              (0...1999).contains(armor),(0...1999).contains(magicArmor),(1...1000).contains(speed),
+              (0...100).contains(crit),(1...3).contains(critFactor),(0...3).contains(reduction),
+              ranks.count==13,ranks.allSatisfy({(0...10).contains($0)}),ranks[12]<=5,
+              slots.count==Mastery.slotCount,slots.contains(0) else {return false}
+        let bound=slots.filter{$0 != -1}
+        return Set(bound).count==bound.count && bound.allSatisfy{
+            Skill.active($0) && ranks[$0]>0 && ($0==Skill.teleport || level>=Skill.gates[$0/3])
+        }
+    }
+    var model:Profile {
+        var p=Profile(job:job)
+        p.nickname=name;p.level=level;p.appearance=Appearance(hair:hair,tone:tone)
+        p.looks=Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume)
+        p.worn=weapon==0 ? []:[Gear(slot:0,level:weapon,rarity:rarity)]
+        return p
+    }
+    func skill(_ id:Int)->Skill {Skill(job:job,id:id,rank:max(1,ranks[id]),reduction:reduction)}
+    static func bot(_ job:Int,against player:Self)->Self {
+        var p=Profile(job:job)
+        p.level=player.level;p.recommend()
+        p.nickname=["Aster","Cleo","Vega","Orion","Iris","Pico","Rin","Mochi"].randomElement()!
+        p.appearance=Appearance(hair:Int.random(in:4..<Appearance.styles.count),tone:Int.random(in:0..<Appearance.dyes.count))
+        p.worn=[Gear(slot:0,level:player.level,rarity:Int.random(in:1...4))]
+        if p.level>=30 {
+            let set=Int.random(in:0...3)*3
+            p.looks=Wardrobe(owned:[set,set+1,set+2],wearing:[set,set+1,set+2])
+        }
+        var bot=Self(p)
+        // Match the player's progression while retaining each class's speed and range.
+        bot.health=(player.health*Double.random(in:0.94...1.06)).rounded()
+        bot.power=player.power*Double.random(in:0.93...1.07)
+        bot.armor=player.armor;bot.magicArmor=player.magicArmor
+        bot.mana=player.mana
+        var skills=[1,2]
+        if p.level>=30 {skills.append(3)}
+        if p.level>=70 {skills.append(6)}
+        if p.level>=100 {skills.remove(at:0);skills.append(9)}
+        for (i,id) in skills.enumerated() {
+            bot.slots[i+1]=id
+            bot.ranks[id]=max(1,player.ranks[id])
+        }
+        return bot
+    }
+}
+
+enum DuelMove:Codable,Equatable {
+    case controls(Int,Bool),jump,dash,cast(Int)
+}
+struct DuelFighter:Codable {
+    var x:Double,y=0.0,vy=0.0,face:Double,hp:Double,mp:Double
+    var cooldown=Array(repeating:0.0,count:13),buff=Array(repeating:0.0,count:11)
+    var swing=0.0,swingLength=0.34,attack=0.0,flinch=0.0,dodge=0.0,dash=0.0,shield=0.0,root=0.0
+    var stride=0.0,walking=false,swings=0
+    var hidden:Bool {buff[2]>0}
+    var immune:Bool {hidden || shield>0 || dodge>1.51}
+    var valid:Bool {
+        (0...DuelMatch.width).contains(x) && (0...210).contains(y) && abs(face)==1 &&
+        (0...1e13).contains(hp) && (0...30000).contains(mp) && abs(vy)<2000 &&
+        cooldown.count==13 && buff.count==11 && (cooldown+buff).allSatisfy{(0...130).contains($0)}
+        && (0.1...0.4).contains(swingLength) && [swing,attack,flinch,dodge,dash,shield,root,stride].allSatisfy{(0...4).contains($0)}
+    }
+}
+
+struct DuelEffect:Codable {
+    let side:Int,id:Int,x:Double,y:Double,targetX:Double,targetY:Double,dir:Double
+    var age=0.0,amount=0,critical=false
+    var valid:Bool {
+        (0...1).contains(side) && (-1...12).contains(id) && abs(dir)==1 &&
+        [x,y,targetX,targetY].allSatisfy{abs($0)<3000} && (0...2).contains(age) && (0...100_000_000_000_000).contains(amount)
+    }
+}
+struct DuelFrame:Codable {
+    var time = -5.0
+    var players:[DuelFighter]
+    var effects=[DuelEffect]()
+    // A simultaneous knockout is a draw.
+    var winner:Int? {
+        if players[0].hp<=0 {return players[1].hp<=0 ? 2:1}
+        return players[1].hp<=0 ? 0:nil
+    }
+    var valid:Bool {
+        (-5...1e8).contains(time) && players.count==2 && players.allSatisfy{$0.valid}
+            && effects.count<=48 && effects.allSatisfy{$0.valid}
+    }
+}
+
+enum DuelDifficulty:Int,CaseIterable {
+    case easy,normal,hard
+    var reaction:Double {[0.65,0.32,0.15][rawValue]}
+    var damage:Double {[0.62,0.88,1][rawValue]}
+}
+
+// One authority for both modes. A guest sends button states, never damage or HP.
+final class DuelMatch {
+    static let width=1080.0
+    let heroes:[DuelHero],bot:DuelDifficulty?
+    var frame:DuelFrame
+    private var axis=[0,0],held=[false,false],contacts=[0,0]
+    private var think=0.0
+    private struct Impact {
+        var cast:DuelEffect,delay:Double,scale:Double,first:Bool
+    }
+    private var hits=[Impact]()
+    var cue:((Cue)->Void)?
+    init(_ left:DuelHero,_ right:DuelHero,bot:DuelDifficulty?=nil) {
+        heroes=[left,right];self.bot=bot
+        frame=DuelFrame(players:[DuelFighter(x:238,face:1,hp:left.maxHP,mp:left.mana),
+                                 DuelFighter(x:Self.width-238,face:-1,hp:right.maxHP,mp:right.mana)])
+    }
+    var fighting:Bool {frame.time>=0 && frame.winner==nil}
+    func input(_ side:Int,_ action:DuelMove) {
+        guard fighting,(0...1).contains(side) else {return}
+        let state=frame.players[side]
+        switch action {
+        case .controls(let direction,let basic):
+            guard (-1...1).contains(direction) else {return}
+            axis[side]=direction;held[side]=basic
+            if basic {cast(side,0)}
+        case .jump:
+            guard state.y==0,state.vy==0,state.root<=0 else {return}
+            frame.players[side].vy=770;cue?(.jump)
+        case .dash:
+            guard state.dodge<=0,state.root<=0 else {return}
+            if direction(side) != 0 {frame.players[side].face=direction(side)}
+            frame.players[side].dash=0.17;frame.players[side].dodge=1.8;cue?(.jump)
+        case .cast(let id):
+            guard id>=0,heroes[side].slots.contains(id) else {return}
+            cast(side,id)
+        }
+    }
+    private func direction(_ side:Int)->Double {Double(axis[side])}
+    private func cast(_ side:Int,_ id:Int) {
+        let hero=heroes[side],skill=hero.skill(id),foe=frame.players[1-side]
+        var s=frame.players[side]
+        guard s.cooldown[id]<=0,s.mp>=Double(skill.mp),id != Skill.teleport || s.root<=0,
+              skill.buff || id==Skill.teleport || (s.swing<=0.085 && (id != 0 || s.attack<=0)) else {return}
+        if direction(side) != 0 {s.face=direction(side)}
+        else if !foe.hidden && id != Skill.teleport {s.face=foe.x>=s.x ? 1:-1}
+        s.cooldown[id]=skill.cooldown;s.mp-=Double(skill.mp)
+        let range=Job.all[hero.job].reach
+        let aimed = !foe.hidden && abs(foe.x-s.x)<=range+28 && (foe.x-s.x)*s.face>=0
+        let tx=aimed ? foe.x:(s.x+s.face*range)
+        let ty=aimed && id != 0 ? foe.y:s.y
+        let event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face)
+        frame.effects.append(event)
+        if id==Skill.teleport {
+            s.x=(s.x+s.face*Self.width*Skill.travelFraction).clamped(56,Self.width-56)
+        } else if skill.buff {
+            s.buff[id]=skill.duration
+        } else {
+            let job=Job.all[hero.job]
+            s.swingLength=id==0 ? min(0.34,job.delay):0.34
+            s.swing=s.swingLength;s.swings+=1
+            s.attack=id==0 ? job.delay:max(s.attack,0.20)
+            let pull=hero.job==1 && id==2
+            let count=pull ? 4:hero.job==3 && id==1 ? 2:skill.impactCount
+            let delay=skill.meteor || skill.wormhole ? skill.spellImpact:id==6 ? 0.35:s.swing*AttackStyle.contact
+            for n in 0..<count {
+                hits.append(Impact(cast:event,delay:delay+Double(n)*(pull ? 0.18:skill.impactInterval),
+                                   scale:skill.multiplier/Double(count),first:n==0))
+            }
+        }
+        frame.players[side]=s
+        cue?(id==0 ? .hit:id==9 ? .ultimate:.cast)
+    }
+    private func resolve(_ hit:Impact) {
+        let e=hit.cast,i=e.side,k=1-i,h=heroes[i],other=heroes[k]
+        var a=frame.players[i],target=frame.players[k]
+        if e.id==6 && h.job==0 && hit.first {a.shield=3;frame.players[i]=a}
+        guard !target.immune else {return}
+        let melee=h.job==0 || h.job==3
+        let dx=(target.x-e.x)*e.dir,dy=abs(target.y-e.y)
+        let reach=Job.all[h.job].reach
+        switch e.id {
+        case 9:guard !melee || (0...Self.width/2).contains(dx) else {return}
+        case 6:guard h.job==1 || (dx>=0 && (!melee || dy<85)) else {return}
+        case 0:guard dx>=0,dx<=reach+28,dy<=74 else {return}
+        default:
+            if melee {guard dx >= -15,dx<=reach+28,dy<113 else {return}}
+            else {guard hypot(target.x-e.targetX,target.y-e.targetY)<(h.job==1 ? 170:96) else {return}}
+        }
+        let bonus=a.buff[3]>0 ? [0.0,0,16,15][h.job]:0
+        let critical=Double.random(in:0..<100)<min(85,h.crit+bonus)
+        let defense=h.job==1 ? other.magicArmor:other.armor
+        let power=1+(a.buff[10]>0 ? [0.0,0.32,0.30,0.22][h.job]:0)+(h.job==0 && a.buff[7]>0 ? 0.2:0)
+        var protection=1.0
+        if other.job==0 {protection=(target.buff[3]>0 ? 0.76:1)*(target.buff[7]>0 ? 0.9:1)}
+        if other.job==1 && target.buff[7]>0 {protection=0.7}
+        // Keep low-level basics useful, and soften large PvE multipliers in duels.
+        let base=h.health*0.085+min(h.health*0.13,h.power*0.52)
+        let pace=e.id==0 ? Job.all[h.job].delay/0.35:1
+        let strength=base*pace*power*protection*(critical ? h.critFactor:1)/(1+defense/3200)
+        var amount=strength*hit.scale*(i==1 ? bot?.damage ?? 1:1)
+        contacts[i]+=1
+        for passive in [8,11] where h.ranks[passive]>0 && contacts[i]%(passive==8 ? 5:9)==0 {
+            amount+=strength*h.skill(passive).multiplier
+        }
+        amount=max(1,amount.rounded())
+        if a.hp>0 && h.job==0 {a.hp=min(h.maxHP,a.hp+h.health*(e.id==2 ? 0.05:e.id==9 ? 0.08:0))}
+        if a.hp>0 && h.job==3 && a.buff[10]>0 {a.hp=min(h.maxHP,a.hp+min(amount*0.04,h.health*0.005))}
+        if h.job==2 && e.id==2 {target.root=2}
+        if h.job==1 && e.id==2 {target.x+=(e.targetX-target.x)*0.3}
+        target.flinch=0.14;target.hp=max(0,target.hp-amount)
+        frame.players[i]=a;frame.players[k]=target
+        frame.effects.append(DuelEffect(side:k,id:-1,x:target.x,y:target.y,targetX:0,targetY:0,dir:e.dir,amount:Int(amount),critical:critical))
+        cue?(.hurt)
+    }
+    private func decide(_ level:DuelDifficulty) {
+        let s=frame.players[1],player=frame.players[0],hero=heroes[1]
+        held[1]=false;axis[1]=0
+        guard !player.hidden else {return}
+        let gap=abs(player.x-s.x),toward=player.x>=s.x ? 1:-1
+        let reach=Job.all[hero.job].reach
+        let near=gap<reach+12 && abs(player.y-s.y)<75
+        if gap>reach*0.8 {axis[1]=toward}
+        if level != .easy && reach>300 && gap<reach*0.43 && s.x>80 && s.x<Self.width-80 {
+            axis[1] = -toward
+        }
+        if level == .hard && player.swing>0 && s.dodge<=0 && gap<Job.all[heroes[0].job].reach+40 && Bool.random() {
+            axis[1]=toward;input(1,.dash);return
+        }
+        if level != .easy && player.y>95 && near==false && gap<reach {input(1,.jump)}
+        if s.swing>0.085 || s.dash>0 {return}
+        frame.players[1].face=Double(toward)
+        let options=hero.slots.filter { id in
+            guard id>0,s.cooldown[id]<=0,s.mp>=Double(hero.skill(id).mp) else {return false}
+            if hero.skill(id).buff {return s.buff[id]==0 && (id != 2 || gap<260)}
+            if id==9 {return reach>300 || gap<Self.width/2}
+            if id==6 {return player.y<75 || reach>300}
+            return near
+        }
+        if let id=options.randomElement(),Int.random(in:0..<100)<[18,56,93][level.rawValue] {
+            axis[1]=0;cast(1,id)
+        } else if near {
+            if level != .easy || Int.random(in:0..<5)>0 {
+                axis[1]=0;held[1]=level != .easy;cast(1,0)
+            }
+        }
+    }
+    // Dashes and jumps can cross the rival. Walking keeps the two rigs apart.
+    private func separateFighters() {
+        let a=frame.players[0],b=frame.players[1]
+        guard a.dash==0,b.dash==0,!a.hidden,!b.hidden,abs(a.y-b.y)<55,abs(a.x-b.x)<118 else {return}
+        let centre=((a.x+b.x)*0.5).clamped(115,Self.width-115)
+        let offset=a.x<=b.x ? 59.0 : -59.0
+        frame.players[0].x=centre-offset
+        frame.players[1].x=centre+offset
+    }
+    func tick(_ dt:Double) {
+        guard frame.winner==nil else {return}
+        if frame.time<0 {
+            let last=ceil(-frame.time)
+            frame.time=frame.time+dt >= -1e-9 ? 0:frame.time+dt
+            if ceil(-frame.time)<last {cue?(frame.time==0 ? .ultimate:.tap)}
+            return
+        }
+        frame.time+=dt
+        if let bot {
+            think-=dt
+            if think<=0 {decide(bot);think=bot.reaction*Double.random(in:0.84...1.16)}
+        }
+        for i in 0...1 {
+            let hero=heroes[i]
+            var s=frame.players[i]
+            func decay(_ t:Double)->Double {t<=dt+1e-9 ? 0:t-dt}
+            s.swing=decay(s.swing);s.attack=decay(s.attack);s.flinch=decay(s.flinch)
+            s.dash=decay(s.dash);s.dodge=decay(s.dodge);s.root=decay(s.root);s.shield=decay(s.shield)
+            for n in s.cooldown.indices where s.cooldown[n]>0 {s.cooldown[n]=decay(s.cooldown[n])}
+            for n in s.buff.indices where s.buff[n]>0 {s.buff[n]=decay(s.buff[n])}
+            if hero.job==0 && s.buff[10]>0 {s.hp=min(hero.maxHP,s.hp+hero.health*0.02*dt)}
+            s.mp=min(hero.mana,s.mp+dt*(hero.job==1 && s.buff[3]>0 ? 18.4:4))
+            let dx=direction(i),old=s.x
+            if s.dash==0 && s.swing==0 && dx != 0 {s.face=dx}
+            let boost=s.buff[7]>0 ? [1.0,1,1.25,1.3][hero.job]:1
+            if s.root<=0 {
+                s.x+=(s.dash>0 ? s.face*980:dx*hero.speed*boost)*dt
+                s.x=s.x.clamped(56,Self.width-56)
+            }
+            s.y=max(0,s.y+s.vy*dt);s.vy=s.y==0 ? 0:s.vy-1850*dt
+            s.walking=s.x != old && s.y==0 && s.dash==0
+            if s.walking {s.stride=(s.stride+abs(s.x-old)/108).truncatingRemainder(dividingBy:1)}
+            frame.players[i]=s
+            if held[i] && s.attack==0 {cast(i,0)}
+        }
+        separateFighters()
+        for n in frame.effects.indices {frame.effects[n].age+=dt}
+        frame.effects.removeAll{$0.age>=($0.id<0 ? 0.68:$0.id==0 ? 0.35:1.5)}
+        for n in hits.indices {hits[n].delay-=dt}
+        for hit in hits where hit.delay<=0 {resolve(hit)}
+        hits.removeAll{$0.delay<=0}
+    }
+}

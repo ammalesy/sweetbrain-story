@@ -22,6 +22,9 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
     func sceneWillResignActive(_ scene:UIScene) {
         (window?.rootViewController as? GameController)?.level.game.suspend()
     }
+    func sceneDidEnterBackground(_ scene:UIScene) {
+        (window?.rootViewController as? GameController)?.level.game.duel?.suspend()
+    }
     func sceneDidBecomeActive(_ scene:UIScene) {
         if let scene=(window?.rootViewController as? GameController)?.level {
             scene.previous=0
@@ -136,7 +139,7 @@ final class StoryScene:SKScene {
         bank+=dt
         let step=1.0/120.0
         let before=game.b.screen
-        while bank>=step {game.b.tick(step);bank-=step}
+        while bank>=step {game.simulate(step);bank-=step}
         if before != game.b.screen {game.clear();keys.removeAll()}
         let animatedFitting=game.b.screen == .bag && ((game.workshop?.mode == .forge && !game.p.reduced) || (game.dressing && game.fitting.pose != .idle))
         sk.preferredFramesPerSecond = game.b.screen == .field || game.enlargedCard != nil || animatedFitting || game.previewStart != nil ? 60:30
