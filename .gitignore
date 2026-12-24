@@ -1,0 +1,30 @@
+# macOS and local Xcode state
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+build/
+*.xcarchive
+*.xcresult
+*.dSYM/
+*.dSYM.zip
+*.ipa
+*.app/
+
+# Signing credentials and machine-local settings
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.pem
+*.key
+*.cer
+.env
+.env.*
+*.local.xcconfig
+
+# Generated test output. Keep the directory available for image writers.
+/Preview/*
+!/Preview/.gitkeep
+/Tests/Results.txt
