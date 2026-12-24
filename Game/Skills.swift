@@ -71,19 +71,29 @@ struct Skill {
     static func active(_ id:Int)->Bool { (0...teleport).contains(id) && ![4,5,8,11].contains(id) }
     let job,id,rank:Int
     var active:Bool {Self.active(id)}
-    var buff:Bool {[3,7,10].contains(id) || (job==3 && id==2)}
+    private var vanish:Bool {job==3 && id==2}
+    var buff:Bool {[3,7,10].contains(id) || vanish}
     var auto:Bool {id==8 || id==11}
     var type:String {id==Self.teleport ? "Card • Movement":auto ? "Passive • Auto Spell":!active ? "Passive":buff ? "Active • Buff":"Active • ATK"}
     var mp:Int {id==Self.teleport ? 0:[0,10,18,17,0,0,24,23,0,36,29,0][id]}
     var reduction=0.0
-    var cooldown:Double {
-        if id==Self.teleport {return max(0,Self.teleportDelay(rank)-reduction)}
-        let original:Double=job==3 && id==2 ? 15:[0,2.6,5.8,18,0,0,7.5,23,0,13,30,0][id]
-        return max(0,original-reduction)
+    private var baseCooldown:Double {
+        if buff {return vanish ? 15:60}
+        switch id {
+        case 1:return 2.6
+        case 2:return 5.8
+        case 6:return 7.5
+        case 9:return 13
+        case Self.teleport:return Self.teleportDelay(rank)
+        default:return 0
+        }
     }
+    var cooldown:Double {max(0,baseCooldown-reduction)}
     var duration:Double {
-        if job==3 && id==2 {return 1.1+0.15*Double(rank)}
-        return [3:7.0,7:8,10:9][id,default:0]+Double(rank)*0.32
+        guard buff else {return 0}
+        // Rank one gets the full base duration. Each upgrade keeps its old increment.
+        let upgrades=Double(max(0,rank-1))
+        return vanish ? 10+0.15*upgrades:120+0.32*upgrades
     }
     var name:String { id==Self.teleport ? "Teleport":Self.names[job][id] }
     var color:Int { id==Self.teleport ? 0x68ffef:[0xffb36a,0x69d9fa,0xd293ff,0xffcc70][id/3] }
@@ -117,7 +127,7 @@ struct Skill {
             return String(format:"%d HIT รวม %g%% ATK  •  %d MP  •  รอ %g วิ",impactCount,multiplier*100,mp,cooldown)
         }
         if auto {return "ทุก \(id==8 ? 5:9) ครั้งที่โจมตีถูก • \(Int((multiplier*100).rounded()))% ATK"}
-        if buff {return String(format:"นาน %.1f วิ   •   %d MP   •   รอ %g วิ",duration,mp,cooldown)}
+        if buff {return String(format:"นาน %g วิ   •   %d MP   •   รอ %g วิ",duration,mp,cooldown)}
         if !active {return "\(id==4 ? "พลังเสริม":"ความเชี่ยวชาญ")   +\(rank*(id==4 ? [2,3,2,1][job]:[2,2,1,2][job]))%"}
         return String(format:"%.0f%% ATK   •   %d MP   •   รอ %g วิ",multiplier*100,mp,cooldown)
     }

@@ -31,9 +31,11 @@ extension Game {
         func badge(_ code:Int,_ duration:Double) {
             if code==25 || code==28 {cardPortrait(code,x,y,40)}
             else {art("skill\(p.skill(code==12 ? 6:code).icon)",x,y,43)}
-            box(x+12,y-14,35,21,8,0x19223c,0x0c132b,0x7182a8)
+            let seconds=Int(ceil(duration-1e-9))
+            let width=seconds>=100 ? 41.0:35.0
+            box(x+12,y-14,width,21,8,0x19223c,0x0c132b,0x7182a8)
             let waiting=(code==28 && !p.veiled) || (code==25 && (p.book.healing?.remaining ?? 0)<=1e-9)
-            label("\(Int(ceil(duration-1e-9)))",x+12,y-14,15,waiting ? pale:gold,true)
+            label("\(seconds)",x+12,y-14,15,waiting ? pale:gold,true,width-3)
             button(.inspectBuff(code),x,y,53,54)
             x+=55
         }

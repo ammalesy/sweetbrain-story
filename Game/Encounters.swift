@@ -141,7 +141,7 @@ extension Battle {
         if p.job==0 && buffs[10]>0 {hp=min(p.maxHP,hp+min(dt,buffs[10])*p.maxHP*0.02)}
         if p.job==1 && buffs[3]>0 {mp=min(p.maxMP,mp+18.4*min(dt,buffs[3]))}
         for i in cooldowns.indices {
-            if buffs[i]>0 {buffs[i]=max(0,buffs[i]-dt)}
+            if buffs[i]>0 {buffs[i]=buffs[i]<=dt+1e-9 ? 0:buffs[i]-dt}
             if cooldowns[i]>0 {cooldowns[i]=cooldowns[i]<=dt+1e-9 ? 0:cooldowns[i]-dt}
         }
         shield=max(0,shield-dt)

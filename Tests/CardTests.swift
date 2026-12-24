@@ -564,7 +564,11 @@ import ImageIO
         down(.skill(1));b.tick(0.41);snapshot(game,"SkillHold")
         precondition(game.heldSkill==9 && b.mp==mp)
         game.touch(1,nil);precondition(b.mp==mp && b.cooldowns[9]==0)
-        tap(.skill(0));precondition(b.buffs[3]>0)
+        // AUTO may already have cast Iron Oath before Oni Kagan was equipped.
+        // Exercise a fresh manual cast with the current cooldown reduction.
+        b.timers(b.remaining(3))
+        tap(.skill(0))
+        precondition(b.buffs[3]==120 && b.cooldowns[3]==58)
         tap(.inspectBuff(3));snapshot(game,"BuffInfo")
         precondition(game.inspectID==3)
         tap(.inspectBuff(28));snapshot(game,"Veil")

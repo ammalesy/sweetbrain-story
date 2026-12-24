@@ -10,8 +10,60 @@ import ImageIO
         hero.mastery.assign(6,slot:0)
         return hero
     }
+    static func buffTimings() {
+        for job in 0...3 {
+            let ids=job==3 ? [2,3,7,10]:[3,7,10]
+            precondition((0..<12).filter{hero(job).skill($0).buff}==ids)
+            for id in ids {
+                let vanish=id==2
+                let duration=vanish ? 10.0:120.0,delay=vanish ? 15.0:60.0
+                var p=hero(job)
+                for rank in 1...10 {
+                    p.mastery.learn(id,base:100)
+                    let skill=p.skill(id)
+                    precondition(skill.rank==rank && skill.cooldown==delay)
+                    precondition(abs(skill.duration-duration-Double(rank-1)*(vanish ? 0.15:0.32))<1e-9)
+                    let b=Battle(p,seed:42)
+                    b.cast(id)
+                    precondition(b.buffs[id]==skill.duration && b.remaining(id)==delay)
+                    b.screen = .pause;b.tick(2);b.screen = .field
+                    precondition(b.buffs[id]==skill.duration && b.remaining(id)==delay)
+                    b.timers(skill.duration-0.01)
+                    precondition(b.buffs[id]>0 && b.concealed==vanish)
+                    b.timers(0.01)
+                    precondition(b.buffs[id]==0 && !b.concealed)
+                }
+                p.book.collect(27,60);p.book.toggle(27)
+                precondition(p.skill(id).cooldown==delay-1)
+                var first=hero(job)
+                first.mastery.learn(id,base:100)
+                let b=Battle(first,seed:8)
+                b.cast(id);b.timers(delay-0.01)
+                let mp=b.mp
+                b.cast(id);precondition(b.mp==mp && b.remaining(id)>0)
+                b.timers(0.01);b.cast(id)
+                precondition(b.mp==mp-Double(first.skill(id).mp) && b.buffs[id]==duration)
+            }
+        }
+        // An available button must not cause AUTO to refresh a live buff.
+        var p=hero(0);p.mastery.learn(3,base:100);p.mastery.slots=[0,3,-1,-1,-1]
+        let b=Battle(p,seed:7)
+        let target=Foe(0,85,b.x+55,0,0)
+        b.enemies=[target];b.toggleHunt();b.hunter.target=target
+        b.cast(3)
+        for _ in 0..<7200 {b.timers(1.0/120)}
+        let mp=b.mp
+        b.autoAttack()
+        precondition(b.mp==mp && b.cooldowns[3]==0 && abs(b.buffs[3]-60)<1e-8)
+        for _ in 0..<7200 {b.timers(1.0/120)}
+        precondition(b.buffs[3]==0)
+        b.swing=0;b.attack=0;b.autoAttack()
+        precondition(b.mp<mp && b.buffs[3]==120 && b.cooldowns[3]==60)
+        print("12 buffs and Vanish at all ranks, pause, recast, cooldown card and AUTO renewal passed")
+    }
     static func main() {
         setbuf(stdout,nil)
+        buffTimings()
         for j in 0...3 {
             for direction in [-1.0,1.0] {
                 let b=Battle(hero(j),seed:1)
