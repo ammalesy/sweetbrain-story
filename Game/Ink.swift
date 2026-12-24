@@ -110,6 +110,7 @@ final class Paint {
             guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {
                 fatalError("Missing game texture \(name)")
             }
+            if let staff=WeaponMount.Staff.design(name) {return staff.elongated(im)}
             return im
         case .bow(let asset):
             // Gear thumbnails retain the original chord. Only the character's

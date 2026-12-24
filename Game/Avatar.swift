@@ -83,11 +83,34 @@ struct WeaponMount {
         let vector=Joint(tx-x,y-ty)
         return Self(height:height,gripX:x/w,gripY:1-y/h,axis:vector.angle,reach:vector.length*height/h,widthFactor:1)
     }
-    private static let staffs=[
-        mount(61,164,163,43,121,123,42),mount(61,150,164,39,121,116,40),
-        mount(61,155,164,38,124,116,38),mount(61,155,164,41,120,103,55),
-        mount(61,157,164,40,123,119,38)
-    ]
+    // The handle grows on both sides of the palm. All transforms use this
+    // same native-pixel geometry, including muzzle origins and attack trails.
+    struct Staff {
+        let source,grip,focus:Joint
+        static let extra=68.0
+        init(_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double) {
+            source=Joint(w,h);grip=Joint(x,h-y);focus=Joint(tx,h-ty)
+        }
+        var axis:Double {(focus-grip).angle}
+        var extensionVector:Joint {Joint(Self.extra,0).rotated(axis)}
+        var size:Joint {Joint(ceil(source.x+extensionVector.x),ceil(source.y+extensionVector.y))}
+        var center:Joint {grip+extensionVector*0.5}
+        var mount:WeaponMount {
+            let scale=61/source.y
+            return WeaponMount(height:size.y*scale,gripX:center.x/size.x,gripY:center.y/size.y,
+                               axis:axis,reach:((focus-grip).length+Self.extra*0.5)*scale,widthFactor:1)
+        }
+        static let designs=[
+            Staff(164,163,43,121,123,42),Staff(150,164,39,121,116,40),
+            Staff(155,164,38,124,116,38),Staff(155,164,41,120,103,55),
+            Staff(157,164,40,123,119,38)
+        ]
+        static func design(_ name:String)->Self? {
+            guard name.hasPrefix("arms"),let i=Int(name.dropFirst(4)),designs.indices.contains(i) else {return nil}
+            return designs[i]
+        }
+    }
+    private static let staffs=Staff.designs.map(\.mount)
     private static let knives=[
         mount(39,159,164,33,131,157,2),mount(39,159,164,32,132,157,2),
         mount(39,160,164,31,130,158,2),mount(39,156,164,32,130,154,2),
@@ -187,8 +210,11 @@ struct HeroPose {
         let front=hips+Joint(-4.6,19.6).rotated(bodyLean)
         let rear=hips+Joint(6,19).rotated(bodyLean)
         let pump=cos(step+0.24)*run
-        let carried=Joint(-9.6,-29.6).toward(Joint(-8+8*pump,-26.5+1.8*abs(pump)),run)
-            .toward(Joint(-11,-21),air)
+        // Lift the longer staff at the elbow while keeping the same carry
+        // angle. The attack poses still use the original strike and wind-up.
+        let liftStaff=job==1 ? 15.0:0
+        let carried=Joint(-9.6,-29.6+liftStaff).toward(Joint(-8+8*pump,-26.5+1.8*abs(pump)+liftStaff*0.75),run)
+            .toward(Joint(-11,-21+liftStaff*0.4),air)
         let balance=job==0 ? Joint(11-8*pump,-22+10*abs(pump)):Joint(9-23*pump,-25+8*abs(pump))
         let grip=Joint(10-7*pump,-26+2*abs(pump))
         let guardHand=job==3 ? grip:balance

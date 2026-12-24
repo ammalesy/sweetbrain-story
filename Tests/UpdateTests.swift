@@ -152,12 +152,90 @@ import ImageIO
         let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
         CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
     }
+    static func staffs(_ g:Game) {
+        let measurements=WeaponMount.Staff.designs
+        let poses:[HeroMotion]=[HeroMotion(),.running(0.35),HeroMotion(airborne:1),
+                               HeroMotion(attack:0.45,style:.thrust),HeroMotion(attack:0.565,style:.slash)]
+        var model=sample(1)
+        var count=0
+        for tier in 0..<10 {
+            let layout=measurements[tier/2],mount=WeaponMount.resolve(1,tier)
+            let unit=61/layout.source.y
+            let raw=(layout.focus-layout.grip).length*unit
+            precondition(mount.reach>raw*1.25)
+            let focus=layout.focus+layout.extensionVector
+            let tip=Joint((focus.x/layout.size.x-mount.gripX)*layout.size.x*unit,
+                          (focus.y/layout.size.y-mount.gripY)*mount.height)
+            let name="arms\(tier/2)"
+            // Check the silhouette, not just the centre of the spell focus.
+            let texture=g.paint.fetch(.art(name))
+            let data=texture.dataProvider!.data!
+            let bytes=CFDataGetBytePtr(data)!
+            var low=Double.infinity
+            for m in [HeroMotion(),HeroMotion(idleTime:2.1)]+(0..<16).map({HeroMotion.running(Double($0)/16)}) {
+                let pose=HeroPose(job:1,motion:m,tier:tier)
+                let a=pose.weaponAngle-layout.axis,dx=unit*sin(a),dy=unit*cos(a)
+                for y in 0..<texture.height {
+                    let row=y*texture.bytesPerRow
+                    let base=pose.palm.y+(Double(texture.height-y)-0.5-layout.center.y)*dy
+                    for x in 0..<texture.width where bytes[row+x*4+3]>96 {
+                        low=min(low,base+(Double(x)+0.5-layout.center.x)*dx)
+                    }
+                }
+            }
+            precondition(low>0,"\(name) clips the ground by \(-low) points")
+            for boss in [nil,25,26,27,28] as [Int?] {
+                for star in [false,true] {
+                    let item=Gear(slot:0,level:1+tier*10,rarity:0,star:star,bossID:boss)
+                    let key=item.texture(name)
+                    let im=g.paint.fetch(key)
+                    precondition(Double(im.width)==layout.size.x && Double(im.height)==layout.size.y)
+                    model.worn=[item]
+                    for motion in poses {
+                        let pose=HeroPose(job:1,motion:motion,tier:tier)
+                        for sign in [-1.0,1] {
+                            var found=0
+                            g.draw={ink,_,rect,rotation,_,flip,_ in
+                                guard ink==key else {return}
+                                let grip=Joint(sign*(mount.gripX-0.5)*rect.width,(mount.gripY-0.5)*rect.height)
+                                let wrist=Joint(rect.midX,rect.midY)+grip.rotated(rotation)
+                                let gem=wrist+Joint(sign*tip.x,tip.y).rotated(rotation)
+                                precondition(flip==(sign<0) && abs(rect.height-mount.height)<0.001)
+                                precondition((wrist-Joint(400+sign*pose.palm.x,100+pose.palm.y)).length<0.001)
+                                precondition((gem-Joint(400+sign*pose.weaponTip.x,100+pose.weaponTip.y)).length<0.001)
+                                found+=1
+                            }
+                            g.avatar(model,400,100,100,sign,1,motion)
+                            g.draw=nil
+                            precondition(found==1);count+=1
+                        }
+                    }
+                }
+            }
+        }
+        snapshot(g,"StaffLengths") {
+            g.box(650,300,1300,600,0,0x394677,0x161831)
+            for (index,motion) in poses.enumerated() {
+                let y=Double(4-index)*120+14
+                g.box(650,y-2,1290,2,0,0x7684ad,0x7684ad)
+                for i in 0..<5 {
+                    let item=Gear(slot:0,level:i*20+1,rarity:0,star:index==1 || index==4,bossID:index>=3 ? 25+i%4:nil)
+                    model.worn=[item]
+                    let x=Double(i)*256+65
+                    g.avatar(model,x,y,98,1,1,motion)
+                    g.picture(item,x+153,y+54,76)
+                }
+            }
+        }
+        print("\(count) staff poses passed for 10 equipment tiers, normal, star and 4 boss finishes, mirrored grips and spell origins")
+    }
     static func gameTests() {
         let key="UpdateTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         saves.write(sample(1,3));g.play(1)
+        staffs(g)
         func press(_ action:Action) {
             g.render()
             guard let r=g.buttons.first(where:{$0.action==action})?.bounds else {fatalError("Missing \(action) on \(g.b.screen)")}

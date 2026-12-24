@@ -7,6 +7,34 @@ extension Gear {
         return bow.map{Ink.bow($0)} ?? .art(art)
     }
 }
+extension WeaponMount.Staff {
+    // Stretch only a narrow section of the shaft in its own coordinate
+    // system. Neither the focus nor the pommel is scaled. Paint caches the
+    // result once per design, before star and boss finishes are applied.
+    func elongated(_ image:CGImage)->CGImage {
+        let bounds=CGRect(x:0,y:0,width:source.x,height:source.y)
+        let half=6.0,split=half+Self.extra/2,span=source.length+Self.extra
+        return canvas(size.x,size.y,1) {ctx,_ in
+            ctx.translateBy(x:center.x,y:center.y)
+            ctx.rotate(by:axis)
+            func slice(_ lo:Double,_ hi:Double,_ offset:Double,_ scale:Double) {
+                ctx.saveGState()
+                ctx.clip(to:CGRect(x:lo,y:-span,width:hi-lo,height:2*span))
+                ctx.translateBy(x:offset,y:0)
+                ctx.scaleBy(x:scale,y:1)
+                ctx.rotate(by:-axis)
+                ctx.translateBy(x:-grip.x,y:-grip.y)
+                ctx.draw(image,in:bounds)
+                ctx.restoreGState()
+            }
+            // Overlap by one pixel so diagonal seams cannot leak light.
+            slice(-split-1,split+1,0,split/half)
+            slice(-span,-split,-Self.extra/2,1)
+            slice(split,span,Self.extra/2,1)
+        }
+    }
+}
+
 extension Paint {
     // The original alpha and anchor are shared by the inventory, grip and
     // combat sprites. A separate finish for each boss adds engraved facets.
@@ -33,7 +61,9 @@ extension Paint {
             if family>0 {
                 let blade=name.hasPrefix("sword")
                 let cx=b.midX,cy=blade ? b.height*0.36:b.midY
-                let r=min(b.width,b.height)*(blade ? 0.16:0.105)
+                let staff=WeaponMount.Staff.design(name)
+                let span=staff.map{min($0.source.x,$0.source.y)} ?? min(b.width,b.height)
+                let r=span*(blade ? 0.16:0.105)
                 g.translateBy(x:cx,y:cy)
                 g.setLineWidth(1.4);g.setStrokeColor(rgb(0x3e2448))
                 g.saveGState()

@@ -700,7 +700,8 @@ extension Checks {
             let idle=HeroPose(job:job,motion:HeroMotion())
             close(idle.weaponAngle*180/Double.pi,-22)
             let hand=idle.frontArm.end
-            precondition(hand.x < -10 && (22...27).contains(hand.y))
+            let restHeight=job==1 ? 39.0...41.0:22.0...27.0
+            precondition(hand.x < -10 && restHeight.contains(hand.y))
             precondition(idle.weaponTip.x>idle.palm.x && idle.weaponTip.y<idle.palm.y)
             for style in styles[job] {
                 var last=Double.infinity
