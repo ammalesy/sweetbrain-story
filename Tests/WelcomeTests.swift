@@ -17,6 +17,32 @@ import CoreGraphics
         let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
         CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
     }
+    static func nameplatePositions(_ game:Game) {
+        let b=game.b
+        let initial=(b.x,b.y,b.cam,b.camY,b.gates)
+        defer {(b.x,b.y,b.cam,b.camY,b.gates)=initial;game.draw=nil}
+        let title=game.tr("title."+game.p.equippedTitle.rawValue)
+        b.cam=250
+        b.gates=[Gate(to:2,foot:Joint(b.cam+game.mid,0))]
+        for x in [game.inset+46,game.inset+155,game.inset+289,game.inset+291,game.mid,game.right-69] {
+            b.x=b.cam+x
+            for height in [0.0,210.0] {
+                b.y=height;b.camY=height/2
+                var namePoint:CGPoint?,titlePoint:CGPoint?
+                game.draw={ink,_,frame,_,_,_,_ in
+                    guard case .label(let text,_,_,_)=ink else {return}
+                    let center=CGPoint(x:frame.midX,y:frame.midY)
+                    if text==game.p.displayName {namePoint=center}
+                    if text==title {titlePoint=center}
+                }
+                game.render()
+                let feet=145+b.y-b.camY
+                precondition(namePoint==CGPoint(x:x,y:feet-16))
+                precondition(titlePoint==CGPoint(x:x,y:feet-44+0.5))
+            }
+        }
+        print("Name and title stay below the feet across movement, warp and combat controls")
+    }
     static func titles() {
         let suite="HeroTitles."+UUID().uuidString,d=UserDefaults(suiteName:suite)!
         defer {d.removePersistentDomain(forName:suite)}
@@ -42,6 +68,7 @@ import CoreGraphics
             game.touch(1,nil)
         }
         game.b.enemies=[];game.b.inv=0
+        nameplatePositions(game)
         snapshot(game,"SpawnTitle")
         game.b.x=420
         snapshot(game,"HeadAndTitle")

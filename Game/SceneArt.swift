@@ -161,18 +161,11 @@ extension Game {
         if !b.concealed,!p.veiled {
             let name=p.displayName
             let width=min(184,Double(paint.fetch(.label(name,16,white,true)).width)*0.5+20)
-            // Keep both lines together and clear of the movement pad at spawn,
-            // the warp button and the combat controls on the right.
-            let pad=px<inset+290 || px>right-415
-            let warp=abs(px-mid)<190 && b.nearGate != nil
-            let above=(pad && py<bottom+264) || (warp && py<bottom+167)
-            let nameY=above ? min(436,py+HeroPose.height+75):py-16
-            let margin=max(84,width/2+3)
-            var nameX=px.clamped(inset+margin,right-margin)
-            if nameX>right-286 && nameY<bottom+392 {nameX=right-286}
-            box(nameX,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
-            label(name,nameX,nameY,16,white,true,width-12)
-            titlePlate(p.equippedTitle,nameX,nameY-28,151,25)
+            // Both plates follow the feet, even beneath the HUD controls.
+            let nameY=py-16
+            box(px,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
+            label(name,px,nameY,16,white,true,width-12)
+            titlePlate(p.equippedTitle,px,nameY-28,151,25)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
         for shot in b.bullets where shot.delay<=0 {
