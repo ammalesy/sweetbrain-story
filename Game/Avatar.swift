@@ -66,6 +66,7 @@ struct Bow {
         Bow(asset:9,lower:Joint(56,18),upper:Joint(149,143))
     ]
     static let height=57.0, depth=18.0, arrow=49.0, arrowRest=5.4
+    static let carryDrop=7.0 * Double.pi / 180
     var halfSpan:Double {(upper-lower).length*0.5*Self.height/164}
     var axis:Double {Double.pi/2-(upper-lower).angle}
     var grip:Joint {(lower+upper)*0.5+Joint(-Self.depth*164/Self.height,0).rotated(-axis)}
@@ -159,7 +160,7 @@ struct HeroPose {
     let nock:Joint,arrowAlpha,thrustLight:Double
     static let height=Gait.heroHeight
     let mount:WeaponMount
-    var rearActive:Bool {style == .farCut}
+    var rearActive:Bool {style == .farCut || drawing}
     var palm:Joint {rearActive ? rearArm.end:frontArm.end}
     var weaponTip:Joint {
         if style == .shoot {return nock+Joint(Bow.arrow,0).rotated(weaponAngle)}
@@ -181,8 +182,9 @@ struct HeroPose {
         // The long sword and staff share the entire pose, including the
         // carry angle. WeaponMount compensates for each sprite's native axis.
         let longGrip=job==0 || job==1
-        let carry=AttackStyle.rest+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
         let cut=action.isCut,stab=action == .thrust,bow=action == .shoot
+        let carry=AttackStyle.rest+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
+            - (bow ? Bow.carryDrop*(1-air):0)
         let far=action == .farCut
         let wind=eased(t,0,0.20)
         let drive=cut ? eased(t,0.27,Cut.bottom):eased(t,0.23,AttackStyle.contact)
@@ -211,12 +213,11 @@ struct HeroPose {
             return Chain(hips+Joint(sign*5,0),target,16.9,16.7,1)
         }
         frontLeg=leg(-1);rearLeg=leg(1)
-        // Turn the lead shoulder forward as the bow rises, so the upper
-        // limb clears the face without lengthening either arm.
-        let front=hips+Joint(bow ? 2.4*ready:-4.6,19.6).rotated(bodyLean)
-        // The drawing shoulder rises slightly, keeping the wrist outside
-        // the arm's minimum reach even while aiming up and running.
-        let rear=hips+Joint(6,19+(bow ? (1.5+Bow.arrowRest)*ready:0)).rotated(bodyLean)
+        // As the near hand draws, lift its shoulder so the elbow can
+        // travel back past the cheek without folding through the wrist.
+        let frontOffset=bow ? Joint(-3.2*ready,19.6+6.9*ready):Joint(-4.6,19.6)
+        let front=hips+frontOffset.rotated(bodyLean)
+        let rear=hips+Joint(6,19).rotated(bodyLean)
         let pump=cos(step+0.24)*run
         let carried=Joint(-9.6,-29.6).toward(Joint(-8+8*pump,-26.5+1.8*abs(pump)),run)
             .toward(Joint(-11,-21),air)
@@ -230,29 +231,29 @@ struct HeroPose {
         guardAngle=carry+(far ? -0.15:0.25)*ready
         let supportWeight=longGrip && cut ? SwordGrip.support(t):0
         braced=supportWeight>0.5
-        drawing=bow && t>=0.10 && t<0.68
+        drawing=bow && ready>=0.5
         if bow {
-            // The near hand grips the riser. The far hand pulls the nock
-            // back, then follows through as the string springs forward.
             let aim=m.aim.clamped(-0.45,0.54)
             let a=carry+(aim-carry)*ready
             weaponAngle=a
-            let press=Joint(28.8,0).rotated(aim)+Joint(0,-5.4)
-            let hold=Joint(25-1.8*pump,-16.7+1.2*abs(pump))
-            let arm=Chain(front,front+hold.toward(press,ready),14.6,17,-1)
-            frontArm=arm
-            // Nock above the gripping fingers so the arrow rides on the
-            // bow shelf, clear of the lead forearm, including tilted shots.
-            let line=arm.end+Joint(-Bow.depth,Bow.arrowRest*ready).rotated(a)
+            // Both hands pass through the same reachable grip halfway
+            // through the lift. Recovery follows the same path in reverse.
+            let meet=hips+Joint(20,5.5).rotated(bodyLean)
+            let take=eased(ready,0,0.5),lift=eased(ready,0.5,1)
+            let hold=front+Joint(25-1.8*pump,-16.7+1.2*abs(pump))
+            let loose=rear+Joint(-19+4*pump,-20+2*abs(pump))
+            let press=rear+Joint(28.6,0).rotated(aim)-Joint(0,Bow.arrowRest)
+            let carrier=Chain(rear,loose.toward(meet,take).toward(press,lift),14.6,17,-1)
+            rearArm=carrier
+            let nearGrip=hold.toward(meet,take)
+            let riser=drawing ? carrier.end:nearGrip
+            // The shelf, arrow and string use the same grip as the sprite.
+            let line=riser+Joint(-Bow.depth,Bow.arrowRest*ready).rotated(a)
             let draw=eased(t,0.16,0.395)
             let tension=draw*(1-eased(t,0.405,AttackStyle.contact))
             nock=line-Joint(17*tension,0).rotated(a)
-            let fingers=line-Joint(17*draw+6*eased(t,0.425,0.54),0).rotated(a)
-            // Let the free hand trail the hip between shots. Keeping it
-            // on the far side clears the inside of the bow on every stride.
-            let loose=Joint(-19+4*pump,-20+2*abs(pump))
-            let attached=eased(t,0,0.16)-recover
-            rearArm=Chain(rear,(rear+loose).toward(fingers,attached),14.6,17,-1)
+            let fingers=line-Joint(17*draw,0).rotated(a)-Joint(6,1)*eased(t,0.425,0.54)
+            frontArm=Chain(front,nearGrip.toward(fingers,eased(ready,0.5,0.89)),14.6,17,-1)
         } else if stab {
             nock = .zero
             weaponAngle=carry*(1-ready)
@@ -322,39 +323,28 @@ extension Game {
             let cuff=clothes.map{$0+"glove"} ?? base+"3"
             r.layer(outfit.limb(cuff),bone.end,24.4,bone.lowerTurn,clothes==nil ? 0.55:0.6,0.165)
         }
+        func weaponGlow(_ item:Gear,_ center:Joint,_ turn:Double,_ size:Double) {
+            guard (item.starred || item.royal) && !model.reduced else {return}
+            let spot=r.point(center)
+            let glow=item.royal ? Wardrobe.colors[(item.bossID ?? 25)-25]:0x52dcff
+            light("haze",glow,spot.x,spot.y,h*size,opacity*(item.starred ? 0.48:0.25),dir*turn,0.39)
+        }
         func arm(_ bone:Chain,_ near:Bool) {
             let sleeve=clothes.map{$0+"sleeve"} ?? base+"2"
             r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79)
-            if let g=weapon,(g.starred || g.royal),(near || job==3),!model.reduced {
-                let center=job==2 ? bone.end:bone.end+Joint(pose.mount.reach*0.57,0).rotated(pose.angle(near:near))
-                let spot=r.point(center)
-                let glow=g.royal ? Wardrobe.colors[(g.bossID ?? 25)-25]:0x52dcff
-                light("haze",glow,spot.x,spot.y,h*(job==2 ? 0.7:pose.mount.reach/86),opacity*(g.starred ? 0.48:0.25),dir*(job==2 ? .pi/2:pose.angle(near:near)),0.39)
-            }
-            if let g=weapon,job==2 && near {
-                let bow=Bow.types[g.set/2]
-                let k=g.texture("arms\(bow.asset)",bow.asset),im=paint.fetch(k)
-                let a=pose.weaponAngle
-                r.layer(k,bone.end,Bow.height,a-bow.axis,bow.grip.x/Double(im.width),bow.grip.y/164,1,true)
-                if pose.arrowAlpha>0 {
-                    let tip=r.point(pose.weaponTip)
-                    let center=r.point((pose.nock+pose.weaponTip)*0.5)
-                    let length=Bow.arrow*r.scale
-                    send(.shaft,center.x,center.y,length,length*0.16,opacity*pose.arrowAlpha,dir*pose.weaponAngle,dir<0)
-                    light("star",accent,tip.x,tip.y,h*0.17,opacity*pose.arrowAlpha)
-                }
-            } else if let g=weapon,job != 2 && (near || job==3) {
+            if let g=weapon,job != 2 && (near || job==3) {
                 let angle=pose.angle(near:near)
+                let center=bone.end+Joint(pose.mount.reach*0.57,0).rotated(angle)
+                weaponGlow(g,center,angle,pose.mount.reach/86)
                 if job==0 && g.rarity>=2 && !model.reduced {
                     let tip=r.point(pose.weaponTip),palm=r.point(bone.end)
                     light("haze",g.color,(tip.x+palm.x)/2,(tip.y+palm.y)/2,h*0.88,0.37*opacity,dir*angle,0.34)
                 }
                 pose.mount.draw(r,job,g,bone.end,angle)
             }
-            // Draw each glove once. Only the offhand crossing the torso
-            // to grasp a string or pommel changes depth.
+            // Keep the free glove behind the torso until it takes
+            // the bow or braces the pommel.
             if near {
-                if pose.drawing {glove(pose.rearArm)}
                 glove(bone)
                 if pose.braced {glove(pose.rearArm)}
             } else if !pose.braced && !pose.drawing {
@@ -383,8 +373,8 @@ extension Game {
             let gem=r.point(pose.torso+Joint(6,0).rotated(pose.lean))
             light("star",outfit.tier==3 ? outfit.metal:outfit.hue,gem.x,gem.y,h*(outfit.tier==3 ? 0.27:0.16),opacity*0.72,b.clock*0.7)
         }
-        // The string passes behind the bow arm. While shooting, bring
-        // the nocked arrow above the sleeve and below both sets of fingers.
+        // The riser and its glow follow the holding wrist. During a shot,
+        // the far glove wraps the riser beneath the near drawing arm.
         if job==2 {
             if let g=weapon {
                 let bow=Bow.types[g.set/2]
@@ -392,7 +382,19 @@ extension Game {
                     let end=pose.palm+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
                     r.string(end,pose.nock)
                 }
+                weaponGlow(g,pose.palm,.pi/2,0.7)
+                let k=g.texture("arms\(bow.asset)",bow.asset),im=paint.fetch(k)
+                let a=pose.weaponAngle
+                r.layer(k,pose.palm,Bow.height,a-bow.axis,bow.grip.x/Double(im.width),bow.grip.y/164,1,true)
+                if pose.arrowAlpha>0 {
+                    let tip=r.point(pose.weaponTip)
+                    let center=r.point((pose.nock+pose.weaponTip)*0.5)
+                    let length=Bow.arrow*r.scale
+                    send(.shaft,center.x,center.y,length,length*0.16,opacity*pose.arrowAlpha,dir*pose.weaponAngle,dir<0)
+                    light("star",accent,tip.x,tip.y,h*0.17,opacity*pose.arrowAlpha)
+                }
             }
+            if pose.drawing {glove(pose.rearArm)}
             arm(pose.frontArm,true)
         }
         let head=Ink.head(look),mount=look.mount(paint.fetch(head))

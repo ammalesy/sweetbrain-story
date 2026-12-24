@@ -248,7 +248,10 @@ import ImageIO
             let phase=Double(i)/120
             for motion in [HeroMotion(idleTime:phase*6),.running(phase),HeroMotion(airborne:1)] {
                 let pose=HeroPose(job:2,motion:motion)
-                precondition(!pose.drawing && pose.palm==pose.frontArm.end)
+                let sword=HeroPose(job:0,motion:motion)
+                let drop=(sword.weaponAngle-pose.weaponAngle)*180/Double.pi
+                precondition(abs(drop-7*(1-motion.airborne))<0.001)
+                precondition(!pose.drawing && !pose.rearActive && pose.palm==pose.frontArm.end)
                 precondition(pose.rearArm.end.x<pose.root.x && pose.palm.x-pose.rearArm.end.x>28)
                 precondition((pose.rearArm.end-pose.frontArm.joint).length>14)
             }
@@ -259,15 +262,37 @@ import ImageIO
                 for var motion in [HeroMotion(),HeroMotion.running(t),HeroMotion(airborne:1)] {
                     motion.attack=t;motion.aim=angle;motion.style = .shoot
                     let pose=HeroPose(job:2,motion:motion)
-                    precondition(pose.palm==pose.frontArm.end)
+                    let shooting=(0.10..<0.805).contains(t)
+                    precondition(pose.drawing==shooting && pose.rearActive==shooting)
+                    precondition(pose.palm==(shooting ? pose.rearArm.end:pose.frontArm.end))
                     if (0.16...0.405).contains(t) {
                         precondition(pose.drawing && (pose.palm-pose.nock).length>=Bow.depth)
-                        precondition((pose.nock-pose.rearArm.end).length<0.001,"draw at \(t) angle \(angle)")
+                        precondition((pose.nock-pose.frontArm.end).length<0.001,"draw at \(t) angle \(angle)")
                     }
                     if t==AttackStyle.contact {
-                        precondition((pose.nock-pose.rearArm.end).length>14 && pose.arrowAlpha==0)
+                        precondition((pose.nock-pose.frontArm.end).length>14 && pose.arrowAlpha==0)
+                        precondition(abs(pose.weaponAngle-angle)<0.001)
                     }
                     count+=1
+                }
+            }
+        }
+        // Approach each change of hands from both sides. The active
+        // wrist changes but the riser, nock and both arms must stay continuous.
+        for t in [0.10,0.805] {
+            for angle in [-0.45,0,0.54] {
+                for var motion in [HeroMotion(),.running(0.415),HeroMotion(airborne:1)] {
+                    motion.aim=angle
+                    motion.attack=t-0.00001
+                    let before=HeroPose(job:2,motion:motion)
+                    motion.attack=t+0.00001
+                    let after=HeroPose(job:2,motion:motion)
+                    precondition(before.rearActive != after.rearActive)
+                    precondition((before.palm-after.palm).length<0.01)
+                    precondition((before.nock-after.nock).length<0.01)
+                    for (a,b) in [(before.frontArm,after.frontArm),(before.rearArm,after.rearArm)] {
+                        precondition((a.end-b.end).length<0.01 && (a.joint-b.joint).length<0.01)
+                    }
                 }
             }
         }
@@ -294,9 +319,10 @@ import ImageIO
                         let chest=keys.firstIndex(of:.art(outfit.torso))!
                         let bow=keys.firstIndex(of:.bow(i+5))!
                         precondition(arms.count==2 && gloves.count==2 && strings.count==2)
-                        precondition(arms[0]<chest && strings[1]<arms[1] && arms[1]<bow && bow<gloves[1])
+                        precondition(arms[0]<chest && strings[1]<bow && bow<arms[1] && arms[1]<gloves[1])
                         if m.attack==0.40 {
-                            precondition(bow<gloves[0] && keys.firstIndex(of:.shaft)!<gloves[0])
+                            let shaft=keys.firstIndex(of:.shaft)!
+                            precondition(bow<shaft && shaft<gloves[0] && gloves[0]<arms[1])
                         } else {
                             precondition(gloves[0]<chest)
                         }
@@ -311,13 +337,13 @@ import ImageIO
                 model.worn=[Gear(slot:0,level:1+row*40,rarity:0,star:row==2,bossID:row==1 ? 26:nil)]
                 let sign=row==1 ? -1.0:1.0
                 let angles=[0.0,0.0,0.22]
-                for (i,t) in [0.0,0.17,0.32,0.40,0.45,0.57].enumerated() {
+                for (i,t) in [0.0,0.10,0.20,0.40,0.45,0.90].enumerated() {
                     let pose=HeroMotion(attack:t,style:.shoot,aim:angles[row])
                     g.avatar(model,108+216*Double(i),Double(2-row)*200+22,155,sign,1,pose)
                 }
             }
         }
-        print("\(count) bow samples passed: near hand holds riser, far hand follows nock through draw and releases at contact")
+        print("\(count) bow samples passed: near hand carries, far hand holds for shooting, near hand draws and takes the bow back")
     }
     static func gameTests() {
         let key="UpdateTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
