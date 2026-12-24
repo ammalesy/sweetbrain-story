@@ -1,0 +1,219 @@
+import UIKit
+import SpriteKit
+import AVFoundation
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application:UIApplication, configurationForConnecting connectingSceneSession:UISceneSession, options:UIScene.ConnectionOptions)->UISceneConfiguration {
+        let config=UISceneConfiguration(name:"Game",sessionRole:connectingSceneSession.role)
+        config.delegateClass=GameWindow.self
+        return config
+    }
+}
+final class GameWindow:UIResponder,UIWindowSceneDelegate {
+    var window:UIWindow?
+    func scene(_ scene:UIScene,willConnectTo session:UISceneSession,options connectionOptions:UIScene.ConnectionOptions) {
+        guard let ws=scene as? UIWindowScene else{return}
+        let win=UIWindow(windowScene:ws)
+        win.rootViewController=GameController()
+        self.window=win
+        win.makeKeyAndVisible()
+    }
+    func sceneWillResignActive(_ scene:UIScene) {
+        (window?.rootViewController as? GameController)?.level.game.suspend()
+    }
+    func sceneDidBecomeActive(_ scene:UIScene) {
+        if let scene=(window?.rootViewController as? GameController)?.level {
+            scene.previous=0
+            if scene.game.b.screen == .events {scene.game.walking.refreshIfDue()}
+        }
+    }
+}
+final class GameController:UIViewController {
+    let level=StoryScene(size:CGSize(width:1300,height:600))
+    override var supportedInterfaceOrientations:UIInterfaceOrientationMask{.landscape}
+    override var preferredInterfaceOrientationForPresentation:UIInterfaceOrientation{.landscapeRight}
+    override var prefersStatusBarHidden:Bool{true}
+    override var prefersHomeIndicatorAutoHidden:Bool{true}
+    override var preferredScreenEdgesDeferringSystemGestures:UIRectEdge{[.bottom]}
+    override func loadView() {
+        let sk=SKView()
+        sk.isMultipleTouchEnabled=true
+        sk.ignoresSiblingOrder=true
+        sk.preferredFramesPerSecond=60
+        level.scaleMode = .resizeFill
+        view=sk
+        level.game.portrait={ [weak self] camera in self?.chooseFace(camera:camera) }
+        level.game.clearPortraits={ [weak self] in
+            guard let scene=self?.level else {return}
+            scene.textures=scene.textures.filter {if case .head = $0.key {return false};return true}
+        }
+        sk.presentScene(level)
+    }
+    override func didReceiveMemoryWarning(){
+        super.didReceiveMemoryWarning()
+        level.purge()
+    }
+}
+
+final class StoryScene:SKScene {
+    let game=Game(Bundle.main.resourceURL!.appendingPathComponent("Art"))
+    let mixer=Sounds()
+    let astral=AstralShader()
+    var nameField:NameField?
+    var previous=0.0,bank=0.0
+    var sprites=[SKSpriteNode](),textures=[Ink:SKTexture]()
+    var used=0, prior=0
+    #if DEBUG
+    var lastSlowLog=0.0
+    #endif
+    var keys=[ObjectIdentifier:Int](),nextKey=0
+    var ratio:Double{Double(size.height)/600}
+    override func didMove(to view:SKView) {
+        backgroundColor = .black
+        game.warmArt={ [weak self] keys in
+            guard let self=self else {return}
+            var incoming=[SKTexture]()
+            for key in keys where self.textures[key]==nil {
+                let texture=SKTexture(cgImage:self.game.paint.fetch(key))
+                texture.filteringMode = .linear
+                self.textures[key]=texture;incoming.append(texture)
+            }
+            if !incoming.isEmpty {SKTexture.preload(incoming,withCompletionHandler:{})}
+        }
+        game.paint.evicted={ [weak self] key in self?.textures[key]=nil }
+        game.cues={ [weak self] cue in self?.mixer.play(cue) }
+        game.draw={ [weak self] key,im,r,turn,a,flip,add in
+            self?.place(key,im,r,turn,a,flip,add)
+        }
+    }
+    func purge(){
+        textures.removeAll()
+        game.paint.purge()
+        for (i,node) in sprites.enumerated() where i>=used {node.texture=nil}
+    }
+    func place(_ key:Ink,_ im:CGImage,_ r:CGRect,_ turn:Double,_ a:Double,_ flip:Bool,_ add:Bool) {
+        if used==sprites.count {
+            let node=SKSpriteNode()
+            node.zPosition=CGFloat(used)
+            sprites.append(node)
+            addChild(node)
+        }
+        let sprite=sprites[used]
+        used+=1
+        if textures[key]==nil {
+            let tex=SKTexture(cgImage:im)
+            tex.filteringMode = .linear
+            textures[key]=tex
+        }
+        sprite.isHidden=false
+        sprite.texture=textures[key]
+        sprite.position=CGPoint(x:r.midX*ratio,y:r.midY*ratio)
+        sprite.size=CGSize(width:r.width*ratio,height:r.height*ratio)
+        sprite.xScale=flip ? -1:1
+        sprite.alpha=a
+        sprite.zRotation=turn
+        sprite.blendMode=add ? .add:.alpha
+        // Nodes are pooled. Do not leak a custom fragment shader into HUD or other art.
+        if key == .art("accretion") {
+            astral.apply(sprite,time:game.astralTime,pulse:game.astralShock)
+        } else if sprite.shader != nil {sprite.shader=nil}
+    }
+    override func update(_ currentTime:TimeInterval) {
+        guard let sk=view,ratio>0,size.width>=size.height else{return}
+        let edge=sk.safeAreaInsets
+        game.w=size.width/ratio
+        game.inset=max(16,max(edge.left,edge.right)/ratio+7)
+        game.bottom=max(12,edge.bottom/ratio)
+        game.b.viewWidth=game.w
+        alignNameField(in:sk)
+        let elapsed=previous>0 ? max(0,currentTime-previous):0
+        let dt=min(0.067,elapsed)
+        #if DEBUG
+        let frameStart=ProcessInfo.processInfo.systemUptime
+        #endif
+        previous=currentTime
+        bank+=dt
+        let step=1.0/120.0
+        let before=game.b.screen
+        while bank>=step {game.b.tick(step);bank-=step}
+        if before != game.b.screen {game.clear();keys.removeAll()}
+        let animatedFitting=game.b.screen == .bag && ((game.workshop?.mode == .forge && !game.p.reduced) || (game.dressing && game.fitting.pose != .idle))
+        sk.preferredFramesPerSecond = game.b.screen == .field || game.enlargedCard != nil || animatedFitting || game.previewStart != nil ? 60:30
+        used=0
+        game.render()
+        if prior>used {
+            for i in used..<prior {sprites[i].isHidden=true;sprites[i].texture=nil}
+        }
+        prior=used
+        #if DEBUG
+        // Isolate CPU stalls from long presentation intervals on real devices.
+        let renderTime=ProcessInfo.processInfo.systemUptime-frameStart
+        if (elapsed>0.05 || renderTime>0.033),currentTime-lastSlowLog>1,
+           before == .field,game.b.screen == .field,game.b.stage.boss != nil {
+            let b=game.b
+            print("[BossFrame] map=\(b.stage.id) gapMs=\(Int(elapsed*1000)) cpuMs=\(Int(renderTime*1000)) skill=\(b.swingID) casts=\(b.invocations.count) fx=\(b.effects.count) nodes=\(used) textures=\(textures.count)")
+            lastSlowLog=currentTime
+        }
+        #endif
+
+    }
+    func point(_ touch:UITouch)->CGPoint {
+        let at=touch.location(in:self)
+        return CGPoint(x:at.x/ratio,y:at.y/ratio)
+    }
+    override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?) {
+        for t in touches {nextKey+=1;keys[ObjectIdentifier(t)]=nextKey;game.touch(nextKey,point(t),true)}
+    }
+    override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?) {
+        for t in touches {if let key=keys[ObjectIdentifier(t)] {game.touch(key,point(t))}}
+    }
+    override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent?) {
+        for t in touches {if let key=keys.removeValue(forKey:ObjectIdentifier(t)) {game.touch(key,nil)}}
+    }
+    override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?) {for t in touches {if let key=keys.removeValue(forKey:ObjectIdentifier(t)) {game.cancelTouch(key)}}}
+}
+final class Sounds {
+    let engine=AVAudioEngine()
+    let format=AVAudioFormat(standardFormatWithSampleRate:44100,channels:1)!
+    var nodes=[AVAudioPlayerNode](),clips=[AVAudioPCMBuffer]()
+    var next=0
+    init(){
+        try? AVAudioSession.sharedInstance().setCategory(.ambient,mode:.default,options:[.mixWithOthers])
+        for _ in 0..<8 {
+            let node=AVAudioPlayerNode()
+            engine.attach(node)
+            engine.connect(node,to:engine.mainMixerNode,format:format)
+            nodes.append(node)
+        }
+        let notes:[(Double,Double,Double,Double)]=[
+          (340,890,0.16,0),(310,74,0.14,0.62),(525,1240,0.29,0.05),(176,60,0.66,0.21),
+          (163,49,0.21,0.4),(900,1430,0.16,0),(523,1046,0.51,0),(392,988,0.94,0.025),
+          (510,620,0.064,0.02),(160,172,0.35,0.05)]
+        for (n,v) in notes.enumerated() {
+            let count=AVAudioFrameCount(44100*v.2)
+            let pcm=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:count)!
+            pcm.frameLength=count
+            var phase=0.0
+            for i in 0..<Int(count) {
+                let t=Double(i)/Double(count)
+                var f=v.0+(v.1-v.0)*t
+                if n==6 || n==7 {f=v.0 * [1.0,1.25,1.5,2.0][min(3,Int(t*4))]}
+                phase+=f*2*Double.pi/44100
+                let envelope=min(1,t*46)*pow(1-t,1.6)
+                let sample=sin(phase)+0.24*sin(phase*2.01)+Double.random(in:-1...1)*v.3
+                pcm.floatChannelData![0][i]=Float(sample*envelope*0.22)
+            }
+            clips.append(pcm)
+        }
+    }
+    func play(_ cue:Cue) {
+        if !engine.isRunning {do{try engine.start()}catch{return}}
+        let node=nodes[next];next=(next+1)%nodes.count
+        node.scheduleBuffer(clips[cue.rawValue],at:nil,options:.interrupts,completionHandler:nil)
+        if !node.isPlaying {node.play()}
+        if cue == .ultimate || cue == .hurt {
+            DispatchQueue.main.async { UIImpactFeedbackGenerator(style:cue == .ultimate ? .heavy:.light).impactOccurred() }
+        }
+    }
+}

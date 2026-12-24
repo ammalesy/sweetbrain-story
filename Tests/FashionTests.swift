@@ -1,0 +1,186 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+
+@main struct FashionTests {
+    static func capture(_ game:Game,_ name:String,_ height:Double=600,_ body:(()->Void)?=nil) {
+        let image=canvas(game.w,height,1.5) {ctx,_ in
+            game.draw={_,im,r,z,a,flip,plus in
+                ctx.saveGState();ctx.setAlpha(a);ctx.translateBy(x:r.midX,y:r.midY)
+                ctx.rotate(by:z);if flip {ctx.scaleBy(x:-1,y:1)}
+                if plus {ctx.setBlendMode(.plusLighter)}
+                ctx.draw(im,in:rect(0,0,r.width,r.height));ctx.restoreGState()
+            }
+            if let body=body {body()} else {game.render()}
+            game.draw=nil
+        }
+        let url=URL(fileURLWithPath:"Preview/\(name).png")
+        let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
+        CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
+    }
+    static func main() {
+        let name="SBS.Test.Fashion."+UUID().uuidString
+        let defaults=UserDefaults(suiteName:name)!
+        defer {defaults.removePersistentDomain(forName:name)}
+        let store=Saves(defaults),root=URL(fileURLWithPath:"Art",isDirectory:true)
+        let game=Game(root,store)
+        game.play(0)
+        let b=game.b
+        func tap(_ a:Action) {
+            game.render()
+            guard let r=game.buttons.first(where:{$0.action==a})?.bounds else {fatalError("Missing \(a)")}
+            game.touch(1,CGPoint(x:r.midX,y:r.midY),true);game.touch(1,nil)
+        }
+        b.p.highest=50
+        var ground=0,raised=0
+        for map in 1...50 {
+            b.load(map)
+            let seed=b.seed
+            for _ in 0..<20 {
+                let old=b.traveler.foot
+                b.load(map)
+                let spot=b.traveler.foot
+                precondition((old-spot).length>=145,"Repeat location on map \(map)")
+                precondition(spot.x>=380 && spot.x<=b.stage.width-495)
+                if spot.y==0 {ground+=1}
+                else {
+                    raised+=1
+                    precondition(b.ledges.contains{$0.y==spot.y && abs(spot.x-$0.x)<=$0.w/2-44})
+                }
+                precondition(b.gates.allSatisfy{abs($0.foot.y-spot.y)>=96 || abs($0.foot.x-spot.x)>=176})
+                precondition(b.enemies.allSatisfy{abs($0.base-spot.y)>=96 || abs($0.home-spot.x)>=($0.boss ? 305:94)})
+            }
+            let npc=b.traveler
+            var test=npc
+            precondition(test.zone==b.stage.zone && test.character.valid)
+            for n in 1...18 {
+                let previous=test.line
+                test.update(Double(n)*10-0.001);precondition(test.line==previous)
+                test.update(Double(n)*10);precondition(test.line != previous && test.lines.contains(test.line))
+            }
+            precondition(b.seed==seed && b.enemies.count==(b.stage.boss==nil ? 60:61))
+        }
+        precondition(raised>0 && ground>0)
+        print("1000 randomized NPC placements with valid footing and distance from warps, previous positions and spawns:",ground,"ground,",raised,"platforms")
+        b.load(1)
+        let spot=b.traveler.foot
+        b.cam=(spot.x-game.mid).clamped(0,b.stage.width-game.w)
+        b.camY=max(0,spot.y-74)
+        b.x=spot.x-115;b.y=spot.y
+        capture(game,"Village")
+        b.load(1)
+        tap(.menu(.pause));capture(game,"SettingsTH")
+        precondition(game.tr("settings")=="ตั้งค่า / พักเกม")
+        tap(.language(.en));capture(game,"SettingsEN")
+        precondition(Game(root,store).tr("settings")=="Settings")
+        for key in ["admin.trial","admin.normal"] {precondition(game.tr(key,"Roux").contains("Roux"))}
+        for i in 0...12 {precondition(!game.tr("talk.\(i)").hasPrefix("talk."))}
+        func auto(_ command:AutoCommand) {tap(.autoConfig(command))}
+        auto(.open)
+        precondition(game.autoDraft==AutoOptions())
+        capture(game,"AutoEN")
+        auto(.adjust(0,10));auto(.walk);tap(.resume)
+        precondition(b.p.autoOptions==AutoOptions() && b.screen == .pause && game.autoDraft==nil)
+        tap(.language(.th))
+        auto(.open);auto(.adjust(0,10));auto(.adjust(0,1));auto(.adjust(1,-10));auto(.walk)
+        capture(game,"AutoTH")
+        auto(.apply)
+        let custom=AutoOptions(hp:61,mp:40,walk:false,skills:true)
+        precondition(store.load(0)?.autoOptions==custom && game.autoDraft==nil)
+        auto(.open);auto(.skills);auto(.reset);auto(.apply)
+        precondition(store.load(0)?.autoOptions==AutoOptions())
+        auto(.open);auto(.walk);auto(.skills);auto(.apply)
+        tap(.resume);tap(.toggleHunt)
+        tap(.walk(1));tap(.jump);tap(.evade)
+        precondition(b.hunter.enabled && !b.autoWalk && !b.p.autoOptions.skills)
+        tap(.toggleHunt)
+        print("Thai and English AUTO menus, cancel, reset, save, manual controls and AUTO switch passed")
+        print("50 map visitors, 900 timed dialogue transitions and persistent Thai/English settings passed")
+        b.p.bag=(0..<60).map{n in Gear(slot:n%6,level:1+n,rarity:0,star:n%2==1,bossID:n%9==0 ? 25:nil)}
+        let pack=b.p.bag,worn=b.p.worn,coins=b.p.coins
+        tap(.menu(.bag));capture(game,"BagMulti")
+        tap(.bulk(.open));tap(.bulk(.all))
+        precondition(game.sale!.chosen.count==30)
+        tap(.bulk(.lower(10)));precondition(game.sale!.chosen.isEmpty)
+        for _ in 0..<5 {tap(.bulk(.upper(-10)))}
+        tap(.bulk(.filter(1)));tap(.bulk(.all));tap(.bulk(.page(1)))
+        let chosen=pack.filter{$0.level>=11 && $0.level<=50 && $0.starred}
+        precondition(game.sale!.selected(pack)==chosen && chosen.count==20)
+        tap(.bulk(.toggle(chosen[10].id)))
+        capture(game,"BatchSale");tap(.bulk(.review));capture(game,"SaleConfirm")
+        tap(.bulk(.back));precondition(b.p.coins==coins && b.p.bag==pack)
+        tap(.bulk(.review));tap(.bulk(.confirm));game.act(.bulk(.confirm))
+        let sold=chosen.filter{$0.id != chosen[10].id}
+        precondition(b.p.worn==worn && b.p.bag==pack.filter{!sold.contains($0)})
+        precondition(b.p.coins==coins+sold.reduce(0){$0+$1.sale} && store.load(0)?.bag==b.p.bag)
+        tap(.bulk(.open));tap(.bulk(.filter(2)));tap(.bulk(.all));tap(.bulk(.review));tap(.bulk(.confirm))
+        precondition(b.p.bag.isEmpty && b.p.worn==worn)
+        print("Sale filters, cross-page selection, exclusions, cancellation, duplicate confirm and exact value passed")
+        b.p.looks.owned=Set(0...11);b.p.level=70
+        tap(.fashion);tap(.tryLook(2));tap(.wearLook(2));tap(.wearLook(2))
+        precondition(game.fitting.display(b.p).looks.wearing[2]==nil && Regalia(b.p).tier==2)
+        tap(.backToBag);tap(.resume)
+        let levels=[1,30,70,100]
+        for job in 0...3 {
+            for (i,lv) in levels.enumerated() {
+                var p=Profile(job:job)
+                p.level=lv;p.looks.owned=Set(0...11)
+                let before=Regalia(p)
+                precondition(before.tier==i)
+                if i>0 {precondition(before.torso=="regalia\(job)_\(i)")}
+                for k in 0...3 {
+                    p.looks.toggle(3*k+2)
+                    precondition(Regalia(p).torso=="dress\(k)_0")
+                    p.looks.toggle(3*k+2)
+                    precondition(Regalia(p).torso==before.torso)
+                    let wing=3*k+1
+                    p.looks.toggle(wing)
+                    for d in [-1.0,1] {
+                        var pair=[(Bool,Double)]()
+                        game.draw={key,_,r,_,_,flip,_ in
+                            if key == .art("look\(wing)") {pair.append((flip,r.midX))}
+                        }
+                        game.avatar(p,game.mid,100,110,d)
+                        game.draw=nil
+                        precondition(pair.count==2 && pair[0].0 != pair[1].0)
+                        precondition((pair[1].1-pair[0].1)*d>65)
+                    }
+                    p.looks.toggle(wing)
+                }
+            }
+        }
+        game.w=1280
+        capture(game,"Classes",1010) {
+            // Screens taller than the playfield are split into rows by the context below.
+            let paint=game.draw!
+            for i in 0...3 {
+                game.draw={key,im,r,a,o,f,z in paint(key,im,r.offsetBy(dx:0,dy:Double(3-i)*250),a,o,f,z)}
+                game.fill(640,125,1280,255,0x10132a)
+                for job in 0...3 {
+                    var p=Profile(job:job);p.level=levels[i];p.worn=[]
+                    let x=Double(job)*320+160
+                    game.box(x,125,308,241,20,0x333966,0x141830,0x655985)
+                    game.light("haze",p.hero.hue,x,130,245,0.57)
+                    game.light("ring",p.hero.hue,x,63,205,0.74,0,0.14)
+                    game.avatar(p,x+7,62,161)
+                    game.label(p.classTitle,x,35,21,game.white)
+                    game.label("Lv. \(p.level)",x-109,215,16,game.gold)
+                }
+            }
+        }
+        capture(game,"Wings") {
+            game.fill(640,300,1280,600,0x10132a)
+            for k in 0...3 {
+                var p=Profile(job:k);p.level=100
+                p.looks.owned=Set(0...11);p.looks.wearing=[3*k,3*k+1,3*k+2]
+                let x=Double(k%2)*640+320,y=Double(1-k/2)*300
+                game.box(x,y+150,623,285,24,0x393f6a,0x171931,0x745b86)
+                game.light("haze",Wardrobe.colors[k],x,y+150,388,0.4)
+                game.light("ring",Wardrobe.colors[k],x,y+62,248,0.86,0,0.14)
+                game.avatar(p,x,y+62,181,k%2==0 ? 1:-1)
+                game.label(Wardrobe.names[3*k+1],x,y+32,22,game.white)
+            }
+        }
+        print("16 job/class costumes, 64 fashion overrides, 128 wing orientations and wardrobe removal passed")
+    }
+}

@@ -1,0 +1,225 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+
+@main struct HuntTests {
+    static func hero(_ job:Int,_ stage:Int=1)->Profile {
+        var hero=Profile(job:job)
+        hero.level=100;hero.recommend();hero.stage=stage;hero.highest=50;hero.mastery.level=30
+        hero.mastery.learn(6,base:70)
+        hero.mastery.assign(6,slot:0)
+        return hero
+    }
+    static func main() {
+        setbuf(stdout,nil)
+        for j in 0...3 {
+            for direction in [-1.0,1.0] {
+                let b=Battle(hero(j),seed:1)
+                b.viewWidth=1200;b.cam=400;b.camY=345;b.x=1000;b.y=390;b.face=direction
+                let coords=[(400.0,450.0),(600,200),(600,800),(601,450),(300,610),(-300,450),(100,451),(150,580)]
+                func foe(_ dx:Double,_ mid:Double)->Foe {
+                    let f=Foe(0,100,1000+direction*dx,mid-Species.all[0].size*0.44,10)
+                    f.stun=100;return f
+                }
+                let targets=coords.map{foe($0.0,$0.1)}
+                b.enemies=targets
+                b.use(-1)
+                let expected=[[0,6],[0,1,2,4,5,6,7],[0,1,2,4,6],[0,6]][j]
+                precondition(b.queue.count==3 && b.invocations.first?.field?.span==600)
+                let later=foe(250,450)
+                b.enemies.append(later);b.x+=direction*350;b.cam+=direction*350;b.camY+=205
+                b.face *= -1
+                var hits=Array(repeating:0,count:targets.count)
+                for _ in 0..<131 {
+                    let h=targets.map{$0.hp}
+                    b.tick(1.0/120)
+                    for n in targets.indices where targets[n].hp<h[n] {hits[n]+=1}
+                    if hits[0]<3 {precondition(b.shield==0)}
+                }
+                for n in targets.indices {precondition(hits[n]==(expected.contains(n) ? 3:0),"job \(j) index \(n) hits \(hits)")}
+                precondition(later.hp==later.full)
+                b.inv=0;let before=b.hp;b.hurt(99,800)
+                precondition((j==0 && b.shield>2.55 && b.hp==before) || (j != 0 && b.hp<before))
+                if j==0 {
+                    b.timers(b.shield);b.hurt(99,800)
+                    precondition(b.hp<before)
+                }
+                b.swing=0;b.attack=0
+                let previous=b.swingID
+                b.use(-1)
+                precondition(b.swingID==previous && b.attack==0 && b.swing==0)
+                b.use(0)
+                precondition(b.swingID == -1 && b.attack>0)
+                b.shield=2;b.flinch=0.1;b.contactGrace=1;b.toggleHunt()
+                b.load(1);precondition(b.shield==0 && b.flinch==0 && b.contactGrace==0 && !b.hunter.enabled)
+                precondition(b.invocations.isEmpty && b.queue.isEmpty)
+            }
+        }
+        print("3 pulses, both directions, edges, movement, invulnerability and dedicated basic slot passed")
+        for j in 0...3 {
+            let b=Battle(Profile(job:j),seed:42)
+            let m=Foe(0,20,b.x+45,0,0);m.stun=10
+            b.mp=0;b.enemies=[m];b.held=true
+            for _ in 0..<240 {b.tick(1.0/120)}
+            precondition(b.mp==0)
+            if j==1 {b.buffs[3]=1;b.timers(0.5);precondition(b.mp>0 && b.mp<=b.p.maxMP)}
+            let before=b.hp;b.inv=0;m.stun=0;m.x=b.x+10
+            b.held=false;b.freeze=0;b.tick(1.0/120)
+            precondition(b.hp<before && b.flinch>0 && b.vx<0)
+            let after=b.hp
+            for _ in 0..<15 {b.tick(1.0/120)}
+            precondition(b.hp==after)
+        }
+        for id in 0..<29 {
+            let b=Battle(Profile(job:0))
+            let f=Foe(id,20,b.x+36,0,0)
+            f.timer=1.2
+            let speed=f.boss ? 1:3
+            for _ in 0..<(speed*144-1) {b.think(f,1.0/120)}
+            precondition(f.cast<=0)
+            for _ in 0..<3 {b.think(f,1.0/120)}
+            precondition(f.cast>0)
+        }
+        print("MP, hit response and 29 attack clocks passed")
+        let id="Supplies."+UUID().uuidString,d=UserDefaults(suiteName:id)!
+        defer {d.removePersistentDomain(forName:id)}
+        let saves=Saves(d)
+        var old=Profile(job:1)
+        old.coins=142
+        var json=try! JSONSerialization.jsonObject(with:JSONEncoder().encode(old)) as! [String:Any]
+        json["stock"]=nil;json["potions"]=7
+        d.set(try! JSONSerialization.data(withJSONObject:json),forKey:"slot.1")
+        let back=saves.load(1)!
+        precondition(back.supplies.counts==[0,0,7,0,0,0] && back.coins==142)
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        game.play(0)
+        precondition(game.p.supplies.counts==[100,0,0,100,0,0])
+        func tap(_ action:Action) {
+            game.render()
+            let pt=game.buttons.first{$0.action==action}!.bounds
+            game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
+        }
+        game.b.p.coins=2000
+        tap(.menu(.bag));tap(.category(true));tap(.menu(.shop))
+        for n in 0..<6 {
+            tap(.openOrder(n));precondition(game.quantity==1)
+            tap(.quantity(11));tap(.quantity(10));tap(.purchase(n))
+        }
+        precondition(game.p.coins==300 && !game.b.p.purchase(5,10))
+        snapshot(game,"Shop")
+        tap(.resume);tap(.bind(2));tap(.bind(4));snapshot(game,"Supplies");tap(.resume)
+        precondition(game.b.screen == .field)
+        game.b.hp=1;game.b.mp=0
+        tap(.drink(0));tap(.drink(1));tap(.drink(0))
+        precondition(game.b.hp==1+ceil(game.p.maxHP/2) && game.b.mp==ceil(game.p.maxMP*0.35))
+        let saved=saves.load(0)!
+        precondition(saved.supplies.counts==[110,10,9,110,9,10] && saved.supplies.shortcuts==[2,4])
+        precondition((0..<10000).compactMap(Supply.drop).count==2400)
+        let loot=Battle(Profile(job:0),seed:181)
+        for _ in 0..<200 {loot.reward(Foe(0,1,300,0,2))}
+        for n in 0..<2 {precondition(loot.p.supplies.counts[(n*3)..<(n*3+3)].reduce(0,+)>100)}
+        tap(.toggleHunt);precondition(game.b.hunter.enabled)
+        tap(.walk(1));precondition(!game.b.hunter.enabled)
+        print("Old and new saves, drops, purchase limits, shortcuts and menu touch targets passed")
+        for j in 0..<4 {
+            game.b=Battle(hero(j,35),seed:76)
+            let b=game.b
+            b.viewWidth=game.w;b.cam=0;b.x=321
+            b.face=1;b.use(-1)
+            for _ in 0..<55 {b.tick(1.0/120)}
+            snapshot(game,"Master\(j)")
+            if j==0 {
+                for _ in 0..<87 {b.tick(1.0/120)}
+                tap(.toggleHunt)
+                snapshot(game,"Shield")
+            }
+        }
+        // Exercise a real press on the large button and inspect the icons
+        // drawn at its center, independently of any basic attack in slot 2.
+        game.b=Battle(hero(0,35),seed:4)
+        func primaryIcons()->[String] {
+            var icons=[String]()
+            let center=game.right-69
+            game.draw={ key,_,r,_,_,_,_ in
+                if case let .art(name)=key,name.hasPrefix("skill"),
+                   abs(r.midX-center)<1,abs(r.midY-game.bottom-68)<1 {icons.append(name)}
+            }
+            game.render();game.draw=nil
+            return icons
+        }
+        precondition(primaryIcons()==["skill6"])
+        tap(.hit)
+        precondition(primaryIcons()==["skill6"])
+        for _ in 0..<45 {game.b.tick(1.0/120)}
+        let initial=game.b.swingID
+        game.b.attack=0
+        tap(.hit)
+        precondition(game.b.swingID==initial && game.b.attack==0)
+        tap(.skill(0))
+        precondition(game.b.swingID == -1 && game.b.attack>0)
+        game.b.timers(7.5)
+        precondition(primaryIcons()==["skill6"])
+        print("Single primary icon, ignored cooldown press and manual basic attack in slot 2 passed")
+        let archer=Battle(hero(2),seed:9)
+        let above=Foe(0,85,archer.x+30,158,20)
+        archer.enemies=[above];archer.toggleHunt();archer.tick(1.0/120)
+        precondition(archer.cooldowns[6]==0 && archer.mp==archer.p.maxMP && !archer.hunter.fire && archer.swing<=0)
+        for j in 0...3 {
+            let b=Battle(hero(j),seed:1)
+            b.viewWidth=1200
+            let far=Foe(0,85,b.x+900,0,20)
+            b.enemies=[far];b.toggleHunt();b.tick(1.0/120)
+            precondition(b.cooldowns[6]>0 && b.queue.count==3)
+        }
+        print("Auto attack checks master reach before spending MP")
+        var failed=0
+        for stage in 1...50 {
+            let b=Battle(hero(0,stage),seed:7441)
+            // Only ordinary melee can count towards the traversal check.
+            b.p.mastery.slots=[0,-1,-1,-1,-1]
+            let top=b.enemies.max{$0.base<$1.base}!
+            precondition(top.base==b.stage.summit)
+            b.enemies=[top];top.stun=400
+            b.toggleHunt()
+            for _ in 0..<5400 {
+                b.tick(1.0/120)
+                if top.hp<top.full {break}
+            }
+            if top.hp==top.full || b.hunter.jumps==0 {
+                failed+=1
+                if failed<6 {print("SUMMIT FAIL",stage,b.x,b.y,top.x,top.base,b.hunter.jumps)}
+            }
+            b.enemies=[]
+            let below=Foe(0,100,top.home,0,100)
+            b.enemies=[below];below.stun=400
+            for _ in 0..<2400 {
+                b.tick(1.0/120)
+                if below.hp<below.full {break}
+            }
+            if below.hp==below.full {failed+=1;if failed<6 {print("RETURN FAIL",stage,b.x,b.y)}}
+        }
+        print("Auto summit and return failures",failed)
+        precondition(failed==0)
+        for j in 0...3 {
+            let b=Battle(Profile(job:j),seed:99)
+            b.toggleHunt()
+            for _ in 0..<3600 {b.tick(1.0/120)}
+            print("Auto on field",j,b.killed,"kills",b.hunter.jumps,"jumps",Int(b.x),Int(b.y))
+            precondition(b.killed>0)
+        }
+    }
+    static func snapshot(_ game:Game,_ name:String) {
+        let image=canvas(game.w,600,1.5) {ctx,_ in
+            game.draw={_,im,r,z,a,flip,plus in
+                ctx.saveGState();ctx.setAlpha(a);ctx.translateBy(x:r.midX,y:r.midY)
+                ctx.rotate(by:z);if flip {ctx.scaleBy(x:-1,y:1)}
+                if plus {ctx.setBlendMode(.plusLighter)}
+                ctx.draw(im,in:rect(0,0,r.width,r.height));ctx.restoreGState()
+            }
+            game.render();game.draw=nil
+        }
+        let url=URL(fileURLWithPath:"Preview/\(name).png")
+        let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
+        CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
+    }
+}

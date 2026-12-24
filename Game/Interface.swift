@@ -1,0 +1,239 @@
+import Foundation
+
+extension Game {
+    func pill(_ a:Action,_ text:String,_ x:Double,_ y:Double,_ width:Double,_ hot:Bool=false,_ enabled:Bool=true,_ height:Double=54) {
+        let k=enabled ? (hot ? 0xffec9f:0x485882):0x303955
+        let j=enabled ? (hot ? 0xffaf48:0x232f53):0x222b46
+        box(x,y-3,width,height,17,0x110f24,0x110f24)
+        box(x,y,width,height,17,k,j,enabled ? (hot ? 0xfff1bc:0x8398ca):0x495875)
+        let icon=menuIcon(a)
+        if let id=icon {menuArt(id,x-width/2+27,y,min(41,height-8),enabled ? 1:0.52)}
+        label(text,x+(icon==nil ? 0:18),y+1,21,enabled ? (hot ? 0x482231:white):0x8797b4,false,width-(icon==nil ? 15:60))
+        if enabled {button(a,x,y,width,height+4)}
+    }
+    func orb(_ a:Action,_ icon:String,_ x:Double,_ y:Double,_ size:Double,_ col:Int=0xffffff,_ opacity:Double=0.87) {
+        let r=size*(pressed.values.contains(a) ? 0.92:1)
+        if let id=menuIcon(a),icon != "plus" {
+            send(.panel(88,88,44,0x402043,0x150e2e,0x815142),x,y-3,r,r,opacity)
+            send(.panel(88,88,44,0x774d71,0x291e41,0xffdb80),x,y,r,r,opacity)
+            menuArt(id,x,y+2,r*0.86)
+        } else {
+            send(.panel(88,88,44,0x343e68,0x111630,0xb3d0fc),x,y,r,r,opacity)
+            symbol(icon,x,y,r*0.49,col)
+        }
+        button(a,x,y,size+8,size+8)
+    }
+    func frame(_ title:String,_ subtitle:String) {
+        box(mid,301,966,543,30,0x354770,0x10152e,0xd6c8a1,0.99)
+        box(mid,301,950,527,24,0x243359,0x121a36,0x52628a)
+        label(title,mid-344,517,30,gold,false,207)
+        label(subtitle,mid+43,517,19,pale,false,483)
+        fill(mid,478,879,1,0x7083a9,0.65)
+        orb(.resume,"xmark",mid+423,519,54)
+    }
+    func heroSelect() {
+        sky(Stage(41),0.37+sin(b.clock*0.1)*0.17,true)
+        fill(mid,300,w,h,0x281331,0.25)
+        let hero=Job.all[selected], accent=hero.hue
+        light("haze",0x180e36,mid,520,875,0.58,0,0.35,false,false)
+        label("Sweet Brain Story",mid,540,56,0xffefc4,true)
+        light("star",gold,mid-267,543,35,1,b.clock*0.65)
+        light("star",gold,mid+267,543,35,1,-b.clock*0.65)
+        label("เลือกนักผจญภัย",mid,481,24,white,true)
+        let stride=min(239,(w-inset*2-20)/4),cw=stride-15
+        for i in 0...3 {
+            let isActive=selected==i,c=Job.all[i].hue,px=mid+(Double(i)-1.5)*stride,py=isActive ? 311.0:303
+            let edge=isActive ? gold:0x98acd3
+            box(px,py-5,cw,279,22,0x1b1934,0x241734,-1,0.7)
+            box(px,py,cw,279,22,isActive ? 0x514167:0x2d395e,0x151b3b,edge,0.97)
+            if isActive {box(px,py,cw-9,270,19,0x49375f,0x1b162d,0xe9b666)}
+            light("haze",c,px,py+36,217,0.52)
+            light("sigil",c,px,py+26,154,0.36,b.clock*0.2)
+            light("ring",c,px,py-41,151,0.72,0,0.18)
+            let model=profiles[i] ?? Profile(job:i)
+            let size=120.0
+            avatar(model,px-(i==0 ? 17:0),py-41,size)
+            label(model.displayName,px,py-69,28,white,false,cw-20)
+            label(Job.all[i].title,px,py-104,19,c)
+            if let prof=profiles[i] {
+                #if DEBUG
+                if prof.debugRates != nil {label("TEST",px+11,py+112,14,gold,true)}
+                #endif
+                box(px-cw/2+48,py+112,79,31,13,0x17142f,0x17142f)
+                label("Lv. \(prof.level)",px-cw/2+48,py+112,16,gold)
+            }
+            if isActive {symbol("checkmark.seal.fill",px+cw/2-28,py+111,33,gold)}
+            button(.job(i),px,py,cw,282)
+        }
+        box(mid-138,96,628,90,21,0x21284a,0x101732,0x8e94ad,0.96)
+        for n in 0...2 {art("skill\(selected*12+n)",mid-399+Double(n)*70,96,61)}
+        label(hero.trait,mid-33,110,21,white,false,353)
+        label(Skill.classes[selected][profiles[selected]?.classIndex ?? 0],mid-33,79,17,accent,false,348)
+        let text=profiles[selected].map{"เล่นต่อ  •  แมป \($0.stage)"} ?? "เริ่มผจญภัย  ›"
+        pill(.start,text,mid+326,96,253,true,true,74)
+    }
+    func hud() {
+        let st=b.stage,x=inset+141
+        box(x,539,290,94,24,0x253560,0x131735,0xb6c0da,0.95)
+        light("haze",p.hero.hue,x-100,540,84,0.56)
+        avatar(p,x-108,508,60)
+        label("\(p.displayName)  Lv. \(p.level)    Job \(p.mastery.level)",x+33,566,18,white,false,207)
+        bar(b.hp/p.maxHP,x+37,539,185,19,0xf64b70)
+        label("\(Int(ceil(b.hp))) / \(Int(p.maxHP))",x+37,539,14,white,true)
+        bar(b.mp/p.maxMP,x+37,516,185,15,0x38bde8)
+        label("MP  \(Int(b.mp))",x+37,516,13,white,true)
+        button(.menu(.stats),x,541,286,94)
+        if p.points>0 {box(x-129,502,35,32,15,0xffe673,0xffa22f);label("+",x-129,502,25,navy)}
+        let boss=b.enemies.first{$0.boss}
+        box(mid,552,294,71,20,0x222e50,0x111a37,0x9ba6c4,0.92)
+        label(String(format:"%02d",st.id)+"   \(st.name)",mid,565,20,gold,false,273)
+        let progress=b.regularKills>=st.goal && st.boss != nil && !b.bossSlain ? "กำจัดบอสเพื่อเปิดวาร์ป":"กำจัด \(min(st.goal,b.regularKills)) / \(st.goal)"
+        let destination=b.gates.first{$0.to>st.id}
+        let hint=destination.map{($0.foot.x>b.x ? "→":"←")+($0.foot.y>0 ? " ด้านบน":" พื้นล่าง")} ?? ""
+        let mission=b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress
+        #if DEBUG
+        if p.debugRates != nil {
+            label("TEST  •  "+mission,mid,538,16,gold,false,266)
+        } else {label(mission,mid,538,16,white,false,266)}
+        #else
+        label(mission,mid,538,16,white,false,266)
+        #endif
+        button(.menu(.atlas),mid,552,290,69)
+        if let gate=b.nearGate {
+            pill(.warp,gate.to<=p.highest ? "วาร์ป  •  "+gate.name:"วาร์ปยังล็อก",mid,bottom+84,192,true,gate.to<=p.highest,49)
+        }
+        let nearBoss=boss.map{abs($0.x-b.x)<=900 || b.bossInView($0)} ?? false
+        if let f=boss,nearBoss {
+            bar(f.hp/f.full,mid,473,407,21,0xe73261)
+            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,473,14,white,true,377)
+            let state=f.flight != nil ? "   •   "+tr("boss.flight"):f.fury ? "   •   ATK SPD ×2":""
+            let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
+            label(f.info.name+state+recovery,mid,496,21,f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,406)
+            if f.cast>0 {label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true)}
+        }
+        let commands:[(Action,String)]=[(.menu(.pause),"pause.fill"),(.menu(.bag),"bag.fill"),(.menu(.atlas),"map.fill"),(.menu(.stats),"person.fill"),(.menu(.album),"book.closed.fill")]
+        // Reserve the map title and the right safe inset, then fit the six shortcuts.
+        let spacing=min(74,(right-mid-156)/Double(commands.count+1))
+        let cell=min(68,spacing),first=right-cell/2
+        eventButton(first,551,cell)
+        for (i,item) in commands.enumerated() {
+            orb(item.0,item.1,first-Double(i+1)*spacing,551,cell-8,i==4 ? gold:white)
+        }
+        orb(.menu(.skills),"sparkles",right-30,474,58,0x86fff2)
+        if p.mastery.points>0 {label("+\(p.mastery.points)",right-58,453,17,gold,true)}
+        orb(.menu(.shop),"cart.fill",right-104,474,58,gold)
+        orb(.menu(.bestiary),"book.fill",right-174,474,58,gold)
+        let auto=b.hunter.enabled
+        let autoWidth=(right-mid-426).clamped(88,117)
+        let axAuto=right-215-autoWidth/2
+        box(axAuto,474,autoWidth,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
+        symbol(auto ? "pause.fill":"play.fill",axAuto-autoWidth*0.28,474,16,auto ? navy:0x83ffe1)
+        label("AUTO",axAuto+12,474,18,auto ? navy:white,false,autoWidth-33)
+        button(.toggleHunt,axAuto,474,autoWidth,57)
+        buffStrip()
+        if !nearBoss {
+            let mapX=mid-125.0
+            box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)
+            for ledge in b.ledges {
+                let lx=mapX+ledge.x/st.width*250
+                fill(lx,468+ledge.y/Stage.ceiling*37,ledge.w/st.width*250,1.3,0x91accb,0.77)
+            }
+            fill(mid,467,252,1.4,0x9cb7d1)
+            for gate in b.gates {
+                symbol("diamond.fill",mapX+gate.foot.x/st.width*250,471+gate.foot.y/Stage.ceiling*37,10,gate.to>st.id ? 0x79f6ff:0xdba9ff)
+            }
+            if let f=boss {
+                symbol("crown.fill",mapX+f.x/st.width*250,477+f.y/Stage.ceiling*37,20,0xff768b)
+            }
+            let npc=b.traveler.foot
+            symbol("bubble.left.fill",mapX+npc.x/st.width*250,475+npc.y/Stage.ceiling*37,14,0x87ffac)
+            symbol("circle.fill",mapX+b.x/st.width*250,471+b.y/Stage.ceiling*37,10,gold)
+        }
+        let low=bottom+68
+        orb(.walk(-1),"chevron.left",inset+46,low,94,white,0.74)
+        orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
+        quickPotion(0,inset+46,low+102)
+        quickPotion(1,inset+155,low+102)
+        orb(.down,"arrow.down",right-141,low+134,86,b.canDescend ? 0xbcfaff:0x7f91b3,b.canDescend ? 0.86:0.42)
+        orb(.jump,"arrow.up",right-42,low+134,86)
+        orb(.evade,"forward.fill",right-190,low,76,0x95edff)
+        if b.dodge>0 {label(String(format:"%.1f",b.dodge),right-190,low,23,white,true)}
+        let ax=right-69
+        let keys:[(Double,Double,Double)]=[
+            (ax,low,123),(right-288,low+51,85),(right-238,low+146,85),
+            (right-159,low+237,87),(right-58,low+237,87)]
+        for i in keys.indices {
+            let (px,py,diam)=keys[i],action:Action=i==0 ? .hit:.skill(i-1)
+            let size=diam*(pressed.values.contains(action) ? 0.91:1)
+            let id=b.slotID(i)
+            if id<0 {
+                orb(.menu(.skills),"plus",px,py,size-8,pale,0.62)
+                continue
+            }
+            let skill=p.skill(id),cd=b.remaining(id)
+            let ready=cd<=0 && b.mp>=Double(skill.mp)
+            if ready {light("haze",p.hero.hue,px,py,size*1.47,0.58)}
+            send(.panel(120,120,60,0x251835,0x0d1029,ready ? (id==0 ? gold:id==Skill.teleport ? 0x6bfff7:white):0x9ca5ba),px,py,size,size)
+            skillIcon(skill,px,py,size-8,ready ? 1:0.41)
+            if !ready {
+                let time=cd>0 ? String(format:"%.1f",ceil(cd*10)/10):"MP"
+                label(time,px,py,i==0 ? 29:23,white,true)
+            }
+            button(action,px,py,diam+5,diam+5)
+        }
+        bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)
+        bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
+        if b.shield>0 {
+            label(String(format:"อมตะ  %.1f",b.shield),inset+103,380,20,0x8affff,true)
+        }
+        if b.window>0 && b.combo>=3 {
+            label("\(b.combo)  COMBO",inset+102,412,25,gold,true)
+        }
+        if b.messageTime>0 {
+            label(b.message,mid,bottom+27,18,gold,true,401)
+        } else if st.id==1 && b.age<8 {
+            label("กดโจมตีค้างเพื่อทำคอมโบ  •  ↑ กระโดด  •  ↓ ลงตรง ๆ",mid,bottom+28,18,white,true,432)
+        }
+        if b.banner>0 && b.cardDrops.current==nil {label(b.skillName,mid,411,30,p.hero.hue,true)}
+        if let f=boss,f.escaping || f.recovering || f.flight != nil,(f.x<b.cam+20 || f.x>b.cam+w-20) {
+            let dir=f.x<b.x
+            let heading=(dir ? "◀   ":"")+f.info.name+(dir ? "":"   ▶")
+            if f.recovering && !nearBoss {
+                // Leave the map visible while the player follows a distant boss.
+                bar(f.hp/f.full,mid,439,406,30,0x148567)
+                let health="\(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())"
+                label(heading+"    "+health+"    "+tr("boss.recovery"),mid,439,17,0x98ffda,true,388)
+            } else if f.cast<=0 {
+                box(mid,438,234,36,17,0x592442,0x271633,0xff8798)
+                label(heading,mid,438,18,0xffefc4)
+            }
+        } else if let target=b.nearest(5000),target.x<b.cam+22 || target.x>b.cam+w-22 {
+            let dir=target.x<b.x
+            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+58:right-53,382,18,gold,true)
+        }
+    }
+    func pause() {
+        if let options=autoDraft {autoMenu(options);return}
+        #if DEBUG
+        if let draft=adminDraft {adminPanel(draft);return}
+        #endif
+        settings()
+    }
+    func summary() {
+        let win=b.screen == .clear,finish=win && b.stage.id==50
+        box(mid,302,752,475,30,0x35416a,0x11142c,0xf5d29a)
+        light("haze",win ? gold:0xa587ff,mid,436,386,0.4)
+        light("sigil",win ? gold:0x9785ff,mid,443,166,0.55,b.clock*0.42)
+        avatar(p,mid,387,110)
+        label(finish ? "Sweet Brain Story  •  ครบ 50 แมป":win ? "ผ่านด่านแล้ว!":"พลังชีวิตหมด",mid,343,34,gold,true)
+        label("\(b.stage.name)    •    \(b.killed) ตัว    •    \(b.exp) EXP    •    \(b.gold) G",mid,292,21,white)
+        label("อุปกรณ์ \(b.found.count) ชิ้น    •    Lv. \(p.level)    •    แต้มสถานะ \(p.points)",mid,250,19,blue)
+        if let id=b.foundLook {
+            art("look\(id)",mid-150,207,52)
+            label("แฟชั่นใหม่   •   "+Wardrobe.names[id],mid+26,208,21,Wardrobe.colors[id/3])
+        } else if let g=b.found.max(by:{$0.score<$1.score}) {label("\(g.tier)    \(g.name)   Lv. \(g.level)",mid,208,20,g.color)}
+        pill(.menu(.bag),"กระเป๋า",mid-235,131,188)
+        pill(.menu(.stats),"สถานะ",mid-26,131,186)
+        pill(win ? .next:.again,finish ? "เลือกแมป":win ? "แมปถัดไป  ›":"ลองอีกครั้ง",mid+202,131,232,true)
+    }
+}

@@ -1,0 +1,241 @@
+import Foundation
+
+enum EventAction:Equatable {
+    #if DEBUG
+    case mainSave(WalkPrize)
+    #endif
+    case sync,select(WalkPrize),confirm(WalkPrize),cancel
+}
+extension Walking {
+    func resetPanel() {notice=nil;prompt=nil;resultCard=nil}
+}
+
+extension Game {
+    func eventButton(_ x:Double,_ y:Double,_ cell:Double) {
+        let diameter=cell-8
+        let t=p.reduced ? 0:b.clock
+        send(.panel(88,88,44,0x392043,0x150e2e,0x815142),x,y-3,diameter,diameter)
+        send(.panel(88,88,44,0x15a3aa,0x122e58,0xffda85),x,y,diameter,diameter)
+        light("haze",0x44faff,x,y,cell,0.37)
+        send(.walkIcon(0),x,y+6+1.4*sin(t*3.6),diameter*0.83,diameter*0.83)
+        let baseline=y-diameter*0.38
+        box(x,baseline,cell-2,21,10,0x137783,0x143257,0xffda85)
+        label(tr("walk.menu"),x,baseline,15,0xffedbc,true,cell-7)
+        light("star",0xfff4a1,x-diameter*0.32,y+diameter*0.37,21,0.63+0.36*sin(t*4),t)
+        button(.menu(.events),x,y,cell,68)
+    }
+
+    func currency(_ x:Double,_ y:Double,_ width:Double,_ stacked:Bool) {
+        for i in 0...1 {
+            let cx=stacked ? x:x+Double(i*2-1)*(width/2+7)
+            let cy=stacked ? y+Double(1-2*i)*13:y
+            let size=stacked ? 29.0:36.0
+            if !stacked {box(cx,cy,width,37,17,0x0f1833,0x192347,0x526791)}
+            send(.walkIcon(4+i),cx-width/2+14,cy,size,size)
+            label(i==0 ? "\(p.coins.formatted()) G":p.walkBag.diamonds.formatted(),cx+13,cy,stacked ? 16:18,i==0 ? gold:0x8cffff,false,width-32)
+        }
+    }
+
+    func eventAction(_ command:EventAction) {
+        let store=b.screen == .events
+        guard store || (b.screen == .bag && consumables && workshop==nil && !detailOpen) else {return}
+        guard walking.resultCard==nil else {return}
+        defer {clear();buttons.removeAll(keepingCapacity:true)}
+        switch command {
+        #if DEBUG
+        case .mainSave(let item):
+            // Never deliver a paid grant into the disposable admin profile.
+            // Reopen the same offer in the main save for a separate confirmation.
+            let job=p.job
+            guard store,walking.prompt==item,saves.isPractice(job) else {return}
+            saves.write(p)
+            guard saves.switchTrial(job) else {walking.resetPanel();walking.notice=tr("walk.retry");return}
+            adminDraft=nil;play(job);act(.menu(.events))
+            if b.screen == .events {walking.prompt=item}
+        #endif
+        case .sync:
+            guard store,walking.prompt==nil else {return}
+            walking.sync(request:true);b.play(.tap)
+        case .cancel:
+            walking.resetPanel();b.play(.tap)
+        case .select(let item):
+            guard walking.prompt==nil,store || (item.storable && p.walkBag.count(item)>0) else {return}
+            walking.notice=nil;walking.prompt=item;b.play(.tap)
+        case .confirm(let item):
+            guard walking.prompt==item else {return}
+            walking.resetPanel()
+            if store {
+                guard !saves.isPractice(p.job),walking.redeem(item,hero:&b.p) else {
+                    walking.notice = !walking.eligible ? tr("walk.storage"):
+                        walking.balance<item.cost ? tr("walk.missing",(item.cost-walking.balance).formatted()):tr("walk.retry")
+                    return
+                }
+                walking.notice=tr(item.storable ? "walk.bagged":"walk.paid",tr(item.nameKey))
+                b.play(.loot)
+            } else {
+                var next=p
+                guard let result=next.useReward(item),next.valid else {walking.notice=tr("walk.cannot");return}
+                b.p=next
+                switch result {
+                case .exp(let old,let new):
+                    let level=item == .base ? "Lv.":"Job Lv."
+                    walking.notice="+10,000 "+(item == .base ? "EXP":"Job EXP")+"    •    \(level) \(old) → \(new)"
+                    if new>old && item == .base {b.hp=p.maxHP;b.mp=p.maxMP}
+                    b.play(old==new ? .loot:.up)
+                case .card(let id):
+                    walking.resultCard=id;b.play(.loot)
+                }
+            }
+            saves.write(p)
+        }
+    }
+
+    func eventMenu() {
+        walking.refreshIfDue()
+        let t=p.reduced ? 0:b.clock
+        let entered=p.reduced ? 1:eased(b.clock-walking.animateAt,0,0.36)
+        let balance=walking.balance,trial=saves.isPractice(p.job)
+        fill(mid,300,w,600,0x080f23)
+        light("haze",0x155586,mid-383,428,869,0.55)
+        light("haze",0x633471,mid+467,149,894,0.52)
+        light("sigil",0x5290cf,mid-495,307,693,0.10,t*0.04)
+        frame(tr("walk.menu"),"")
+        currency(mid+232,519,125,false)
+        let cx=mid-58
+        box(cx,519,278,47,22,0x166265,0x0a3049,0x4dbab7)
+        send(.walkIcon(0),cx-113,520,43,43)
+        label(tr("walk.total",walking.total.formatted()),cx+14,520,20,0xa0ffdf,false,224)
+        box(mid,354,900,217,18,0xffdb94,0x337d8e,0xffdf91)
+        send(.walkBanner,mid,354,896,213)
+        if !p.reduced {
+            for i in 0..<17 {
+                let n=Double(i),u=(t*0.37+n*0.618).truncatingRemainder(dividingBy:1)
+                let x=mid-36+Double(i*67%402)+39*u,y=263+u*165
+                light("star",i%3==0 ? 0x8fffff:0xffee85,x,y,13+Double(i%4)*5,sin(u * .pi)*0.92,t*1.4+n)
+            }
+            light("haze",0xffd257,mid+372,425,167,0.20+0.1*sin(t*2.6))
+        }
+        let l=mid-260
+        label(tr("walk.title"),l,426,28,0xffecaf,true,355)
+        label(tr("walk.left",balance.formatted()),l,384,28,white,true,363)
+        let portion=min(1,Double(balance)/10000)
+        bar(portion*entered,l,355,322,12,0x38f3d4)
+        if portion>0 {light("star",0xc8fff9,l-158+316*portion*entered,355,23,0.85,t)}
+        label(tr("walk.progress",min(10000,balance).formatted()),l,334,15,0xa8ffee,false,339)
+        let busy=walking.busy
+        let reconnect=walking.ledger?.connected != true || ["walk.empty","walk.unavailable"].contains(walking.status)
+        pill(.activity(.sync),tr(busy ? "walk.loading":reconnect ? "walk.connect":"walk.sync"),l,289,268,false,!busy,45)
+        label(tr("walk.shop"),mid-352,222,21,gold,false,175)
+        let note=walking.notice ?? tr(trial ? "walk.trial":busy ? "walk.loading":walking.status)
+        label(note,mid+90,222,16,walking.notice==nil ? pale:0x77ffcf,false,696)
+        for item in WalkPrize.allCases {
+            let n=item.rawValue,x=mid+Double(n-2)*180
+            let hue=[0xffbf50,0xdd88ff,0x89a4ff,0xffc655,0x56f4ff][n]
+            let earned=balance>=item.cost && walking.eligible
+            box(x,131,170,151,15,[0x563748,0x472962,0x3d326f,0x544035,0x164775][n],0x0b1631,earned ? hue:0x58709a)
+            light("haze",hue,x,160,111,0.42)
+            let dy=p.reduced ? 0:sin(t*2.4+Double(n))*2.4
+            send(.walkIcon(item.icon),x,166+dy,68,68)
+            if earned {
+                light("star",0xffffcf,x+33,185,20,0.65+0.31*cos(t*3+Double(n)),t)
+            }
+            label(tr(item.nameKey),x,118,17,white,false,158)
+            box(x,82,148,34,14,earned ? 0xffed92:0x233858,earned ? 0xffa43b:0x111a33,earned ? 0xffeba0:0x455679)
+            send(.walkIcon(0),x-55,83,30,30)
+            label(tr("walk.cost",item.cost.formatted()),x+10,83,17,earned ? navy:pale,false,109)
+            button(.activity(.select(item)),x,131,170,151)
+        }
+        eventPrompt()
+    }
+
+    func eventPrompt() {
+        if let id=walking.resultCard {fullCard(id);return}
+        guard let item=walking.prompt else {return}
+        buttons.removeAll(keepingCapacity:true)
+        let store=b.screen == .events,trial=saves.isPractice(p.job)
+        let ready=store ? (!trial && walking.eligible && walking.balance>=item.cost):p.canUse(item)
+        fill(mid,300,w,h,0x040920,0.82)
+        box(mid,300,587,442,26,0x274975,0x101530,0xffd373)
+        label(tr(store ? "walk.redeem":"walk.use"),mid,482,23,gold)
+        light("haze",0x429fff,mid,407,187,0.5)
+        light("sigil",0xacdeff,mid,407,143,0.43,p.reduced ? 0:b.clock*0.55)
+        send(.walkIcon(item.icon),mid,409,105,105)
+        label(tr(item.nameKey),mid,332,26,white,true,508)
+        let detail=item == .box ? tr("walk.odds"):tr(item.storable ? "walk.storeInfo":"walk.payInfo",p.displayName)
+        label(detail,mid,291,18,blue,false,535)
+        let cap=item == .base ? 100:120,amt=p.walkBag.count(item)
+        let change=store ? tr("walk.exchange",item.cost.formatted(),walking.balance.formatted(),max(0,walking.balance-item.cost).formatted()):
+            tr("walk.useInfo",amt.formatted(),max(0,amt-1).formatted())
+        label(change,mid,248,20,white,false,537)
+        let hint:String
+        if !ready {
+            if !store {hint=tr("walk.maximum",cap)}
+            else if trial || !walking.eligible {hint=tr(trial ? "walk.trial":"walk.storage")}
+            else {hint=tr("walk.missing",(item.cost-walking.balance).formatted())}
+        } else if item == .box {hint=tr(store ? "walk.storeInfo":"walk.openInfo",p.displayName)}
+        else {hint=store ? tr("walk.shared"):tr("walk.consume")}
+        label(hint,mid,208,17,ready ? 0x84ffdc:0xffaba0,false,523)
+        pill(.activity(.cancel),tr("walk.cancel"),mid-126,137,233,false,true,54)
+        #if DEBUG
+        if store && trial {
+            pill(.activity(.mainSave(item)),tr("walk.mainSave"),mid+126,137,233,true,true,54)
+            return
+        }
+        #endif
+        pill(.activity(.confirm(item)),tr(store ? "walk.accept":"walk.take"),mid+126,137,233,true,ready,54)
+    }
+
+    // Compact before paging. A disappearing stack must not leave an empty page or an invisible tap target.
+    enum BagSlot:Equatable {
+        case reward(WalkPrize),ore,option(Int)
+        static let perPage=16
+    }
+    var stockedItems:[BagSlot] {
+        var slots=WalkPrize.allCases.filter{p.walkBag.count($0)>0}.map(BagSlot.reward)
+        if p.stones.stones>0 {slots.append(.ore)}
+        slots.append(contentsOf:p.stones.available.map(BagSlot.option))
+        return slots
+    }
+    var bagLastPage:Int {max(0,stockedItems.count-1)/BagSlot.perPage}
+    func itemGrid(_ x:Double) {
+        let stock=p.stones,slots=stockedItems
+        let last=max(0,slots.count-1)/BagSlot.perPage
+        itemPage=itemPage.clamped(0,last)
+        box(x,257,508,412,19,0x273c62,0x101a32,0x47638c)
+        label(tr("bag.items"),x-153,436,20,gold,false,143)
+        label("\(itemPage+1) / \(last+1)",x+142,436,17,white)
+        if itemPage>0 {orb(.smith(.page(itemPage-1)),"chevron.left",x+74,436,38)}
+        if itemPage<last {orb(.smith(.page(itemPage+1)),"chevron.right",x+213,436,38)}
+        for i in 0..<BagSlot.perPage {
+            let cx=x+Double(i%4)*121-181.5,cy=372.0-Double(i/4)*83
+            let k=i+itemPage*BagSlot.perPage
+            guard k<slots.count else {
+                box(cx,cy,112,76,12,0x1a294c,0x111932,0x3d5077)
+                symbol("diamond",cx,cy,15,0x3a4a67)
+                continue
+            }
+            let icon:Ink,name:String,tint:Int,count:Int,action:Action,bg:Int
+            switch slots[k] {
+            case .reward(let item):
+                icon = .walkIcon(item.icon)
+                name=tr(["walk.shortExp","walk.shortJob","walk.shortBox"][item.rawValue])
+                tint=[gold,0xe18aff,0x95d5ff][item.rawValue];count=p.walkBag.count(item)
+                action = .activity(.select(item));bg=0x34355b
+            case .ore:
+                icon = .jewel(0);name=tr("forge.ore");tint=0x77ffe9
+                count=stock.stones;action = .smith(.pick(-1));bg=0x34355b
+            case .option(let key):
+                let affix=Affix(key:key)
+                icon = .jewel(affix.stat+1);name=affix.caption
+                tint=SmithArt.colors[affix.stat+1];count=stock.counts[key]
+                action = .smith(.pick(key));bg=0x293f64
+            }
+            box(cx,cy,112,76,12,bg,0x101932,tint)
+            send(icon,cx-20,cy+9,49,49)
+            label("×\(count.formatted())",cx+26,cy+9,16,white,true,49)
+            label(name,cx,cy-24,15,tint,false,101)
+            button(action,cx,cy,112,76)
+        }
+        label(walking.notice ?? tr("walk.tap"),x,70,15,walking.notice==nil ? pale:0x87ffdb,false,483)
+    }
+}

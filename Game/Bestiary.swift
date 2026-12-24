@@ -1,0 +1,97 @@
+import Foundation
+
+// Species IDs are shared with the card album. Different levels and maps
+// advance the same entry. ATK bonuses are derived from counts.
+struct Bestiary: Codable, Equatable {
+    enum Prize: Int, CaseIterable {
+        case first, second, card
+        var target:Int {
+            switch self {
+            case .first:return 1_000
+            case .second:return 4_000
+            case .card:return 25_000
+            }
+        }
+        var bonus:Int {
+            switch self {
+            case .first:return 1
+            case .second:return 2
+            case .card:return 0
+            }
+        }
+    }
+    private(set) var counts=Array(repeating:0,count:Species.all.count)
+    // Prior saves stored counts only. A count at or above the old target
+    // already paid a guaranteed card, independently of any random drops.
+    private var cardTarget:Int?=Prize.card.target
+    mutating func updateCardTarget()->[Int] {
+        guard cardTarget != Prize.card.target else {return []}
+        let newlyEligible=counts.indices.filter { id in
+            let previous=cardTarget ?? (id>=25 ? 110_000:100_000)
+            return counts[id]>=Prize.card.target && counts[id]<previous
+        }
+        cardTarget=Prize.card.target
+        return newlyEligible
+    }
+    var valid:Bool {
+        counts.count==Species.all.count && counts.allSatisfy{(0...Int.max/Species.all.count).contains($0)}
+    }
+    var total:Int {counts.reduce(0,+)}
+    func attack(_ id:Int)->Int {
+        let n=counts[id]
+        return (n>=Prize.first.target ? Prize.first.bonus:0)
+             + (n>=Prize.second.target ? Prize.second.bonus:0)
+    }
+    var attackPercent:Int {counts.indices.reduce(0){$0+attack($1)}}
+
+    @discardableResult mutating func record(_ id:Int)->Prize? {
+        guard counts.indices.contains(id),counts[id]<Int.max/Species.all.count else {return nil}
+        counts[id]+=1
+        // A single transition, including the forced card, belongs to the
+        // same save as this kill. Rendering or loading cannot grant it.
+        for prize in Prize.allCases where counts[id]==prize.target {return prize}
+        return nil
+    }
+}
+
+extension Profile {
+    // Called only on character entry. Game.play saves the marker and the
+    // credited cards together, before displaying any of the notices.
+    mutating func migrateBestiary()->CardDrops {
+        var notices=CardDrops()
+        for id in bestiary?.updateCardTarget() ?? [] {
+            let card=MonsterCard(id:id)
+            // Old counts contain no record of the level of kill 25,000.
+            let level=MonsterCard.sources[id].last(where:{$0.map<=highest})?.level ?? card.minimum
+            let fresh=book.ranks[id]==0
+            book.collect(id,level)
+            notices.enqueue(id,fresh,milestone:true)
+        }
+        return notices
+    }
+}
+
+extension Foe {
+    var goldReward:Int {(6+level*2)*(boss ? 12:1)}
+    func unownedFashion(_ wardrobe:Wardrobe)->[Int] {
+        guard boss else {return []}
+        let start=(species-25)*3
+        return (start..<start+3).filter{!wardrobe.owned.contains($0)}
+    }
+}
+
+extension Battle {
+    func creditHunt(_ f:Foe) {
+        if p.bestiary == nil {p.bestiary=Bestiary()}
+        guard let prize=p.bestiary?.record(f.species) else {return}
+        if prize == .card {
+            grantCard(f,milestone:true)
+        } else {
+            play(.up)
+            fx(.seal,x,y+43,0xffda81,167,0.72)
+            fx(.number,x,y+148,0xffde88,26,1.8,0,39,0,
+               "\(f.info.name)   ATK +\(prize.bonus)%")
+            toast("\(f.info.name)   •   \(prize.target.formatted())   •   ATK +\(prize.bonus)%")
+        }
+    }
+}

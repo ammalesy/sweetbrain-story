@@ -1,0 +1,398 @@
+import Foundation
+
+// Sampled by Battle once per attack. All angles are measured counterclockwise
+// from forward, in a right-facing rig. Reflection belongs to RigPainter.
+enum AttackStyle {
+    case slash,thrust,nearCut,farCut,shoot
+    static let contact=0.45
+    static let rest = -22.0 * Double.pi / 180
+    var otherHand:Self {self == .nearCut ? .farCut:.nearCut}
+    var isCut:Bool {self == .slash || self == .nearCut || self == .farCut}
+    func forJob(_ job:Int)->Self {
+        switch job {
+        case 2:return .shoot
+        case 3:return self == .farCut ? .farCut:.nearCut
+        default:return self == .thrust ? .thrust:.slash
+        }
+    }
+}
+
+struct HeroMotion {
+    var gait=Gait()
+    var airborne=0.0, dash=0.0
+    var attack:Double?
+    var heavy=false
+    var style=AttackStyle.slash,aim=0.0
+    var idleTime=0.0,hurt=0.0
+    var blinkEyes=false
+    static func running(_ phase:Double)->Self {
+        Self(gait:Gait(phase:phase,weight:1))
+    }
+}
+
+// Hermite keys allow the edge to pass through the vertical and horizontal
+// without stopping at either pose. Rates are radians per normalized attack.
+struct Cut {
+    static let bottom=0.565
+    let angle,arc,light:Double
+    init(_ t:Double,_ guardAngle:Double,_ knife:Bool) {
+        func curve(_ a:Double,_ b:Double,_ x:Double,_ y:Double,_ v:Double,_ w:Double)->Double {
+            let u=((t-a)/(b-a)).clamped(0,1)
+            return x+(y-x)*eased(u)+(b-a)*u*(1-u)*((1-u)*v-u*w)
+        }
+        let raised=knife ? 2.48:2.87, low=knife ? -0.38 : -0.19
+        let contact=AttackStyle.contact
+        switch t {
+        case ..<0.20:angle=curve(0,0.20,guardAngle,raised,0,0)
+        case ..<0.33:angle=curve(0.20,0.33,raised,1.62,0,-16)
+        case ..<contact:angle=curve(0.33,contact,1.62,0,-16,-5)
+        case ..<Self.bottom:angle=curve(contact,Self.bottom,0,low,-5,0)
+        default:angle=curve(0.72,1,low,guardAngle,0,0)
+        }
+        light=eased(t,0.26,0.35)*(1-eased(t,Self.bottom,0.74))
+        arc=min(2.295,max(0,raised-angle))*(1-eased(t,0.55,0.74))
+    }
+}
+
+// A bow's tips are measured in source pixels from the lower left. Reflect
+// the limbs so their convex side faces forward. Each has the same draw depth.
+struct Bow {
+    let asset:Int,lower:Joint,upper:Joint
+    static let types=[
+        Bow(asset:5,lower:Joint(53,19),upper:Joint(145,143)),
+        Bow(asset:6,lower:Joint(53,18),upper:Joint(146,143)),
+        Bow(asset:7,lower:Joint(54,19),upper:Joint(142,144)),
+        Bow(asset:8,lower:Joint(55,18),upper:Joint(146,143)),
+        Bow(asset:9,lower:Joint(56,18),upper:Joint(149,143))
+    ]
+    static let height=57.0, depth=18.0, arrow=49.0
+    var halfSpan:Double {(upper-lower).length*0.5*Self.height/164}
+    var axis:Double {Double.pi/2-(upper-lower).angle}
+    var grip:Joint {(lower+upper)*0.5+Joint(-Self.depth*164/Self.height,0).rotated(-axis)}
+}
+
+// Grip fractions from the bottom left, with the native image's shaft angle
+// removed before applying the animation. Staff reach ends at its focus.
+struct WeaponMount {
+    let height,gripX,gripY,axis,reach,widthFactor:Double
+    private static let sword=Self(height:103,gripX:0.50,gripY:0.194,axis:.pi/2,reach:103*(1-0.194),widthFactor:0.60)
+    private static let bow=Self(height:Bow.height,gripX:0,gripY:0,axis:0,reach:Bow.arrow-Bow.depth,widthFactor:1)
+    // Measure from the middle of the handle to each focus or point in the
+    // sprite's own pixel grid. The five silhouettes have different aspect ratios.
+    private static func mount(_ height:Double,_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double)->Self {
+        let vector=Joint(tx-x,y-ty)
+        return Self(height:height,gripX:x/w,gripY:1-y/h,axis:vector.angle,reach:vector.length*height/h,widthFactor:1)
+    }
+    private static let staffs=[
+        mount(61,164,163,43,121,123,42),mount(61,150,164,39,121,116,40),
+        mount(61,155,164,38,124,116,38),mount(61,155,164,41,120,103,55),
+        mount(61,157,164,40,123,119,38)
+    ]
+    private static let knives=[
+        mount(39,159,164,33,131,157,2),mount(39,159,164,32,132,157,2),
+        mount(39,160,164,31,130,158,2),mount(39,156,164,32,130,154,2),
+        mount(39,164,163,32,131,162,2)
+    ]
+    static func resolve(_ job:Int,_ tier:Int)->Self {
+        switch job {
+        case 1:return staffs[tier/2]
+        case 2:return bow
+        case 3:return knives[tier/2]
+        default:return sword
+        }
+    }
+    func draw(_ r:RigPainter,_ job:Int,_ item:Gear,_ palm:Joint,_ angle:Double) {
+        let asset=job==0 ? "sword\(item.set)":"arms\((job-1)*5+item.set/2)"
+        r.layer(item.texture(asset),palm,height,angle-axis,gripX,gripY,1,false,widthFactor)
+    }
+}
+
+// Offhand sits toward the pommel. The sword, contact points and both
+// elbows are solved in the same local space before the character is mirrored.
+enum SwordGrip {
+    static let separation=8.6
+    static func support(_ t:Double)->Double {
+        eased(t,0,0.10)*(1-eased(t,0.775,0.92))
+    }
+    static func swing(_ t:Double,_ carry:Joint)->Joint {
+        // Bring the hilt in front of the waist to meet the free hand, lift
+        // over the brow, then drive through the target into a low finish.
+        let lift=eased(t,0,0.20)
+        let reach=carry.length+(30.8-carry.length)*lift
+        let bearing=carry.angle+(2.10-carry.angle)*lift
+            - 2.15*eased(t,0.20,AttackStyle.contact)
+            - 0.64*eased(t,AttackStyle.contact,Cut.bottom)
+        return Joint(reach,0).rotated(bearing).toward(carry,eased(t,0.72,1))
+    }
+}
+
+struct HeroPose {
+    let root,torso,head,back:Joint
+    let frontLeg,rearLeg,frontArm,rearArm:Chain
+    let lean,headTurn,weaponAngle,guardAngle,backTurn:Double
+    let style:AttackStyle,slash:Cut?,eyesClosed:Bool
+    let braced:Bool
+    let nock:Joint,arrowAlpha,thrustLight:Double
+    static let height=Gait.heroHeight
+    let mount:WeaponMount
+    var rearActive:Bool {style == .farCut || style == .shoot}
+    var palm:Joint {rearActive ? rearArm.end:frontArm.end}
+    var weaponTip:Joint {
+        if style == .shoot {return nock+Joint(Bow.arrow,0).rotated(weaponAngle)}
+        return palm+Joint(mount.reach,0).rotated(weaponAngle)
+    }
+    func angle(near:Bool)->Double {near != rearActive ? weaponAngle:guardAngle}
+
+    init(job:Int,motion m:HeroMotion,tier:Int=0) {
+        mount=WeaponMount.resolve(job,tier)
+        let g=m.gait,air=m.airborne,run=g.weight*(1-air)
+        let step=g.phase*2*Double.pi
+        let t=m.attack ?? 0
+        let action=m.style.forJob(job)
+        style=action
+        // Keep the feet planted, rotating rigid head, arm and weapon joints.
+        let idle=(1-air)*(1-run)*(1-m.dash)*(1-m.hurt)*(m.attack==nil ? 1:0)
+        let breath=idle*sin(m.idleTime*2.20)
+        let sway=idle*sin(m.idleTime*1.10)
+        let carry=AttackStyle.rest+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
+        let cut=action.isCut,stab=action == .thrust,bow=action == .shoot
+        let far=action == .farCut
+        let wind=eased(t,0,0.20)
+        let drive=cut ? eased(t,0.27,Cut.bottom):eased(t,0.23,AttackStyle.contact)
+        let recover=eased(t,cut ? 0.72:0.61,1)
+        let ready=wind-recover, pull=wind-drive, push=drive-recover
+        let stance=ready*(1-air)*(1-run)
+        let shift=run*0.18+m.dash*0.21+air*0.10
+        let bodyLean = 0.018*sway-0.078*m.hurt-shift*(1-0.65*ready)+(bow ? 0.055*ready:pull*0.115-push*(cut ? 0.51:0.38))
+        lean=bodyLean
+        let drop=bow ? 1.4*ready:pull*(stab ? 6:1.2)+push*(cut ? 8.5:7)
+        let hips=Joint(bow ? -ready:-pull*3+push*8,35+0.87*breath-1.7*m.hurt-run*(3.2+1.5*cos(2*step-2.10))-drop)
+        root=hips
+        torso=hips+Joint(0,12).rotated(bodyLean)
+        head=hips+Joint(1,44).rotated(bodyLean*0.73)
+        headTurn=bodyLean*0.34+0.015*breath+0.085*m.hurt+(bow ? m.aim*ready*0.32:pull*0.065)
+        back=hips+Joint(-7,20).rotated(bodyLean)
+        backTurn=bodyLean*0.31-0.032*breath-run*0.37-air*0.25-m.dash*0.32+run*sin(step*2-0.5)*0.065
+        func leg(_ sign:Double)->Chain {
+            let foot=g.foot(sign>0 ? 0:0.5,100*Gait.heroStride,0.35,17)
+            let planted=Joint(sign*12,4.6)
+            let stride=Joint(sign*4+foot.x,4.6+foot.y)
+            let leap=sign>0 ? Joint(12,19):Joint(-19,11)
+            var target=planted.toward(stride,g.weight).toward(leap,air)
+            let spread=bow ? 4.5:sign>0 ? 7+9*drive:9
+            target=target+Joint(sign*spread*stance,0)
+            return Chain(hips+Joint(sign*5,0),target,16.9,16.7,1)
+        }
+        frontLeg=leg(-1);rearLeg=leg(1)
+        let front=hips+Joint(-4.6,19.6).rotated(bodyLean)
+        let rear=hips+Joint(6,19).rotated(bodyLean)
+        let pump=cos(step+0.24)*run
+        let carried=Joint(-9.6,-29.6).toward(Joint(-8+8*pump,-26.5+1.8*abs(pump)),run)
+            .toward(Joint(-11,-21),air)
+        let balance=job==0 ? Joint(11-8*pump,-22+10*abs(pump)):Joint(9-23*pump,-25+8*abs(pump))
+        let grip=Joint(10-7*pump,-26+2*abs(pump))
+        let guardHand=job==3 ? grip:balance
+        let blade=Cut(t,carry,job==3)
+        slash=cut && m.attack != nil ? blade:nil
+        eyesClosed=m.hurt>0 || m.blinkEyes || (cut && t>=Cut.bottom && t<0.72)
+        thrustLight=stab ? eased(t,0.26,0.44)*(1-eased(t,0.51,0.69)):0
+        arrowAlpha=bow && t<AttackStyle.contact ? eased(t,0.07,0.19):0
+        guardAngle=carry+(far ? -0.15:0.25)*ready
+        let supportWeight=job==0 && cut ? SwordGrip.support(t):0
+        braced=supportWeight>0.5
+        if bow {
+            // The far arm holds the bow. Draw with the near hand, then
+            // release the string independently while the hand follows back.
+            let aim=m.aim.clamped(-0.45,0.54)
+            let a=carry+(aim-carry)*ready
+            weaponAngle=a
+            let press=Joint(29.2,0).rotated(aim)+Joint(0,-3.8)
+            let arm=Chain(rear,rear+Joint(18-5*pump,-22).toward(press,ready),14.6,17,-1)
+            rearArm=arm
+            let line=arm.end-Joint(Bow.depth,0).rotated(a)
+            let draw=eased(t,0.16,0.395)
+            let tension=draw*(1-eased(t,0.405,AttackStyle.contact))
+            nock=line-Joint(17*tension,0).rotated(a)
+            let fingers=line-Joint(17*draw+6*eased(t,0.425,0.54),0).rotated(a)
+            frontArm=Chain(front,(front+carried).toward(fingers,ready),14.6,17,-1)
+        } else if stab {
+            nock = .zero
+            weaponAngle=carry*(1-ready)
+            let chamber=Joint(-10,-10)
+            let extend=Joint(31.2,-1)
+            let hand=carried.toward(chamber,ready)+((extend-chamber)*push)
+            let active=Chain(front,front+hand,14.6,17,-1)
+            frontArm=active
+            if job==0 {
+                // Counterbalance the lunge. Keep the free wrist below the
+                // sword while chambering and behind the torso at extension.
+                let counter=Joint(7,-28).toward(Joint(-28,-10),drive)
+                let free=balance.toward(counter,wind).toward(Joint(7,-28),eased(t,0.59,0.83))
+                    .toward(balance,eased(t,0.83,1))
+                rearArm=Chain(rear,rear+free,14.6,17,-1)
+            } else {
+                rearArm=Chain(rear,(rear+balance).toward(active.end+Joint(9,0),ready),14.6,17,-1)
+            }
+        } else if job==0 {
+            nock = .zero
+            weaponAngle=blade.angle
+            let lead=Chain(front,front+SwordGrip.swing(t,carried),14.6,17,-1)
+            frontArm=lead
+            let pommel=lead.end-Joint(SwordGrip.separation,0).rotated(blade.angle)
+            let arc=4*supportWeight*(1-supportWeight)
+            // Arc around the lead fist when catching or letting go.
+            let sweep=t<0.5 ? Joint(-10,10):Joint(0,14)
+            let wrist=(rear+balance).toward(pommel,supportWeight)+sweep*arc
+            rearArm=Chain(rear,wrist,14.6,17,-1)
+        } else {
+            nock = .zero
+            weaponAngle=blade.angle
+            // Lift behind the head, cross the crown, then extend forward.
+            // Interpolate around the shoulder to keep the wrist out of the chest.
+            let rest=far ? grip:carried
+            let lift=far ? 0.66:2.44
+            let behind=far ? lift:lift-2*Double.pi
+            let forward=far ? -0.10 : -0.05
+            let active=rest.angle+(behind-rest.angle)*ready
+                + (forward-lift)*eased(t,0.20,AttackStyle.contact)
+                + (-0.69-forward)*eased(t,AttackStyle.contact,Cut.bottom)
+                + (0.69+behind)*recover
+            let length=rest.length+(31.3-rest.length)*ready
+            let hand=Joint(length,0).rotated(active)
+            let support=guardHand.toward(Joint(13,-15),pull).toward(Joint(-22,-12),push)
+            let nearGuard=carried.toward(Joint(-22,-19),ready)
+            frontArm=Chain(front,front+(far ? nearGuard:hand),14.6,17,-1)
+            rearArm=Chain(rear,rear+(far ? hand:support),14.6,17,-1)
+        }
+    }
+}
+
+extension Game {
+    func avatar(_ model:Profile,_ x:Double,_ feet:Double,_ h:Double,_ dir:Double=1,
+                _ opacity:Double=1,_ motion:HeroMotion=HeroMotion()) {
+        let job=model.job,slots=model.looks.wearing,outfit=Regalia(model)
+        let cloth=outfit.costume
+        let weapon=model.worn.first{$0.slot==0}
+        let pose=HeroPose(job:job,motion:motion,tier:weapon?.set ?? 0),r=RigPainter(self,x,feet,h,dir,opacity)
+        let base="unit\(job)_"
+        let clothes=cloth.map{"dress\($0)_"}
+        let accent=model.hero.hue
+        func leg(_ bone:Chain) {
+            let family=clothes ?? base
+            let flex=eased(bone.end.y,4.7,15.0)
+            let sole=bone.lowerTurn.clamped(-0.72,0.25)*flex
+            r.part(base+"4",bone.start,20.8,bone.upperTurn,0.5,0.91)
+            r.layer(outfit.limb(family+"shin"),bone.end,21.8,bone.lowerTurn,0.46,0.12)
+            r.layer(outfit.limb(family+"foot"),bone.end,9.3,sole,0.35,0.49)
+        }
+        func glove(_ bone:Chain) {
+            let cuff=clothes.map{$0+"glove"} ?? base+"3"
+            r.layer(outfit.limb(cuff),bone.end,24.4,bone.lowerTurn,clothes==nil ? 0.55:0.6,0.165)
+        }
+        func arm(_ bone:Chain,_ near:Bool) {
+            let sleeve=clothes.map{$0+"sleeve"} ?? base+"2"
+            r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79)
+            if let g=weapon,(g.starred || g.royal),(near != (job==2) || job==3),!model.reduced {
+                let center=job==2 ? bone.end:bone.end+Joint(pose.mount.reach*0.57,0).rotated(pose.angle(near:near))
+                let spot=r.point(center)
+                let glow=g.royal ? Wardrobe.colors[(g.bossID ?? 25)-25]:0x52dcff
+                light("haze",glow,spot.x,spot.y,h*(job==2 ? 0.7:pose.mount.reach/86),opacity*(g.starred ? 0.48:0.25),dir*(job==2 ? .pi/2:pose.angle(near:near)),0.39)
+            }
+            if let g=weapon,job==2 && !near {
+                let bow=Bow.types[g.set/2]
+                let k=g.texture("arms\(bow.asset)",bow.asset),im=paint.fetch(k)
+                let a=pose.weaponAngle
+                r.layer(k,bone.end,Bow.height,a-bow.axis,bow.grip.x/Double(im.width),bow.grip.y/164,1,true)
+            } else if let g=weapon,job != 2 && (near || job==3) {
+                let angle=pose.angle(near:near)
+                if job==0 && g.rarity>=2 && !model.reduced {
+                    let tip=r.point(pose.weaponTip),palm=r.point(bone.end)
+                    light("haze",g.color,(tip.x+palm.x)/2,(tip.y+palm.y)/2,h*0.88,0.37*opacity,dir*angle,0.34)
+                }
+                pose.mount.draw(r,job,g,bone.end,angle)
+            }
+            // Keep the far shoulder behind the torso. Draw both gauntlets
+            // over the hilt while braced, even with a costume equipped.
+            if near || !pose.braced {glove(bone)}
+            if near && pose.braced {glove(pose.rearArm)}
+        }
+        if let back=slots[1] {
+            wings(back,r,pose,motion,model.reduced)
+        } else {
+            if outfit.tier==0 {
+                r.part(cloth.map{"dress\($0)_cape"} ?? "dress\(job)_3",pose.back,cloth==nil && job==3 ? 38:51,pose.backTurn+0.18,0.89,0.87)
+            } else {
+                let tier=Double(outfit.tier)
+                let height=(job==3 ? 39:45)+tier*4
+                r.part("mantle\(job)_\(outfit.tier)",pose.back,height,pose.backTurn+0.16-tier*0.057,0.9,0.83,1,false,1+tier*0.063)
+            }
+        }
+        let look=model.appearance
+        if look.hair==1 {
+            r.part("extra1",pose.head+Joint(-8,0).rotated(pose.headTurn),48,pose.backTurn,0.82,0.89)
+        }
+        arm(pose.rearArm,false)
+        leg(pose.rearLeg);leg(pose.frontLeg)
+        r.part(outfit.torso,pose.torso,outfit.height,pose.lean)
+        if outfit.tier>=2 && !model.reduced {
+            let gem=r.point(pose.torso+Joint(6,0).rotated(pose.lean))
+            light("star",outfit.tier==3 ? outfit.metal:outfit.hue,gem.x,gem.y,h*(outfit.tier==3 ? 0.27:0.16),opacity*0.72,b.clock*0.7)
+        }
+        let head=Ink.head(look),mount=look.mount(paint.fetch(head))
+        r.layer(head,pose.head,mount.h,pose.headTurn,mount.u,mount.v)
+        if look.photo==nil {
+            let expression:FaceExpression=motion.hurt>0 ? .pain:motion.airborne>0.28 ? .jump:.rest
+            if expression != .rest || look.hair<4 {
+                r.layer(.mouth(look.hair,expression),pose.head,mount.h,pose.headTurn,mount.u,mount.v)
+            }
+        }
+        if pose.eyesClosed && look.photo==nil {
+            r.layer(.lids(look.hair),pose.head,mount.h,pose.headTurn,mount.u,mount.v)
+        }
+        if let hat=slots[0] {
+            let lift=[25.0,25.0,26.0,24.0][hat/3]-(look.hair==1 ? 6:0)
+            r.part("look\(hat)",pose.head+Joint(look.hair==3 ? -3:1,lift).rotated(pose.headTurn),look.hair==1 ? 36:41,pose.headTurn)
+        } else if job==1 && look.hair==1 && b.screen != .studio {
+            r.part("extra0",pose.head+Joint(-5,16).rotated(pose.headTurn),41,pose.headTurn)
+        }
+        let tip=r.point(pose.weaponTip),palm=r.point(pose.palm)
+        if let g=weapon,job==2 {
+            let bow=Bow.types[g.set/2]
+            for sign in [-1.0,1] {
+                let end=pose.palm+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
+                r.string(end,pose.nock)
+            }
+        }
+        if weapon != nil && pose.arrowAlpha>0 {
+            let center=r.point((pose.nock+pose.weaponTip)*0.5)
+            let length=Bow.arrow*r.scale
+            send(.shaft,center.x,center.y,length,length*0.16,opacity*pose.arrowAlpha,dir*pose.weaponAngle,dir<0)
+            light("star",accent,tip.x,tip.y,h*0.17,opacity*pose.arrowAlpha)
+        }
+        arm(pose.frontArm,true)
+        guard weapon != nil else {return}
+        let radius=(tip-palm).length
+        if pose.thrustLight>0 {
+            let power=opacity*pose.thrustLight*(model.reduced ? 0.50:1)
+            let center=(tip+palm)*0.5
+            light("haze",accent,center.x,center.y,radius*1.94,power*0.92,dir*pose.weaponAngle,0.12)
+            light("star",0xfff4bf,tip.x,tip.y,h*0.42,power,dir*pose.weaponAngle,0.65)
+            if !model.reduced {
+                for sign in [-1.0,1] {
+                    let p=r.point(pose.palm+Joint(18,sign*7).rotated(pose.weaponAngle))
+                    light("star",accent,p.x,p.y,radius*1.4,power,dir*pose.weaponAngle,0.032)
+                }
+            }
+        }
+        guard let sweep=pose.slash,sweep.light>0.005 else {return}
+        let band=Int(round(sweep.arc/0.255)).clamped(1,9)
+        let power=opacity*sweep.light*(model.reduced ? 0.65:1)
+        let extent=radius*(motion.heavy ? 1.52:1.19)
+        let theta=dir*pose.weaponAngle
+        light("cut\(band)",accent,palm.x,palm.y,extent*256/110,power,theta,1,dir<0,false)
+        if !model.reduced {
+            light("cut\(band)",accent,palm.x,palm.y,radius*256/110,power*0.48,theta,1,dir<0)
+            light("star",0xffedce,tip.x,tip.y,h*0.27,power,theta)
+        }
+    }
+}

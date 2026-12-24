@@ -1,0 +1,167 @@
+import Foundation
+import CoreGraphics
+
+struct NameEntry {
+    let hero:Int,creating:Bool
+    var text:String
+    static let limit=14
+    var clean:String? {
+        let value=text.trimmingCharacters(in:.whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+        guard (1...Self.limit).contains(value.count),value.utf8.count<=128,
+              !value.unicodeScalars.contains(where:{s in
+                  s.properties.isBidiControl || s.properties.generalCategory == .control ||
+                  s.properties.generalCategory == .lineSeparator || s.properties.generalCategory == .paragraphSeparator
+              }),
+              value.unicodeScalars.contains(where:{ !$0.properties.isWhitespace && !$0.properties.isDefaultIgnorableCodePoint && !$0.properties.isGraphemeExtend })
+        else {return nil}
+        return value
+    }
+}
+
+extension Profile {
+    var displayName:String {nickname ?? hero.hero}
+}
+
+extension Game {
+    func startSelected() {
+        guard b.screen == .select,entry==nil else {return}
+        let model=saves.load(selected) ?? Profile(job:selected)
+        if model.nickname != nil {play(selected);return}
+        entry=NameEntry(hero:selected,creating:true,text:model.displayName)
+        clear()
+    }
+    func renameHero() {
+        guard b.screen == .stats,formulaPage==nil,entry==nil else {return}
+        entry=NameEntry(hero:p.job,creating:false,text:p.displayName)
+        clear()
+    }
+    func endName(_ save:Bool) {
+        guard let draft=entry else {return}
+        if save {
+            guard let name=draft.clean else {return}
+            if draft.creating {
+                guard b.screen == .select,selected==draft.hero else {return}
+                var model=saves.load(draft.hero) ?? Profile(job:draft.hero)
+                model.nickname=name
+                if model.lessons==nil {model.lessons=LessonRecord()}
+                saves.write(model)
+                profiles[draft.hero]=model
+            } else {
+                guard b.screen == .stats,p.job==draft.hero else {return}
+                b.p.nickname=name
+                saves.write(p);profiles[p.job]=p
+            }
+        }
+        entry=nil;keyboardEdge=0;clear()
+        if save && draft.creating {play(draft.hero)}
+    }
+
+    var nameRect:CGRect {
+        if keyboardEdge>90 {
+            let gap=600-keyboardEdge
+            return rect(mid-69,600-gap*0.51,510,min(77,max(54,gap*0.40)))
+        }
+        return rect(mid+143,324,464,77)
+    }
+    func namePage(_ draft:NameEntry) {
+        let model=draft.creating ? (profiles[draft.hero] ?? Profile(job:draft.hero)):p
+        let accent=model.hero.hue,t=model.reduced ? 0:b.clock
+        sky(Stage(41),0.31,true)
+        fill(mid,300,w,h,0x110f34,0.58)
+        let target=nameRect
+        let title=tr(draft.creating ? "name.first":"name.change")
+        let valid=draft.clean != nil
+        let hint=tr(valid ? "name.hint":"name.invalid",NameEntry.limit)
+        let caption=tr(draft.creating ? "name.begin":"name.save")
+        let count="\(draft.text.trimmingCharacters(in:.whitespacesAndNewlines).count) / \(NameEntry.limit)"
+        if keyboardEdge<=90 {
+            let x=mid-263,y=mid+143
+            box(mid,298,885,436,34,0x334873,0x13162e,0xffd991)
+            box(mid,298,870,421,29,0x243960,0x0d132d,0x596b98)
+            box(x,298,306,377,23,0x273d63,0x15152f,0x637aa8)
+            light("haze",accent,x,321,355,0.65)
+            light("sigil",accent,x,317,250,0.45,t*0.20)
+            light("ring",accent,x,218,227,0.86,0,0.17)
+            for i in 0...7 {
+                let a=Double(i)*0.785+t*0.24
+                light("star",i%2==0 ? gold:white,x+120*cos(a),319+112*sin(a),15+5*sin(a*6),0.8,a)
+            }
+            avatar(model,x-(model.job==0 ? 27:8),218,169)
+            label(model.classTitle,x,157,22,gold,true,277)
+            label(title,y,436,33,white,true,462)
+            label(tr("name.subtitle"),y,392,18,pale,false,460)
+            label(hint,y-34,257,17,valid ? blue:0xff9b96,false,385)
+            label(count,y+191,257,16,valid ? gold:0xff9b96,false,70)
+            pill(.closeName,tr("name.back"),y-145,170,150,false,true,60)
+            pill(.saveName,caption,y+88,170,267,true,valid,60)
+        } else {
+            let gap=h-keyboardEdge,cy=target.midY
+            box(mid,h-gap/2,895,gap-5,17,0x273958,0x0f1832,0x6c8fbc)
+            label(title,mid,h-gap*0.16,20,gold,false,460)
+            label(hint+"   •   "+count,mid,h-gap*0.85,16,valid ? blue:0xff9b96,false,640)
+            pill(.closeName,tr("name.back"),mid-383,cy,99,false,true,51)
+            pill(.saveName,caption,mid+310,cy,213,true,valid,56)
+        }
+        box(target.midX,target.midY,target.width,target.height,17,0x111f3d,0x0e1832,valid ? gold:0xff9388)
+        symbol("pencil",target.minX+31,target.midY,25,gold)
+        #if !os(iOS)
+        label(draft.text,target.midX+15,target.midY,29,white,false,target.width-110)
+        #endif
+    }
+}
+
+#if os(iOS)
+import UIKit
+import SpriteKit
+
+// Keep marked text intact for Thai and other composing keyboards. SpriteKit owns
+// navigation and validation, UIKit owns the field, caret, selection and paste.
+final class NameField:UITextField,UITextFieldDelegate {
+    weak var game:Game?
+    init(_ game:Game) {
+        self.game=game
+        super.init(frame:.zero)
+        text=game.entry?.text
+        accessibilityLabel=game.tr(game.entry?.creating == true ? "name.first":"name.change")
+        accessibilityIdentifier="heroName"
+        textColor = .white;tintColor = .systemYellow
+        keyboardAppearance = .dark;returnKeyType = .done
+        autocorrectionType = .no;spellCheckingType = .no
+        autocapitalizationType = .none
+        adjustsFontSizeToFitWidth=true;minimumFontSize=13
+        textAlignment = .center;clearButtonMode = .whileEditing
+        delegate=self
+        addTarget(self,action:#selector(changed),for:.editingChanged)
+    }
+    required init?(coder:NSCoder) {fatalError("Programmatic field")}
+    @objc private func changed() {
+        // While composing, prevent a tap on Save from committing an older value.
+        // UIKit retains the full composition and will report its committed text.
+        game?.entry?.text=markedTextRange==nil ? (text ?? ""):""
+    }
+    func textFieldDidEndEditing(_ textField:UITextField) {changed()}
+    func textFieldShouldReturn(_ textField:UITextField)->Bool {
+        changed();resignFirstResponder();return true
+    }
+}
+extension StoryScene {
+    func alignNameField(in sk:SKView) {
+        guard game.entry != nil else {
+            if let field=nameField {
+                field.resignFirstResponder();field.removeFromSuperview();nameField=nil
+            }
+            return
+        }
+        if nameField==nil {
+            let field=NameField(game)
+            sk.addSubview(field);nameField=field
+        }
+        let k=sk.keyboardLayoutGuide.layoutFrame
+        game.keyboardEdge=k.height>0 ? (Double(sk.bounds.height-k.minY)/ratio).clamped(0,475):0
+        let r=game.nameRect
+        nameField?.frame=CGRect(x:(r.minX+54)*ratio,y:(600-r.maxY)*ratio,width:(r.width-71)*ratio,height:r.height*ratio)
+        let size=CGFloat(max(17,ratio*29))
+        if nameField?.font?.pointSize != size {nameField?.font = .systemFont(ofSize:size,weight:.bold)}
+    }
+}
+#endif

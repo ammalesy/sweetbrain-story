@@ -1,0 +1,170 @@
+import Foundation
+
+struct Affix:Codable,Equatable {
+    let stat:Int,value:Int
+    var key:Int {stat*15+value-1}
+    var score:Int {value*3}
+    var valid:Bool {(0..<4).contains(stat) && (1...15).contains(value)}
+    var caption:String {"\(Profile.perks[stat]) +\(value)"}
+    init(_ stat:Int,_ value:Int) {self.stat=stat;self.value=value}
+    init(key:Int) {self.init(key/15,key%15+1)}
+    // Conditional weights apply only after the independent option drop succeeds.
+    static func band(boss:Bool,roll:Int)->ClosedRange<Int> {
+        if roll < (boss ? 95:97) {return 1...4}
+        if roll < (boss ? 98:99) {return 5...9}
+        return 10...15
+    }
+}
+
+struct StonePouch:Codable,Equatable {
+    static let limit=999_999_999
+    var stones=0,counts=Array(repeating:0,count:60)
+    var valid:Bool {counts.count==60 && (0...Self.limit).contains(stones) && counts.allSatisfy{(0...Self.limit).contains($0)}}
+    var available:[Int] {counts.indices.filter{counts[$0]>0}.sorted{a,b in
+        a/15==b/15 ? a>b:a<b
+    }}
+    mutating func add(_ amount:Int,option:Affix?=nil) {
+        guard amount>0 else {return}
+        if let o=option {
+            guard o.valid else {return}
+            counts[o.key]+=min(amount,Self.limit-counts[o.key])
+        } else {stones+=min(amount,Self.limit-stones)}
+    }
+}
+
+struct Upgrade:Codable,Equatable {
+    var rank=0,locked=false
+    // Keep the first socket's original save key for build 16.
+    var socket:Affix?,socket2:Affix?,star10:Affix?,star20:Affix?
+
+    // Each threshold has its own roll, separate from both permanent sockets.
+    mutating func awardStars(_ draw:(_ index:Int,_ bound:Int)->Int) {
+        if rank>=10 && star10==nil {star10=Affix(draw(0,4),1+draw(1,5))}
+        if rank>=20 && star20==nil {star20=Affix(draw(2,4),6+draw(3,10))}
+    }
+}
+
+extension Gear {
+    var plus:Int {upgrade?.rank ?? 0}
+    var locked:Bool {upgrade?.locked ?? false}
+    var invested:Bool {plus>0 || upgrade?.socket != nil || locked}
+    var socketCount:Int {upgrade?.socket2 != nil ? 2:upgrade?.socket != nil ? 1:0}
+    var canInfuse:Bool {socketCount<2}
+    var options:[Affix] {
+        guard let u=upgrade else {return []}
+        return [u.socket,u.socket2,u.star10,u.star20].compactMap{$0}
+    }
+    var validUpgrade:Bool {
+        guard let u=upgrade else {return true}
+        guard (0...20).contains(u.rank),(!u.locked || (0...19).contains(u.rank)),
+              u.socket?.valid != false,u.socket2?.valid != false,
+              u.socket2==nil || u.socket != nil else {return false}
+        guard (u.star10 != nil)==(starred && plus>=10),(u.star20 != nil)==(starred && plus>=20) else {return false}
+        if let a=u.star10, !a.valid || a.value>5 {return false}
+        if let a=u.star20, !a.valid || a.value<6 {return false}
+        return true
+    }
+    var band:Int {min(3,plus/5)}
+    var cost:Int {[1,2,5,10][band]}
+    var repairCost:Int {band<=1 ? 2:5}
+    func matches(_ other:Gear)->Bool {other.id != id && other.slot==slot && other.level==level}
+    var nextPreview:Gear {
+        var item=self,u=upgrade ?? Upgrade()
+        u.rank=min(20,plus+1);item.upgrade=u
+        return item
+    }
+}
+
+enum SmithOutcome:Int {case success,unchanged,locked,repaired,infused}
+struct ForgeRate:Codable,Equatable {
+    var success:Int,lock:Int
+    var miss:Int {100-success-lock}
+    var valid:Bool {(0...100).contains(success) && (0...100).contains(lock) && miss>=0}
+    static let normal=[ForgeRate(success:100,lock:0),ForgeRate(success:60,lock:5),
+                       ForgeRate(success:50,lock:5),ForgeRate(success:20,lock:30)]
+    func outcome(_ roll:Int)->SmithOutcome {
+        if roll<success {return .success}
+        return roll<success+lock ? .locked:.unchanged
+    }
+}
+enum SmithRequest:Equatable {
+    case strike,infuse(Affix),repair(Set<UUID>)
+}
+struct SmithResult {
+    let before:Gear,after:Gear,outcome:SmithOutcome
+    var awarded:Affix? {
+        guard outcome == .success else {return nil}
+        return after.plus==10 ? after.upgrade?.star10:after.plus==20 ? after.upgrade?.star20:nil
+    }
+}
+extension Profile {
+    var stones:StonePouch {
+        get {stockStones ?? StonePouch()}
+        set {stockStones=newValue}
+    }
+    var rates:[ForgeRate] {
+        #if DEBUG
+        if let custom=trialForge,custom.count==4,custom.allSatisfy(\.valid) {return custom}
+        #endif
+        return ForgeRate.normal
+    }
+    func item(_ id:UUID)->Gear? {worn.first{$0.id==id} ?? bag.first{$0.id==id}}
+    func donors(_ target:Gear)->[Gear] {bag.filter{target.matches($0)}}
+    // Find by permanent ID, recheck every resource, then commit exactly once.
+    // The animation is presentation only. Nothing is debited on redraw or resume.
+    mutating func smith(_ original:Gear,_ request:SmithRequest,
+                        random:(Int)->Int = {Int.random(in:0..<$0)})->SmithResult? {
+        guard item(original.id)==original,original.validUpgrade else {return nil}
+        var result=original,u=original.upgrade ?? Upgrade(),stock=stones
+        let state:SmithOutcome
+        switch request {
+        case .strike:
+            guard !u.locked,u.rank<20,stock.stones>=original.cost else {return nil}
+            state=rates[original.band].outcome(random(100))
+            stock.stones-=original.cost
+            if state == .locked {u.locked=true}
+            if state == .success {
+                u.rank+=1
+                if original.starred {u.awardStars {_,bound in random(bound)}}
+            }
+        case .infuse(let o):
+            guard o.valid,original.canInfuse,stock.counts[o.key]>0 else {return nil}
+            if u.socket==nil {u.socket=o} else {u.socket2=o}
+            stock.counts[o.key]-=1;state = .infused
+        case .repair(let ids):
+            guard u.locked,ids.count==original.repairCost,
+                  Set(donors(original).map(\.id)).isSuperset(of:ids),
+                  !worn.contains(where:{ids.contains($0.id)}) else {return nil}
+            u.locked=false;state = .repaired
+        }
+        result.upgrade=u
+        guard result.validUpgrade else {return nil}
+        if let n=worn.firstIndex(where:{$0.id==original.id}) {worn[n]=result}
+        else if let n=bag.firstIndex(where:{$0.id==original.id}) {bag[n]=result}
+        else {return nil}
+        if case .repair(let ids)=request {bag.removeAll{ids.contains($0.id)}}
+        stones=stock
+        return SmithResult(before:original,after:result,outcome:state)
+    }
+}
+extension Battle {
+    func stoneLoot(_ f:Foe) {
+        let boss=f.boss
+        if random(10000)<odds(boss ? .stoneTen:.stoneOne) {
+            let count=boss ? 10:1
+            p.stones.add(count)
+            stoneFlight(f,0,0x71f5ff,"หินตีบวก ×\(count)",0)
+        }
+        if random(10000)<odds(boss ? .bossOption:.optionStone) {
+            let band=Affix.band(boss:boss,roll:random(100))
+            let o=Affix(random(4),band.lowerBound+random(band.count))
+            p.stones.add(1,option:o)
+            stoneFlight(f,o.stat+1,SmithArt.colors[o.stat+1],o.caption,45)
+        }
+    }
+    private func stoneFlight(_ f:Foe,_ gem:Int,_ color:Int,_ label:String,_ offset:Double) {
+        let px=f.x+offset,py=f.mid+45+offset
+        fx(.drop,px,py,color,50,0.86,(x-px)/0.86,(y+44-py)/0.86,0,"stone\(gem)")
+        fx(.number,px,py,color,19,1.25,0,60,0,label,delay:0.2)
+    }
+}

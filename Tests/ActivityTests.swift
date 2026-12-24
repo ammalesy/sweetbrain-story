@@ -1,0 +1,278 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+
+@main struct ActivityTests {
+    final class Memory:WalkStorage {
+        var data:Data?,writes=0
+        var broken=false
+        func read() throws ->Data? {data}
+        func write(_ bytes:Data,creating:Bool) throws {
+            guard !broken,creating==(data==nil) else {throw WalkFailure.unavailable}
+            writes+=1;data=bytes
+        }
+    }
+    static func accounting() {
+        let disk=Memory()
+        var callbacks=[(WalkReading)->Void]()
+        var calendar=Calendar(identifier:.gregorian)
+        calendar.timeZone=TimeZone(identifier:"Asia/Bangkok")!
+        let opened=calendar.date(from:DateComponents(year:2026,month:12,day:24,hour:17,minute:30))!
+        let start=calendar.startOfDay(for:opened)
+        let reader:WalkReader={from,_,callback in
+            precondition(from==start)
+            callbacks.append(callback)
+        }
+        let a=Walking(disk,reader)
+        a.open(now:opened,calendar:calendar)
+        precondition(callbacks.isEmpty && a.ledger?.start==start)
+        a.sync(request:true,now:opened);a.sync(request:true,now:opened)
+        precondition(callbacks.count==1 && a.busy)
+        callbacks[0](.count(12456));callbacks[0](.count(77777))
+        precondition(a.total==12456 && !a.busy)
+        let writes=disk.writes
+        var heroes=(0..<4).map{Profile(job:$0)}
+        for _ in 0..<100 {
+            a.sync(request:false,now:opened);callbacks.last!(.count(12456))
+        }
+        precondition(disk.writes==writes && a.balance==12456)
+        for result in [WalkReading.empty,.error,.count(-1),.count(0),.count(80),.count(Int.max),.count(12456)] {
+            a.sync(request:false,now:opened);callbacks.last!(result)
+            precondition(a.total==12456)
+        }
+        a.sync(request:false,now:opened)
+        for job in 0...3 {
+            precondition(a.redeem(.gold,hero:&heroes[job]) && heroes[job].coins==10000)
+        }
+        callbacks.last!(.count(13000))
+        precondition(a.total==13000 && a.balance==11000)
+        precondition(a.redeem(.diamond,hero:&heroes[2]) && a.balance==1000)
+        precondition(!a.redeem(.box,hero:&heroes[1]) && heroes[2].walkBag.diamonds==10)
+        // Interruption between durable debit and writing a hero's UserDefaults.
+        var restored=Profile(job:2)
+        let newSession=Walking(disk,reader)
+        calendar.timeZone=TimeZone(identifier:"America/Chicago")!
+        newSession.open(now:opened+86400,calendar:calendar);callbacks.last!(.count(13000))
+        precondition(restored.receive(newSession.ledger!) && !restored.receive(newSession.ledger!))
+        precondition(restored.coins==10000 && restored.walkBag.diamonds==10 && newSession.balance==1000)
+        disk.broken=true
+        precondition(!newSession.redeem(.base,hero:&restored) && restored.walkBag.count(.base)==0)
+        disk.broken=false
+        newSession.open(now:opened+86400);callbacks.last!(.count(13000))
+        precondition(newSession.redeem(.base,hero:&restored) && newSession.balance==0)
+        precondition(!a.redeem(.base,hero:&heroes[1]))
+        precondition(!newSession.redeem(.gold,hero:&restored))
+        let empty=Walking(disk,reader)
+        empty.open(now:opened+86400);callbacks.last!(.count(13240))
+        precondition(empty.total==13240 && empty.balance==240)
+        disk.data=Data([1,2,3])
+        let malformed=Walking(disk,reader)
+        malformed.open(now:opened)
+        precondition(!malformed.eligible && disk.data==Data([1,2,3]))
+        print("First local midnight, timezone change, 100 duplicate reads, lower totals, delayed reply, concurrent saves, locked storage, 4 heroes and interrupted delivery passed")
+    }
+    static func drops() {
+        var rare=0
+        precondition(WalkPrize.denominator==2_000)
+        for roll in 0..<WalkPrize.denominator {
+            let id=WalkPrize.card(roll){$0-1}
+            precondition(id==28 || id==24)
+            if id>=25 {rare+=1}
+        }
+        precondition(rare==1)
+        var ledger=WalkLedger(Date());ledger.sync(200000)
+        for id in 0...28 {
+            var hero=Profile(job:0)
+            precondition(ledger.buy(.box,hero:0))
+            hero.receive(ledger)
+            let draw:(Int)->Int={bound in
+                if bound==WalkPrize.denominator {return id>=25 ? 0:1}
+                return id>=25 ? id-25:id
+            }
+            precondition(hero.useReward(.box,draw:draw) == .card(id) && hero.book.ranks[id]==1)
+            precondition(hero.book.levels[id]==MonsterCard(id:id).minimum)
+        }
+        var hero=Profile(job:1)
+        for item in [WalkPrize.job,.base,.box,.box] {precondition(ledger.buy(item,hero:1))}
+        hero.receive(ledger)
+        hero.level=100;hero.mastery.level=120
+        precondition(hero.useReward(.base)==nil && hero.useReward(.job)==nil)
+        precondition(hero.walkBag.count(.base)==1 && hero.walkBag.count(.job)==1)
+        for _ in 0...1 {precondition(hero.useReward(.box,draw:{_ in 0}) == .card(25))}
+        precondition(hero.book.ranks[25]==1 && hero.book.copies[25]==1 && hero.useReward(.box)==nil)
+        print("1 boss roll and 1,999 regular rolls, all 29 cards reachable, duplicate cards, Base 100 and Job 120 caps passed")
+    }
+    static func menus() {
+        let key="EventTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
+        defer {defaults.removePersistentDomain(forName:key)}
+        let saves=Saves(defaults)
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        let disk=Memory()
+        game.walking=Walking(disk){_,_,cb in cb(.count(42500))}
+        game.play(1)
+        let b=game.b
+        func tap(_ action:Action) {
+            game.render()
+            guard let r=game.buttons.first(where:{$0.action==action})?.bounds else {fatalError("no \(action)")}
+            game.touch(88,CGPoint(x:r.midX,y:r.midY),true);game.touch(88,nil)
+        }
+        func bounds() {
+            game.render()
+            for (idx,btn) in game.buttons.enumerated() {
+                precondition(btn.bounds.minX>=0 && btn.bounds.maxX<=game.w)
+                for other in game.buttons.dropFirst(idx+1) {
+                    let r=btn.bounds.intersection(other.bounds)
+                    precondition(r.width<=0.5 || r.height<=0.5,"\(btn.action) overlaps \(other.action)")
+                }
+            }
+        }
+        let age=b.age
+        for (width,inset) in [(1067.0,16.0),(1067,80),(1300,80),(1440,94)] {
+            game.w=width;game.inset=inset;game.render()
+            let events=game.buttons.filter{$0.action == .menu(.events)}
+            precondition(events.count==1)
+            let target=events[0].bounds
+            precondition(abs(target.maxX-game.right)<0.01 && target.midY==551 && target.width>=49)
+            for button in game.buttons where button.action != .menu(.events) {
+                let overlap=target.intersection(button.bounds)
+                precondition(overlap.width<0.01 || overlap.height<0.01)
+            }
+        }
+        game.w=1300;game.inset=80
+        snapshot(game,"EventHUD")
+        tap(.menu(.bag));tap(.category(true));bounds()
+        precondition(game.stockedItems.isEmpty && game.bagLastPage==0)
+        precondition(!game.buttons.contains{$0.action == .smith(.pick(-1))})
+        snapshot(game,"NewBag")
+        let starter=b.p
+        b.p.supplies.counts=[0,0,3,0,5,0]
+        b.p.stones.add(1,option:Affix(2,10))
+        bounds()
+        for id in 0..<6 {
+            let slot=game.buttons.first{$0.action == .bind(id)}
+            if id==2 || id==4 {precondition(slot?.bounds.midY==364)}
+            else {precondition(slot==nil)}
+        }
+        precondition(game.stockedItems == [.option(39)])
+        for id in 0..<16 {b.p.stones.add(1,option:Affix(key:id))}
+        tap(.smith(.page(1)));bounds()
+        precondition(game.itemPage==1)
+        b.p.stones.counts[39]=0;bounds()
+        precondition(game.itemPage==0 && game.bagLastPage==0)
+        b.p=starter;tap(.resume)
+        tap(.menu(.events));b.tick(0.6)
+        precondition(b.screen == .events && b.age==age)
+        snapshot(game,"WalkConnect")
+        tap(.activity(.select(.box)));game.render()
+        precondition(!game.buttons.contains{$0.action == .activity(.confirm(.box))})
+        tap(.activity(.cancel));tap(.activity(.sync));b.tick(0.62)
+        for width in [1067.0,1300,1440] {game.w=width;bounds()}
+        game.w=1300
+        tap(.activity(.select(.gold)));tap(.activity(.cancel))
+        precondition(b.p.coins==0 && game.walking.total==42500)
+        let order:[WalkPrize]=[.base,.job,.box,.gold,.diamond,.base,.box,.job]
+        var cost=0
+        for item in order {
+            tap(.activity(.select(item)));bounds()
+            if item == .box {snapshot(game,"WalkOrder")}
+            tap(.activity(.confirm(item)))
+            game.act(.activity(.confirm(item)))
+            cost+=item.cost
+            precondition(game.walking.balance==42500-cost)
+        }
+        precondition(cost==24500 && b.p.coins==10000 && b.p.walkBag.diamonds==10)
+        tap(.activity(.sync));b.tick(0.5);snapshot(game,"Events")
+        precondition(game.walking.balance==18000 && game.walking.total==42500 && b.p.valid)
+        tap(.resume)
+        for n in 0..<12 {b.p.stones.add(4,option:Affix(n%4,15-n/4))}
+        b.p.stones.add(73)
+        tap(.menu(.bag));tap(.category(true));snapshot(game,"EventBag")
+        for width in [1067.0,1300,1440] {game.w=width;bounds()}
+        game.w=1300
+        let before=b.p
+        for item in [WalkPrize.base,.job,.box] {
+            precondition(b.p.walkBag.count(item)==2)
+            tap(.activity(.select(item)));tap(.activity(.confirm(item)));game.act(.activity(.confirm(item)))
+            precondition(b.p.walkBag.count(item)==1)
+            if item == .box {snapshot(game,"WalkCard");tap(.closeCard)}
+        }
+        var expected=before
+        expected.gain(10000);expected.mastery.gain(10000)
+        precondition(b.p.level==expected.level && b.p.xp==expected.xp && b.p.mastery.xp==expected.mastery.xp && b.p.mastery.level==expected.mastery.level)
+        precondition(b.p.book.collected==1 && saves.load(1)?.walkBag==b.p.walkBag)
+        tap(.activity(.select(.job)));tap(.activity(.confirm(.job)));bounds()
+        precondition(game.stockedItems.prefix(3).elementsEqual([.reward(.base),.reward(.box),.ore]))
+        precondition(!game.buttons.contains{$0.action == .activity(.select(.job))})
+        print("Top-right event shortcut, empty stacks, potion fallback, last item removal and page compaction passed")
+        tap(.resume);game.play(2)
+        tap(.menu(.events))
+        precondition(game.walking.balance==18000 && game.p.coins==0 && game.p.walkBag.diamonds==0)
+        tap(.resume);game.play(1)
+        precondition(game.p.coins==10000 && game.p.walkBag.count(.box)==1 && game.p.walkBag.diamonds==10)
+        game.language = .en;game.words=game.language.resources(game.paint.root)
+        tap(.menu(.events));game.b.tick(0.8);snapshot(game,"EventsEN")
+        #if DEBUG
+        saves.beginTrial(game.p);game.play(1);tap(.menu(.events))
+        tap(.activity(.select(.gold)));game.act(.activity(.confirm(.gold)))
+        precondition(game.walking.balance==18000 && game.p.coins==10000)
+        let ledgerBefore=game.walking.ledger
+        let initial=game.p
+        func admin(_ cmd:AdminCommand) {tap(.admin(cmd))}
+        tap(.resume);tap(.menu(.pause));admin(.open);admin(.tab(6))
+        admin(.addReward(.diamond,100));admin(.addReward(.gold,1000000))
+        admin(.resetReward(.gold));precondition(game.adminDraft!.rewards == [.diamond:100])
+        admin(.clearRewards);precondition(game.adminDraft!.rewards.isEmpty)
+        admin(.addReward(.base,10));tap(.resume)
+        precondition(game.p.walkBag==initial.walkBag)
+        tap(.language(.th));admin(.open);admin(.tab(6))
+        let grants:[WalkPrize:Int]=[.base:100,.job:10,.box:1000,.gold:1000000,.diamond:1]
+        for item in WalkPrize.allCases {admin(.addReward(item,grants[item]!))}
+        for width in [1067.0,1300,1440] {game.w=width;bounds()}
+        game.w=1300
+        snapshot(game,"AdminRewards")
+        admin(.apply);game.act(.admin(.apply))
+        precondition(game.walking.ledger==ledgerBefore && game.p.valid)
+        for item in WalkPrize.allCases {
+            precondition(game.p.rewardBalance(item)==initial.rewardBalance(item)+grants[item]!)
+        }
+        tap(.resume);game.play(1)
+        precondition(game.p.walkBag.diamonds==11 && game.p.coins==1010000)
+        tap(.menu(.bag));tap(.category(true))
+        for item in [WalkPrize.base,.job,.box] {
+            tap(.activity(.select(item)));tap(.activity(.confirm(item)))
+            precondition(game.p.rewardBalance(item)==initial.rewardBalance(item)+grants[item]!-1)
+            if item == .box {tap(.closeCard)}
+        }
+        let savedTrial=game.p
+        tap(.resume);tap(.menu(.pause));tap(.language(.en));admin(.open);admin(.tab(6))
+        for width in [1067.0,1300,1440] {game.w=width;bounds()}
+        game.w=1300
+        snapshot(game,"AdminRewardsEN")
+        admin(.tab(0));admin(.switchSave)
+        precondition(!saves.inTrial(1) && game.p.coins==initial.coins && game.p.walkBag==initial.walkBag)
+        precondition(game.p.book==initial.book && game.walking.ledger==ledgerBefore)
+        admin(.open);admin(.switchSave)
+        precondition(saves.inTrial(1) && game.p.walkBag==savedTrial.walkBag && game.p.book==savedTrial.book)
+        print("DEBUG grants: five exact amounts, cancel, row reset, clear, apply once, consume, trial restart, no main save or step ledger changes, TH/EN bounds passed")
+        #endif
+        print("All five prices, actual UI confirmation, no stale taps, trial protection, card reveal, EXP, Job EXP, currency and item persistence, 3 screen widths and 2 languages passed")
+    }
+    static func main() {
+        setbuf(stdout,nil)
+        accounting();drops();menus()
+    }
+    static func snapshot(_ game:Game,_ name:String) {
+        let image=canvas(game.w,600,1.4) {ctx,_ in
+            game.draw={_,im,r,z,a,flip,plus in
+                ctx.saveGState();ctx.setAlpha(a);ctx.translateBy(x:r.midX,y:r.midY)
+                ctx.rotate(by:z);if flip {ctx.scaleBy(x:-1,y:1)}
+                if plus {ctx.setBlendMode(.plusLighter)}
+                ctx.draw(im,in:rect(0,0,r.width,r.height));ctx.restoreGState()
+            }
+            game.render();game.draw=nil
+        }
+        let url=URL(fileURLWithPath:"Preview/\(name).png")
+        let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
+        CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
+    }
+}

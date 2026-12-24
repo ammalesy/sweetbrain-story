@@ -1,0 +1,287 @@
+import Foundation
+
+extension Comparable {
+    func clamped(_ a:Self,_ b:Self) -> Self { min(b,max(a,self)) }
+}
+// Use the same components in combat, the forge, comparisons and item details.
+struct GearStat {
+    let name:String
+    let base:Double
+    let bonus:Int
+    var total:Double {base+Double(bonus)}
+    var caption:String {name+" "+statText(base)+(bonus>0 ? " + \(bonus)":"")}
+}
+struct GearScore {
+    let base:Int,enhancement:Int,options:Int
+    var total:Int {base+enhancement+options}
+}
+struct Gear: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var slot:Int
+    var level:Int
+    var rarity:Int
+    var star:Bool?
+    var bossID:Int?
+    var upgrade:Upgrade?
+    var starred:Bool {star==true}
+    var royal:Bool {bossID != nil}
+    static let slots=["อาวุธ","หมวก","เสื้อเกราะ","ถุงมือ","รองเท้า","แหวน"]
+    static let sets=["Berry","Honey","Luna","Thorn","Brass","Ember","Frost","Crystal","Dusk","Astral"]
+    static let tiers=["Common","Fine","Rare","Epic","Legend"]
+    static let colors=[0xdde9ff,0x76f4ae,0x69c6ff,0xea98ff,0xffc45d]
+    var tier:String { (royal ? "BOSS ":"")+(starred ? "★ Rare":Self.tiers[rarity]) }
+    var color:Int { starred ? 0xffdb72:bossID.map{Wardrobe.colors[$0-25]} ?? Self.colors[rarity] }
+    var set:Int { (level-1)/10 }
+    var name:String { (bossID.map{Species.all[$0].name} ?? Self.sets[set])+" • "+Self.slots[slot] }
+    var budget:Double { (5+Double(level)*1.55)*[1,1.18,1.38,1.68,2.04][rarity]*(royal ? 1.50:1) }
+    private func component(_ name:String,_ raw:Double,primary:Bool=false)->GearStat {
+        let initial=raw.rounded()*(starred ? 1.25:1)
+        // Preserve the exact 25% rare bonus at +0. Never lose a fractional stat
+        // when an item enters the integer enhancement system.
+        guard plus>0 else {return GearStat(name:name,base:initial,bonus:0)}
+        let base=Int(initial.rounded(.up))
+        let growth=(base*3*plus+50)/100
+        return GearStat(name:name,base:Double(base),bonus:growth+(primary ? plus:0))
+    }
+    private var attackStat:GearStat {
+        let raw:Double
+        if slot==0 {
+            raw=(15+Double(level)*0.85)*[1,1.18,1.38,1.68,2.04][rarity]*(royal ? 1.50:1)
+        } else {raw=budget*[0,0,0,0.34,0,0.25][slot]}
+        return component("ATK",raw,primary:slot==0 || slot==3 || slot==5)
+    }
+    private var defenseStat:GearStat {
+        component("DEF",budget*[0,0.31,0.59,0,0.19,0][slot],primary:slot==1 || slot==2 || slot==4)
+    }
+    private var healthStat:GearStat {component("HP",budget*[0,1.5,2.4,0,0.7,0.9][slot])}
+    private var critStat:GearStat {component("CRIT%",slot==3 || slot==5 ? Double(1+rarity+level/30):0)}
+    private var speedStat:GearStat {component("SPD",slot==4 ? Double(rarity*6+8):0)}
+    var atk:Double {attackStat.total}
+    var def:Double {defenseStat.total}
+    var hp:Double {healthStat.total}
+    var crit:Double {critStat.total}
+    var speed:Double {speedStat.total}
+    var statRows:[GearStat] {[attackStat,defenseStat,healthStat,critStat,speedStat].filter{$0.total>0}}
+    var scoreParts:GearScore {
+        let a=attackStat,d=defenseStat,h=healthStat,c=critStat,s=speedStat
+        let base=a.base*6 + d.base*4 + h.base + c.base*9 + s.base
+        let extra=a.bonus*6 + d.bonus*4 + h.bonus + c.bonus*9 + s.bonus
+        return GearScore(base:Int(base.rounded()),enhancement:extra,options:options.reduce(0){$0+$1.score})
+    }
+    var score:Int {scoreParts.total}
+    var sale:Int { (rarity+1)*(level+9)*(starred ? 3:1)*(royal ? 5:1) }
+    var bonuses:String {statRows.map(\.caption).joined(separator:"   •   ")}
+    // One mutually exclusive draw per kill, including bosses.
+    static func drop(level:Int,bossID:Int?,roll:Int,slot:Int)->Gear? {
+        let rare=(bossID==nil ? LootKind.star:LootKind.bossStar).base
+        let normal=(bossID==nil ? LootKind.gear:LootKind.bossGear).base
+        guard (0..<(rare+normal)).contains(roll) else{return nil}
+        return Gear(slot:slot,level:level,rarity:0,star:roll<rare,bossID:bossID)
+    }
+}
+extension Gear {
+    init(from decoder:Decoder) throws {
+        let c=try decoder.container(keyedBy:CodingKeys.self)
+        id=try c.decode(UUID.self,forKey:.id)
+        slot=try c.decode(Int.self,forKey:.slot)
+        level=try c.decode(Int.self,forKey:.level)
+        rarity=try c.decode(Int.self,forKey:.rarity)
+        star=try c.decodeIfPresent(Bool.self,forKey:.star)
+        bossID=try c.decodeIfPresent(Int.self,forKey:.bossID)
+        upgrade=try c.decodeIfPresent(Upgrade.self,forKey:.upgrade)
+        // Build 16 only awarded weapons. Derive missing rolls from the item's
+        // persistent random UUID so loading a preview, backup or trial can't reroll it.
+        if starred,var u=upgrade,u.rank>=10,(u.star10==nil || (u.rank>=20 && u.star20==nil)) {
+            let bytes=id.uuid
+            let rolls=[Int(bytes.0),Int(bytes.1)*256+Int(bytes.2),Int(bytes.3),Int(bytes.4)*256+Int(bytes.5)]
+            u.awardStars {index,bound in rolls[index]%bound}
+            upgrade=u
+        }
+    }
+}
+struct Wardrobe: Codable, Equatable {
+    // IDs in boss order. Each triplet contains head, back and costume.
+    static let slots=["หมวก","หลัง","ชุด"]
+    static let names=["มงกุฎคชสาร","ปีกงาช้างมรกต","ชุดพญาเศวต","รัดเกลาครุฑ","ปีกครุฑพลาสมา","เกราะครุฑจักรกล",
+                      "คาบูโตะเขาโอนิ","ปีกเพลิงฟูจิ","เกราะโอนิภูผา","เขามังกรคราส","ปีกมังกรมิติ","เกราะริวจิน"]
+    static let colors=[0x52ebb1,0x47edff,0xff7547,0xef71ff]
+    var owned=Set<Int>()
+    var wearing:[Int?]=[nil,nil,nil]
+    var valid:Bool {
+        owned.allSatisfy{Self.names.indices.contains($0)} && wearing.count==3 &&
+        wearing.enumerated().allSatisfy{slot,id in
+            guard let id=id else {return true}
+            return owned.contains(id) && id%3==slot
+        }
+    }
+    mutating func toggle(_ id:Int) {
+        guard owned.contains(id) else {return}
+        wearing[id%3] = wearing[id%3]==id ? nil:id
+    }
+}
+
+struct Profile: Codable {
+    // A missing key decodes as nil in version 1 saves.
+    private var wardrobe:Wardrobe?
+    var looks:Wardrobe {
+        get {wardrobe ?? Wardrobe()}
+        set {wardrobe=newValue}
+    }
+    private var training:Mastery?
+    var mastery:Mastery {
+        get {training ?? Mastery()}
+        set {training=newValue}
+    }
+    // Missing in older saves. Each hero keeps a separate configuration.
+    private var savedAuto:AutoOptions?
+    var autoOptions:AutoOptions {
+        get {savedAuto ?? AutoOptions()}
+        set {savedAuto=newValue}
+    }
+    var style:Appearance?
+    var appearance:Appearance {
+        get {style?.resolved ?? Appearance(hair:job)}
+        set {style=newValue.resolved}
+    }
+    var version=4
+    var vitality:VitalGrowth?
+    var job:Int
+    var level=1, xp=0, coins=0, stage=1, highest=1
+    var finished=false
+    // Legacy HP bottles restored 50%. Preserve that value as large bottles.
+    #if DEBUG
+    var debugRates:[Int]?
+    var trialForge:[ForgeRate]?
+    var deferredEquipment:[Gear]?
+    #endif
+    var nickname:String?
+    var lessons:LessonRecord?
+    var eventItems:WalkBag?
+    var cardBook:CardBook?
+    var bestiary:Bestiary?
+    var potions:Int?
+    private var stock:Supplies?
+    var supplies:Supplies {
+        get {
+            if let value=stock {return value}
+            return Supplies(counts:[0,0,(potions ?? 0).clamped(0,Supplies.limit),0,0,0],shortcuts:[2,3])
+        }
+        set {stock=newValue;potions=nil}
+    }
+    var stockStones:StonePouch?
+    var attributes=[0,0,0,0]
+    var worn:[Gear]=[]
+    var bag:[Gear]=[]
+    var muted=false
+    var reduced=false
+    init(job:Int) {
+        self.job=job;stock=Supplies()
+        worn=[Gear(slot:0,level:1,rarity:0)]
+    }
+    var hero:Job { Job.all[job] }
+    var need:Int {level==100 ? 0:Experience.base[level]}
+    var maxSet:Int { Dictionary(grouping:worn,by:\.set).values.map(\.count).max() ?? 0 }
+    var crit:Double {
+        let chance=Double(job==3 ? 19:9)+worn.reduce(0.0){$0+$1.crit}
+        let extra=job==2 ? passive(5):job==3 ? passive(4):0
+        return veiled ? 100:min(75,bonus(.critical)+chance+(maxSet>=6 ? 10:0)+extra*100)
+    }
+    var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(veiled ? 2:1)}
+    @discardableResult mutating func gain(_ amount:Int) -> Bool {
+        let old=level
+        xp+=amount
+        while level<100 && xp>=need {
+            var next=growth
+            next.advance(job:job,intellect:int){Int.random(in:$0)}
+            xp-=need;level+=1;vitality=next
+        }
+        if level>=100 { xp=0 }
+        #if DEBUG
+        if level>old && deferredEquipment != nil {restoreEquipment()}
+        #endif
+        return level>old
+    }
+    @discardableResult mutating func equip(_ idx:Int) -> Bool {
+        guard bag.indices.contains(idx),bag[idx].level<=level else { return false }
+        let piece=bag.remove(at:idx)
+        if let k=worn.firstIndex(where:{$0.slot==piece.slot}) {bag.insert(worn.remove(at:k),at:idx)}
+        worn.append(piece)
+        return true
+    }
+    mutating func best() {
+        for slot in 0..<6 {
+            let old=worn.first{$0.slot==slot}?.score ?? -1
+            if let i=bag.indices.filter({bag[$0].slot==slot && bag[$0].level<=level}).max(by:{ bag[$0].score<bag[$1].score }), bag[i].score>old {equip(i)}
+        }
+    }
+    @discardableResult mutating func keep(_ g:Gear) -> Int {
+        bag.insert(g,at:0)
+        if bag.count<=60 {return 0}
+        // Never convert a player's upgrade investment to gold on overflow.
+        guard let i=bag.indices.filter({!bag[$0].invested}).min(by:{bag[$0].score<bag[$1].score}) else {
+            bag.removeFirst();return 0
+        }
+        let value=bag.remove(at:i).sale
+        coins+=value
+        return value
+    }
+    mutating func sell(_ idx:Int) {
+        if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
+    }
+    var valid:Bool {
+        (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && (!mastery.slots.contains(Skill.teleport) || teleportRank>0) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (1...50).contains(highest) && (1...highest).contains(stage) &&
+        (version<4 || xp<max(1,need)) && attributes.count==4 &&
+        attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
+        Set((bag+worn).map(\.id)).count==bag.count+worn.count && Set(worn.map(\.slot)).count==worn.count && worn.allSatisfy{$0.level<=level} &&
+        bag.count<=60 && (stockStones?.valid ?? true) && (bag+worn).allSatisfy{$0.validUpgrade && (1...100).contains($0.level) && (0...4).contains($0.rarity) && (0...5).contains($0.slot) && (25...28).contains($0.bossID ?? 25)}
+    }
+}
+
+final class Saves {
+    let defaults:UserDefaults
+    init(_ d:UserDefaults = .standard) {defaults=d}
+    func load(_ job:Int)->Profile? {
+        let scope=namespace(job)
+        for prefix in [scope+"slot.",scope+"backup."] {
+            if let data=defaults.data(forKey:prefix+String(job)),
+               var p=try? JSONDecoder().decode(Profile.self,from:data),p.valid && p.job==job {
+                if p.version<4 {
+                    let from:Int
+                    if p.level==100 {from=1}
+                    else if p.version==1 {from=60+p.level*9}
+                    else if p.version==2 {from=LegacyExperience.base[p.level]}
+                    else {from=Experience.v3Base[p.level]}
+                    p.xp=min(p.xp,from-1)*p.need/from
+                    if p.version<3 {
+                        let oldJob=p.mastery.level==120 ? 1:LegacyExperience.job[p.mastery.level]
+                        p.mastery.xp=p.mastery.xp*p.mastery.need/oldJob
+                    }
+                    p.attributes=[0,0,0,0]
+                    p.vitality=VitalGrowth.historical[p.job][p.level]
+                    p.version=4
+                }
+                let migrated=p.supplies;p.supplies=migrated
+                p.style=p.style?.resolved
+                return p
+            }
+        }
+        return nil
+    }
+    private func namespace(_ job:Int)->String {
+        #if DEBUG
+        if inTrial(job) {return "admin."}
+        #endif
+        return ""
+    }
+    func write(_ p:Profile) {
+        guard p.valid,let data=try? JSONEncoder().encode(p) else {return}
+        let scope=namespace(p.job)
+        let key=scope+"slot.\(p.job)"
+        if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
+            defaults.set(old,forKey:scope+"backup.\(p.job)")
+        }
+        defaults.set(data,forKey:key)
+        defaults.set(p.job,forKey:"lastHero")
+    }
+}

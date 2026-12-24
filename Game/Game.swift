@@ -1,0 +1,448 @@
+import Foundation
+import CoreGraphics
+
+enum Action:Equatable {
+    #if DEBUG
+    case admin(AdminCommand)
+    #endif
+    case changeName,saveName,closeName,tutorial(TutorialAction)
+    case activity(EventAction)
+    case autoConfig(AutoCommand)
+    case guide(GuideAction)
+    case smith(SmithAction),formula(Int?)
+    case bulk(SaleAction),language(Language)
+    case openOrder(Int),cancelOrder
+    case viewCard(Int),closeCard,skipDrop
+    case albumTab(Int),cardPage(Int),pickCard(Int),toggleCard(Int),starCard(Int)
+    case inspectBuff(Int)
+    case toggleHunt,drink(Int),category(Bool),quantity(Int),purchase(Int),bind(Int)
+    case previewSpell,warp,detailsClose,pickSkill(Int),assignSkill(Int),upgrade,refund
+    case hairGroup(Int),hair(Int),tint(Int),camera,album,removePhoto
+    case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
+    case previewPose(FittingRoom.Pose),turnPreview,clearPreview
+    case job(Int),start,walk(Int),hit,jump,down,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,
+         attribute(Int,Int),recommend,best,sell,equip,gear(Int),page(Int),sound,motion,again,next,heroes,off(Int),reset
+}
+struct Button {
+    let action:Action
+    let bounds:CGRect
+}
+final class Game {
+    let saves:Saves
+    var entry:NameEntry?
+    var keyboardEdge=0.0
+    var lesson:LessonRun?
+    var lessonList=false
+    var nextLessonAt=0.0
+    var lessonWaitingSince:Double?
+    var walking:Walking
+    var astralTime=0.0,astralShock=0.0
+    var b:Battle
+    let paint:Paint
+    var last=Screen.field,selected=0,zone=0,location=1,index=0,page=0,chosenSlot:Int?
+    var consumables=false,itemPage=0,quantity=1,shopNotice="",shopFromBag=false
+    #if DEBUG
+    var adminDraft:AdminDraft?
+    #endif
+    var autoDraft:AutoOptions?
+    var workshop:Workshop?
+    var formulaPage:Int?
+    var apFeedback:String?
+    var guide=GuideSelection()
+    var sale:BatchSale?
+    var language:Language
+    var words:Bundle
+    var ordering:Int?
+    var enlargedCard:Int?
+    var cardGesture=CardGesture()
+    var cardPose:CardPose?
+    var groupOpacity=1.0
+    var albumTab=0,albumPage=0,cardPick=0
+    var skillPress=[Int:SkillPress]()
+    var inspectID:Int?,inspectUntil=0.0
+    var previewStart:Double?
+    var selectedSkill=0,detailOpen=false
+    var portraitError=""
+    var clearPortraits:(()->Void)?
+    var portrait:((Bool)->Void)?
+    var hairGroup=0, dressing=false, fitting=FittingRoom()
+    var profiles:[Profile?]=[]
+    var warmArt:(([Ink])->Void)?
+    var cues:((Cue)->Void)?
+    var w=1300.0,inset=80.0,bottom=25.0
+    let h=600.0,white=0xfffbfa,gold=0xffdb82,blue=0x92dfff,pale=0xc1d4f4,navy=0x111731
+    var mid:Double {w/2}
+    var right:Double {w-inset}
+    var p:Profile {b.p}
+    var buttons=[Button]()
+    var pressed=[Int:Action]()
+    var draw:((Ink,CGImage,CGRect,Double,Double,Bool,Bool)->Void)?
+    init(_ root:URL,_ store:Saves = Saves()) {
+        let choice=Language(rawValue:store.defaults.string(forKey:Language.preference) ?? "th") ?? .th
+        language=choice;words=choice.resources(root)
+        paint=Paint(root);saves=store;walking=store.walking()
+        selected=store.defaults.integer(forKey:"lastHero").clamped(0,3)
+        profiles=(0...3).map{store.load($0)}
+        b=Battle(profiles[selected] ?? Profile(job:selected))
+        b.screen = .select
+    }
+    func play(_ hero:Int) {
+        entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
+        var profile=saves.load(hero) ?? Profile(job:hero)
+        if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger)}
+        walking.prompt=nil;walking.resultCard=nil;walking.notice=nil
+        let prizes=profile.migrateBestiary()
+        b=Battle(profile)
+        b.cardDrops=prizes
+        b.save={ [weak self] value in self?.saves.write(value) }
+        b.audio={ [weak self] value in self?.cues?(value) }
+        saves.write(b.p);b.play(.tap);prepareSpells()
+        if p.points>=5 {b.toast(tr("stats.new",p.points))}
+        detailOpen=false;dressing=false;last = .field;selected=hero;clear()
+    }
+    // Decode spell artwork on entry or when a loadout has changed.
+    func prepareSpells() {
+        var keys=[Ink]()
+        for id in p.mastery.slots where id>=0 {
+            guard let spell=p.skill(id).spell else {continue}
+            let key=Ink.art("spell\(p.job==3 && id==6 ? 18:spell)")
+            let portal=id==9 && p.job==1
+            keys.append(portal ? .art("accretion"):key)
+            if portal {
+                keys += [0x71dfff,0xff67eb,0xd39cff].map{Ink.flare("ray",$0)}
+            }
+            if id==6 && p.job==1 {keys.append(.art("spellMeteor"))}
+            if id==6 && p.job==0 {keys.append(.art("spell0"))}
+        }
+        for key in keys {_=paint.fetch(key)}
+        warmArt?(keys)
+    }
+    func clear(){resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
+    func suspend(){
+        if lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
+        if b.screen != .select {saves.write(p)}
+        clear()
+    }
+    func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
+        if entry != nil || lesson != nil || lessonList {
+            guard began,let pt,let action=buttons.reversed().first(where:{$0.bounds.contains(pt)})?.action else {return}
+            switch action {
+            case .tutorial,.saveName,.closeName:act(action)
+            default:break
+            }
+            return
+        }
+        if touchCard(id,pt,began) {return}
+        guard let pt=pt else {
+            let pending=skillPress.removeValue(forKey:id)
+            pressed[id]=nil;sync()
+            if let press=pending,!press.immediate,b.screen == .field,b.clock-press.began<SkillPress.delay {
+                act(press.action)
+            }
+            return
+        }
+        let action=buttons.reversed().first{$0.bounds.contains(pt)}?.action
+        if !began {
+            if let press=skillPress[id],action != press.action {cancelTouch(id);return}
+            if case .walk = pressed[id] {
+                if case .walk = action {pressed[id]=action}
+            }
+            sync();return
+        }
+        if b.screen == .field && action != inspectID.map(Action.inspectBuff) {inspectID=nil}
+        guard let a=action else {return}
+        if b.screen == .field,let skill=pressedSkill(a) {
+            // A touch that began on cooldown must not fire on release, even
+            // if the timer expired while the finger was still down.
+            guard skill>=0,b.remaining(skill)<=0 else {return}
+            let quick=skill==0
+            skillPress[id]=SkillPress(action:a,skill:skill,began:b.clock,immediate:quick)
+            pressed[id]=a;sync()
+            if quick {act(a)}
+            return
+        }
+        pressed[id]=a;sync();act(a)
+    }
+    func sync() {
+        b.left=pressed.values.contains(.walk(-1));b.right=pressed.values.contains(.walk(1));b.held=skillPress.values.contains{$0.immediate}
+    }
+    func act(_ a:Action) {
+        if b.screen == .field && a != .skipDrop && (b.cleared>0 || b.cardDrops.requiresClose) {return}
+        let old=b.screen,oldHP=p.maxHP
+        var adjustedAP=false
+        var persist=true
+        switch a {
+        #if DEBUG
+        case .admin(let command):adminAction(command);return
+        #endif
+        case .smith(let action):smith(action);return
+        case .formula(let tab):
+            guard b.screen == .stats else {return}
+            formulaPage=tab;clear();b.play(.tap);return
+        case .activity(let command):eventAction(command);return
+        case .guide(let command):browse(command);return
+        case .autoConfig(let command):editAuto(command);return
+        case .bulk(let command):sellBatch(command);return
+        case .language(let choice):
+            guard old == .pause else {return}
+            language=choice;words=choice.resources(paint.root)
+            saves.defaults.set(choice.rawValue,forKey:Language.preference)
+            clear();b.play(.tap);return
+        case .job(let i):selected=i;persist=false
+        case .start:startSelected();return
+        case .changeName:renameHero();return
+        case .saveName:endName(true);return
+        case .closeName:endName(false);return
+        case .tutorial(let command):coach(command);return
+        case .inspectBuff(let id):
+            inspectID=inspectID==id ? nil:id;inspectUntil=b.clock+5;return
+        case .skipDrop:
+            if old == .field {
+                let modal=b.cardDrops.requiresClose
+                b.cardDrops.skip()
+                if modal || b.cardDrops.requiresClose {clear()} else {resetCardGesture()}
+            }
+            return
+        case .viewCard(let id):
+            guard old == .album,Species.all.indices.contains(id) else {return}
+            if enlargedCard==nil && albumTab != 2 {cardPick=id}
+            enlargedCard=id;clear();b.play(.tap);return
+        case .closeCard:
+            walking.resultCard=nil;enlargedCard=nil;clear();return
+        case .albumTab(let tab):
+            albumTab=tab;albumPage=0;cardPick=tab==1 ? 25:0;clear();return
+        case .cardPage(let next):
+            albumPage=next;cardPick=next*10;clear();return
+        case .pickCard(let id):
+            cardPick=id
+            if albumTab==2 {albumTab=id>=25 ? 1:0;albumPage=id>=25 ? 0:id/10}
+            clear();return
+        case .toggleCard(let id),.starCard(let id):
+            guard old == .album else {return}
+            let hpRate=b.hp/p.maxHP,mpRate=b.mp/p.maxMP
+            if a == .toggleCard(id) {
+                guard b.p.book.toggle(id) else {return}
+            } else {
+                guard b.p.book.upgrade(id) else {return}
+                b.play(.up)
+            }
+            b.hp=p.maxHP*hpRate;b.mp=p.maxMP*mpRate
+            clear();saves.write(p);b.play(.tap);return
+        case .toggleHunt:
+            b.toggleHunt();persist=false
+        case .walk:b.manualMovement();return
+        case .hit:b.use(-1);return
+        case .down:b.descend();return
+        case .jump:b.manualMovement();b.jump();return
+        case .evade:b.manualMovement();b.evade();return
+        case .drink(let row):b.drink(row);return
+        case .category(let tab):walking.resetPanel();itemPage=0;consumables=tab;detailOpen=false;clear();persist=false
+        case .openOrder(let id):
+            guard old == .shop,ordering==nil else {return}
+            ordering=id;quantity=1;shopNotice="";clear();persist=false
+        case .cancelOrder:ordering=nil;quantity=1;clear();persist=false
+        case .quantity(let count):
+            guard let id=ordering else {return}
+            quantity=count.clamped(1,max(1,p.buyLimit(id)));persist=false
+        case .purchase(let id):
+            guard old == .shop,ordering==id,b.p.purchase(id,quantity) else {return}
+            shopNotice="ซื้อ "+Supply.name(id)+" ×"+String(quantity)+" แล้ว"
+            ordering=nil;quantity=1;clear()
+        case .bind(let id):
+            guard old == .bag,(0..<6).contains(id),p.supplies.counts[id]>0 else {return}
+            b.p.supplies.shortcuts[id/3]=id
+        case .skill(let n):b.use(n);return
+        case .warp:b.warp();clear();return
+        case .previewSpell:
+            previewStart=previewStart==nil ? b.clock:nil
+            buttons.removeAll();persist=false
+        case .pickSkill(let id):
+            guard p.mastery.ranks.indices.contains(id) || (id==Skill.teleport && p.teleportRank>0) else {return}
+            selectedSkill=id;persist=false
+        case .assignSkill(let slot):b.p.bindSkill(selectedSkill,to:slot)
+        case .upgrade:b.p.mastery.learn(selectedSkill,base:p.level)
+        case .refund:b.p.mastery.reset();b.buffs=Array(repeating:0,count:12);b.queue.removeAll{$0.id>=20}
+        case .hairGroup(let index):hairGroup=index;persist=false
+        case .hair(let hair):
+            guard Appearance.styles.indices.contains(hair) else {return}
+            b.p.appearance.hair=hair
+        case .tint(let tone):
+            guard p.appearance.canDye,Appearance.dyes.indices.contains(tone) else {return}
+            b.p.appearance.tone=tone
+            paint.cache=paint.cache.filter {if case .head(let a)=$0.key {return a.tone==tone};return true}
+            clearPortraits?()
+        case .camera,.album:clear();portrait?(a == .camera);return
+        case .removePhoto:changeFace(nil);return
+        case .detailsClose:detailOpen=false;clear();return
+        case .fashion:
+            dressing=true;fitting=FittingRoom()
+            if let id=b.foundLook {fitting.select(id)}
+            persist=false;clear()
+        case .tryLook(let id):
+            fitting.select(id);persist=false
+        case .outfit(let set):
+            fitting.trySet(set);persist=false
+        case .previewPose(let pose):
+            fitting.pose=pose;fitting.started=b.clock;persist=false
+        case .turnPreview:
+            fitting.facing *= -1;persist=false
+        case .clearPreview:
+            fitting.clear();persist=false
+        case .wearLook(let id):
+            guard p.looks.owned.contains(id) else {return}
+            b.p.looks.toggle(id)
+            fitting.items[id%3]=nil;fitting.selected=nil
+        case .backToBag:
+            dressing=false;persist=false;clear()
+        case .menu(let m):
+            dressing=false;detailOpen=false;portraitError=""
+            if m == .events {
+                guard old == .field else {return}
+                walking.open();walking.animateAt=b.clock
+                if !saves.isPractice(p.job),let value=walking.ledger {b.p.receive(value)}
+            }
+            if m == .bestiary {guide=GuideSelection(b.stage.pair[0],b.stage.id)}
+            if m == .bag {consumables=false;itemPage=0;walking.resetPanel()}
+            if m == .album {enlargedCard=nil;albumTab=0;albumPage=0;cardPick=0}
+            if m == .shop {ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
+            if m == .skills {selectedSkill=p.teleportRank>0 && !p.mastery.slots.contains(Skill.teleport) ? Skill.teleport:0}
+            if m == .studio {fitting=FittingRoom();hairGroup=p.appearance.group}
+            if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
+            b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil
+        case .resume:
+            if walking.prompt != nil || walking.resultCard != nil {
+                walking.resetPanel();clear();return
+            }
+            if old == .stats,formulaPage != nil {formulaPage=nil;clear();return}
+            if old == .bag,workshop != nil {smith(.back);return}
+            if autoDraft != nil {autoDraft=nil;clear();return}
+            #if DEBUG
+            if adminDraft != nil {adminDraft=nil;clear();return}
+            #endif
+            if old == .shop && shopFromBag {b.screen = .bag;shopFromBag=false}
+            else {b.screen=last;last = .field}
+        case .map(let n):location=n;persist=false
+        case .zone(let n):zone=n;location=zone*10+1;persist=false
+        case .travel:if location<=p.highest {b.load(location);last = .field}
+        case .attribute,.recommend,.reset:
+            let previous=p
+            switch a {
+            case .attribute(let i,let count):b.p.raise(i,by:count)
+            case .recommend:b.p.recommend()
+            default:b.p.attributes=[0,0,0,0]
+            }
+            adjustedAP=true
+            apFeedback=apSummary(previous)
+        case .best:b.p.best();chosenSlot=nil
+        case .sell:detailOpen=false;clear();if chosenSlot==nil,p.bag.indices.contains(index),!p.bag[index].invested {b.p.sell(index)}
+        case .equip:
+            detailOpen=false;clear()
+            if let s=chosenSlot,let k=p.worn.firstIndex(where:{$0.slot==s}),p.bag.count<60 {
+                let g=b.p.worn.remove(at:k);b.p.bag.insert(g,at:0);index=0;chosenSlot=nil
+            } else if chosenSlot==nil { b.p.equip(index) }
+        case .gear(let i):detailOpen=true;clear();index=i;chosenSlot=nil;persist=false
+        case .off(let i):detailOpen=true;clear();chosenSlot=i;persist=false
+        case .page(let n):page=n;index=n*12;chosenSlot=nil;persist=false
+        case .sound:b.p.muted.toggle()
+        case .motion:b.p.reduced.toggle()
+        case .again:b.load(b.stage.id);last = .field
+        case .next:
+            if b.stage.id<50 {b.load(b.stage.id+1)}
+            else {location=50;zone=4;last = .clear;b.screen = .atlas}
+        case .heroes:
+            saves.write(p);profiles=(0...3).map{saves.load($0)};b.screen = .select;persist=false
+        }
+        page=min(page,max(0,p.bag.count-1)/12);index=min(index,max(0,p.bag.count-1))
+        if old != b.screen {workshop=nil;formulaPage=nil;apFeedback=nil;sale=nil;previewStart=nil;clear();if b.screen == .field {prepareSpells()}}
+        if persist {
+            let newHP=p.maxHP
+            // Free AP resets must not be a way to heal between hits.
+            if adjustedAP && newHP != oldHP {
+                b.hp=min(newHP,(b.hp/oldHP)*newHP)
+            } else {
+                b.hp=min(newHP,b.hp+max(0,newHP-oldHP))
+            }
+            b.mp=min(b.mp,p.maxMP)
+            saves.write(p)
+        }
+        b.play(.tap)
+    }
+    func send(_ ink:Ink,_ x:Double,_ y:Double,_ width:Double,_ height:Double,_ a:Double=1,_ turn:Double=0,_ flip:Bool=false,_ plus:Bool=false) {
+        if a<=0 || width<=0 || height<=0 || x+width<0 || x-width>w || y+height<0 || y-height>h {return}
+        let opacity=min(1,a*groupOpacity)
+        if let pose=cardPose {
+            let point=pose.center(x,y)
+            draw?(ink,paint.fetch(ink),rect(point.x,point.y,width*pose.scale,height*pose.scale),turn+pose.angle,opacity,flip,plus)
+        } else {
+            draw?(ink,paint.fetch(ink),rect(x,y,width,height),turn,opacity,flip,plus)
+        }
+    }
+    func box(_ x:Double,_ y:Double,_ width:Double,_ height:Double,_ r:Int,_ top:Int,_ base:Int,_ edge:Int = -1,_ a:Double=1) {
+        send(.panel(Int(width.rounded()),Int(height.rounded()),r,top,base,edge),x,y,width,height,a)
+    }
+    func fill(_ x:Double,_ y:Double,_ width:Double,_ height:Double,_ hue:Int,_ a:Double=1) {
+        send(.panel(4,4,0,hue,hue,-1),x,y,width,height,a)
+    }
+    func label(_ text:String,_ x:Double,_ y:Double,_ size:Int,_ color:Int=0xffffff,_ outline:Bool=false,_ maxWidth:Double=999,_ a:Double=1) {
+        if text.isEmpty{return}
+        let key=Ink.label(text,size,color,outline),im=paint.fetch(key)
+        let s=min(0.5,maxWidth/Double(im.width))
+        send(key,x,y,Double(im.width)*s,Double(im.height)*s,a)
+    }
+    func symbol(_ name:String,_ x:Double,_ y:Double,_ size:Double,_ c:Int=0xffffff) {
+        send(.glyph(name,c),x,y,size,size)
+    }
+    func art(_ name:String,_ x:Double,_ y:Double,_ size:Double,_ a:Double=1,_ angle:Double=0,_ flip:Bool=false,_ stretch:Double=1) {
+        if name.hasPrefix("look"),let id=Int(name.dropFirst(4)),id%3==1 {
+            wingIcon(name,x,y,size,a,angle);return
+        }
+        let i=paint.fetch(.art(name))
+        send(.art(name),x,y,Double(i.width)/Double(i.height)*size*stretch,size,a,angle,flip)
+    }
+    func light(_ key:String,_ color:Int,_ x:Double,_ y:Double,_ size:Double,_ alpha:Double=1,_ angle:Double=0,_ ratio:Double=1,_ flip:Bool=false,_ plus:Bool=true) {
+        send(.flare(key,color),x,y,size,size*ratio,alpha,angle,flip,plus)
+    }
+    func button(_ a:Action,_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
+        buttons.append(Button(action:a,bounds:rect(x,y,width,height)))
+    }
+    func bar(_ ratio:Double,_ px:Double,_ py:Double,_ width:Double,_ height:Double,_ c:Int) {
+        let value=ratio.clamped(0,1)*(width-4)
+        box(px,py,width,height,Int(height/2),0x0e1026,0x181833)
+        if value>0.1 {
+            let cx=px-width/2+2+value/2
+            send(.panel(140,14,6,c,c,-1),cx,py,value,height-4)
+            fill(cx,py+height*0.19,value*0.96,1.6,white,0.4)
+        }
+    }
+    func render() {
+        buttons.removeAll(keepingCapacity:true);b.viewWidth=w
+        if let entry {namePage(entry);return}
+        if b.screen == .select {heroSelect();return}
+        if lessonList {tutorialIndex();return}
+        offerLesson()
+        defer {if let lesson {spotlight(lesson)}}
+        if b.screen == .events {eventMenu();return}
+        if b.screen == .stats,formulaPage != nil {stats();return}
+        world()
+        if b.screen == .field {
+            if !b.cardDrops.requiresClose {hud();skillInspection()}
+            dropShowcase();return
+        }
+        fill(mid,300,w,h,0x0a0b22,0.65)
+        switch b.screen {
+        case .pause:pause()
+        case .stats:stats()
+        case .skills:skillMenu()
+        case .studio:studio()
+        case .bag:bag()
+        case .shop:shopMenu()
+        case .album:
+            album()
+            if let id=enlargedCard {fullCard(id)}
+        case .bestiary:bestiaryMenu()
+        case .atlas:atlas()
+        case .defeat,.clear:summary()
+        default:break
+        }
+    }
+}

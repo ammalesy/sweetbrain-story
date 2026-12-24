@@ -1,0 +1,597 @@
+import Foundation
+
+enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio}
+enum Cue:Int {case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning}
+enum VFX {case portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star}
+struct Effect {
+    var kind:VFX, x:Double, y:Double, color:Int, size:Double, life:Double
+    var age=0.0, vx=0.0, vy=0.0, angle=0.0, text=""
+    var t:Double { max(0,age/life) }
+}
+struct Bullet {
+    var x,y,vx,vy,damage,r:Double
+    var color:Int
+    var life=3.1
+    var kind:Pattern
+    var delay=0.0
+    var sourceLevel:Int?=nil,spell=false,fromBoss=false
+}
+final class Foe {
+    let species:Int, level:Int, base:Double, range:Double, full:Double
+    // A stride spans one complete pair of steps in standing heights.
+    static let strides:[Int:Double]=[
+        0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.58,11:0.57,12:0.64,
+        13:0.60,14:0.52,15:0.45,16:0.77,17:0.46,18:0.60,21:0.55,22:0.64,25:0.62,27:0.52
+    ]
+    var home:Double
+    var flight:BossFlight?
+    var fleeWait=0.0
+    var recoveryClock:Double?
+    var recovering:Bool {recoveryClock != nil}
+    var spawnID = -1
+    var gait=Gait(),patrolTime=0.0
+    var info:Species {Species.all[species]}
+    var boss:Bool { species>=25 }
+    var fury:Bool {boss && hp<=full*0.5}
+    var attackRate:Double {boss ? (fury ? 2:1):1.0/3}
+    var escaping:Bool {boss && hp>0 && hp<=full*0.10}
+    let reference:ClassicEnemy
+    static func maxHealth(species:Int,level:Int)->Int {
+        Experience.health(level,boss:species>=25)
+    }
+    var hp,x,y:Double
+    var face = -1.0, timer=1.0, cast=0.0, charge=0.0, target=0.0, aimY=0.0
+    var stun=0.0, flash=0.0, strike=0.0, moveAge=0.0, takeoff=0.0, origin=0.0, duration=0.0
+    var seq=0, pattern:Pattern, active=false
+    init(_ species:Int,_ level:Int,_ x:Double,_ base:Double,_ range:Double) {
+        self.species=species;self.level=level;home=x;self.x=x;self.base=base;self.range=range
+        y=base+(Species.all[species].air ? 37:0)
+        pattern=Species.all[species].style
+        reference=ClassicEnemy.lookup(level,boss:species>=25)
+        full=Double(reference.hp)
+        hp=full; timer=0.45+Double(species%4)*0.15
+    }
+    var mid:Double {y+info.size*0.44}
+    var damage:Double {Double(reference.physical)}
+    var spell:Bool {reference.magic>0}
+    var projectile:Double {spell ? Double(reference.magic):damage}
+    var pace:Double {reference.speed.map{120*Double(100+$0)/100} ?? info.pace}
+    var bounds:ClosedRange<Double> { (home-range)...(home+range) }
+}
+struct ImpactRoll {
+    let amount:Int,critical:Bool
+}
+struct Strike {
+    let id:Int, x:Double, y:Double, direction:Double
+    var delay:Double, factor:Double
+    let phase:Int
+    var launch=false
+    var targets:[Foe]?=nil
+    var plan:[ObjectIdentifier:[ImpactRoll]]?=nil
+    var lane:BasicLane?=nil
+}
+
+// A cast is timed independently from hit resolution. Buffs follow the
+// player, attack effects stay in world space even when the player dashes.
+struct Invocation {
+    let skill:Skill,origin:Joint,target:Joint,dir:Double
+    var age=0.0
+    var field:MasterField?=nil
+    var beams:[Foe]=[]
+    var duration:Double {
+        if skill.meteor {return 1.48}
+        if skill.wormhole {return 1.31}
+        return skill.id==6 ? 1.02:skill.id==10 ? 1.38:skill.buff ? 1.1:skill.id==9 ? 0.94:0.78
+    }
+}
+
+final class Battle {
+    var p:Profile
+    var stage:Stage
+    var invocations=[Invocation]()
+    var defeats=[DefeatMotion]()
+    var ledges:[Ledge]=[], enemies:[Foe]=[], bullets:[Bullet]=[], effects:[Effect]=[], queue:[Strike]=[]
+    var lessonPaused=false
+    var screen:Screen = .field
+    var camY=0.0,gates=[Gate]()
+    var x=195.0,y=0.0,vx=0.0,vy=0.0,face=1.0,cam=0.0,viewWidth=1230.0
+    private var nextBlink=0.0,eyesUntil=0.0
+    var heroOpacity:Double {
+        let base=concealed ? 0.17:p.veiled ? 0.46:1
+        guard blink>0 else {return base}
+        return base*(p.reduced ? 0.72:0.68+0.32*cos(blink*8 * .pi))
+    }
+    var hp=0.0,mp=0.0,clock=0.0,age=0.0,freeze=0.0,shake=0.0,blink=0.0,inv=0.0
+    var gait=Gait(),airBlend=0.0,dashBlend=0.0
+    // Sample only when accepting input. Loot, crits and animation use independent streams.
+    private var motionSeed:UInt64
+    private var nextKnife=AttackStyle.nearCut
+    private var strikeStyle=AttackStyle.slash
+    private var aim=0.0
+    var swingDuration=0.30, swingID = -1
+    var swingProgress:Double { (1-swing/swingDuration).clamped(0,1) }
+    var shield=0.0,contactGrace=0.0,flinch=0.0
+    var drinkWait=[0.0,0.0]
+    var hunter=Hunter()
+    var traveler=Traveler(Stage(1),at:.zero)
+    var lastTravelerSpot=[Int:Joint]()
+    var cardDrops=CardDrops()
+    var attack=0.0,swing=0.0,burst=0.0,dash=0.0,dodge=0.0
+    var cooldowns=Array(repeating:0.0,count:12),buffs=Array(repeating:0.0,count:12)
+    var contacts=0,chain=0,combo=0,window=0.0
+    var waiting=[Respawn](),regularKills=0,bossSlain=false,jobExp=0
+    private var descentFrom:Double?
+    var canDescend:Bool {screen == .field && grounded && y>0 && hp>0 && cleared<=0}
+    var grounded=true,grace=0.0,buffer=0.0,jumps=1
+    var left=false,right=false,held=false
+    var foundLook:Int?
+    var killed=0, gold=0, exp=0, found:[Gear]=[],cleared=0.0
+    var message="",messageTime=0.0,skillName="",banner=0.0
+    var seed:UInt64
+    var save:((Profile)->Void)?
+    var audio:((Cue)->Void)?
+    init(_ profile:Profile,seed:UInt64 = .random(in:1...UInt64.max)) {
+        motionSeed=seed ^ 0x875eb412990cdea3
+        p=profile;self.seed=seed;stage=Stage(profile.stage)
+        load(profile.stage)
+    }
+    func random(_ n:Int)->Int {
+        seed ^= seed<<13;seed ^= seed>>7;seed ^= seed<<17
+        return Int(seed%UInt64(n))
+    }
+    func load(_ number:Int) {
+        guard number<=p.highest && number>=1 else {return}
+        gait=Gait();airBlend=0;dashBlend=0
+        stage=Stage(number);p.stage=number;ledges=stage.platforms;gates=stage.gates(on:ledges);camY=0
+        x=195;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
+        descentFrom=nil;grounded=true;grace=0;buffer=0;jumps=1;dash=0;dodge=0;window=0;freeze=0;blink=0
+        nextBlink=Double.random(in:1.6...4.2);eyesUntil=0
+        chain=0;combo=0;shake=0;burst=0;swing=0;attack=0;banner=0
+        shield=0;contactGrace=0;flinch=0;stopHunt()
+        waiting=[];regularKills=0;bossSlain=false;jobExp=0;contacts=0
+        buffs=Array(repeating:0.0,count:12)
+        killed=0;exp=0;gold=0;found=[];foundLook=nil;cleared=0;age=0;messageTime=0
+        defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
+        for i in 0..<stage.count {spawn(i)}
+        if stage.boss != nil {spawn(stage.count)}
+        placeTraveler()
+        save?(p)
+    }
+    func release(){left=false;right=false;held=false;buffer=0}
+    func toast(_ text:String) { message=text;messageTime=1.7 }
+    func play(_ cue:Cue) {if !p.muted {audio?(cue)}}
+    func fx(_ kind:VFX,_ px:Double,_ py:Double,_ color:Int,_ size:Double,_ life:Double,
+            _ dx:Double=0,_ dy:Double=0,_ angle:Double=0,_ name:String="",delay:Double=0) {
+        effects.append(Effect(kind:kind,x:px,y:py,color:color,size:size,life:life,age:-delay,vx:dx,vy:dy,angle:angle,text:name))
+    }
+    func sparks(_ px:Double,_ py:Double,_ color:Int,_ count:Int) {
+        for n in 0..<(p.reduced ? count/3:count) {
+            let angle=Double(n)*2.4+clock, v=Double(100+n*73%460)
+            fx(.spark,px,py,n%3==1 ? 0xfff5c6:color,Double(8+n%7*4),0.19+Double(n%6)*0.047,cos(angle)*v,sin(angle)*v,angle)
+        }
+    }
+    func descend() {
+        guard canDescend,ledges.contains(where:{$0.y==y && $0.supports(x)}) else {return}
+        manualMovement()
+        // Ignore only the platform underfoot. Gravity and the usual collision
+        // check find the first surface directly below, even at an overhang.
+        descentFrom=y
+        dash=0;vx=0;vy = -115;grounded=false;grace=0;buffer=0
+        fx(.smoke,x,y+4,0xc1edff,68,0.17)
+    }
+    func cancelDescent() {descentFrom=nil}
+    func jump() { if screen == .field {buffer=0.14} }
+    func evade() {
+        guard dodge<=0 else{return}
+        cancelDescent();dodge=1.8;inv=max(inv,0.29);dash=0.17;vy=max(0,vy);play(.jump)
+    }
+    func move(_ dt:Double) {
+        let startX=x
+        if descentFrom != nil {
+            vx=0
+        } else {
+            let axis=autoWalk ? hunter.axis:(right ? 1.0:0)-(left ? 1.0:0)
+            if axis != 0 && dash<=0 && swing<=0 {face=axis}
+            let desired=axis*p.speed*(buffs[7]>0 ? [1.0,1,1.25,1.30][p.job]:1)
+            if flinch<=0 {vx+=(desired-vx).clamped(-dt*3050,dt*3050)}
+            if dash>0 {
+                vx=face*980
+                if Int(age*120)%3==0 {fx(.echo,x,y,p.hero.hue,105,0.18,0,0,face)}
+            }
+            x=(x+vx*dt).clamped(38,stage.width-38)
+        }
+        if grounded {grace=0.1;jumps=1} else {grace-=dt}
+        if buffer>0 && (grace>0 || jumps>0) {
+            if grace<=0 {jumps-=1}
+            cancelDescent();buffer=0;grace=0;grounded=false;vy=835;play(.jump)
+            fx(.smoke,x,y+4,0xf7fffc,108,0.25)
+        }
+        buffer-=dt
+        let old=y
+        vy-=dt*(vy>0 ? 1780:2280)
+        y=min(Stage.ceiling,y+vy*dt)
+        if y>=Stage.ceiling && vy>0 {vy=0}
+        grounded=false
+        if vy<0 {
+            var floor=0.0
+            for l in ledges where l.y != hunter.dropFrom && l.y != descentFrom && l.supports(x) && old>=l.y && y<=l.y { floor=max(floor,l.y) }
+            if y<=floor {
+                if vy < -480 { fx(.smoke,x,floor+5,0xffefce,125,0.22) }
+                y=floor;vy=0;grounded=true;cancelDescent()
+            }
+        }
+        let distance=grounded && dash<=0 ? (x-startX)*face:0
+        gait.advance(distance,Gait.heroStride*Gait.heroHeight,dt)
+        airBlend=(airBlend+(grounded ? -1:1)*dt*12).clamped(0,1)
+        dashBlend=(dashBlend+(dash>0 ? 1:-1)*dt*14).clamped(0,1)
+        let target=(x-viewWidth*0.42+vx*0.12).clamped(0,max(0,stage.width-viewWidth))
+        cam+=(target-cam)*(1-expDecay(8*dt))
+        let vertical=(y-71+vy*0.065).clamped(0,Stage.ceiling-150)
+        camY+=(vertical-camY)*(1-expDecay(10*dt))
+        camY=camY.clamped(max(0,y-174),y+28)
+    }
+    func nearest(_ reach:Double)->Foe? {
+        enemies.filter{$0.hp>0 && abs($0.x-x)<reach}
+            .min{ hypot($0.x-x,$0.mid-y-50)<hypot($1.x-x,$1.mid-y-50) }
+    }
+    // Slot bindings live in Mastery. Cooldowns belong to skills, so swapping
+    // positions never refreshes a spell or consumes a passive.
+    func use(_ key:Int) {activate(key+1)}
+    func cast(_ code:Int) {
+        if code==Skill.teleport {teleport();return}
+        guard screen == .field,(0..<12).contains(code),p.mastery.ranks[code]>0,
+              Skill.active(code),cooldowns[code]<=0 else {return}
+        let skill=p.skill(code),j=p.job,basic=code==0
+        if !skill.buff && swing>0 && swingProgress<=0.73 {return}
+        if basic && attack>0.000001 {return}
+        guard mp>=Double(skill.mp) else {toast("MP ไม่พอ");return}
+        if !basic {
+            mp-=Double(skill.mp);cooldowns[code]=skill.cooldown
+            skillName=skill.name;banner=0.78
+            if skill.buff {buff(skill);return}
+        } else {chain=window>0 ? (chain+1)%3:0}
+        let range=p.hero.reach
+        let basicLane=basic ? lane(face):nil
+        let foe=enemies.filter { f in
+            if let lane=basicLane {return lane.contains(f)}
+            return abs(f.x-x)<range+(f.boss ? 70:30) && abs(f.mid-y-50)<(j==1 || j==2 ? 330:110)+(f.boss ? 50:0)
+        }.min {hypot($0.x-x,$0.mid-y-50)<hypot($1.x-x,$1.mid-y-50)}
+        if !basic && code != 6 && code != 9,let f=foe {face=f.x>=x ? 1:-1}
+        let tx=foe?.x ?? x+face*min(range,275),ty=basic ? y+50:(foe?.mid ?? y+50)
+        let id=basic ? -1:code==1 ? j*3:code==2 ? j*3+1:code==6 ? j*3+2:12+j
+        switch j {
+        case 2:
+            strikeStyle = .shoot
+            aim=basic || code==6 || code==9 ? 0:atan2(ty-y-55,max(1,abs(tx-x))).clamped(-0.45,0.54)
+        case 3:
+            strikeStyle=nextKnife
+            if id != 9 {nextKnife=nextKnife.otherHand}
+        default:
+            if basic {
+                motionSeed=motionSeed &* 6364136223846793005 &+ 1442695040888963407
+                strikeStyle=motionSeed>>63 == 0 ? .slash:.thrust
+            } else {strikeStyle=id==3 ? .thrust:.slash}
+        }
+        swingID=id
+        swingDuration=basic ? min(0.40,p.hero.delay-0.01):id==9 ? 0.36:0.34
+        swing=swingDuration
+        attack=basic ? p.hero.delay:max(attack,0.20)
+        play(basic ? .hit:(code==9 ? .ultimate:.cast))
+        let color=p.hero.hue, contact=swingDuration*AttackStyle.contact
+        if !basic {
+            if code==6 {
+                masterCast(skill,contact)
+                return
+            }
+            if code==9 {supremeCast(skill,contact);return}
+            if skill.spell != nil {
+                invocations.append(Invocation(skill:skill,origin:Joint(x,y+54),target:Joint(tx,ty),dir:face))
+            } else {fx(.seal,x,y+50,color,182,0.51)}
+            sparks(x,y+48,color,16)
+        }
+        let factor=skill.multiplier
+        func book(_ count:Int=1,_ interval:Double=0,_ launch:Bool=false) {
+            for n in 0..<count {
+                let time=id==9 ? swingDuration*(AttackStyle.contact+Double(n))*0.5:contact+interval*Double(n)
+                queue.append(Strike(id:id,x:tx,y:ty,direction:face,delay:time,
+                    factor:factor/Double(count),phase:n,launch:launch,lane:basicLane))
+            }
+        }
+        switch id {
+        case 4:fx(.whirl,tx,ty,color,338,0.95);book(4,0.18)
+        case 9:book(2)
+        case 1:fx(.columns,tx,ty,0xffd045,260,0.52);book()
+        default:book(1,0,j==1 || j==2)
+        }
+    }
+    var heroMotion:HeroMotion {
+        let t=swingID==9 ? swingProgress*2:swingProgress
+        let second=swingID==9 && t>=1
+        return HeroMotion(gait:gait,airborne:airBlend,dash:dashBlend,
+                          attack:swing>0 ? (second ? t-1:t):nil,
+                          heavy:swingID==0 || swingID==9 || chain==2,
+                          style:second ? strikeStyle.otherHand:strikeStyle,aim:aim,
+                          idleTime:p.reduced ? 0:age, hurt:blink>0.65 ? (blink-0.65)/0.35:0,
+                          blinkEyes:age<eyesUntil && swing<=0 && grounded)
+    }
+    private func launch(_ s:Strike) {
+        let weapon=p.worn.first{$0.slot==0}
+        let pose=HeroPose(job:p.job,motion:heroMotion,tier:weapon?.set ?? 0)
+        let wrist=pose.palm,tip=pose.weaponTip
+        let scale=HeroPose.height/100
+        let muzzle=weapon != nil ? tip:wrist
+        let origin=Joint(x+s.direction*muzzle.x*scale,y+muzzle.y*scale)
+        let flight=s.id==3 ? 0.19:s.id==6 ? 0.15:0.115
+        let size=s.id==3 ? 153.0:s.id==6 ? 162:p.job==1 ? 70:100
+        for n in 0..<(s.id==6 ? 3:1) {
+            let delay=Double(n)*0.08
+            let offset=s.id==6 ? Double(n-1)*25:0
+            var delta=Joint(s.x,s.y+offset)-origin
+            // A target can step inside the weapon, or be passed during a
+            // dash. Keep the visual traveling forward through the contact.
+            if delta.x*s.direction<14 {
+                let through=Joint(34,0).rotated(pose.weaponAngle)
+                delta=Joint(s.direction*through.x,through.y+offset)
+            }
+            if s.id == -1 {delta=Joint(delta.x*s.direction>0 ? delta.x:34*s.direction,0)}
+            fx(p.job==1 ? .star:.arrow,origin.x,origin.y,p.hero.hue,size,flight,
+               delta.x/flight,delta.y/flight,delta.angle,delay:delay)
+            if s.id==14 {fx(.beam,origin.x,origin.y,p.hero.hue,230,0.21,0,0,delta.angle)}
+            if s.id==7 {fx(.root,s.x,s.y,p.hero.hue,389,0.6,delay:flight)}
+            queue.append(Strike(id:s.id,x:s.x,y:s.y,direction:s.direction,delay:flight+delay,factor:s.factor/(s.id==6 ? 3:1),phase:n,lane:s.lane))
+        }
+    }
+    func resolve(_ s:Strike) {
+        if s.launch {launch(s);return}
+        let melee=p.job==0 || p.job==3
+        let hue=p.hero.hue,auto=s.id>=20
+        let cx=melee ? x:s.x,cy=melee ? y+50:s.y
+        if s.id==0 {fx(.wave,cx+s.direction*64,cy,hue,169,0.22,s.direction*232,0,s.direction)}
+        if s.id==3 {
+            fx(.burst,s.x,s.y,0x88dfff,295,0.36)
+            for n in 0..<6 {
+                let ray=Joint(285,0).rotated(Double(n)*Double.pi/3)
+                fx(.star,s.x,s.y,0xfdb5ff,55,0.36,ray.x,ray.y,ray.angle)
+            }
+        }
+        if s.id==9 {fx(.wave,s.x,s.y,s.phase==0 ? 0x958bff:0xff568c,140,0.19,0,0,s.phase==0 ? 1:-1)}
+        if auto {autoSpell(s)}
+        let radius:Double=p.job==1 ? (s.id<0 ? 98:s.id==13 ? 233:164):(s.id<0 ? 39:68)
+        let master=s.targets != nil
+        if master && s.id==2 && s.phase==2 && p.job==0 {
+            shield=3
+            fx(.seal,x,y+54,0x70f8ff,212,0.44)
+        }
+        let candidates=s.targets?.filter{$0.hp>0} ?? enemies.filter { f in
+            let dx=f.x-cx,dy=f.mid-cy,pad=f.boss ? 75.0:28.0
+            if f.hp<=0 {return false}
+            if s.id == -1 {
+                guard (s.lane ?? lane(s.direction)).contains(f) else {return false}
+                return melee || abs(f.x-s.x)<radius+pad
+            }
+            if melee {return dx*s.direction >= -pad && dx*s.direction<=p.hero.reach+pad && abs(dy)<85+pad}
+            return hypot(dx,dy)<radius+pad
+        }.sorted {hypot($0.x-s.x,$0.mid-s.y)<hypot($1.x-s.x,$1.mid-s.y)}
+        let limit=master ? candidates.count:melee ? 1:p.job==2 ? 3:7
+        let connected=candidates.prefix(limit).filter { target in
+            let rate=p.hitRate(target.reference,level:target.level)
+            if rate>=1 || Double(random(10000))<rate*10000 {return true}
+            if rate==0 && messageTime<=0 {
+                toast(p.points>0 ? "MISS  •  เปิดสถานะเพื่อลง AP  +\(p.points)":"MISS  •  แม่นยำไม่พอ ลองเลือกศัตรูเลเวลต่ำลง")
+            }
+            fx(.number,target.x,target.mid+42,0xc7dafa,23,0.68,0,71,0,"MISS")
+            return false
+        }
+        guard let first=connected.first else {return}
+        if !auto {
+            contacts+=1
+            for id in [8,11] where p.mastery.ranks[id]>0 && contacts%(id==8 ? 5:9)==0 {
+                let extra=p.skill(id)
+                queue.append(Strike(id:20+id,x:first.x,y:first.mid,direction:s.direction,delay:0.05,
+                    factor:extra.multiplier,phase:0))
+                fx(.number,first.x,first.mid+82,extra.color,19,0.62,0,38,0,extra.name)
+            }
+        }
+        let previousKills=killed
+        let bossFight=stage.boss != nil && !bossSlain
+        for f in connected {
+            if s.id==12 {fx(.columns,f.x,f.mid,hue,196,0.33)}
+            if s.id==14 {fx(.beam,f.x,f.mid,hue,215,0.24,0,0,-1.16)}
+            if s.id==13 {fx(.star,f.x,f.mid+55,hue,101,0.23,0,-266)}
+            if s.id==15 {fx(.lightning,f.x,f.mid,hue,257,0.22)}
+            if s.id==7 {
+                fx(.root,f.x,f.y+16,hue,155,0.5)
+                if !f.boss {f.stun=2}
+            }
+            if s.id==4 && !f.boss {f.x=(f.x+(s.x-f.x)*0.31).clamped(f.bounds.lowerBound,f.bounds.upperBound)}
+            let hit=s.plan?[ObjectIdentifier(f)]?[s.phase] ?? rollDamage(f,s.factor)
+            let critical=hit.critical,amount=Double(hit.amount)
+            if p.job==0 {
+                let heal=s.id==1 ? 0.05:s.id==12 && f===first ? 0.08:s.id==31 ? 0.01:0
+                hp=min(p.maxHP,hp+p.maxHP*heal)
+            }
+            if p.job==3 {
+                if buffs[10]>0 {
+                    // Lifesteal is limited by the wearer's HP, even on a million-HP target.
+                    let drain=min(min(f.hp,amount)*0.04,p.maxHP*0.005)
+                    hp=min(p.maxHP,hp+drain)
+                }
+            }
+            f.hp-=amount;f.flash=0.128
+            if f.boss {f.recoveryClock=nil}
+            if !master && !f.boss && f.duration<=0 {f.x=(f.x+s.direction*6).clamped(max(44,f.bounds.lowerBound),min(stage.width-44,f.bounds.upperBound))}
+            combo=window>0 ? combo+1:1;window=1.8
+            fx(.burst,f.x,f.mid,hue,critical ? 157:101,0.23)
+            fx(.number,f.x+Double(random(37)-18),f.mid+42,critical ? 0xffcf54:0xffffff,critical ? 39:29,0.71,Double(random(80)-40),93,0,"\(Int(amount))"+(critical ? "!":""))
+            sparks(f.x,f.mid,hue,master ? 2:critical ? 11:6)
+            shake=max(shake,critical ? 5:2)
+            if !bossFight && !f.boss && s.id == -1 && !p.reduced {freeze=max(freeze,0.008)}
+            if f.hp<=0 {
+                // The defeated rig leaves the live list on this impact. It never
+                // collides, acquires a target, rolls loot or schedules a second spawn.
+                defeats.append(DefeatMotion(f,age,s.direction))
+                reward(f,persist:false)
+            }
+        }
+        enemies.removeAll{$0.hp<=0}
+        // Commit one complete profile per impact, including all loot and EXP.
+        if killed != previousKills {save?(p)}
+    }
+    private func autoSpell(_ s:Strike) {
+        let px=s.x,py=s.y,d=s.direction
+        switch (p.job,s.id) {
+        case (0,28):
+            for n in -1...1 {fx(.star,px+Double(n*24),py,0xff7325,69,0.36,Double(n*84),240,1.57)}
+        case (0,_):fx(.columns,px,py-39,0xffdc66,255,0.4)
+        case (1,28):fx(.meteor,px+48,py+129,0x95f5ff,96,0.24,-200,-538,-1.93)
+        case (1,_):
+            for n in [-1.0,1] {fx(.burst,px+n*57,py,n<0 ? 0xfe73ff:0x72bcff,211,0.46)}
+        case (2,28):fx(.arrow,px-90*d,py,0x9dffd6,142,0.28,720*d,0,d<0 ? .pi:0)
+        case (2,_):
+            for n in -2...2 {fx(.arrow,px+Double(n*21),py+150,0x8bcfff,97,0.29,0,-635,-1.57,delay:Double(n+2)*0.028)}
+        case (3,28):
+            for n in [-1.0,1] {fx(.wave,px,py,0xcf87ff,148,0.24,0,0,n)}
+        default:fx(.lightning,px,py,0xff548a,299,0.32)
+        }
+    }
+    func awardFashion(_ f:Foe,_ roll:Int) {
+        guard f.boss,(0..<odds(.fashion)).contains(roll) else {return}
+        let set=f.species-25
+        let missing=f.unownedFashion(p.looks)
+        guard !missing.isEmpty else {return}
+        let id=missing[random(missing.count)]
+        p.looks.owned.insert(id);foundLook=id
+        toast("แฟชั่นใหม่  •  "+Wardrobe.names[id])
+        fx(.drop,f.x,f.mid+55,Wardrobe.colors[set],71,0.92,(x-f.x)/0.92,(y+14-f.mid)/0.92,0,"look"+String(id))
+    }
+    func reward(_ f:Foe,persist:Bool=true) {
+        killed+=1
+        let money=f.goldReward, reward=Experience.reward(f.level,boss:f.boss)
+        let xp=reward.base
+        jobExp+=reward.job
+        p.coins+=money;gold+=money;exp+=xp
+        fx(.number,f.x,f.mid+6,0x8bffbd,20,1.1,0,56,0,"+\(xp) EXP  +\(reward.job) JOB")
+        fx(.drop,f.x,f.mid,0xffce4f,34,0.62,(x-f.x)/0.62,(y+38-f.mid)/0.62)
+        let priorClass=p.classIndex
+        if p.gain(xp) {
+            hp=p.maxHP;mp=p.maxMP;play(.up);fx(.columns,x,y+30,0xffd65c,260,0.66)
+            fx(.number,x,y+125,0xffe692,25,1.35,0,54,0,"LEVEL UP  \(p.level)")
+        }
+        if p.mastery.gain(reward.job) {
+            fx(.number,x,y+95,0x8cf2ff,23,1.2,0,39,0,"JOB UP  \(p.mastery.level)")
+        }
+        if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
+        for g in gearLoot(f) {
+            let sold=p.keep(g);found.append(g);play(.loot)
+            toast("\(g.tier)  \(g.name)  Lv.\(g.level)" + (sold>0 ? "  •  ขายชิ้นอ่อนสุด +\(sold)":""))
+            fx(.seal,f.x,f.mid,g.color,147,0.5)
+        }
+        if f.boss {
+            awardFashion(f,random(10000))
+            shake=13;sparks(f.x,f.mid,0xffde72,52)
+        }
+        let bottles=potionLoot()
+        for (index,bottle) in bottles.enumerated() {
+            guard p.supplies.counts[bottle]<Supplies.limit else {continue}
+            p.supplies.add(bottle)
+            if bottles.count>1 {
+                let dx=(Double(index)-Double(bottles.count-1)*0.5)*28
+                fx(.drop,f.x+dx,f.mid+28,Supply.colour(bottle),35,0.68,(x-f.x-dx)/0.68,(y+44-f.mid)/0.68,0,"potion"+String(bottle))
+                continue
+            }
+            let colour=Supply.colour(bottle)
+            fx(.drop,f.x,f.mid+26,colour,49,0.68,(x-f.x)/0.68,(y+44-f.mid)/0.68,0,"potion"+String(bottle))
+            fx(.number,f.x,f.mid+20,colour,18,1.1,0,51,0,"+1 "+Supply.name(bottle),delay:0.19)
+        }
+        awardCard(f,random(10000))
+        stoneLoot(f)
+        creditHunt(f)
+        recordKill(f)
+        if persist {save?(p)}
+    }
+    func hurt(_ damage:Double,_ from:Double,contact:Bool=false,sourceLevel:Int?=nil,spell:Bool=false,fromBoss:Bool=false) {
+        guard !concealed && shield<=0 && inv<=0 && hp>0 && cleared==0 else{return}
+        if !contact,let sourceLevel, Double(random(10000)) < p.dodgeRate(level:sourceLevel,boss:fromBoss)*10000 {
+            inv=0.64
+            fx(.number,x,y+97,0x86edfc,24,0.72,0,85,0,"MISS")
+            return
+        }
+        let raw=sourceLevel.map {level in
+            p.incoming(damage,level:level,spell:spell,roll:spell ? Double(random(10001))/10000:0)
+        } ?? damage
+        let amount=max(1,floor(raw*protection))
+        hp=max(0,hp-amount);blink=1;inv=1
+        shake=contact ? 2.5:7;vx=(x<from ? -1:1)*(contact ? 133:267);play(.hurt)
+        if contact {contactGrace=1.05;flinch=0.068}
+        fx(.number,x,y+97,0xff6068,32,0.8,0,85,0,"−\(Int(amount))")
+        sparks(x,y+40,0xff5366,10)
+        if hp<=0 {
+            p.cardBook?.healing?.duration=0
+            screen = .defeat;release();save?(p)
+        } else {beginHealingIfNeeded()}
+    }
+    func tick(_ dt:Double) {
+        clock+=dt
+        guard !lessonPaused,screen == .field,!cardDrops.held else{return}
+        cardDrops.advance(dt)
+        if cardDrops.requiresClose {return}
+        attack-=dt
+        if freeze>0 {freeze-=dt;return}
+        age+=dt;traveler.update(age)
+        if !defeats.isEmpty {defeats.removeAll{age-$0.began >= $0.duration}}
+        // Cosmetic timing must never advance the combat / drop RNG.
+        if age>=nextBlink {
+            eyesUntil=age+0.13
+            nextBlink=age+Double.random(in:2.1...5.3)
+        }
+        for i in effects.indices {
+            effects[i].age+=dt
+            if effects[i].age>=0 {effects[i].x+=effects[i].vx*dt;effects[i].y+=effects[i].vy*dt}
+        }
+        effects.removeAll{$0.age >= $0.life}
+        for i in invocations.indices {invocations[i].age+=dt}
+        invocations.removeAll{$0.age >= $0.duration}
+        timers(dt);advanceSpawns(dt)
+        swing-=dt;window-=dt;dash-=dt;dodge-=dt
+        inv=inv<=dt+1e-9 ? 0:inv-dt
+        blink=blink<=dt+1e-9 ? 0:blink-dt
+        shake=max(0,shake-dt*29);burst-=dt;banner-=dt;messageTime-=dt
+        if cleared>0 {
+            cleared-=dt
+            if cleared<=0 {screen = .clear;release();play(.win)}
+            return
+        }
+        if hunter.enabled {hunt(dt)}
+        move(dt)
+
+        for i in queue.indices {queue[i].delay-=dt}
+        let due=queue.filter{$0.delay<=0}
+        queue.removeAll{$0.delay<=0}
+        for s in due {resolve(s)}
+        // A boss card may have appeared during this very hit. Do not let
+        // incoming damage or AUTO interrupt the reveal.
+        if cardDrops.requiresClose {return}
+        if held && !enemies.isEmpty {cast(0)}
+        else if hunter.fire {autoAttack()}
+        for f in enemies {think(f,dt)}
+        if contactGrace<=0 && inv<=0 && shield<=0 && !concealed && dash<=0 {
+            if let foe=enemies.first(where:{ f in
+                f.hp>0 && f.stun<=0 && f.duration<=0 && f.flight==nil &&
+                abs(f.x-x)<15+f.info.size*0.26 && abs(f.mid-y-45)<37+f.info.size*0.30
+            }) {
+                hurt(foe.damage,foe.x,contact:true,sourceLevel:foe.level)
+            }
+        }
+        for i in bullets.indices {
+            bullets[i].delay-=dt
+            if bullets[i].delay>0 {continue}
+            bullets[i].life-=dt;bullets[i].x+=bullets[i].vx*dt;bullets[i].y+=bullets[i].vy*dt
+            let b=bullets[i]
+            if abs(b.x-x)<b.r+22 && abs(b.y-y-44)<b.r+37 {
+                hurt(b.damage,b.x,sourceLevel:b.sourceLevel,spell:b.spell,fromBoss:b.fromBoss);bullets[i].life=0
+            }
+        }
+        bullets.removeAll{$0.life<=0 || $0.x<0 || $0.x>stage.width || $0.y < -28}
+    }
+}
+func expDecay(_ value:Double)->Double { Foundation.exp(-value) }

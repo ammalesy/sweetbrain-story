@@ -1,0 +1,96 @@
+import Foundation
+
+struct SkillPress {
+    static let delay=0.40,zeroCooldownDisplay=5.0
+    let action:Action,skill:Int,began:Double,immediate:Bool
+}
+
+extension Game {
+    func cancelTouch(_ id:Int) {
+        if cardGesture.finger==id {resetCardGesture()}
+        skillPress[id]=nil;pressed[id]=nil;sync()
+    }
+    func pressedSkill(_ action:Action)->Int? {
+        switch action {
+        case .hit:return b.slotID(0)
+        case .skill(let i):return b.slotID(i+1)
+        default:return nil
+        }
+    }
+    var heldSkill:Int? {
+        guard let press=skillPress.values.filter({b.clock-$0.began>=SkillPress.delay})
+            .max(by:{$0.began<$1.began}) else {return nil}
+        // Expire the tooltip only. The input remains down for continuous attacks.
+        let shown=b.clock-press.began-SkillPress.delay
+        if shown+1e-9>=SkillPress.zeroCooldownDisplay && p.skill(press.skill).cooldown==0 {return nil}
+        return press.skill
+    }
+    func buffStrip() {
+        var x=inset+28
+        let y=462.0
+        func badge(_ code:Int,_ duration:Double) {
+            if code==25 || code==28 {cardPortrait(code,x,y,40)}
+            else {art("skill\(p.skill(code==12 ? 6:code).icon)",x,y,43)}
+            box(x+12,y-14,35,21,8,0x19223c,0x0c132b,0x7182a8)
+            let waiting=(code==28 && !p.veiled) || (code==25 && (p.book.healing?.remaining ?? 0)<=1e-9)
+            label("\(Int(ceil(duration-1e-9)))",x+12,y-14,15,waiting ? pale:gold,true)
+            button(.inspectBuff(code),x,y,53,54)
+            x+=55
+        }
+        for i in b.buffs.indices where b.buffs[i]>0 {badge(i,b.buffs[i])}
+        if b.shield>0 {badge(12,b.shield)}
+        if p.bossRank(25)>0,let heal=p.book.healing {
+            badge(25,heal.remaining>1e-9 ? heal.remaining:heal.wait)
+        }
+        if p.bossRank(28)>0 {badge(28,p.veiled ? p.book.veilTime:p.book.veilWait)}
+    }
+    func skillInspection() {
+        let holding=heldSkill
+        if b.clock>=inspectUntil {inspectID=nil}
+        guard let code=holding ?? inspectID else {return}
+        let fromBuff=holding==nil
+        let name:String,description:String,detail:String,info:String
+        let accent:Int,icon:Int
+        if code==25 {
+            let rank=p.bossRank(25)
+            guard rank>0,let heal=p.book.healing else {inspectID=nil;return}
+            name="\(Species.all[25].name)   •   \(rank)★"
+            description=MonsterCard(id:25).ability(rank,20)
+            detail=MonsterCard.healTrigger
+            info=heal.remaining>1e-9 ? String(format:"ฟื้นอีก %.1f วิ  •  พร้อมอีก %.1f วิ",heal.remaining,heal.wait)
+                :String(format:"พร้อมอีก %.1f วิ",heal.wait)
+            accent=0x78ffbe;icon=0
+        } else if code==28 {
+            guard p.bossRank(28)>0 else {return}
+            name="\(Species.all[28].name)   •   \(p.bossRank(28))★"
+            description="คริติคอล 100%  •  ความเร็วเดิน ×2"
+            detail="การโจมตีหรือถูกโจมตีไม่ยกเลิกการซ่อนตัว"
+            info=String(format:p.veiled ? "ซ่อนตัวอีก %.1f วิ":"พร้อมอีก %.1f วิ",p.veiled ? p.book.veilTime:p.book.veilWait)+"  •  คูลดาวน์ 3 นาที"
+            accent=blue;icon=0
+        } else if fromBuff && code==12 {
+            guard b.shield>0 else {inspectID=nil;return}
+            name="Crimson Tempest"
+            description="โล่ป้องกันความเสียหายทั้งหมด"
+            detail="เริ่มหลังการโจมตีครั้งที่สาม  •  อมตะ 3 วินาที"
+            info=String(format:"เหลือ %.1f วิ",b.shield);accent=blue;icon=6
+        } else {
+            let skill=p.skill(code)
+            if fromBuff && b.buffs[code]<=0 {inspectID=nil;return}
+            name=skill.name+"   Lv. \(skill.rank)"
+            description=code==Skill.teleport ? tr("tele.range"):skill.text;detail=code==Skill.teleport ? tr("tele.cool",skill.cooldown):skill.detail;icon=skill.icon
+            accent=skill.color
+            if fromBuff {info=String(format:"บัฟเหลือ %.1f วิ",b.buffs[code])}
+            else if b.remaining(code)>0 {info=String(format:"รออีก %.1f วิ",b.remaining(code))}
+            else {info=code==Skill.teleport ? tr("tele.type"):skill.type}
+        }
+        let x=fromBuff ? inset+248:mid,y=fromBuff ? 352.0:389.0
+        box(x,y-3,491,146,21,0x090b21,0x090b21,-1,0.8)
+        box(x,y,491,146,21,0x293d65,0x0b122b,accent,0.99)
+        if code==25 || code==28 {cardPortrait(code,x-197,y,68)} else if !fromBuff && code==Skill.teleport {skillIcon(p.skill(code),x-197,y,70)} else {art("skill\(icon)",x-197,y,70)}
+        let r=x+39
+        label(name,r,y+47,22,white,false,370)
+        label(info,r,y+15,17,accent)
+        label(description,r,y-15,18,white,false,375)
+        label(detail,r,y-46,17,blue,false,375)
+    }
+}

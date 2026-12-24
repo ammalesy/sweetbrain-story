@@ -1,0 +1,209 @@
+import Foundation
+
+// Isolated map and progression fixtures. We seed same-level heroes to avoid
+// skipping cutoffs by grinding in one zone. These are not live play times.
+@main struct Campaign {
+    static func main() {
+        verifyProgression()
+        verifyCombat()
+        verifyRoutes()
+    }
+    static func verifyProgression() {
+        precondition(Experience.base.count==100 && Experience.base.reduce(0,+)==144280253)
+        precondition(Experience.job.count==120 && Experience.job.reduce(0,+)==18614634)
+        precondition(Experience.base[59]==917625 && Experience.base[60]==967995)
+        precondition(Experience.job[1]==10 && Experience.job[10]==60 && Experience.job[59]==2500 && Experience.job[108]==12800)
+        let health=(1...100).map{Experience.health($0,boss:false)}
+        precondition(health.reduce(0,+)==1294068 && health.enumerated().reduce(0){$0+($1.offset+1)*$1.element}==107839303)
+        let solo=(1...100).map {Experience.reward($0,boss:false)}
+        precondition(solo.map{$0.base}.reduce(0,+)==50892 && solo.map{$0.job}.reduce(0,+)==15767)
+        precondition(Experience.reward(1,boss:false)==(3,32))
+        precondition(Experience.reward(40,boss:false)==(85,41))
+        precondition(Experience.reward(20,boss:true)==(960,2100))
+        precondition(Experience.reward(40,boss:true)==(2550,1230))
+        precondition(Experience.reward(60,boss:true)==(6600,2850))
+        precondition(Experience.reward(80,boss:true)==(25500,6990))
+        precondition(Experience.reward(100,boss:false)==(3000,968))
+        var hero=Profile(job:0)
+        for n in 1...119 {
+            let before=hero.mastery.points
+            hero.mastery.gain(hero.mastery.need)
+            precondition(hero.mastery.level==n+1 && hero.mastery.points==before+1)
+        }
+        hero.mastery.gain(1_000_000)
+        precondition(hero.mastery.level==120 && hero.mastery.xp==0)
+        for n in 1...100 {
+            precondition(hero.level==n && hero.classIndex==Skill.gates.lastIndex(where:{$0<=n})!)
+            if n==29 {hero.mastery.learn(3,base:n);precondition(hero.mastery.ranks[3]==0)}
+            hero.gain(hero.need)
+        }
+        for id in 0...11 {
+            for _ in 0...11 {hero.mastery.learn(id,base:100)}
+            let slots=hero.mastery.slots
+            hero.mastery.assign(id,slot:0)
+            precondition(Skill.active(id) ? hero.mastery.slots[0]==id:hero.mastery.slots==slots)
+        }
+        precondition(hero.mastery.points==0 && hero.mastery.ranks.allSatisfy{$0==10} && hero.valid)
+        let suite="Campaign."+UUID().uuidString,defaults=UserDefaults(suiteName:suite)!
+        defer {defaults.removePersistentDomain(forName:suite)}
+        let saves=Saves(defaults)
+        hero.appearance=Appearance(hair:13,tone:4)
+        saves.write(hero)
+        let loaded=saves.load(0)!
+        precondition(loaded.mastery.slots==hero.mastery.slots && loaded.appearance==hero.appearance)
+        var old=Profile(job:1);old.level=20;old.xp=120;old.version=1;old.highest=9
+        old.looks.owned=[1,2,3];old.bag=[Gear(slot:3,level:10,rarity:4)]
+        defaults.set(try! JSONEncoder().encode(old),forKey:"slot.1")
+        let moved=saves.load(1)!
+        precondition(moved.version==4 && moved.xp==moved.need/2 && moved.bag==old.bag && moved.looks==old.looks && moved.valid)
+        old.style=Appearance(hair:3,tone:8);old.version=2;old.xp=LegacyExperience.base[20]/2
+        old.mastery.xp=15
+        defaults.set(try! JSONEncoder().encode(old),forKey:"slot.1")
+        let v3=saves.load(1)!
+        precondition(v3.xp==v3.need/2 && v3.mastery.xp==5 && v3.valid && v3.version==4)
+        precondition(v3.style==Appearance(hair:3))
+        saves.write(v3)
+        precondition(saves.load(1)!.mastery.xp==5)
+        for boss in [nil,25,26,27,28] {
+            let drops=(0..<10000).compactMap {Gear.drop(level:1,bossID:boss,roll:$0,slot:0)}
+            precondition(drops.filter{$0.starred}.count==25 && drops.filter{!$0.starred}.count==200)
+            for level in 1...100 {
+                for slot in 0...5 {
+                    let a=Gear.drop(level:level,bossID:boss,roll:25,slot:slot)!
+                    let b=Gear.drop(level:level,bossID:boss,roll:0,slot:slot)!
+                    precondition(a.name==b.name && a.set==b.set && a.royal==(boss != nil))
+                    precondition([a.atk,a.hp,a.def,a.crit,a.speed].map{$0*1.25}==[b.atk,b.hp,b.def,b.crit,b.speed])
+                }
+            }
+        }
+        print("Base 1–100, Job 1–120, 12 max ranks, slots, migration, 50,000 loot outcomes and 3,000 stat pairs passed.")
+    }
+    static func trained(_ job:Int,_ level:Int)->Profile {
+        var hero=Profile(job:job)
+        hero.highest=50;hero.level=level
+        hero.recommend()
+        hero.mastery.level=min(120,level+level/5)
+        hero.worn=(0...5).map{Gear(slot:$0,level:level,rarity:0)}
+        for id in 0...11 {
+            for _ in 0..<10 {hero.mastery.learn(id,base:level)}
+        }
+        return hero
+    }
+    static func verifyCombat() {
+        precondition(Job.all[2].delay==Job.all[3].delay*2)
+        // Compare class HP on equal main AP, since auto-allocation uses
+        // different portions of the 495 AP budget for secondary attributes.
+        var blade=trained(0,100),assassin=trained(3,100)
+        blade.attributes=[340,155,0,0];assassin.attributes=[0,155,0,340]
+        precondition(blade.maxHP>assassin.maxHP && trained(1,100).maxMP>trained(2,100).maxMP)
+        for job in 0...3 {
+            let hero=trained(job,100)
+            precondition(hero.valid)
+            for id in 0...11 {
+                let b=Battle(hero,seed:633)
+                let f=Foe(25,100,b.x+94,0,200)
+                f.stun=100;b.enemies=[f]
+                let skill=hero.skill(id)
+                b.cast(id)
+                if skill.active && id>=3 {
+                    precondition(b.invocations.count==1 && b.invocations[0].skill.spell==skill.spell)
+                } else {precondition(b.invocations.isEmpty)}
+                if !skill.active {
+                    precondition(b.queue.isEmpty && b.buffs[id]==0)
+                    if skill.auto {
+                        b.contacts=(id==8 ? 4:8)
+                        b.resolve(Strike(id:-1,x:f.x,y:f.mid,direction:1,delay:0,factor:1,phase:0))
+                        precondition(b.queue.contains{$0.id==20+id})
+                    }
+                } else if skill.buff {
+                    precondition(b.buffs[id]>0)
+                    if job==3 && id==2 {
+                        b.inv=0;b.hurt(100000,0)
+                        precondition(b.concealed && b.hp==hero.maxHP)
+                        b.timers(skill.duration+0.1);b.hurt(20,0)
+                        precondition(!b.concealed && b.hp<hero.maxHP)
+                    }
+                } else {
+                    for _ in 0...150 {b.tick(1.0/120)}
+                    precondition(f.hp<f.full,"failed skill \(job) \(id)")
+                }
+            }
+            let b=Battle(hero,seed:225)
+            let boss=Foe(28,80,b.x+88,0,300)
+            let mob=Foe(0,80,b.x+90,0,300)
+            precondition(boss.damage==1_200 && boss.full==1_080_000 && mob.full==27000)
+            boss.stun=2;mob.stun=2;b.enemies=[boss,mob];b.cast(0)
+            for _ in 0..<55 {b.tick(1.0/120)}
+            let hits=[boss,mob].filter{$0.hp<$0.full}.count
+            precondition(hits==(job==0 || job==3 ? 1:2))
+            var damage=0.0
+            for seed in 1...24 {
+                let duel=Battle(hero,seed:UInt64(seed*311))
+                duel.held=true
+                for _ in 0..<1200 {
+                    if duel.enemies.count != 1 {
+                        let dummy=Foe(25,100,duel.x+90,0,180);dummy.stun=100;duel.enemies=[dummy]
+                    }
+                    let d=duel.enemies[0];d.hp=1000000;let start=d.hp
+                    duel.tick(1.0/120);damage+=start-d.hp
+                }
+            }
+            print(hero.hero.hero,"10 s basic single-target DPS",Int(damage/240))
+        }
+        for job in [2,3] {
+            let fight=Battle(trained(job,100),seed:122)
+            let dummy=Foe(25,100,fight.x+92,0,300)
+            fight.enemies=[dummy];fight.held=true;dummy.stun=100
+            var swings=0
+            for _ in 0..<360 {
+                dummy.hp=1000000
+                let last=fight.attack
+                fight.tick(1.0/120)
+                if fight.attack>last {swings+=1}
+            }
+            print(job,"basic attacks in 3s",swings)
+            precondition(swings==(job==2 ? 10:20))
+        }
+        print("All skills, stealth, target counts, cooldowns and Classic boss stats passed.")
+    }
+    static func verifyRoutes() {
+        var platforms=0,jumps=0
+        for n in 1...50 {
+            let stage=Stage(n)
+            var p=trained(n%4,n*2)
+            p.highest=n;p.stage=n
+            let b=Battle(p,seed:41)
+            let original=stage.boss != nil ? 1770.0:1910+Double((n*73)%6)*88+Double(stage.zone)*50
+            precondition(stage.width==3*original && Stage.ceiling==1496)
+            let summit=b.ledges.max{$0.y<$1.y}!
+            precondition(summit.y==stage.summit)
+            platforms+=b.ledges.count
+            precondition(b.enemies.filter{!$0.boss}.count==60)
+            let group=b.enemies
+            for f in group where !f.boss {b.reward(f)}
+            b.enemies.removeAll{!$0.boss}
+            if let boss=b.enemies.first {precondition(!b.objectiveMet);b.reward(boss);b.enemies=[]}
+            precondition(b.objectiveMet)
+            b.advanceSpawns(3.6)
+            precondition(b.enemies.count==60 && Set(b.enemies.map(\.spawnID)).count==60)
+            b.advanceSpawns(60)
+            precondition(b.enemies.count==group.count)
+            // Every landing can be reached with a single jump from the floor
+            // or an overlapping section of the platform immediately below.
+            for ledge in b.ledges {
+                let lower=b.ledges.filter{$0.y<ledge.y && abs($0.x-ledge.x)<($0.w+ledge.w)*0.5}.max{$0.y<$1.y}
+                b.x=lower.map{($0.x+ledge.x)/2} ?? ledge.x
+                b.y=lower?.y ?? 0;b.grounded=true;b.vx=0;b.vy=0
+                b.jump()
+                for _ in 0..<129 {b.move(1.0/120);if b.grounded {break}}
+                precondition(abs(b.y-ledge.y)<0.01 && b.grounded && b.y-b.camY<185)
+                jumps+=1
+            }
+            for gate in b.gates {
+                b.load(n);b.x=gate.foot.x;b.y=gate.foot.y;b.warp()
+                precondition(b.stage.id==gate.to && b.nearGate?.to==n)
+            }
+        }
+        print("All 50 maps, 98 portals, \(platforms) platforms, \(jumps) physics landings and respawns passed.")
+    }
+}

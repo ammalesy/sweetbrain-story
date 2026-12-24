@@ -1,0 +1,370 @@
+import Foundation
+import CoreGraphics
+import CoreText
+import ImageIO
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+func rgb(_ value:Int,_ alpha:Double=1)->CGColor {
+    CGColor(red:Double((value>>16)&255)/255,green:Double((value>>8)&255)/255,blue:Double(value&255)/255,alpha:alpha)
+}
+func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
+    CGRect(x:x-w/2,y:y-h/2,width:w,height:h)
+}
+enum FaceExpression:Hashable {case rest,jump,pain}
+enum Ink:Hashable {
+    case focus(Int,Int)
+    case art(String),head(Appearance),forged(String,Int,Bool,Bool)
+    case trim(String,Int,Int)
+    case cardFrame(Int)
+    case bossFace(Int,FaceLayer)
+    case bow(Int),shaft,lids(Int),mouth(Int,FaceExpression)
+    case panel(Int,Int,Int,Int,Int,Int)
+    case label(String,Int,Int,Bool)
+    case glyph(String,Int)
+    case flare(String,Int)
+    case jewel(Int),anvil,walkIcon(Int),walkBanner
+}
+func canvas(_ w:Double,_ h:Double,_ scale:Double=2,_ body:(CGContext,CGRect)->Void)->CGImage {
+    let ctx=CGContext(data:nil,width:Int(ceil(w*scale)),height:Int(ceil(h*scale)),bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.scaleBy(x:scale,y:scale);ctx.interpolationQuality = .high
+    body(ctx,CGRect(x:0,y:0,width:w,height:h))
+    return ctx.makeImage()!
+}
+func gradient(_ a:CGColor,_ b:CGColor)->CGGradient {
+    CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:[a,b] as CFArray,locations:nil)!
+}
+final class Paint {
+    var cache=[Ink:CGImage]()
+    // Dynamic damage numbers have their own eviction budget. Permanent art
+    // can exceed that count without invalidating the HUD on every draw.
+    private var labels=[Ink]()
+    private var cursor=0
+    // The field and atlas may show different districts simultaneously.
+    // Keep those two backdrops plus the previous one for quick travel.
+    private var scenery=[Ink]()
+    var evicted:((Ink)->Void)?
+    func purge() {cache.removeAll();labels.removeAll();scenery.removeAll();cursor=0}
+    var root:URL
+    init(_ url:URL) {root=url}
+    func fetch(_ ink:Ink)->CGImage {
+        if case .art(let name)=ink, name.hasPrefix("vista") || name.hasPrefix("path") {
+            if scenery.last != ink {
+                if let index=scenery.firstIndex(of:ink) {scenery.remove(at:index)}
+                scenery.append(ink)
+                if scenery.count>6 {
+                    let stale=scenery.removeFirst()
+                    cache[stale]=nil;evicted?(stale)
+                }
+            }
+        }
+        if let i=cache[ink] {return i}
+        let i=build(ink)
+        if case .label=ink {
+            if labels.count<320 {labels.append(ink)}
+            else {
+                let stale=labels[cursor]
+                cache[stale]=nil;evicted?(stale)
+                labels[cursor]=ink;cursor=(cursor+1)%labels.count
+            }
+        }
+        cache[ink]=i
+        return i
+    }
+    private func build(_ ink:Ink)->CGImage {
+        switch ink {
+        case .focus(let width,let height):
+            return canvas(Double(width),Double(height)) {g,bounds in
+                let inset=bounds.insetBy(dx:3,dy:3)
+                let radius=min(26,inset.height*0.32)
+                let ring=CGPath(roundedRect:inset,cornerWidth:radius,cornerHeight:radius,transform:nil)
+                g.addRect(bounds);g.addPath(ring);g.setFillColor(rgb(0x05091f,0.76));g.fillPath(using:.evenOdd)
+                g.setShadow(offset:.zero,blur:9,color:rgb(0xffb843))
+                g.setStrokeColor(rgb(0xffe389));g.setLineWidth(3);g.addPath(ring);g.strokePath()
+            }
+        case .jewel(let i):return SmithArt.jewel(i)
+        case .anvil:return SmithArt.anvil()
+        case .walkIcon(let id):
+            let sheet=fetch(.art(id<3 ? "walkIcons":"walkMoney"))
+            let w=sheet.width/3
+            let icon=sheet.cropping(to:CGRect(x:(id%3)*w,y:0,width:w,height:sheet.height))!
+            return canvas(180,180,1){g,b in g.draw(icon,in:b)}
+        case .walkBanner:
+            let scene=fetch(.art("walkBanner"))
+            return canvas(896,213) {g,b in
+                g.addPath(CGPath(roundedRect:b,cornerWidth:16,cornerHeight:16,transform:nil));g.clip()
+                g.setFillColor(rgb(0x092240));g.fill(b)
+                g.draw(scene,in:CGRect(x:257,y:0,width:639,height:213))
+                g.drawLinearGradient(gradient(rgb(0x092240),rgb(0x092240,0)),start:CGPoint(x:258,y:0),end:CGPoint(x:543,y:0),options:[.drawsBeforeStartLocation])
+            }
+        case .trim(let name,let j,let k):return trim(name,j,k)
+        case .cardFrame(let zone):return CardMetal.realms[zone].frame(zone==5)
+        case let .bossFace(id,layer):return faceLayer(id,layer)
+        case .head(let look):return styledHead(look)
+        case .forged(let name,let family,let star,let strung):return forge(name,family,star,strung)
+        case .art(let name):
+            let url=root.appendingPathComponent(name+".png")
+            guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {
+                fatalError("Missing game texture \(name)")
+            }
+            return im
+        case .bow(let asset):
+            // Gear thumbnails retain the original chord. Only the character's
+            // limbs need an independently animated string.
+            let im=fetch(.art("arms\(asset)")),bow=Bow.types[asset-5]
+            return canvas(Double(im.width),Double(im.height),1) {g,b in
+                g.draw(im,in:b)
+                let a=bow.lower.toward(bow.upper,0.041),z=bow.upper.toward(bow.lower,0.041)
+                g.setBlendMode(.clear);g.setLineWidth(9)
+                g.move(to:CGPoint(x:a.x,y:a.y));g.addLine(to:CGPoint(x:z.x,y:z.y));g.strokePath()
+            }
+        case .shaft:
+            return canvas(100,16) {g,_ in
+                g.setLineJoin(.round);g.setLineWidth(1.5);g.setStrokeColor(rgb(0x16344a))
+                g.setFillColor(rgb(0xffdc87))
+                g.fill(CGRect(x:1,y:5,width:86,height:6))
+                g.stroke(CGRect(x:1,y:5,width:86,height:6))
+                g.setFillColor(rgb(0xffffdb));g.fill(CGRect(x:2,y:8,width:84,height:2))
+                for pts in [[(1,1),(19,1),(27,8),(19,15),(1,15),(8,8)],[(78,1),(99,8),(78,15),(83,8)]] {
+                    for (n,pt) in pts.enumerated() {
+                        let p=CGPoint(x:pt.0,y:pt.1)
+                        if n==0 {g.move(to:p)} else {g.addLine(to:p)}
+                    }
+                    g.closePath();g.setFillColor(rgb(0x72efc7));g.drawPath(using:.fillStroke)
+                }
+                g.setFillColor(rgb(0xfffbe2));g.fill(CGRect(x:9,y:7,width:84,height:2))
+            }
+        case .mouth(let hair,let expression):
+            let head=fetch(Appearance.asset(hair))
+            let (ex,ey)=Appearance.eyes[hair]
+            let original=[(167,190),(172,169),(199,168),(185,189)]
+            let (cx,cy)=hair<4 ? original[hair]:(ex+24,ey+41)
+            return canvas(Double(head.width),Double(head.height),1) {g,b in
+                g.translateBy(x:CGFloat(cx),y:b.height-CGFloat(cy))
+                g.scaleBy(x:hair==2 ? 0.8:hair<4 ? 1:1.18,y:hair==2 ? -0.8:hair<4 ? -1:-1.18)
+                g.rotate(by:-0.12)
+                g.setLineCap(.round)
+                if hair<4 {
+                    // The four original portraits have an open lip painted into the base.
+                    g.setFillColor(rgb(0xffdfcf))
+                    g.fillEllipse(in:rect(0,0,21,13.5))
+                }
+                switch expression {
+                case .rest:
+                    g.setLineWidth(1.95);g.setStrokeColor(rgb(0xae6053))
+                    g.move(to:CGPoint(x:-5,y:0));g.addQuadCurve(to:CGPoint(x:5,y:0),control:CGPoint(x:0,y:2.6));g.strokePath()
+                case .jump:
+                    g.setFillColor(rgb(0x6d2339));g.fillEllipse(in:rect(0,0,14,13))
+                    g.setFillColor(rgb(0xff8d86));g.fillEllipse(in:rect(0,2.8,9,5))
+                case .pain:
+                    g.setLineWidth(2.6);g.setStrokeColor(rgb(0x692739));g.setFillColor(rgb(0xfff6e9))
+                    g.move(to:CGPoint(x:-9,y:4))
+                    g.addQuadCurve(to:CGPoint(x:8,y:3),control:CGPoint(x:-1,y:-13))
+                    g.addQuadCurve(to:CGPoint(x:-9,y:4),control:CGPoint(x:0,y:0))
+                    g.closePath();g.drawPath(using:.fillStroke)
+                    g.setLineWidth(2);g.setStrokeColor(rgb(0xe87568))
+                    for dx in [-26,-21,-16] {
+                        g.move(to:CGPoint(x:dx,y:-11));g.addLine(to:CGPoint(x:dx-3,y:-6));g.strokePath()
+                    }
+                }
+            }
+        case .lids(let job):
+            // Local face coordinates, so the eyes follow head turn and hats.
+            let head=fetch(Appearance.asset(job))
+            return canvas(Double(head.width),Double(head.height),1) {g,b in
+                g.translateBy(x:0,y:b.height);g.scaleBy(x:1,y:-1)
+                func eye(_ contour:[(Int,Int)],_ from:CGPoint,_ to:CGPoint,_ depth:Double) {
+                    g.saveGState()
+                    for (i,pt) in contour.enumerated() {
+                        let p=CGPoint(x:pt.0,y:pt.1)
+                        if i==0 {g.move(to:p)} else {g.addLine(to:p)}
+                    }
+                    g.closePath();g.clip()
+                    let far=to.x-from.x<18
+                    let shadow=far ? 0xe5a48f:0xf7bfab
+                    let skin=far ? 0xffdbc9:0xffd6c4
+                    g.drawLinearGradient(gradient(rgb(shadow),rgb(skin)),start:CGPoint(x:0,y:from.y-17),
+                                         end:CGPoint(x:0,y:to.y+8),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+                    g.setLineCap(.round);g.setLineWidth(far ? 3.3:4.6)
+                    g.setStrokeColor(rgb(0x44202e))
+                    g.move(to:from)
+                    g.addQuadCurve(to:to,control:CGPoint(x:(from.x+to.x)/2,y:to.y+depth))
+                    g.strokePath();g.restoreGState()
+                }
+                switch job {
+                case 0:
+                    eye([(125,144),(136,138),(148,137),(156,139),(166,146),(168,162),(159,169),(149,170),(137,166),(130,157)],
+                        CGPoint(x:131,y:153),CGPoint(x:161,y:158),7)
+                    eye([(178,153),(190,144),(198,142),(194,153),(190,166),(186,169),(181,168)],
+                        CGPoint(x:182,y:160),CGPoint(x:193,y:155),6)
+                case 1:
+                    eye([(121,122),(132,116),(140,111),(150,110),(169,116),(171,141),(161,147),(150,149),(134,143)],
+                        CGPoint(x:130,y:130),CGPoint(x:162,y:135),9)
+                    eye([(184,125),(191,118),(201,115),(206,115),(201,125),(198,140),(194,146),(188,145)],
+                        CGPoint(x:189,y:136),CGPoint(x:201,y:129),6)
+                case 2:
+                    eye([(164,129),(182,121),(196,128),(197,146),(190,153),(176,151)],
+                        CGPoint(x:173,y:137),CGPoint(x:192,y:140),6)
+                    eye([(206,136),(218,127),(216,148),(210,150)],
+                        CGPoint(x:209,y:142),CGPoint(x:216,y:137),5)
+                case 3:
+                    eye([(141,145),(157,136),(170,136),(184,144),(184,165),(173,169),(161,168),(149,162)],
+                        CGPoint(x:149,y:151),CGPoint(x:180,y:157),7)
+                    eye([(194,149),(204,141),(211,139),(204,161),(201,168),(196,166)],
+                        CGPoint(x:198,y:158),CGPoint(x:207,y:152),6)
+                default:
+                    let (x,y)=Appearance.eyes[job]
+                    eye([(x-39,y-16),(x-21,y-23),(x+15,y-14),(x+15,y+16),(x-15,y+17)],
+                        CGPoint(x:x-25,y:y-3),CGPoint(x:x+10,y:y+3),9)
+                    if job != 6 {
+                        eye([(x+34,y-6),(x+56,y-20),(x+56,y+9),(x+48,y+21),(x+36,y+17)],
+                            CGPoint(x:x+37,y:y+5),CGPoint(x:x+52,y:y-1),6)
+                    }
+                }
+            }
+        case let .panel(w,h,r,top,bottom,edge):
+            return canvas(Double(w),Double(h)) {g,b in
+                let k = edge<0 ? 0.0:1.1
+                let shape=CGPath(roundedRect:b.insetBy(dx:k,dy:k),cornerWidth:Double(r),cornerHeight:Double(r),transform:nil)
+                g.saveGState();g.addPath(shape);g.clip()
+                g.drawLinearGradient(gradient(rgb(bottom),rgb(top)),start:.zero,end:CGPoint(x:0,y:h),options:[])
+                g.restoreGState()
+                if edge>=0 {g.addPath(shape);g.setStrokeColor(rgb(edge));g.setLineWidth(2.1);g.strokePath()}
+            }
+        case let .label(text,sz,hue,outline):
+            let size=Double(sz), thai=text.unicodeScalars.contains{ $0.value>=0x0e01 && $0.value<=0x0e5b }
+            let font=CTFontCreateWithName((thai ? "Thonburi-Bold":"AvenirNext-Bold") as CFString,size,nil)
+            let attr:[NSAttributedString.Key:Any]=[NSAttributedString.Key(kCTFontAttributeName as String):font,
+                NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String):true]
+            let line=CTLineCreateWithAttributedString(NSAttributedString(string:text,attributes:attr))
+            let bounds=CTLineGetBoundsWithOptions(line,[.useGlyphPathBounds,.excludeTypographicLeading])
+            let width=ceil(CTLineGetTypographicBounds(line,nil,nil,nil))+12
+            return canvas(width,size*2+6) {g,b in
+                let pos=CGPoint(x:b.midX-bounds.midX,y:b.midY-bounds.midY)
+                g.textMatrix = .identity
+                if outline {
+                    g.setLineWidth(max(3,size*0.157));g.setLineJoin(.round);g.setStrokeColor(rgb(0x171327,0.93))
+                    g.setTextDrawingMode(.stroke);g.textPosition=pos;CTLineDraw(line,g)
+                }
+                g.setTextDrawingMode(.fill);g.setFillColor(rgb(hue));g.textPosition=pos;CTLineDraw(line,g)
+            }
+        case let .glyph(name,hue):
+            #if os(iOS)
+            let config=UIImage.SymbolConfiguration(pointSize:52,weight:.bold)
+let image=UIImage(systemName:name,withConfiguration:config)
+let icon=image.flatMap { src in
+    UIGraphicsImageRenderer(size:src.size).image { _ in
+        src.withTintColor(.white,renderingMode:.alwaysOriginal).draw(at:.zero)
+    }.cgImage
+}
+
+            #else
+            let ns=NSImage(systemSymbolName:name,accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:52,weight:.bold))
+            let icon=ns?.cgImage(forProposedRect:nil,context:nil,hints:nil)
+            #endif
+            return canvas(64,64) {g,b in
+                if let im=icon {
+                    let s=61/Double(max(im.width,im.height))
+                    g.clip(to:rect(32,32,s*Double(im.width),s*Double(im.height)),mask:im)
+                    g.setFillColor(rgb(hue));g.fill(b)
+                } else {g.setFillColor(rgb(hue));g.fillEllipse(in:b.insetBy(dx:16,dy:16))}
+            }
+        case let .flare(type,c):
+            return canvas(256,256,1.5) {g,b in
+                let mid=CGPoint(x:128,y:128),pi=Double.pi
+                g.setLineCap(.round);g.setLineJoin(.round)
+                g.setStrokeColor(rgb(c));g.setFillColor(rgb(c))
+                func glow(_ amount:Double) { g.setShadow(offset:.zero,blur:amount,color:rgb(c,0.98)) }
+                if type=="ray" {
+                    // Thin white core and a pair of curved plasma filaments.
+                    for (width,alpha,color,offset) in [(19.0,0.36,c,0.0),(7.0,1.0,c,0.0),
+                                                       (3.2,1.0,0xf6ffff,0.0),(2.0,0.85,c,41.0)] {
+                        glow(width>4 ? 18:5)
+                        g.setLineWidth(width);g.setStrokeColor(rgb(color,alpha))
+                        g.move(to:CGPoint(x:0,y:128))
+                        g.addCurve(to:CGPoint(x:256,y:128),control1:CGPoint(x:86,y:16+offset),
+                                   control2:CGPoint(x:150,y:212+offset))
+                        g.strokePath()
+                    }
+                } else if type=="fork" {
+                    let branches=[[(178,260),(137,210),(145,207),(99,163),(129,174),(87,135),(98,135),(66,94),(88,102),(45,41),(52,42),(23,7)],
+                                  [(137,210),(113,212),(91,196),(72,199),(40,172)],
+                                  [(129,174),(147,142),(166,141),(176,111),(207,94),(224,62)],
+                                  [(87,135),(62,130),(42,113),(23,110)]]
+                    for (index,line) in branches.enumerated() {
+                        for inner in [false,true] {
+                            glow(inner ? 3:12)
+                            g.setStrokeColor(rgb(inner ? 0xf0ffff:c,inner ? 1:0.49))
+                            g.setLineWidth((index==0 ? 2.2:0.95)*(inner ? 1:3))
+                            g.addLines(between:line.map{CGPoint(x:$0.0,y:$0.1)})
+                            g.strokePath()
+                        }
+                    }
+                } else if type=="haze" {
+                    g.drawRadialGradient(gradient(rgb(c,0.98),rgb(c,0)),startCenter:mid,startRadius:0,endCenter:mid,endRadius:128,options:[])
+                } else if type=="ring" || type=="sigil" {
+                    glow(7);g.setLineWidth(type=="ring" ? 8:2.4)
+                    g.strokeEllipse(in:b.insetBy(dx:13,dy:13))
+                    if type=="sigil" {
+                        g.strokeEllipse(in:b.insetBy(dx:22,dy:22));g.strokeEllipse(in:b.insetBy(dx:60,dy:60))
+                        g.translateBy(x:128,y:128)
+                        for i in 0..<16 {
+                            g.rotate(by:pi/8);g.setLineWidth(2)
+                            g.move(to:CGPoint(x:0,y:96));g.addLine(to:CGPoint(x:12,y:78));g.addLine(to:CGPoint(x:0,y:61))
+                            g.addLine(to:CGPoint(x:-12,y:78));g.closePath();g.strokePath()
+                            if i%2==0 {g.move(to:CGPoint(x:0,y:98));g.addLine(to:CGPoint(x:-70,y:-70));g.strokePath()}
+                            g.fillEllipse(in:rect(0,110,6,6))
+                        }
+                    }
+                } else if type.hasPrefix("cut") {
+                    // Polar ribbon. Local angle zero always marks the advancing edge.
+                    let span=Double(Int(type.dropFirst(3)) ?? 6)*0.255
+                    g.translateBy(x:128,y:128)
+                    for (radius,width,opacity,white) in [(108.0,31.0,0.45,false),(109,17,0.94,false),(110,6,1,true),(85,3,0.9,false),(116,1.5,0.86,true)] {
+                        glow(white ? 3:9)
+                        g.setFillColor(rgb(white ? 0xfff5df:c,opacity))
+                        for i in 0...96 {
+                            let u=Double(i>48 ? 96-i:i)/48
+                            let theta=span*u
+                            let v=radius-width*(i>48 ? 1:0)*pow(1-u,0.84)*min(1,0.36+u*5)
+                            let p=CGPoint(x:cos(theta)*v,y:sin(theta)*v)
+                            if i==0 {g.move(to:p)} else {g.addLine(to:p)}
+                        }
+                        g.closePath();g.fillPath()
+                    }
+                } else if type=="blade" {
+                    for n in 0...2 {
+                        glow(16);g.setFillColor(rgb(n==2 ? 0xfffbea:c,n==0 ? 0.47:1))
+                        g.move(to:CGPoint(x:18,y:16))
+                        g.addCurve(to:CGPoint(x:239,y:235),control1:CGPoint(x:168,y:11),control2:CGPoint(x:246,y:124))
+                        let h=[111.0,71,40][n]
+                        g.addCurve(to:CGPoint(x:18,y:16),control1:CGPoint(x:204,y:54+h),control2:CGPoint(x:139,y:5+h))
+                        g.fillPath()
+                    }
+                } else if type=="bolt" {
+                    for n in 0...1 {
+                        glow(11);g.setStrokeColor(rgb(n==0 ? c:0xffffff));g.setLineWidth(n==0 ? 15:4)
+                        let path=[(159,256),(110,188),(142,193),(93,130),(134,145),(118,98),(146,105),(92,5)]
+                        for (i,pt) in path.enumerated() {
+                            let p=CGPoint(x:pt.0,y:pt.1)
+                            if i==0 {g.move(to:p)} else {g.addLine(to:p)}
+                        }
+                        g.strokePath()
+                    }
+                } else {
+                    g.translateBy(x:128,y:128);glow(14)
+                    let count=type=="sun" ? 12:4
+                    for i in 0..<count {
+                        g.rotate(by:2*pi/Double(count))
+                        g.move(to:CGPoint(x:-16,y:0));g.addLine(to:CGPoint(x:0,y:i%2==0 ? 121:90))
+                        g.addLine(to:CGPoint(x:16,y:0));g.closePath();g.fillPath()
+                    }
+                    g.setFillColor(rgb(0xffffee));g.fillEllipse(in:rect(0,0,27,27))
+                }
+            }
+        }
+    }
+}

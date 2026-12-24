@@ -1,0 +1,555 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0ED4B3C1A18518BE1AFD70E7 /* Rig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37CCA3000D810BD2811E7CB6 /* Rig.swift */; };
+		25C3B63130003FED31424A95 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 99194884D73C971F53C49AAD /* Foundation.framework */; };
+		277D2F8B7138F03D0C310558 /* Avatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22A6578D965D8CD0CE031D2 /* Avatar.swift */; };
+		30BF9B4029A2975ADD0F410A /* Battle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87FEF1FA21BFE9CA1DC386C8 /* Battle.swift */; };
+		41C19FC53D066E20E9E32E3B /* Menus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D448572790B0FC643F0871 /* Menus.swift */; };
+		72AA1AF1FE76DB645721308C /* Progress.swift in Sources */ = {isa = PBXBuildFile; fileRef = B167BD1B55DADE71B33F110A /* Progress.swift */; };
+		A8A4B947362F30C2D61E01BC /* Application.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05D2E3F91B2776CE32D2A138 /* Application.swift */; };
+		AE014420B310005500130000 /* Bestiary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE014420B310005500140000 /* Bestiary.swift */; };
+		AE014420B310005500130001 /* BestiaryMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE014420B310005500140001 /* BestiaryMenu.swift */; };
+		B1C9DA55C43FD8845E0CE407 /* Interface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C8EC9FF6340AD12A9A86CCF /* Interface.swift */; };
+		B67000000000000000000000 /* Skills.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000000 /* Skills.swift */; };
+		B67000000000000000000001 /* Experience.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000001 /* Experience.swift */; };
+		B67000000000000000000002 /* Encounters.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000002 /* Encounters.swift */; };
+		B67000000000000000000003 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000003 /* Studio.swift */; };
+		B67000000000000000000004 /* Armory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000004 /* Armory.swift */; };
+		B67000000000000000000005 /* SkillMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000005 /* SkillMenu.swift */; };
+		B67000000000000000000006 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000006 /* Camera.swift */; };
+		B99DF6179C75E305240A0E18 /* World.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA6FE66517DE9F36E5FE308 /* World.swift */; };
+		C10C8FFDA14B559AD22C09A0 /* Hunting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B0 /* Hunting.swift */; };
+		C10C8FFDA14B559AD22C09A1 /* Provisions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B1 /* Provisions.swift */; };
+		CB0A1000B310005500160002 /* AstralShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160002 /* AstralShader.swift */; };
+		CB0A1000B310005500170000 /* PlayerName.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170000 /* PlayerName.swift */; };
+		CB0A1000B310005500170001 /* Tutorial.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170001 /* Tutorial.swift */; };
+		CB0A1000B310005500160001 /* EventMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160001 /* EventMenu.swift */; };
+		CB0A1000B310005500160000 /* Walking.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160000 /* Walking.swift */; };
+		C10C8FFDA14B559AD22C09A2 /* MasterArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */; };
+		C10C8FFDA14B559AD22C09A3 /* Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B3 /* Cards.swift */; };
+		C10C8FFDA14B559AD22C09A4 /* Album.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B4 /* Album.swift */; };
+		C10C8FFDA14B559AD22C09A5 /* SkillInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B5 /* SkillInfo.swift */; };
+		C10C8FFDA14B559AD22C09A6 /* Targeting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B6 /* Targeting.swift */; };
+		C10C8FFDA14B559AD22C09A7 /* Admin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B7 /* Admin.swift */; };
+		C10C8FFDA14B559AD22C09A8 /* BossMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B8 /* BossMotion.swift */; };
+		C10C8FFDA14B559AD22C09A9 /* CardShowcase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B9 /* CardShowcase.swift */; };
+		C10C8FFDA14B559AD22C09AA /* Regalia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BA /* Regalia.swift */; };
+		C10C8FFDA14B559AD22C09AB /* CardTilt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BB /* CardTilt.swift */; };
+		C10C8FFDA14B559AD22C09AC /* Travelers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BC /* Travelers.swift */; };
+		C10C8FFDA14B559AD22C09AD /* BatchSale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BD /* BatchSale.swift */; };
+		C10C8FFDA14B559AD22C09AE /* AutoSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BE /* AutoSettings.swift */; };
+		CA12550A0895AAA0BEE15151 /* Classic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA12550A0895AAA0BEE15152 /* Classic.swift */; };
+		CA13550A0895AAA0BEE16131 /* StatusPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16132 /* StatusPanel.swift */; };
+		CA13550A0895AAA0BEE16121 /* ForgeArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16122 /* ForgeArt.swift */; };
+		CA13550A0895AAA0BEE16111 /* ForgeMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */; };
+		CA13550A0895AAA0BEE16101 /* Smithing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16102 /* Smithing.swift */; };
+		C46340A6FDFF2CB078395199 /* Game.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A2C29BE33453C204213DDC /* Game.swift */; };
+		CA35B9E276FBB4594A599014 /* Ink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2ED22B014F28CBD4F9F7EB5 /* Ink.swift */; };
+		CAD9783D891D5BCDEC3F7D5F /* Creature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 151B9907FCA16CE79EC982AF /* Creature.swift */; };
+		D158D0C2DAA85D1EA7A0D193 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F8C7D502A2AAB4B012FB92E2 /* Localizable.strings */; };
+		E048D0C2DAA85D1EA7A0D192 /* Art in Resources */ = {isa = PBXBuildFile; fileRef = E8C7D502A2AAB4B012FB92E1 /* Art */; };
+		E1AB5A6BDEEB890644246B8F /* Closet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6EDE4006F30090EBCAE098B /* Closet.swift */; };
+		E867CFE00178F3DD427E96AB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 84F9F92F181560F3FEE2EE64 /* Assets.xcassets */; };
+		F5B53679D0ED43AF83A285E0 /* SceneArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 529239246ACEA7797A787467 /* SceneArt.swift */; };
+		FC084D0F6EC8C022BAB455BC /* AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E580F4CF64ABE28493F1DDC /* AI.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		010FEEEFA1742AAB8B9909B0 /* Hunting.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Hunting.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B1 /* Provisions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Provisions.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500160002 /* AstralShader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AstralShader.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500170000 /* PlayerName.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlayerName.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500170001 /* Tutorial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tutorial.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500160001 /* EventMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EventMenu.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500160000 /* Walking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Walking.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MasterArt.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B3 /* Cards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Cards.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B4 /* Album.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Album.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B5 /* SkillInfo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SkillInfo.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B6 /* Targeting.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Targeting.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B7 /* Admin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Admin.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B8 /* BossMotion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BossMotion.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909B9 /* CardShowcase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardShowcase.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909BA /* Regalia.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Regalia.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909BB /* CardTilt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardTilt.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909BC /* Travelers.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Travelers.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909BD /* BatchSale.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BatchSale.swift; sourceTree = "<group>"; };
+		010FEEEFA1742AAB8B9909BE /* AutoSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutoSettings.swift; sourceTree = "<group>"; };
+		CA12550A0895AAA0BEE15152 /* Classic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Classic.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16132 /* StatusPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatusPanel.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16122 /* ForgeArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeArt.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeMenu.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16102 /* Smithing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Smithing.swift; sourceTree = "<group>"; };
+		05D2E3F91B2776CE32D2A138 /* Application.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Application.swift; sourceTree = "<group>"; };
+		13ED34DA23EFCAF00E53C0A3 /* SweetBrainStory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SweetBrainStory.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		151B9907FCA16CE79EC982AF /* Creature.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Creature.swift; sourceTree = "<group>"; };
+		2C8EC9FF6340AD12A9A86CCF /* Interface.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Interface.swift; sourceTree = "<group>"; };
+		37CCA3000D810BD2811E7CB6 /* Rig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Rig.swift; sourceTree = "<group>"; };
+		46A2C29BE33453C204213DDC /* Game.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
+		529239246ACEA7797A787467 /* SceneArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneArt.swift; sourceTree = "<group>"; };
+		67D448572790B0FC643F0871 /* Menus.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Menus.swift; sourceTree = "<group>"; };
+		6CA6FE66517DE9F36E5FE308 /* World.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = World.swift; sourceTree = "<group>"; };
+		7E580F4CF64ABE28493F1DDC /* AI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AI.swift; sourceTree = "<group>"; };
+		84F9F92F181560F3FEE2EE64 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		87FEF1FA21BFE9CA1DC386C8 /* Battle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Battle.swift; sourceTree = "<group>"; };
+		99194884D73C971F53C49AAD /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		A67000000000000000000000 /* Skills.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skills.swift; sourceTree = "<group>"; };
+		A67000000000000000000001 /* Experience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Experience.swift; sourceTree = "<group>"; };
+		A67000000000000000000002 /* Encounters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encounters.swift; sourceTree = "<group>"; };
+		A67000000000000000000003 /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		A67000000000000000000004 /* Armory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Armory.swift; sourceTree = "<group>"; };
+		A67000000000000000000005 /* SkillMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillMenu.swift; sourceTree = "<group>"; };
+		A67000000000000000000006 /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
+		A6EDE4006F30090EBCAE098B /* Closet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Closet.swift; sourceTree = "<group>"; };
+		AD3D474FC0D16A8BC6E5B98F /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AE014420B310005500140000 /* Bestiary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bestiary.swift; sourceTree = "<group>"; };
+		AE014420B310005500140001 /* BestiaryMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BestiaryMenu.swift; sourceTree = "<group>"; };
+		B167BD1B55DADE71B33F110A /* Progress.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Progress.swift; sourceTree = "<group>"; };
+		B2ED22B014F28CBD4F9F7EB5 /* Ink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ink.swift; sourceTree = "<group>"; };
+		C22A6578D965D8CD0CE031D2 /* Avatar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Avatar.swift; sourceTree = "<group>"; };
+		E8C7D502A2AAB4B012FB92E1 /* Art */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = Art; sourceTree = "<group>"; };
+		F8C7D502A2AAB4B012FB92E3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F8C7D502A2AAB4B012FB92E4 /* th */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = th; path = th.lproj/Localizable.strings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		15837756592332967C6B5BBA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				25C3B63130003FED31424A95 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		226196F60B3D600F7BEA70EB = {
+			isa = PBXGroup;
+			children = (
+				4151AC10C0186647E13EF029 /* Products */,
+				B662E3D8729B97D28C1A5BB8 /* Frameworks */,
+				443470426C5F3D58A5006B27 /* Game */,
+				F8C7D502A2AAB4B012FB92E2 /* Localizable.strings */,
+				E8C7D502A2AAB4B012FB92E1 /* Art */,
+				84F9F92F181560F3FEE2EE64 /* Assets.xcassets */,
+				AD3D474FC0D16A8BC6E5B98F /* Info.plist */,
+			);
+			sourceTree = "<group>";
+		};
+		381C631F8369B3933D28D821 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				99194884D73C971F53C49AAD /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		4151AC10C0186647E13EF029 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				13ED34DA23EFCAF00E53C0A3 /* SweetBrainStory.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		443470426C5F3D58A5006B27 /* Game */ = {
+			isa = PBXGroup;
+			children = (
+				7E580F4CF64ABE28493F1DDC /* AI.swift */,
+				A67000000000000000000006 /* Camera.swift */,
+				A67000000000000000000005 /* SkillMenu.swift */,
+				A67000000000000000000004 /* Armory.swift */,
+				A67000000000000000000003 /* Studio.swift */,
+				A67000000000000000000002 /* Encounters.swift */,
+				A67000000000000000000001 /* Experience.swift */,
+				A67000000000000000000000 /* Skills.swift */,
+				05D2E3F91B2776CE32D2A138 /* Application.swift */,
+				87FEF1FA21BFE9CA1DC386C8 /* Battle.swift */,
+				46A2C29BE33453C204213DDC /* Game.swift */,
+				B2ED22B014F28CBD4F9F7EB5 /* Ink.swift */,
+				2C8EC9FF6340AD12A9A86CCF /* Interface.swift */,
+				67D448572790B0FC643F0871 /* Menus.swift */,
+				B167BD1B55DADE71B33F110A /* Progress.swift */,
+				529239246ACEA7797A787467 /* SceneArt.swift */,
+				6CA6FE66517DE9F36E5FE308 /* World.swift */,
+				010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */,
+				010FEEEFA1742AAB8B9909B1 /* Provisions.swift */,
+				BB0A1000B310005500160002 /* AstralShader.swift */,
+				BB0A1000B310005500170000 /* PlayerName.swift */,
+				BB0A1000B310005500170001 /* Tutorial.swift */,
+				BB0A1000B310005500160001 /* EventMenu.swift */,
+				BB0A1000B310005500160000 /* Walking.swift */,
+				010FEEEFA1742AAB8B9909B3 /* Cards.swift */,
+				010FEEEFA1742AAB8B9909B4 /* Album.swift */,
+				010FEEEFA1742AAB8B9909B5 /* SkillInfo.swift */,
+				010FEEEFA1742AAB8B9909B6 /* Targeting.swift */,
+				010FEEEFA1742AAB8B9909B7 /* Admin.swift */,
+				010FEEEFA1742AAB8B9909B8 /* BossMotion.swift */,
+				010FEEEFA1742AAB8B9909B9 /* CardShowcase.swift */,
+				010FEEEFA1742AAB8B9909BA /* Regalia.swift */,
+				010FEEEFA1742AAB8B9909BB /* CardTilt.swift */,
+				010FEEEFA1742AAB8B9909BC /* Travelers.swift */,
+				010FEEEFA1742AAB8B9909BD /* BatchSale.swift */,
+				010FEEEFA1742AAB8B9909BE /* AutoSettings.swift */,
+				CA12550A0895AAA0BEE15152 /* Classic.swift */,
+				CA13550A0895AAA0BEE16132 /* StatusPanel.swift */,
+				CA13550A0895AAA0BEE16122 /* ForgeArt.swift */,
+				CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */,
+				CA13550A0895AAA0BEE16102 /* Smithing.swift */,
+				AE014420B310005500140000 /* Bestiary.swift */,
+				AE014420B310005500140001 /* BestiaryMenu.swift */,
+				010FEEEFA1742AAB8B9909B0 /* Hunting.swift */,
+				A6EDE4006F30090EBCAE098B /* Closet.swift */,
+				C22A6578D965D8CD0CE031D2 /* Avatar.swift */,
+				37CCA3000D810BD2811E7CB6 /* Rig.swift */,
+				151B9907FCA16CE79EC982AF /* Creature.swift */,
+			);
+			path = Game;
+			sourceTree = "<group>";
+		};
+		B662E3D8729B97D28C1A5BB8 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				381C631F8369B3933D28D821 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C4D78999C5B982751C17D6D9 /* SweetBrainStory */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5D029C2AF872EFC66C3085B7 /* Build configuration list for PBXNativeTarget "SweetBrainStory" */;
+			buildPhases = (
+				E28A76F7ED8A4BFDDE3A3FBB /* Sources */,
+				15837756592332967C6B5BBA /* Frameworks */,
+				507822560670B7A0EB6E8E10 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SweetBrainStory;
+			productName = SweetBrainStory;
+			productReference = 13ED34DA23EFCAF00E53C0A3 /* SweetBrainStory.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		11014D66794BF3E15D70D757 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					C4D78999C5B982751C17D6D9 = {
+						DevelopmentTeam = KGXM4YQY29;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = CC3D826FC688821A7B7212B7 /* Build configuration list for PBXProject "SweetBrainStory" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				th,
+				en,
+				Base,
+			);
+			mainGroup = 226196F60B3D600F7BEA70EB;
+			productRefGroup = 4151AC10C0186647E13EF029 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C4D78999C5B982751C17D6D9 /* SweetBrainStory */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		507822560670B7A0EB6E8E10 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D158D0C2DAA85D1EA7A0D193 /* Localizable.strings in Resources */,
+				E048D0C2DAA85D1EA7A0D192 /* Art in Resources */,
+				E867CFE00178F3DD427E96AB /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		E28A76F7ED8A4BFDDE3A3FBB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FC084D0F6EC8C022BAB455BC /* AI.swift in Sources */,
+				B67000000000000000000006 /* Camera.swift in Sources */,
+				B67000000000000000000005 /* SkillMenu.swift in Sources */,
+				B67000000000000000000004 /* Armory.swift in Sources */,
+				B67000000000000000000003 /* Studio.swift in Sources */,
+				B67000000000000000000002 /* Encounters.swift in Sources */,
+				B67000000000000000000001 /* Experience.swift in Sources */,
+				B67000000000000000000000 /* Skills.swift in Sources */,
+				A8A4B947362F30C2D61E01BC /* Application.swift in Sources */,
+				30BF9B4029A2975ADD0F410A /* Battle.swift in Sources */,
+				C46340A6FDFF2CB078395199 /* Game.swift in Sources */,
+				CA35B9E276FBB4594A599014 /* Ink.swift in Sources */,
+				B1C9DA55C43FD8845E0CE407 /* Interface.swift in Sources */,
+				41C19FC53D066E20E9E32E3B /* Menus.swift in Sources */,
+				72AA1AF1FE76DB645721308C /* Progress.swift in Sources */,
+				F5B53679D0ED43AF83A285E0 /* SceneArt.swift in Sources */,
+				B99DF6179C75E305240A0E18 /* World.swift in Sources */,
+				C10C8FFDA14B559AD22C09A2 /* MasterArt.swift in Sources */,
+				C10C8FFDA14B559AD22C09A1 /* Provisions.swift in Sources */,
+				CB0A1000B310005500160002 /* AstralShader.swift in Sources */,
+				CB0A1000B310005500170000 /* PlayerName.swift in Sources */,
+				CB0A1000B310005500170001 /* Tutorial.swift in Sources */,
+				CB0A1000B310005500160001 /* EventMenu.swift in Sources */,
+				CB0A1000B310005500160000 /* Walking.swift in Sources */,
+				C10C8FFDA14B559AD22C09A3 /* Cards.swift in Sources */,
+				C10C8FFDA14B559AD22C09A4 /* Album.swift in Sources */,
+				C10C8FFDA14B559AD22C09A5 /* SkillInfo.swift in Sources */,
+				C10C8FFDA14B559AD22C09A6 /* Targeting.swift in Sources */,
+				C10C8FFDA14B559AD22C09A7 /* Admin.swift in Sources */,
+				C10C8FFDA14B559AD22C09A8 /* BossMotion.swift in Sources */,
+				C10C8FFDA14B559AD22C09A9 /* CardShowcase.swift in Sources */,
+				C10C8FFDA14B559AD22C09AA /* Regalia.swift in Sources */,
+				C10C8FFDA14B559AD22C09AB /* CardTilt.swift in Sources */,
+				C10C8FFDA14B559AD22C09AC /* Travelers.swift in Sources */,
+				C10C8FFDA14B559AD22C09AD /* BatchSale.swift in Sources */,
+				C10C8FFDA14B559AD22C09AE /* AutoSettings.swift in Sources */,
+				CA12550A0895AAA0BEE15151 /* Classic.swift in Sources */,
+				CA13550A0895AAA0BEE16131 /* StatusPanel.swift in Sources */,
+				CA13550A0895AAA0BEE16121 /* ForgeArt.swift in Sources */,
+				CA13550A0895AAA0BEE16111 /* ForgeMenu.swift in Sources */,
+				CA13550A0895AAA0BEE16101 /* Smithing.swift in Sources */,
+				AE014420B310005500130000 /* Bestiary.swift in Sources */,
+				AE014420B310005500130001 /* BestiaryMenu.swift in Sources */,
+				C10C8FFDA14B559AD22C09A0 /* Hunting.swift in Sources */,
+				E1AB5A6BDEEB890644246B8F /* Closet.swift in Sources */,
+				277D2F8B7138F03D0C310558 /* Avatar.swift in Sources */,
+				0ED4B3C1A18518BE1AFD70E7 /* Rig.swift in Sources */,
+				CAD9783D891D5BCDEC3F7D5F /* Creature.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		F8C7D502A2AAB4B012FB92E2 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				F8C7D502A2AAB4B012FB92E3 /* en */,
+				F8C7D502A2AAB4B012FB92E4 /* th */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		1A248E45C166056F99313836 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
+				CURRENT_PROJECT_VERSION = 33;
+				DEVELOPMENT_TEAM = KGXM4YQY29;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.18.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
+				PRODUCT_NAME = SweetBrainStory;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7A177CA41191F930BBE6DF81 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
+				CURRENT_PROJECT_VERSION = 33;
+				DEVELOPMENT_TEAM = KGXM4YQY29;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.18.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
+				PRODUCT_NAME = SweetBrainStory;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		90ABA083C7FB089860216C80 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A7D142EB179F9EF63F7774B5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5D029C2AF872EFC66C3085B7 /* Build configuration list for PBXNativeTarget "SweetBrainStory" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A177CA41191F930BBE6DF81 /* Release */,
+				1A248E45C166056F99313836 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CC3D826FC688821A7B7212B7 /* Build configuration list for PBXProject "SweetBrainStory" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				90ABA083C7FB089860216C80 /* Debug */,
+				A7D142EB179F9EF63F7774B5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 11014D66794BF3E15D70D757 /* Project object */;
+}
