@@ -261,17 +261,14 @@ extension Game {
         let z=city.zone,theme=city.skyline.theme
         let prefix="camp\(z)",time=p.reduced ? 0:b.age
         sky(city.skyline,scroll/max(1,CityCamp.width-w))
-        if z==0 {thaiMarket(city.tint,scroll,base,time)}
-        else {terracedTown(city,scroll,base,time)}
+        streetFronts(city,scroll,base,time)
         guard base > -115 else {return}
-        let posts=z==0 ? [52.0,535,971,1423,1858,2533,3010]:[177.0,686,1109,1625,2095,2606,2982]
-        let goods=z==0 ? [453.0,868,1350,1512,1940,2579,3055]:[261.0,1007,1506,1720,2243,3067]
-        for x in posts {
+        for x in city.street.posts {
             let px=x-scroll
             art(prefix+"Post",px,base+75,155)
             light("haze",city.tint,px,base+113,110,0.51+0.14*sin(time*2+x))
         }
-        for x in goods {
+        for x in city.street.goods {
             art(prefix+"Goods",x-scroll,base+30,68,1,0,x>1300)
         }
         let tile=CityCamp.width/4,trim=[0.15,0.12,0.16,0.12,0.12][z]
@@ -281,21 +278,24 @@ extension Game {
         }
     }
 
-    private func thaiMarket(_ tint:Int,_ scroll:Double,_ base:Double,_ time:Double) {
-        // Keep the river visible through the gaps. All architecture tracks
-        // the player at the very same scroll and elevation as the collision.
-        fill(mid,300,w,h,0x472d4d,0.12)
-        for house in ThaiMarket.street {
+    private func streetFronts(_ city:CityCamp,_ scroll:Double,_ base:Double,_ time:Double) {
+        let z=city.zone,tint=city.tint,neon=(z==1 || z==3)
+        let wire=neon ? 0x80c3f8:z==4 ? 0xc19b52:z==0 ? 0x603038:0x573742
+        let houses=city.street.houses
+        // The skyline scrolls behind the street. Buildings and their
+        // walkable surfaces share the same world coordinates.
+        fill(mid,300,w,h,neon ? 0x0b133e:0x472d4d,neon ? 0.20:0.12)
+        for house in houses {
             let x=house.x-scroll
             guard x+house.width/2>0,x-house.width/2<w,base+house.height>0 else {continue}
             light("haze",0x301436,x,base+4,house.width,0.8,0,0.14,false,false)
-            send(.art(house.asset),x,base+house.height/2,house.width,house.height,1,0,house.mirrored)
+            send(.art(house.facade.asset),x,base+house.height/2,house.width,house.height,1,0,house.mirrored)
             let pulse=0.21+0.08*sin(time*1.7+house.x)
             light("haze",tint,x,base+house.height*0.27,house.height*0.55,pulse)
         }
         // Pin each cord to two roof finials. Interpolate their different
         // heights and let the lanterns swing around their suspension points.
-        for (a,b) in zip(ThaiMarket.street,ThaiMarket.street.dropFirst()) {
+        for (a,b) in zip(houses,houses.dropFirst()) {
             let left=a.hook(1),right=b.hook(-1)
             guard left.x-scroll<w,right.x-scroll>0 else {continue}
             let span=right.x-left.x,sag=min(36,span*0.095)
@@ -306,102 +306,16 @@ extension Game {
             var last=cord(0)
             for i in 1...segments {
                 let next=cord(Double(i)/Double(segments)),d=next-last
-                send(.panel(4,4,0,0x603038,0x603038,-1),(last.x+next.x)/2,(last.y+next.y)/2,
+                send(.panel(4,4,0,wire,wire,-1),(last.x+next.x)/2,(last.y+next.y)/2,
                      hypot(d.x,d.y)+1,2.2,0.92,atan2(d.y,d.x))
                 if i%2==1 {
                     let phase=left.x+Double(i)*0.83
                     let angle=p.reduced ? 0:0.105*sin(time*1.7+phase)
                     let center=next+Joint(0,-18).rotated(angle)
-                    art("camp0Lamp",center.x,center.y,38,1,angle)
+                    art("camp\(z)Lamp",center.x,center.y,38,1,angle)
                     light("haze",tint,center.x,center.y,61,0.43+0.1*sin(time*2+phase))
                 }
                 last=next
-            }
-        }
-    }
-
-    private func terracedTown(_ city:CityCamp,_ scroll:Double,_ base:Double,_ time:Double) {
-        let z=city.zone,prefix="camp\(z)",tint=city.tint,neon=(z==1 || z==3)
-        // Distant roofs move more slowly than the walkable shop fronts.
-        let distance=scroll*0.72
-        for (i,pos) in [24.0,504,1128,1650,2072,2620].enumerated() {
-            let x=pos-distance,height=Double([218,276,203,312,245,325][i])
-            if x < -230 || x>w+230 {continue}
-            art(prefix+"House\((i+z)%3)",x,145-b.camY*0.65+height*0.5+26,height,0.72,0,i%2==0)
-        }
-        fill(mid,300,w,h,neon ? 0x0b133e:0x473354,neon ? 0.20:0.14)
-
-        func building(_ kind:Int,_ x:Double,_ y:Double,_ height:Double,_ flipped:Bool=false) {
-            let px=x-scroll,feet=base+y-4
-            guard px >= -height,px<=w+height,feet+height>0,feet<h else {return}
-            art(prefix+"House\(kind)",px,feet+height*0.5,height,1,0,flipped)
-            let pulse=0.21+0.08*sin(time*1.7+x)
-            light("haze",tint,px,feet+height*0.27,height*0.55,pulse)
-            if kind==1 {
-                let y=feet+height*[0.87,0.70,0.81,0.65,0.88][z]
-                light("star",tint,px,y,32,pulse*2,time*0.63)
-            }
-        }
-        let low=city.ledges[0].y
-        let shop=TownSprite.humanHeight*2.48,hall=TownSprite.humanHeight*3.95
-        building(0,city.ledges[0].x,0,shop)
-        building(1,city.ledges[1].x,0,hall)
-        building(2,1420,0,shop*1.13)
-        building(0,1810,0,shop,true)
-        building(1,2325,0,hall,true)
-        building(2,2785,0,shop*1.03,true)
-        // Rooftop shops, towers and a lookout on each town's upper route.
-        let upper=city.rooftops
-        for (index,slot) in upper.enumerated() {
-            let platform=city.ledges[slot]
-            let style=[[0,2,0],[2,0,2],[0,0,2],[0,2,0],[2,0,2]][z][index]
-            building(style,platform.x,platform.y,min(shop,platform.w*(style==0 ? 0.70:0.82)),index==1)
-        }
-
-        // Garlands are anchored to the roofs. Only the hanging lanterns sway.
-        let wire=neon ? 0x80c3f8:0x573742
-        for (left,right,y) in [(10.0,775.0,low*2.35),(1050,2192,low*2.95),(2480,3160,low*2.42)] {
-            if left-scroll>w || right-scroll<0 {continue}
-            let step=(right-left)/10
-            func line(_ t:Double)->Double {base+y-4*t*(1-t)*56}
-            for n in 1...10 {
-                let t=Double(n)/10,x=left+Double(n)*step-scroll
-                let high=line(t),prev=line(t-0.1)
-                send(.panel(4,4,0,wire,wire,-1),x-step/2,(high+prev)/2,hypot(step,high-prev)+1,2.7,0.89,atan2(high-prev,step))
-                if n%2==1 {
-                    let d=Double(n)*6.77+left,spin=p.reduced ? 0:0.115*sin(time*1.66+d)
-                    let px=x+sin(spin)*26
-                    art(prefix+"Lamp",px,high-25,53,1,spin)
-                    light("haze",tint,px,high-28,77,0.39+0.15*sin(time*2.3+d))
-                }
-            }
-        }
-        for (i,l) in city.ledges.enumerated() {
-            let x=l.x-scroll,y=base+l.y
-            guard abs(x-mid)<mid+l.w/2+50,y > -70,y<h+71 else {continue}
-            if i<2 || (upper.contains(i) && z != 4) {
-                // Thin supports keep the street open. Other shelves float free.
-                for side in [-1.0,1] {
-                    let column=x+side*l.w*0.39,span=low-14
-                    fill(column,y-span/2-9,13,span,neon ? 0x132344:0x472c34)
-                    fill(column-2,y-span/2-9,4,span,neon ? tint:0xb98453,0.78)
-                    fill(column,y-span-3,21,11,0x362c4b)
-                    fill(column,y-span,19,3,tint,0.92)
-                }
-            }
-            let depth=min(low-TownSprite.humanHeight,l.w*0.126)
-            send(.art(prefix+"Bridge"),x,y-depth*0.5+5,l.w+7,depth)
-            let outer=i%2==0 ? -1.0:1.0
-            if i<2 || i%3==0 {
-                art(prefix+"Goods",x+outer*l.w*0.32,y+24,52,1,0,i%2==1)
-            } else {
-                let post=x+outer*l.w*0.34
-                art(prefix+"Post",post,y+41,84)
-                light("haze",tint,post,y+61,74,0.32+0.13*cos(time*2+l.x*0.02))
-            }
-            if neon || z==4 {
-                let pulse=0.36+0.22*sin(time*2+Double(i))
-                light("haze",tint,x,y-28,l.w*0.86,pulse,0,0.12)
             }
         }
     }

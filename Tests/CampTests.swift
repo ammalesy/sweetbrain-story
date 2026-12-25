@@ -94,54 +94,62 @@ import ImageIO
         b.x=gate.foot.x;b.y=gate.foot.y;b.warp()
     }
 
-    static func checkMarket(_ game:Game,_ city:CityCamp) {
-        precondition(city.rooftops.isEmpty && city.ledges.count==14)
-        precondition(city.people.filter{$0.home.y>0}.map(\.sprite.role)==[1,4])
+    static func checkStreet(_ game:Game,_ city:CityCamp) {
+        let houses=city.street.houses,prefix="camp\(city.zone)"
+        precondition(houses.count==6 && city.ledges.count==[14,14,14,20,16][city.zone])
+        for (a,b) in zip(houses,houses.dropFirst()) {
+            precondition(a.hook(1).x < b.hook(-1).x)
+            for left in a.surfaces {
+                precondition(b.surfaces.allSatisfy{left.x+left.w/2 < $0.x-$0.w/2})
+            }
+        }
         var drawn=Set<Double>()
         // Check the actual render transforms, including the arrival camera
         // at the right edge. No floating shelves or parallax houses.
         for scroll in [0.0,925,CityCamp.width-game.w] {
             let base=scroll==925 ? -80.0:145.0
-            game.draw={ink,im,r,_,_,_,_ in
+            game.draw={ink,im,r,_,_,flip,_ in
                 guard case .art(let name)=ink else {return}
-                precondition(name != "camp0Bridge")
-                guard name.hasPrefix("camp0House") else {return}
-                let house=ThaiMarket.street.first{abs($0.x-r.midX-scroll)<0.001}!
-                precondition(name==house.asset && r.minY==base && r.height==house.height)
-                precondition(house.kind.size==Joint(Double(im.width),Double(im.height)))
+                precondition(name != prefix+"Bridge")
+                guard name.hasPrefix(prefix+"House") else {return}
+                let house=houses.first{abs($0.x-r.midX-scroll)<0.001}!
+                precondition(name==house.facade.asset && r.minY==base && r.height==house.height)
+                precondition(abs(r.width-house.width)<0.001 && flip==house.mirrored)
+                precondition(house.facade.size==Joint(Double(im.width),Double(im.height)))
                 drawn.insert(house.x)
             }
             game.campTown(city,scroll,base)
             game.draw=nil
         }
-        precondition(drawn.count==ThaiMarket.street.count)
-        for house in ThaiMarket.street {
-            let im=game.paint.fetch(.art(house.asset))
+        precondition(drawn.count==houses.count)
+        for house in houses {
+            let im=game.paint.fetch(.art(house.facade.asset))
             let ctx=CGContext(data:nil,width:im.width,height:im.height,bitsPerComponent:8,bytesPerRow:im.width*4,
                               space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
             ctx.draw(im,in:CGRect(x:0,y:0,width:im.width,height:im.height))
             let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
             for floor in house.surfaces {
                 precondition(city.ledges.contains{$0.x==floor.x && $0.y==floor.y && $0.w==floor.w})
-                let inset=Int(ceil((house.width-floor.w)/2/house.scale))
+                let dx=(floor.x-house.x)*(house.mirrored ? -1:1)
+                let left=Int(((house.width/2+dx-floor.w/2)/house.scale).rounded())
+                let right=Int(((house.width/2+dx+floor.w/2)/house.scale).rounded())
                 let row=Int(((house.height-floor.y)/house.scale).rounded())
-                for x in inset..<(im.width-inset) {
+                precondition(left>=0 && left<right && right<=im.width && row>=0 && row+3<im.height)
+                for x in left..<right {
                     precondition((row...row+3).contains{bytes[($0*im.width+x)*4+3]>128},
-                                 "Unsupported roof at \(house.asset) (\(x),\(row))")
+                                 "Unsupported roof at \(house.facade.asset) (\(x),\(row))")
                 }
             }
         }
-        print("Thai market: all 6 facades grounded, all 14 walking surfaces backed by building pixels")
+        print("Zone \(city.zone): all 6 facades grounded, all \(city.ledges.count) walking surfaces backed by building pixels")
     }
 
     static func checkTown(_ game:Game,_ city:CityCamp) {
-        let b=game.b,step=city.ledges.map(\.y).min()!,z=city.zone
+        let b=game.b,z=city.zone
         let seed=b.seed,foot=city.people.map(\.foot)
-        if z==0 {checkMarket(game,city)}
-        else {
-            precondition(step-52>=TownSprite.humanHeight && step<185)
-            precondition(Set(city.ledges.map(\.y)).count==3 && city.rooftops.count==3)
-        }
+        checkStreet(game,city)
+        let upstairs=[[1,4],[1,4,5],[1,4],[2,4,5],[1,4,5]]
+        precondition(city.people.filter{$0.home.y>0}.map(\.sprite.role)==upstairs[z])
         precondition(city.people.filter{$0.sprite.animal}.count==2)
         precondition(city.people.count==7)
         for npc in city.people {
@@ -151,10 +159,10 @@ import ImageIO
                 precondition(npc.home.y==0 && ratio==1)
                 let art=game.paint.fetch(.art(sprite.asset))
                 let radius=npc.radius+sprite.height*Double(art.width)/Double(art.height)/2
-                let clearance=sprite.height+(z==0 ? 0:52)
+                let clearance=sprite.height
                 precondition(city.ledges.allSatisfy{$0.y>clearance || abs($0.x-npc.home.x)>$0.w/2+radius})
             } else if sprite.small {precondition(ratio==0.5)}
-            else {precondition(ratio==1 && (npc.home.y>0)==(sprite.performer || (z==0 && sprite.role==1)))}
+            else {precondition(ratio==1)}
             precondition(npc.radius>0)
             if npc.home.y>0 {
                 precondition(city.ledges.contains{$0.y==npc.home.y && $0.supports(npc.home.x-npc.radius) && $0.supports(npc.home.x+npc.radius)})
@@ -185,16 +193,20 @@ import ImageIO
         for l in city.ledges {
             let lower=city.ledges.filter{$0.y<l.y && abs($0.x-l.x)<(l.w+$0.w)*0.5}.max{$0.y<$1.y}
             let y=lower?.y ?? 0
-            precondition(l.y-y<185 && (z==0 || l.y-y==step),"No approach to \(z) at \(l.x)")
+            precondition((68...181).contains(l.y-y),"No approach to \(z) at \(l.x)")
             if let start=lower {
                 b.x=(max(start.x-start.w/2,l.x-l.w/2)+min(start.x+start.w/2,l.x+l.w/2))/2
             } else {b.x=l.x}
-            b.y=y;b.vx=0;b.vy=0;b.grounded=true;b.jump()
-            for _ in 0..<140 {b.tick(1.0/120);if b.grounded {break}}
-            precondition(b.grounded && b.y==l.y && b.y-b.camY<180)
-            b.descend()
-            for _ in 0..<120 {b.tick(1.0/120);if b.grounded {break}}
-            precondition(b.grounded && b.y==y)
+            for fps in [30,60,120] {
+                let dt=1.0/Double(fps)
+                b.y=y;b.vx=0;b.vy=0;b.grounded=true;b.jump()
+                for _ in 0...fps {b.tick(dt);if b.grounded {break}}
+                precondition(b.grounded && b.y==l.y && b.y-b.camY<180,
+                             "Zone \(z) at \(l.x), \(fps) FPS: expected \(l.y), landed at \(b.y)")
+                b.descend()
+                for _ in 0...fps {b.tick(dt);if b.grounded {break}}
+                precondition(b.grounded && b.y==y)
+            }
         }
         b.x=430;b.y=0;b.grounded=true;b.jump()
         for _ in 0..<40 {b.tick(1.0/120)}
@@ -235,7 +247,7 @@ import ImageIO
             }
         }
         game.act(.menu(.pause));game.act(.language(.th));game.act(.resume);game.w=1300
-        print("Zone \(z): \(city.ledges.count) ascents and descents, double jump, street to gate, safe area, walking, reduced motion and bilingual HUD passed")
+        print("Zone \(z): \(city.ledges.count) ascents and descents at 30/60/120 FPS, double jump, street to gate, safe area, walking, reduced motion and bilingual HUD passed")
     }
 
     // Rasterize the same transforms as SpriteKit. Two rectangles can intersect
@@ -353,7 +365,7 @@ import ImageIO
             if z==3 {capture(game,"CompactEnglish")}
             game.act(.menu(.pause));game.act(.language(.th));game.act(.resume)
             game.w=1300;game.inset=80;game.bottom=25
-            precondition(game.paint.cache.keys.filter{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false}.count==(z==0 ? 6:7))
+            precondition(game.paint.cache.keys.filter{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false}.count==6)
         }
         b.x=b.gates[0].foot.x;b.y=0;game.act(.warp);game.render()
         precondition(!game.paint.cache.keys.contains{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false})

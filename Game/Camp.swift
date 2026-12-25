@@ -56,69 +56,115 @@ struct Resident {
     }
 }
 
-// The market has a single row of street-level buildings. Coordinates for
-// the walkable edges and lantern hooks are measured on the original PNGs
-// from their top left, so scaling a building also scales its collision.
-enum ThaiMarket {
-    enum Facade:Int {
-        case stall,house,pavilion
-        var size:Joint {
-            switch self {
-            case .stall:return Joint(516,419)
-            case .house:return Joint(849,695)
-            case .pavilion:return Joint(561,565)
-            }
-        }
-        var hook:Joint {
-            switch self {
-            case .stall:return Joint(108,81)
-            case .house:return Joint(115,148)
-            case .pavilion:return Joint(160,179)
-            }
-        }
+// Facade coordinates are pixels measured from the top left of each PNG.
+// A roof edge runs from left to right (exclusive) on a row of solid trim.
+struct CampStreet {
+    struct Facade {
+        let asset:String,size:Joint,hook:Joint
+        let edges:[(left:Double,right:Double,row:Double)]
     }
     struct Building {
-        let kind:Facade,x,height:Double
+        let facade:Facade,x,height:Double
         let mirrored:Bool
-        init(_ kind:Facade,_ x:Double,_ height:Double,_ mirrored:Bool=false) {
-            self.kind=kind;self.x=x;self.height=height;self.mirrored=mirrored
+        let surfaces:[Ledge]
+        var scale:Double {height/facade.size.y}
+        var width:Double {facade.size.x*scale}
+
+        init(_ facade:Facade,_ x:Double,_ height:Double,_ mirrored:Bool=false) {
+            self.facade=facade;self.x=x;self.height=height;self.mirrored=mirrored
+            let scale=height/facade.size.y
+            // Mirroring also moves off-centre balconies and station roofs.
+            surfaces=facade.edges.map {edge in
+                let offset=(edge.left+edge.right-facade.size.x)*scale/2
+                return Ledge(x:x+(mirrored ? -offset:offset),y:height-edge.row*scale,
+                             w:(edge.right-edge.left)*scale)
+            }
         }
-        var scale:Double {height/kind.size.y}
-        var width:Double {kind.size.x*scale}
-        var asset:String {"camp0House\(kind.rawValue)"}
         func hook(_ side:Double)->Joint {
-            Joint(x+side*(kind.size.x/2-kind.hook.x)*scale,height-kind.hook.y*scale)
+            Joint(x+side*(facade.size.x/2-facade.hook.x)*scale,height-facade.hook.y*scale)
         }
-        var surfaces:[Ledge] {
-            func edge(_ inset:Double,_ row:Double)->Ledge {
-                Ledge(x:x,y:height-row*scale,w:width-2*inset*scale)
-            }
-            switch kind {
-            case .stall: return [edge(76,225),edge(118,82)] // canvas awning, ridge
-            // The lower eave is interrupted by the open central doorway.
-            // The gold trim one tier above it runs across the whole facade.
-            case .house: return [edge(62,452),edge(76,261),edge(255,84)]
-            case .pavilion: return [edge(31,318),edge(174,184)] // two tiled roofs
-            }
+        func perch(_ level:Int)->Joint {
+            let floor=surfaces[level]
+            return Joint(floor.x,floor.y)
         }
     }
 
-    static let pier=Building(.house,281,434)
-    static let hall=Building(.house,2180,494,true)
-    static let street=[
-        pier,Building(.stall,746,332),Building(.pavilion,1190,364),
-        Building(.stall,1630,312,true),hall,Building(.pavilion,2747,388,true)
-    ]
-    static func residents()->[Resident] {
-        // Both balconies are wide enough for a visitor to stand next to
-        // the resident. The animals stay on the street.
-        func balcony(_ house:Building)->Joint {
-            let floor=house.surfaces[0]
-            return Joint(floor.x,floor.y)
+    let houses:[Building]
+    let posts,goods:[Double]
+    let spots:[(home:Joint,radius:Double)]
+
+    init(_ zone:Int) {
+        func facade(_ kind:Int,_ w:Double,_ h:Double,_ hook:Joint,_ edges:[(Double,Double,Double)])->Facade {
+            Facade(asset:"camp\(zone)House\(kind)",size:Joint(w,h),hook:hook,edges:edges)
         }
-        let spots:[(Joint,Double)]=[(Joint(682,0),56),(balcony(pier),48),(Joint(1160,0),28),
-            (Joint(1644,0),52),(balcony(hall),32),(Joint(2244,0),28),(Joint(1980,0),54)]
-        return spots.enumerated().map { Resident(0,$0.offset,$0.element.0,$0.element.1) }
+        switch zone {
+        case 0:
+            let stall=facade(0,516,419,Joint(108,81),[(76,440,225),(118,398,82)])
+            let house=facade(1,849,695,Joint(115,148),[(62,787,452),(76,773,261),(255,594,84)])
+            let pavilion=facade(2,561,565,Joint(160,179),[(31,530,318),(174,387,184)])
+            let pier=Building(house,281,434),hall=Building(house,2180,494,true)
+            houses=[pier,Building(stall,746,332),Building(pavilion,1190,364),
+                    Building(stall,1630,312,true),hall,Building(pavilion,2747,388,true)]
+            posts=[52,535,971,1423,1858,2533,3010]
+            goods=[453,868,1350,1512,1940,2579,3055]
+            spots=[(Joint(682,0),56),(pier.perch(0),48),(Joint(1160,0),28),
+                   (Joint(1644,0),52),(hall.perch(0),32),(Joint(2244,0),28),(Joint(1980,0),54)]
+        case 1:
+            // Siam station has its glass lift on one side of the main gable.
+            let tuk=facade(0,473,468,Joint(82,153),[(73,417,319),(103,364,148)])
+            let station=facade(1,988,687,Joint(109,238),[(303,819,441),(130,890,276),(478,659,161)])
+            let lotus=facade(2,487,645,Joint(101,264),[(94,401,450),(100,399,303)])
+            let arrivals=Building(station,354,490),departures=Building(station,2220,494,true)
+            let shrine=Building(lotus,1290,424)
+            houses=[arrivals,Building(tuk,902,334),shrine,Building(tuk,1676,345,true),
+                    departures,Building(lotus,2790,432,true)]
+            posts=[76,712,1111,1489,1859,2591,3025]
+            goods=[143,799,1161,1530,1930,2513,3090]
+            spots=[(Joint(675,0),51),(arrivals.perch(0),43),(Joint(1260,0),28),
+                   (Joint(1650,0),51),(departures.perch(1),32),(shrine.perch(1),38),(Joint(2430,0),49)]
+        case 2:
+            // A low counter leads up to each tiled shop roof. Use the small
+            // shrine inside the torii as the step to its upper crossbeam.
+            let shop=facade(0,535,408,Joint(82,84),[(145,421,313),(59,494,133)])
+            let inn=facade(1,869,705,Joint(109,160),[(113,802,415),(92,811,195),(198,713,62)])
+            let torii=facade(2,578,421,Joint(107,65),[(199,400,225),(107,495,49)])
+            let tea=Building(shop,1380,334),stage=Building(inn,1938,433,true)
+            houses=[Building(torii,322,330),Building(inn,860,426),tea,stage,
+                    Building(shop,2445,328,true),Building(torii,2917,313,true)]
+            posts=[61,571,1142,1638,2213,2676,3110]
+            goods=[172,656,1070,1561,1792,2298,2610]
+            spots=[(Joint(640,0),52),(tea.perch(1),57),(Joint(955,0),52),
+                   (Joint(1520,0),54),(stage.perch(1),32),(Joint(1240,0),48),(Joint(2410,0),51)]
+        case 3:
+            let arcade=facade(0,538,399,Joint(70,137),[(112,418,205),(190,357,67)])
+            // The two side roofs stop at the clock, leaving the dial clear.
+            let clock=facade(1,875,679,Joint(112,226),[
+                (46,829,441),(313,562,307),(82,274,222),(601,784,222),(298,579,92)
+            ])
+            let train=facade(2,558,501,Joint(77,223),[(178,492,386),(68,515,220),(344,467,88)])
+            let east=Building(train,262,378),dawn=Building(clock,820,480)
+            let dusk=Building(clock,1951,490,true)
+            houses=[east,dawn,Building(arcade,1390,318),dusk,
+                    Building(arcade,2506,308,true),Building(train,2932,365,true)]
+            posts=[47,490,1156,1623,2283,2722,3112]
+            goods=[119,591,1085,1551,2207,2640,3051]
+            spots=[(Joint(603,0),49),(Joint(934,0),52),(dawn.perch(3),34),
+                   (Joint(1410,0),52),(dusk.perch(4),24),(east.perch(1),42),(Joint(2430,0),53)]
+        default:
+            // The central opening in the crystal arch is empty. Only the
+            // narrow pedestal below it and the winged crown support feet.
+            let observatory=facade(0,449,423,Joint(55,194),[(66,378,344),(35,409,193),(157,292,73)])
+            let palace=facade(1,854,709,Joint(158,269),[(182,672,452),(239,615,259),(349,505,143)])
+            let arch=facade(2,456,468,Joint(64,177),[(183,271,365),(55,397,176)])
+            let deck=Building(observatory,765,382),west=Building(palace,1327,486)
+            let east=Building(palace,2412,489,true)
+            houses=[Building(arch,322,368),deck,west,Building(arch,1871,375,true),
+                    east,Building(observatory,2930,379,true)]
+            posts=[73,546,998,1650,2080,2720,3115]
+            goods=[132,474,936,1518,1732,2177,2642]
+            spots=[(Joint(652,0),53),(east.perch(2),19),(Joint(1130,0),50),
+                   (Joint(1737,0),49),(west.perch(1),32),(deck.perch(1),49),(Joint(2450,0),52)]
+        }
     }
 }
 
@@ -128,7 +174,7 @@ final class CityCamp {
     let zone:Int
     let visit:CampVisit
     let ledges:[Ledge]
-    let rooftops:[Int]
+    let street:CampStreet
     let gates:[Gate]
     let skyline:Stage
     let tint:Int
@@ -145,44 +191,10 @@ final class CityCamp {
         var exits=[Gate(to:stage.id,foot:Joint(Self.width-403,0))]
         if z>0 {exits.append(Gate(to:stage.id-1,foot:Joint(322,0)))}
         gates=exits
-        if z==0 {
-            ledges=ThaiMarket.street.flatMap(\.surfaces)
-            rooftops=[]
-            people=ThaiMarket.residents()
-            return
-        }
-        // Each upper terrace overlaps a lower one. The street stays walkable
-        // end-to-end even for a new hero who hasn't tried the midair jump yet.
-        let layouts:[[(Int,Int,Int)]]=[
-            [(300,1,305),(686,1,308),(479,2,322),(960,2,312),(1220,3,360),(1296,1,352),(1550,2,310),(1818,1,329),(2100,2,320),(2260,1,214)],
-            [(287,1,280),(690,1,340),(955,2,354),(1210,1,305),(1480,2,350),(1240,3,320),(1745,1,316),(2010,2,348),(2188,1,285)],
-            [(292,1,277),(714,1,350),(471,2,316),(978,2,324),(1240,1,328),(1590,1,316),(1810,2,316),(2080,3,356),(2225,2,318),(2130,1,309)],
-            [(277,1,298),(680,1,368),(944,2,335),(1190,3,310),(1235,1,331),(1495,2,336),(1732,3,321),(1878,1,357),(2113,2,296),(2245,1,213)]
-        ]
-        // Leave a full NPC height below a balcony, within one normal jump.
-        let step=[180.0,174,178,182][z-1]
-        let streetScale=Self.width/2460
-        let terraces=layouts[z-1].map{Ledge(x:Double($0.0)*streetScale,y:Double($0.1)*step,w:Double($0.2)*streetScale)}
-        ledges=terraces
-        rooftops=[[3,6,8],[2,4,7],[3,6,8],[2,5,8]][z-1]
-        func perch(_ index:Int)->Joint {Joint(terraces[index].x,terraces[index].y)}
-        let summit=terraces.max{$0.y<$1.y}!
-        // Keep larger animals in open stretches of street between balconies.
-        // Performers have the rooftop stage. Pets can use any of the four levels.
-        let stageTop=Joint(summit.x,summit.y)
-        let market=Joint(536,0),pier=Joint(845,0),shop=Joint(1660,0),guardPost=Joint(2420,0)
-        let anchors:[Joint]
-        switch z {
-        case 1:anchors=[market,pier,Joint(1255,0),shop,stageTop,perch(2),guardPost]
-        case 2:anchors=[market,perch(0),pier,shop,stageTop,Joint(1230,0),guardPost]
-        case 3:anchors=[market,pier,perch(1),shop,stageTop,perch(6),guardPost]
-        default:anchors=[market,perch(3),pier,shop,perch(6),perch(8),guardPost]
-        }
-        people=anchors.indices.map{role in
-            let sprite=TownSprite(zone:z,role:role)
-            let radius=sprite.large ? 28.0:sprite.performer ? 32.0:sprite.small ? 72.0:62.0
-            return Resident(z,role,anchors[role],radius)
-        }
+        let street=CampStreet(z)
+        self.street=street
+        ledges=street.houses.flatMap(\.surfaces)
+        people=street.spots.enumerated().map { Resident(z,$0.offset,$0.element.home,$0.element.radius) }
     }
     func nearby(_ x:Double,_ y:Double)->Int? {
         var nearest:Int?,distance=146.0
