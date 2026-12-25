@@ -88,6 +88,7 @@ struct Invocation {
 final class Battle {
     var p:Profile
     var stage:Stage
+    var camp:CityCamp?
     var invocations=[Invocation]()
     var defeats=[DefeatMotion]()
     var ledges:[Ledge]=[], enemies:[Foe]=[], bullets:[Bullet]=[], effects:[Effect]=[], queue:[Strike]=[]
@@ -97,6 +98,7 @@ final class Battle {
     var x=195.0,y=0.0,vx=0.0,vy=0.0,face=1.0,cam=0.0,viewWidth=1230.0
     private var nextBlink=0.0,eyesUntil=0.0
     var heroOpacity:Double {
+        if camp != nil {return 1}
         let base=concealed ? 0.17:p.veiled ? 0.46:1
         guard blink>0 else {return base}
         return base*(p.reduced ? 0.72:0.68+0.32*cos(blink*8 * .pi))
@@ -136,17 +138,20 @@ final class Battle {
     init(_ profile:Profile,seed:UInt64 = .random(in:1...UInt64.max)) {
         motionSeed=seed ^ 0x875eb412990cdea3
         p=profile;self.seed=seed;stage=Stage(profile.stage)
-        load(profile.stage)
+        load(profile.stage,visit:profile.campVisit)
     }
     func random(_ n:Int)->Int {
         seed ^= seed<<13;seed ^= seed>>7;seed ^= seed<<17
         return Int(seed%UInt64(n))
     }
-    func load(_ number:Int) {
+    func load(_ number:Int,visit:CampVisit?=nil) {
         guard number<=p.highest && number>=1 else {return}
         gait=Gait();airBlend=0;dashBlend=0
-        stage=Stage(number);p.stage=number;ledges=stage.platforms;gates=stage.gates(on:ledges);camY=0
-        x=195;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
+        stage=Stage(number);p.stage=number;p.campVisit=visit
+        camp=visit.map{CityCamp(stage,$0)}
+        ledges=camp?.ledges ?? stage.platforms
+        gates=camp?.gates ?? stage.gates(on:ledges);camY=0
+        x=camp==nil ? 195:430;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
         platformMotion=PlatformMotion();dash=0;dodge=0;window=0;freeze=0;blink=0
         nextBlink=Double.random(in:1.6...4.2);eyesUntil=0
         chain=0;combo=0;shake=0;burst=0;swing=0;attack=0;banner=0
@@ -155,9 +160,11 @@ final class Battle {
         buffs=Array(repeating:0.0,count:12)
         killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
         defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
-        for i in 0..<stage.count {spawn(i)}
-        if stage.boss != nil {spawn(stage.count)}
-        placeTraveler()
+        if camp==nil {
+            for i in 0..<stage.count {spawn(i)}
+            if stage.boss != nil {spawn(stage.count)}
+            placeTraveler()
+        }
         save?(p)
     }
     func release(){left=false;right=false;held=false;buffer=0}
@@ -201,7 +208,7 @@ final class Battle {
                 vx=face*980
                 if Int(age*120)%3==0 {fx(.echo,x,y,p.hero.hue,105,0.18,0,0,face)}
             }
-            x=(x+vx*dt).clamped(38,stage.width-38)
+            x=(x+vx*dt).clamped(38,worldWidth-38)
         }
         let old=y
         let motion=platformMotion.step(dt,x:x,y:&y,vy:&vy,ledges:ledges,skip:hunter.dropFrom)
@@ -211,7 +218,7 @@ final class Battle {
         gait.advance(distance,Gait.heroStride*Gait.heroHeight,dt)
         airBlend=(airBlend+(grounded ? -1:1)*dt*12).clamped(0,1)
         dashBlend=(dashBlend+(dash>0 ? 1:-1)*dt*14).clamped(0,1)
-        let target=FieldCamera.left(at:x,velocity:vx,viewWidth:viewWidth,worldWidth:stage.width)
+        let target=FieldCamera.left(at:x,velocity:vx,viewWidth:viewWidth,worldWidth:worldWidth)
         cam=FieldCamera.follow(cam,target,dt)
         let vertical=(y-71+vy*0.065).clamped(0,Stage.ceiling-150)
         camY+=(vertical-camY)*(1-expDecay(10*dt))
@@ -225,6 +232,7 @@ final class Battle {
     // positions never refreshes a spell or consumes a passive.
     func use(_ key:Int) {activate(key+1)}
     func cast(_ code:Int) {
+        guard camp==nil else {return}
         if code==Skill.teleport {teleport();return}
         guard screen == .field,(0..<12).contains(code),p.mastery.ranks[code]>0,
               Skill.active(code),cooldowns[code]<=0 else {return}
@@ -533,7 +541,8 @@ final class Battle {
         if cardDrops.requiresClose {return}
         attack-=dt
         if freeze>0 {freeze-=dt;return}
-        age+=dt;traveler.update(age)
+        age+=dt
+        if camp==nil {traveler.update(age)}
         if !defeats.isEmpty {defeats.removeAll{age-$0.began >= $0.duration}}
         // Cosmetic timing must never advance the combat / drop RNG.
         if age>=nextBlink {
@@ -547,7 +556,8 @@ final class Battle {
         effects.removeAll{$0.age >= $0.life}
         for i in invocations.indices {invocations[i].age+=dt}
         invocations.removeAll{$0.age >= $0.duration}
-        timers(dt);advanceSpawns(dt)
+        timers(dt)
+        if camp==nil {advanceSpawns(dt)}
         swing-=dt;window-=dt;dash-=dt;dodge-=dt
         inv=inv<=dt+1e-9 ? 0:inv-dt
         blink=blink<=dt+1e-9 ? 0:blink-dt
@@ -559,6 +569,10 @@ final class Battle {
         }
         if hunter.enabled {hunt(dt)}
         move(dt)
+        if let city=camp {
+            city.tick(dt,age,Joint(x,y),p.reduced)
+            return
+        }
         collectGear()
 
         for i in queue.indices {queue[i].delay-=dt}

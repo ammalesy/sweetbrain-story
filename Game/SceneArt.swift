@@ -84,24 +84,29 @@ extension Game {
         let st=b.stage, c=p.hero.hue, now=b.age
         let shake = p.reduced ? 0:b.shake
         let scroll=b.cam+sin(now*120)*shake,base=145-b.camY+cos(now*85)*shake*0.66
-        sky(st,b.cam/max(1,st.width-w))
-        if b.burst>0 {fill(mid,300,w,h,0x100b39,(p.reduced ? 0.22:0.66)*sin(b.burst/0.68*Double.pi))}
-        let ground=Ink.art(st.path)
-        let trim=[0.15,0.13,0.11,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][st.theme]
-        let step=878.0
-        if base>0 {
-            fill(mid,(base-10)/2,w,base-10,0x171226)
-            let tile=Int(floor(scroll/step))
-            for i in tile...(tile+Int(ceil(w/step))) {
-                send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+44,188)
+        paint.showTown(b.camp?.zone)
+        if let city=b.camp {campTown(city,scroll,base)}
+        else {
+            sky(st,b.cam/max(1,st.width-w))
+            if b.burst>0 {fill(mid,300,w,h,0x100b39,(p.reduced ? 0.22:0.66)*sin(b.burst/0.68*Double.pi))}
+            let ground=Ink.art(st.path)
+            let trim=[0.15,0.13,0.11,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][st.theme]
+            let step=878.0
+            if base>0 {
+                fill(mid,(base-10)/2,w,base-10,0x171226)
+                let tile=Int(floor(scroll/step))
+                for i in tile...(tile+Int(ceil(w/step))) {
+                    send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+44,188)
+                }
             }
-        }
-        for l in b.ledges where base+l.y > -25 && base+l.y<682 && abs(l.x-scroll-mid)<mid+l.w {
-            send(ground,l.x-scroll,base+l.y-24+trim*48,l.w+4,48)
+            for l in b.ledges where base+l.y > -25 && base+l.y<682 && abs(l.x-scroll-mid)<mid+l.w {
+                send(ground,l.x-scroll,base+l.y-24+trim*48,l.w+4,48)
+            }
         }
         for gate in b.gates {
             let tx=gate.foot.x-scroll,ty=base+gate.foot.y+62,open=gate.to<=p.highest
-            let color=open ? (gate.to>st.id ? 0x5bf7ff:0xd39bff):0x7b83a8
+            let forward=b.camp==nil ? gate.to>st.id:gate.to==st.id
+            let color=open ? (forward ? 0x5bf7ff:0xd39bff):0x7b83a8
             light("haze",0x162247,tx,ty,119,0.94,0,1.34,false,false)
             light("ring",color,tx,ty,92,0.94,0,1.52)
             light("sigil",color,tx,ty,107,open ? 0.72:0.28,now*0.9)
@@ -112,7 +117,8 @@ extension Game {
                     light("star",color,tx+sin(t*9)*35,ty-58+139*t,18,0.9)
                 }
             } else {symbol("lock.fill",tx,ty,29)}
-            label("MAP "+gate.name,tx,ty+76,18,white,true)
+            let toCamp=b.camp==nil && Stage(gate.to).zone != st.zone
+            label(toCamp ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
         }
         for event in b.invocations where event.skill.wormhole {
             astralCollapse(event,event.target+Joint(-scroll,base),1)
@@ -164,8 +170,8 @@ extension Game {
                 label("Lv.\(f.level)  \(f.info.name)",px,ty+6,16,white,true,156)
             }
         }
-        traveler(scroll,base)
-        groundGear(scroll,base)
+        if let city=b.camp {campPeople(city,scroll,base)}
+        else {traveler(scroll,base);groundGear(scroll,base)}
         let px=b.x-scroll,py=b.y+base
         light("haze",0x210a26,px,base+(b.grounded ? b.y:0),130,0.7,0,0.21,false,false)
         if b.inv>0 && b.age>1 && b.blink<=0 { light("ring",c,px,py+54,141,0.7) }
@@ -177,12 +183,12 @@ extension Game {
             let start=cast.skill.buff ? Joint(px,py+54):cast.origin+shift
             invocation(cast,start,cast.target+shift)
         }
-        if p.veiled {
+        if b.camp==nil && p.veiled {
             light("ring",0x66e9ff,px,py+4,134,0.92,0,0.29)
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
         avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
-        if !b.concealed,!p.veiled {
+        if b.camp != nil || (!b.concealed && !p.veiled) {
             let name=p.displayName
             let width=min(184,Double(paint.fetch(.label(name,16,white,true)).width)*0.5+20)
             // Both plates follow the feet, even beneath the HUD controls.

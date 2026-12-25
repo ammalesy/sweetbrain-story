@@ -70,7 +70,7 @@ extension Game {
         for n in 0...2 {art("skill\(selected*12+n)",mid-399+Double(n)*70,96,61)}
         label(hero.trait,mid-33,110,21,white,false,353)
         label(Skill.classes[selected][profiles[selected]?.classIndex ?? 0],mid-33,79,17,accent,false,348)
-        let text=profiles[selected].map{"เล่นต่อ  •  แมป \($0.stage)"} ?? "เริ่มผจญภัย  ›"
+        let text=profiles[selected].map{$0.campVisit==nil ? "เล่นต่อ  •  แมป \($0.stage)":tr("camp.name.\(Stage($0.stage).zone)")} ?? "เริ่มผจญภัย  ›"
         pill(.start,text,mid+326,96,253,true,true,74)
     }
     func hud() {
@@ -87,11 +87,12 @@ extension Game {
         if p.points>0 {box(x-129,502,35,32,15,0xffe673,0xffa22f);label("+",x-129,502,25,navy)}
         let boss=b.enemies.first{$0.boss}
         box(mid,552,294,71,20,0x222e50,0x111a37,0x9ba6c4,0.92)
-        label(String(format:"%02d",st.id)+"   \(st.name)",mid,565,20,gold,false,273)
+        let heading=b.camp==nil ? String(format:"%02d",st.id)+"   \(st.name)":tr("camp.name.\(st.zone)")
+        label(heading,mid,565,20,gold,false,273)
         let progress=b.regularKills>=st.goal && st.boss != nil && !b.bossSlain ? "กำจัดบอสเพื่อเปิดวาร์ป":"กำจัด \(min(st.goal,b.regularKills)) / \(st.goal)"
         let destination=b.gates.first{$0.to>st.id}
         let hint=destination.map{($0.foot.x>b.x ? "→":"←")+($0.foot.y>0 ? " ด้านบน":" พื้นล่าง")} ?? ""
-        let mission=b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress
+        let mission=b.camp != nil ? tr("camp.route",st.id):b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress
         #if DEBUG
         if p.debugRates != nil {
             label("TEST  •  "+mission,mid,538,16,gold,false,266)
@@ -101,7 +102,16 @@ extension Game {
         #endif
         button(.menu(.atlas),mid,552,290,69)
         if let gate=b.nearGate {
-            pill(.warp,gate.to<=p.highest ? "วาร์ป  •  "+gate.name:"วาร์ปยังล็อก",mid,bottom+84,192,true,gate.to<=p.highest,49)
+            let locked=gate.to>p.highest
+            let title:String
+            if locked {title="วาร์ปยังล็อก"}
+            else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}
+            else if Stage(gate.to).zone != st.zone {title=tr("camp.visit")}
+            else {title="วาร์ป  •  "+gate.name}
+            if b.camp==nil {pill(.warp,title,mid,bottom+84,204,true,!locked,49)}
+            else {pill(.warp,title,inset+102,451,204,true,true,47)}
+        } else if b.camp != nil {
+            pill(.departCamp,tr("camp.enter",st.id),inset+102,451,204,true,true,47)
         }
         let nearBoss=boss.map{abs($0.x-b.x)<=900 || b.bossInView($0)} ?? false
         if let f=boss,nearBoss {
@@ -124,33 +134,38 @@ extension Game {
         if p.mastery.points>0 {label("+\(p.mastery.points)",right-58,453,17,gold,true)}
         orb(.menu(.shop),"cart.fill",right-104,474,58,gold)
         orb(.menu(.bestiary),"book.fill",right-174,474,58,gold)
-        let auto=b.hunter.enabled
-        let autoWidth=(right-mid-426).clamped(88,117)
-        let axAuto=right-215-autoWidth/2
-        box(axAuto,474,autoWidth,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
-        symbol(auto ? "pause.fill":"play.fill",axAuto-autoWidth*0.28,474,16,auto ? navy:0x83ffe1)
-        label("AUTO",axAuto+12,474,18,auto ? navy:white,false,autoWidth-33)
-        button(.toggleHunt,axAuto,474,autoWidth,57)
-        buffStrip()
+        if b.camp==nil {
+            let auto=b.hunter.enabled
+            let autoWidth=(right-mid-426).clamped(88,117)
+            let axAuto=right-215-autoWidth/2
+            box(axAuto,474,autoWidth,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
+            symbol(auto ? "pause.fill":"play.fill",axAuto-autoWidth*0.28,474,16,auto ? navy:0x83ffe1)
+            label("AUTO",axAuto+12,474,18,auto ? navy:white,false,autoWidth-33)
+            button(.toggleHunt,axAuto,474,autoWidth,57)
+            buffStrip()
+        }
         duelShortcut(inset+54,339)
         if !nearBoss {
-            let mapX=mid-125.0
+            let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
             box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)
             for ledge in b.ledges {
-                let lx=mapX+ledge.x/st.width*250
-                fill(lx,468+ledge.y/Stage.ceiling*37,ledge.w/st.width*250,1.3,0x91accb,0.77)
+                let lx=mapX+ledge.x/worldWidth*250
+                fill(lx,468+ledge.y/ceiling*37,ledge.w/worldWidth*250,1.3,0x91accb,0.77)
             }
             fill(mid,467,252,1.4,0x9cb7d1)
             for gate in b.gates {
-                symbol("diamond.fill",mapX+gate.foot.x/st.width*250,471+gate.foot.y/Stage.ceiling*37,10,gate.to>st.id ? 0x79f6ff:0xdba9ff)
+                symbol("diamond.fill",mapX+gate.foot.x/worldWidth*250,471+gate.foot.y/ceiling*37,10,(b.camp==nil ? gate.to>st.id:gate.to==st.id) ? 0x79f6ff:0xdba9ff)
             }
             if let f=boss {
-                symbol("crown.fill",mapX+f.x/st.width*250,477+f.y/Stage.ceiling*37,20,0xff768b)
+                symbol("crown.fill",mapX+f.x/worldWidth*250,477+f.y/ceiling*37,20,0xff768b)
             }
-            let npc=b.traveler.foot
-            symbol("bubble.left.fill",mapX+npc.x/st.width*250,475+npc.y/Stage.ceiling*37,14,0x87ffac)
-            symbol("circle.fill",mapX+b.x/st.width*250,471+b.y/Stage.ceiling*37,10,gold)
+            let residents=b.camp?.people.map(\.foot) ?? [b.traveler.foot]
+            for npc in residents {
+                symbol("bubble.left.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,b.camp==nil ? 14:10,0x87ffac)
+            }
+            symbol("circle.fill",mapX+b.x/worldWidth*250,471+b.y/ceiling*37,10,gold)
         }
+        if let city=b.camp {campDialogue(city)}
         combatPad()
         bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
@@ -162,6 +177,11 @@ extension Game {
         }
         if b.messageTime>0 {
             label(b.message,mid,bottom+27,18,gold,true,401)
+        } else if let city=b.camp {
+            if b.age<8 && city.speaking==nil {
+                box(mid,bottom+26,330,34,15,0x303856,0x141833,0x848ba4,0.94)
+                label(tr("camp.help"),mid,bottom+26,16,white,false,311)
+            }
         } else if p.bag.count==Profile.bagLimit && !p.piles.isEmpty {
             label(tr("bag.groundLoot"),mid,bottom+27,18,gold,true,420)
         } else if st.id==1 && b.age<8 {
@@ -190,8 +210,10 @@ extension Game {
         let low=bottom+68
         orb(.walk(-1),"chevron.left",inset+46,low,94,white,0.74)
         orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
-        quickPotion(0,inset+46,low+102,locked:fighter != nil)
-        quickPotion(1,inset+155,low+102,locked:fighter != nil)
+        if fighter != nil || b.camp==nil {
+            quickPotion(0,inset+46,low+102,locked:fighter != nil)
+            quickPotion(1,inset+155,low+102,locked:fighter != nil)
+        }
         let canDescend=fighter?.canDescend ?? b.canDescend
         orb(.down,"arrow.down",right-141,low+134,86,canDescend ? 0xbcfaff:0x7f91b3,canDescend ? 0.86:0.42)
         orb(.jump,"arrow.up",right-42,low+134,86)
@@ -199,6 +221,13 @@ extension Game {
         let dodge=fighter?.dodge ?? b.dodge
         if dodge>0 {label(String(format:"%.1f",dodge),right-190,low,23,white,true)}
         let ax=right-69
+        if fighter==nil,let city=b.camp {
+            let person=city.nearby(b.x,b.y)
+            if person != nil {light("haze",city.tint,ax,low,147,0.64)}
+            orb(.speak(person ?? -1),"bubble.left.fill",ax,low,103,person==nil ? pale:city.tint,person==nil ? 0.43:0.93,enabled:person != nil)
+            label(tr("camp.talk"),ax,low-30,16,white,true,76)
+            return
+        }
         let keys:[(Double,Double,Double)]=[
             (ax,low,123),(right-288,low+51,85),(right-238,low+146,85),
             (right-159,low+237,87),(right-58,low+237,87)]

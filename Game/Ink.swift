@@ -18,7 +18,7 @@ enum FaceExpression:Hashable {case rest,jump,pain}
 enum Ink:Hashable {
     case focus(Int,Int)
     case art(String),head(Appearance),forged(String,Int,Bool,Bool)
-    indirect case radiance(Ink,Int)
+    indirect case radiance(Ink,WeaponGlow)
     case trim(String,Int,Int)
     case cardFrame(Int)
     case bossFace(Int,FaceLayer)
@@ -47,8 +47,17 @@ final class Paint {
     // The field and atlas may show different districts simultaneously.
     // Keep those two backdrops plus the previous one for quick travel.
     private var scenery=[Ink]()
+    private var town=[Ink]()
+    private var townZone:Int?
+    // Only the current camp needs its building and decoration textures.
+    func showTown(_ zone:Int?) {
+        guard townZone != zone else {return}
+        for key in town {cache[key]=nil;evicted?(key)}
+        town.removeAll(keepingCapacity:true)
+        townZone=zone
+    }
     var evicted:((Ink)->Void)?
-    func purge() {cache.removeAll();labels.removeAll();scenery.removeAll();cursor=0}
+    func purge() {town.removeAll();cache.removeAll();labels.removeAll();scenery.removeAll();cursor=0}
     var root:URL
     init(_ url:URL) {root=url}
     func fetch(_ ink:Ink)->CGImage {
@@ -63,6 +72,7 @@ final class Paint {
             }
         }
         if let i=cache[ink] {return i}
+        if case .art(let name)=ink,name.hasPrefix("camp") {town.append(ink)}
         let i=build(ink)
         if case .label=ink {
             if labels.count<320 {labels.append(ink)}
@@ -120,7 +130,7 @@ final class Paint {
                 g.draw(scene,in:CGRect(x:257,y:0,width:639,height:213))
                 g.drawLinearGradient(gradient(rgb(0x092240),rgb(0x092240,0)),start:CGPoint(x:258,y:0),end:CGPoint(x:543,y:0),options:[.drawsBeforeStartLocation])
             }
-        case .radiance(let sprite,let tint):return radiance(sprite,tint)
+        case .radiance(let sprite,let level):return radiance(sprite,level)
         case .trim(let name,let j,let k):return trim(name,j,k)
         case .cardFrame(let zone):return CardMetal.realms[zone].frame(zone==5)
         case let .bossFace(id,layer):return faceLayer(id,layer)
@@ -325,6 +335,22 @@ let icon=image.flatMap { src in
                             g.strokePath()
                         }
                     }
+                } else if type=="glint" {
+                    // Let overlapping falloffs form a ribbon of gold. Keep the
+                    // bright part confined to the fine diagonal rays.
+                    g.drawRadialGradient(gradient(rgb(c,0.22),rgb(c,0)),startCenter:mid,startRadius:19,endCenter:mid,endRadius:126,options:[.drawsBeforeStartLocation])
+                    g.drawRadialGradient(gradient(rgb(0xfff9d1,0.13),rgb(0xffe58b,0)),startCenter:mid,startRadius:4,endCenter:mid,endRadius:75,options:[.drawsBeforeStartLocation])
+                    g.translateBy(x:128,y:128)
+                    for i in 0..<8 {
+                        let length=i%2==0 ? 47.0:114.0
+                        g.setFillColor(rgb(i%2==0 ? 0xffeb98:0xfffdeb))
+                        g.move(to:CGPoint(x:-6,y:0))
+                        g.addLine(to:CGPoint(x:0,y:length))
+                        g.addLine(to:CGPoint(x:6,y:0))
+                        g.closePath();g.fillPath()
+                        g.rotate(by:pi/4)
+                    }
+                    g.setFillColor(rgb(0xffffff));g.fillEllipse(in:rect(0,0,14,14))
                 } else if type=="haze" {
                     g.drawRadialGradient(gradient(rgb(c,0.98),rgb(c,0)),startCenter:mid,startRadius:0,endCenter:mid,endRadius:128,options:[])
                 } else if type=="ring" || type=="sigil" {

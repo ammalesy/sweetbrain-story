@@ -24,6 +24,7 @@ extension Battle {
         buffer=0
     }
     func toggleHunt() {
+        guard camp==nil else {return}
         if hunter.enabled {stopHunt()}
         else {hunter=Hunter(enabled:true)}
     }

@@ -8,10 +8,14 @@ enum WalkPrize:Int,CaseIterable {
     var storable:Bool {self != .gold && self != .diamond}
     var amount:Int {[10000,10000,1,10000,10,1][rawValue]}
     var nameKey:String {["walk.exp","walk.job","walk.box","walk.gold","walk.gem","walk.gearBox"][rawValue]}
+    // Use the same boss levels as the bestiary, including when a Lv.100 hero opens the box.
+    private static let gearBosses=(25...28).map { (id:$0,level:MonsterCard(id:$0).minimum) }
+    static let gearBossLevels=gearBosses.map{String($0.level)}.joined(separator:" / ")
     static func gear(level:Int,draw:(Int)->Int)->Gear {
-        let roll=draw(100)
-        return Gear.loot(level:level,slot:draw(Gear.slots.count),starred:roll<92 || roll>=97,
-                         bossID:roll>=92 ? 25+draw(4):nil,draw:draw)
+        let roll=draw(100),slot=draw(Gear.slots.count)
+        let boss=roll>=92 ? gearBosses[draw(gearBosses.count)]:nil
+        return Gear.loot(level:boss?.level ?? level,slot:slot,starred:roll<92 || roll>=97,
+                         bossID:boss?.id,draw:draw)
     }
     static let denominator=2_000
     static func card(_ roll:Int,_ pick:(Int)->Int)->Int {

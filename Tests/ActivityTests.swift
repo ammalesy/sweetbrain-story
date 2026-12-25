@@ -117,24 +117,52 @@ import ImageIO
         p.level=57
         p.autoOptions=AutoOptions(dropSale:DropSale(scope:.always,filter:GearFilter(mode:2)))
         p.bag=(0..<Profile.bagLimit).map{_ in Gear(slot:3,level:5,rarity:0)}
+        // Already-awarded boss gear from pre-55 boxes keeps its original rolls.
+        let existing=Gear.loot(level:100,slot:0,starred:true,bossID:28){$0-1}
+        p.bag[0]=existing
         precondition(p.useReward(.gearBox,draw:{_ in fatalError()})==nil && p.walkBag.count(.gearBox)==1)
         p.bag.removeLast()
         guard case .gear(let item)=p.useReward(.gearBox,draw:{$0-1}) else {fatalError()}
-        precondition(item.level==50 && item.bossID==28 && item.starred && item.slot==5 && p.bag.first==item)
-        precondition(item.atk==90 && item.hp==337.5 && item.crit==3.75)
+        precondition(item.level==80 && item.bossID==28 && item.starred && item.slot==5 && p.bag.first==item)
+        precondition(item.atk==135 && item.hp==506.25 && item.crit==5)
         precondition(p.valid && p.bag.count==150 && p.walkBag.count(.gearBox)==0 && p.coins==0)
+        let restored=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(p))
+        precondition(restored.valid && restored.bag[0]==item && restored.bag[1]==existing)
         var draws=[97,0,1,0,8]
         let blade=WalkPrize.gear(level:40){_ in draws.removeFirst()}
         precondition(draws.isEmpty && blade.slot==0 && blade.bossID==26 && blade.starred && blade.allAP==10)
-        var tally=[0,0,0],slots=Set<Int>(),bosses=Set<Int>()
-        for roll in 0..<100 {
-            let g=WalkPrize.gear(level:100){$0==100 ? roll:roll%$0}
-            if let id=g.bossID {bosses.insert(id);tally[g.starred ? 2:1]+=1}
-            else {precondition(g.starred);tally[0]+=1}
-            slots.insert(g.slot)
+        let tiers=[20,40,60,80]
+        for level in 1...100 {
+            var tally=[0,0,0],slots=Set<Int>(),bosses=Set<Int>()
+            for roll in 0..<100 {
+                let g=WalkPrize.gear(level:level){$0==100 ? roll:roll%$0}
+                if let id=g.bossID {
+                    precondition(g.level==tiers[id-25])
+                    bosses.insert(id);tally[g.starred ? 2:1]+=1
+                } else {
+                    precondition(g.starred && g.level==Gear.equipmentLevel(level))
+                    tally[0]+=1
+                }
+                slots.insert(g.slot)
+            }
+            precondition(tally==[92,5,3] && slots==Set(0...5) && bosses==Set(25...28))
         }
-        precondition(tally==[92,5,3] && slots==Set(0...5) && bosses==Set(25...28))
-        print("PASS legacy step grants, gear box persistence, protected full bag, 92/5/3 outcomes, 6 slots and 4 bosses")
+        // Both ends of each stat range must match a real drop from that boss.
+        for (index,tier) in tiers.enumerated() {
+            for slot in Gear.slots.indices {
+                for star in [false,true] {
+                    for high in [false,true] {
+                        func pick(_ n:Int)->Int {high ? n-1:0}
+                        var rolls=[star ? 97:92,slot,index]
+                        let box=WalkPrize.gear(level:100){n in rolls.isEmpty ? pick(n):rolls.removeFirst()}
+                        let drop=Gear.drop(level:tier,bossID:25+index,roll:star ? 0:25,slot:slot,draw:pick)!
+                        precondition(box.level==tier && box.bossID==drop.bossID && box.starred==star && box.slot==slot)
+                        precondition(box.bonuses==drop.bonuses && box.allAP==drop.allAP)
+                    }
+                }
+            }
+        }
+        print("PASS legacy grants, full bag, all 100 player levels, 92/5/3 odds, boss levels 20/40/60/80 and stat ranges for all 6 slots")
     }
     static func menus() {
         let key="EventTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
@@ -224,7 +252,8 @@ import ImageIO
         for n in 0..<12 {b.p.stones.add(4,option:Affix(n%4,15-n/4))}
         b.p.stones.add(73)
         tap(.menu(.bag));tap(.category(true));snapshot(game,"EventBag")
-        tap(.activity(.select(.gearBox)));tap(.activity(.confirm(.gearBox)))
+        tap(.activity(.select(.gearBox)));bounds();snapshot(game,"GearOpen")
+        tap(.activity(.confirm(.gearBox)))
         game.act(.activity(.confirm(.gearBox)))
         precondition(game.walking.resultGear==b.p.bag.first && b.p.bag.count==1 && b.p.walkBag.count(.gearBox)==0)
         bounds();snapshot(game,"GearWon");tap(.activity(.cancel))
@@ -253,6 +282,7 @@ import ImageIO
         precondition(game.p.coins==10000 && game.p.walkBag.count(.box)==1 && game.p.walkBag.diamonds==10)
         game.language = .en;game.words=game.language.resources(game.paint.root)
         tap(.menu(.events));game.b.tick(0.8);snapshot(game,"EventsEN")
+        tap(.activity(.select(.gearBox)));bounds();snapshot(game,"GearOfferEN");tap(.activity(.cancel))
         #if DEBUG
         saves.beginTrial(game.p);game.play(1);tap(.menu(.events))
         tap(.activity(.select(.gold)));game.act(.activity(.confirm(.gold)))

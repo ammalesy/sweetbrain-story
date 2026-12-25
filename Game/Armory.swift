@@ -1,10 +1,17 @@
 import Foundation
 import CoreGraphics
 
+enum WeaponGlow:Hashable {
+    case standard,full
+    static let gold=0xffbd38
+    var sizeScale:Double {self == .full ? 1:0.5}
+    var intensity:Double {self == .full ? 1:0.7}
+}
+
 extension Gear {
-    var glowColor:Int? {
+    var weaponGlow:WeaponGlow? {
         guard slot==0,plus>=15 else {return nil}
-        return plus>=20 ? 0xff142f:0xffb000
+        return plus>=20 ? .full:.standard
     }
 
     func texture(_ art:String,_ bow:Int?=nil)->Ink {
@@ -109,13 +116,17 @@ extension Paint {
         }
     }
 
-    // Cache two soft shadows and a narrow edge around the real sprite alpha.
-    func radiance(_ source:Ink,_ tint:Int)->CGImage {
+    // Cache the glow at the weapon's native resolution. Only the light
+    // spreads at +20, so the grip and the silhouette stay registered.
+    func radiance(_ source:Ink,_ glow:WeaponGlow)->CGImage {
         let im=fetch(source),w=Double(im.width),h=Double(im.height)
-        let margin=ceil(h*0.16)
+        let radius=h*0.27*glow.sizeScale
+        let margin=ceil(radius*1.35)
         return canvas(w+2*margin,h+2*margin,1) {g,b in
-            for blur in [0.12,0.066,0.026] {
-                g.setShadow(offset:.zero,blur:h*blur,color:rgb(tint))
+            let stops=[(1.0,0xff9824),(0.78,WeaponGlow.gold),(0.52,0xffd359),
+                       (0.34,0xffe890),(0.20,0xfff2af),(0.10,0xfffceb)]
+            for (width,tint) in stops {
+                g.setShadow(offset:.zero,blur:radius*width,color:rgb(tint))
                 g.draw(im,in:rect(b.midX,b.midY,w,h))
             }
             // Only the glow should remain behind translucent or hidden heroes.
@@ -174,12 +185,12 @@ extension Paint {
 }
 
 extension Game {
-    func glow(_ key:Ink,_ color:Int,_ x:Double,_ y:Double,_ width:Double,_ height:Double,
+    func glow(_ key:Ink,_ level:WeaponGlow,_ x:Double,_ y:Double,_ width:Double,_ height:Double,
               _ opacity:Double,_ turn:Double,_ flip:Bool) {
-        let halo=Ink.radiance(key,color),image=paint.fetch(key),rim=paint.fetch(halo)
-        let pulse=p.reduced ? 0.8:0.87+0.12*sin(b.clock*4)
+        let halo=Ink.radiance(key,level),image=paint.fetch(key),rim=paint.fetch(halo)
+        let pulse=p.reduced ? 0.90:0.94+0.06*sin((duel?.clock ?? b.clock)*3)
         send(halo,x,y,width*Double(rim.width)/Double(image.width),height*Double(rim.height)/Double(image.height),
-             pulse*opacity,turn,flip)
+             pulse*opacity*level.intensity,turn,flip)
     }
     func picture(_ g:Gear,_ x:Double,_ y:Double,_ size:Double,_ opacity:Double=1) {
         let blade=g.slot==0 && p.job==0
@@ -188,8 +199,8 @@ extension Game {
         let k=g.texture(name),im=paint.fetch(k)
         let height=size*(blade ? 1.13:0.93)
         let width=height*Double(im.width)/Double(im.height),angle=blade ? -0.73:0
-        if let color=g.glowColor {
-            glow(k,color,x,y,width,height,opacity,angle,false)
+        if let level=g.weaponGlow {
+            glow(k,level,x,y,width,height,opacity,angle,false)
         } else if g.royal || g.starred {light("haze",g.color,x,y,size*1.52,0.37*opacity)}
         send(k,x,y,width,height,opacity,angle)
     }

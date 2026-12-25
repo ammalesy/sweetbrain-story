@@ -22,7 +22,7 @@ import Network
             let wire=try! JSONEncoder().encode(DuelHero(equipped))
             var remote=try! JSONDecoder().decode(DuelHero.self,from:wire)
             let visual=remote.model.worn[0]
-            precondition(remote.valid && visual.bossID==28 && visual.starred && visual.glowColor==0xff142f)
+            precondition(remote.valid && visual.bossID==28 && visual.starred && visual.weaponGlow == .full)
             remote.weaponRank=21;precondition(!remote.valid)
             remote.weaponRank=nil;remote.weaponBoss=29;precondition(!remote.valid)
             for level in DuelDifficulty.allCases {

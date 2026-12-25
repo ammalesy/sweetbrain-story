@@ -38,7 +38,13 @@ extension Game {
             symbol("plus.magnifyingglass",x+49,282,23,white)
             button(.guide(.entry(id)),x,219,148,164)
         }
-        label(p.finished ? "ผ่านครบ 50 แมปแล้ว":"ปลดล็อกแล้ว \(p.highest) / 50 แมป",cx,91,19,pale)
-        pill(.travel,location<=p.highest ? "เดินทาง  ›":"ยังไม่ปลดล็อก",mid+221,90,335,true,location<=p.highest)
+        let open=location<=p.highest
+        if st.zone==b.stage.zone {
+            pill(.visitCamp,tr("camp.visit"),cx-108,90,194,false,open)
+        }
+        let offset=st.zone==b.stage.zone ? 102.0:0
+        label(p.finished ? "ผ่านครบ 50 แมปแล้ว":"ปลดล็อกแล้ว \(p.highest) / 50 แมป",cx+offset,91,18,pale,false,204)
+        let travel=st.zone==b.stage.zone ? "เดินทาง  ›":tr("camp.via",location)
+        pill(.travel,open ? travel:"ยังไม่ปลดล็อก",mid+221,90,335,true,open)
     }
 }

@@ -41,6 +41,7 @@ extension Battle {
         fx(.seal,px,floor+5,item.frameColor,86,0.5)
     }
     func collectGear() {
+        guard camp==nil else {return}
         if !pickups.isEmpty {pickups.removeAll{age-$0.start>=GearPickup.duration}}
         guard grounded,hp>0,p.bag.count<Profile.bagLimit,!p.piles.isEmpty else {return}
         var piles=p.piles
@@ -72,14 +73,8 @@ extension Battle {
     }
     func warp() {
         guard screen == .field,let gate=nearGate,gate.to<=p.highest else {return}
-        let from=stage.id
-        load(gate.to)
-        if let entry=gates.first(where:{$0.to==from}) {
-            x=entry.foot.x;y=entry.foot.y
-            face=x<stage.width/2 ? 1:-1
-            cam=(x-viewWidth/2).clamped(0,stage.width-viewWidth)
-            camY=max(0,y-70)
-        }
+        if camp != nil {leaveCamp(to:gate.to)}
+        else {travel(to:gate.to,viaGate:true)}
         fx(.columns,x,y+57,0x7bf5ff,253,0.63)
         play(.cast)
     }
@@ -181,7 +176,7 @@ extension Battle {
         }
     }
     func timers(_ dt:Double) {
-        cardTimers(dt)
+        if camp==nil {cardTimers(dt)}
         if p.job==0 && buffs[10]>0 {hp=min(p.maxHP,hp+min(dt,buffs[10])*p.maxHP*0.02)}
         if p.job==1 && buffs[3]>0 {mp=min(p.maxMP,mp+18.4*min(dt,buffs[3]))}
         for i in cooldowns.indices {

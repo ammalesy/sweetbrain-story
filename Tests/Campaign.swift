@@ -269,7 +269,12 @@ import Foundation
             }
             for gate in b.gates {
                 b.load(n);b.x=gate.foot.x;b.y=gate.foot.y;b.warp()
-                precondition(b.stage.id==gate.to && b.nearGate?.to==n)
+                if Stage(n).zone != Stage(gate.to).zone {
+                    precondition(b.camp != nil && b.enemies.isEmpty)
+                    let exit=b.gates.first{$0.to==gate.to}!
+                    b.x=exit.foot.x;b.y=exit.foot.y;b.warp()
+                }
+                precondition(b.camp==nil && b.stage.id==gate.to && b.nearGate?.to==n)
             }
         }
         print("All 50 maps, 98 portals, \(platforms) platforms, \(jumps) physics landings and respawns passed.")

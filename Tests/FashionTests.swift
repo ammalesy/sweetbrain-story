@@ -133,6 +133,49 @@ import ImageIO
         #endif
     }
     static func weaponArt(_ game:Game) {
+        // Compare actual light draws at the same instant and weapon pose.
+        func lightSample(_ rank:Int,_ reduced:Bool)->(alphas:[Double],diameters:[Double]) {
+            game.b.p.reduced=reduced
+            var hero=Profile(job:0)
+            hero.worn=[Gear(slot:0,level:80,rarity:0,upgrade:Upgrade(rank:rank))]
+            var alphas=[Double](),diameters=[Double]()
+            game.draw={ink,_,rect,_,alpha,_,_ in
+                switch ink {
+                case .radiance:alphas.append(alpha)
+                case .flare("glint",_):
+                    alphas.append(alpha)
+                    diameters.append(rect.width)
+                default:break
+                }
+            }
+            game.avatar(hero,500,180,140)
+            game.draw=nil
+            return (alphas,diameters)
+        }
+        for reduced in [false,true] {
+            let full=lightSample(20,reduced)
+            precondition(reduced ? full.alphas.count==1:full.alphas.count>1)
+            for rank in 15...19 {
+                let sample=lightSample(rank,reduced)
+                precondition(sample.alphas.count==full.alphas.count)
+                for (alpha,peak) in zip(sample.alphas,full.alphas) {
+                    precondition(abs(alpha-peak*0.7)<1e-9)
+                }
+                precondition(sample.diameters.map{$0*2}==full.diameters)
+            }
+        }
+        print("Ranks +15 through +19: 70% halo and glint intensity, 50% glint diameter, reduced effects passed")
+        game.b.p.reduced=false
+        capture(game,"GoldComparison") {
+            game.box(650,300,1300,600,0,0x1b143b,0x4c2646)
+            for (i,rank) in [14,15,20].enumerated() {
+                var hero=Profile(job:0)
+                hero.worn=[Gear(slot:0,level:80,rarity:0,upgrade:Upgrade(rank:rank))]
+                let x=Double(i)*434+132
+                game.avatar(hero,x,135,290)
+                game.label("+\(rank)",x+78,60,32,rank==14 ? game.white:game.gold)
+            }
+        }
         let ranks=[14,15,19,20]
         for job in 0..<4 {
             for boss in [nil,25,26,27,28] {
@@ -140,25 +183,57 @@ import ImageIO
                     var hero=Profile(job:job)
                     let gear=Gear(slot:0,level:80,rarity:0,star:boss != nil,bossID:boss,upgrade:Upgrade(rank:rank))
                     hero.worn=[gear]
-                    let color=rank<15 ? nil:rank==20 ? 0xff142f:0xffb000
-                    precondition(gear.glowColor==color)
+                    let glow:WeaponGlow?=rank<15 ? nil:rank==20 ? .full:.standard
+                    precondition(gear.weaponGlow==glow)
                     for sign in [-1.0,1] {
-                        var halos=[Int]()
-                        game.draw={ink,_,_,_,_,_,_ in if case .radiance(_,let tint)=ink {halos.append(tint)}}
-                        game.avatar(hero,500,180,140,sign,1,HeroMotion(attack:0.4))
+                        var halos=[WeaponGlow]()
+                        var sparks=0,previous:CGRect?,pendingWeapon:Ink?
+                        game.draw={ink,_,frame,_,_,_,_ in
+                            if case .radiance(let source,let tier)=ink {
+                                precondition(pendingWeapon==nil)
+                                pendingWeapon=source
+                                halos.append(tier)
+                                previous=nil // Each dagger has its own path.
+                            } else if case .flare("glint",let color)=ink {
+                                precondition(pendingWeapon != nil,"Glint drawn over the weapon")
+                                precondition(color==0xffbd38)
+                                if let last=previous {
+                                    let gap=hypot(frame.midX-last.midX,frame.midY-last.midY)
+                                    // Each falloff reaches 126 of 256 texture units.
+                                    precondition(gap<(frame.width+last.width)*126/256,
+                                                 "Separated glints for job \(job) +\(rank)")
+                                }
+                                previous=frame
+                                sparks+=1
+                            } else if ink==pendingWeapon {
+                                precondition(previous != nil,"Weapon drawn before its glints")
+                                pendingWeapon=nil
+                            }
+                        }
+                        let clock=game.b.clock
+                        for step in 0...8 {
+                            game.b.clock=clock+Double(step)*0.18
+                            halos.removeAll(keepingCapacity:true)
+                            sparks=0
+                            let motion=HeroMotion(attack:step==0 ? nil:Double(step)/8)
+                            game.avatar(hero,500,180,140,sign,1,motion)
+                            precondition(pendingWeapon==nil,"Missing weapon above glow")
+                            precondition(halos==(glow.map{Array(repeating:$0,count:job==3 ? 2:1)} ?? []))
+                            precondition(glow==nil ? sparks==0:sparks>=7*halos.count)
+                        }
+                        game.b.clock=clock
                         game.draw=nil
-                        precondition(halos==(color.map{Array(repeating:$0,count:job==3 ? 2:1)} ?? []))
                     }
                 }
             }
         }
-        precondition(Gear(slot:1,level:1,rarity:0,upgrade:Upgrade(rank:20)).glowColor==nil)
+        precondition(Gear(slot:1,level:1,rarity:0,upgrade:Upgrade(rank:20)).weaponGlow==nil)
         capture(game,"RoyalWeapons") {
             game.box(650,300,1300,600,0,0x42577b,0x141933)
             for row in 0..<3 {
-                let rank=[0,15,20][row],foot=Double(2-row)*194+19
+                let rank=[0,15,20][row],foot=Double(2-row)*191+28
                 game.fill(650,foot-2,1260,1,0x8499b9)
-                game.label("+\(rank)",47,foot+80,24,[0xffffff,0xffc44b,0xff5768][row])
+                game.label("+\(rank)",47,foot+80,24,[0xffffff,0xffc44b,0xffec9a][row])
                 for job in 0..<4 {
                     var hero=Profile(job:job)
                     let g=Gear(slot:0,level:80,rarity:0,star:true,bossID:25+job,upgrade:Upgrade(rank:rank))
@@ -170,7 +245,7 @@ import ImageIO
                 }
             }
         }
-        print("Four weapon silhouettes, mirrors, both dagger hands, all boss colours and +14/+15/+19/+20 glow thresholds passed")
+        print("Glints behind weapons through idle and attacks, four silhouettes, mirrors, both dagger hands, all boss colours and +14/+15/+19/+20 thresholds passed")
     }
     static func main() {
         autoSales()

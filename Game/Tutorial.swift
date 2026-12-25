@@ -46,6 +46,7 @@ extension Game {
     // Build routes from the actual character and their inventory. Navigation
     // only opens menus or previews. The player decides whether to spend items.
     func route(_ topic:Lesson)->[LessonStep] {
+        if b.camp != nil && (topic == .basics || topic == .potions) {return []}
         let bag=Action.menu(.bag)
         switch topic {
         case .basics:
@@ -104,7 +105,7 @@ extension Game {
         }
     }
     func offerLesson() {
-        guard lesson==nil,b.screen == .field,let record=p.lessons,!record.muted,
+        guard lesson==nil,b.camp==nil,b.screen == .field,let record=p.lessons,!record.muted,
               b.clock>=nextLessonAt,b.hp>0,b.cleared<=0,b.cardDrops.current==nil,
               b.freeze<=0,inspectID==nil,!skillPress.values.contains(where:{!$0.immediate}) else {return}
         nextLessonAt=b.clock+0.25
