@@ -25,6 +25,11 @@ struct Gear: Codable, Equatable, Identifiable {
     var upgrade:Upgrade?
     var starred:Bool {star==true}
     var royal:Bool {bossID != nil}
+    // Slot frames identify origin and star status, independently of legacy rarity and locks.
+    var frameColor:Int {
+        if royal {return starred ? 0xff4b60:0xffcd52}
+        return starred ? 0xbc7aff:0x9eb4d0
+    }
     static let slots=["อาวุธ","หมวก","เสื้อเกราะ","ถุงมือ","รองเท้า","แหวน"]
     static let sets=["Berry","Honey","Luna","Thorn","Brass","Ember","Frost","Crystal","Dusk","Astral"]
     static let tiers=["Common","Fine","Rare","Epic","Legend"]
@@ -121,6 +126,7 @@ struct Wardrobe: Codable, Equatable {
 }
 
 struct Profile: Codable {
+    static let bagLimit=150
     // A missing key decodes as nil in version 1 saves.
     private var wardrobe:Wardrobe?
     var looks:Wardrobe {
@@ -219,7 +225,7 @@ struct Profile: Codable {
     }
     @discardableResult mutating func keep(_ g:Gear) -> Int {
         bag.insert(g,at:0)
-        if bag.count<=60 {return 0}
+        if bag.count<=Self.bagLimit {return 0}
         // Never convert a player's upgrade investment to gold on overflow.
         guard let i=bag.indices.filter({!bag[$0].invested}).min(by:{bag[$0].score<bag[$1].score}) else {
             bag.removeFirst();return 0
@@ -237,7 +243,7 @@ struct Profile: Codable {
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
         Set((bag+worn).map(\.id)).count==bag.count+worn.count && Set(worn.map(\.slot)).count==worn.count && worn.allSatisfy{$0.level<=level} &&
-        bag.count<=60 && (stockStones?.valid ?? true) && (bag+worn).allSatisfy{$0.validUpgrade && (1...100).contains($0.level) && (0...4).contains($0.rarity) && (0...5).contains($0.slot) && (25...28).contains($0.bossID ?? 25)}
+        bag.count<=Self.bagLimit && (stockStones?.valid ?? true) && (bag+worn).allSatisfy{$0.validUpgrade && (1...100).contains($0.level) && (0...4).contains($0.rarity) && (0...5).contains($0.slot) && (25...28).contains($0.bossID ?? 25)}
     }
 }
 

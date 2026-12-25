@@ -79,7 +79,12 @@ extension Game {
                 else {w.mode = .targets;w.target=nil}
                 w.snapshot=nil
             }
-        case .page(let n):w.page=n.clamped(0,6)
+        case .page(let n):
+            let count:Int
+            if w.mode == .options {count=p.stones.available.count}
+            else if w.mode == .repair,let gear {count=p.donors(gear).count}
+            else {count=w.choices(p).count}
+            w.page=n.clamped(0,max(0,count-1)/12)
         case .pick(let key):
             guard w.mode == .options,let gear,gear.canInfuse,
                   p.stones.counts.indices.contains(key),p.stones.counts[key]>0 else {return}
@@ -194,7 +199,7 @@ extension Game {
         for (i,item) in items.dropFirst(start).prefix(12).enumerated() {
             let x=mid+Double(i%4)*222-333,y=405.0-Double(i/4)*112
             let selected=w.donors.contains(item.id),equipped=p.worn.contains{$0.id==item.id}
-            box(x,y,214,102,15,selected ? 0x2c715e:0x304168,0x0f1a32,selected ? 0x72fbd2:item.locked ? 0xff536a:0x4c6290)
+            box(x,y,214,102,15,selected ? 0x2c715e:0x304168,0x0f1a32,item.frameColor)
             gearCell(item,x-61,y,78,84)
             label(Gear.slots[item.slot],x+40,y+25,17,white,false,111)
             let sub=w.option != nil ? tr("forge.socketCount",item.socketCount):item.royal ? "BOSS":Gear.sets[item.set]
@@ -329,7 +334,7 @@ extension Game {
         buttons.removeAll()
         fill(mid,300,w,h,0x04091b,0.84)
         if chosenSlot != nil {wornDetails(item);return}
-        box(mid,300,934,526,26,0x304365,0x101834,item.color)
+        box(mid,300,934,526,26,0x304365,0x101834,item.frameColor)
         let able=item.level<=p.level
         let old=p.worn.first{$0.slot==item.slot}
         label(tr("forge.compare"),mid-308,524,25,gold,false,231)
@@ -345,7 +350,7 @@ extension Game {
     // Worn slots open a single inspector. Only bag items offer swap comparisons.
     private func wornDetails(_ g:Gear) {
         let accent=g.locked ? 0xff7187:g.color
-        box(mid,300,756,488,27,0x314667,0x0f1731,accent)
+        box(mid,300,756,488,27,0x314667,0x0f1731,g.frameColor)
         box(mid,300,742,474,22,0x243458,0x101832,0x526487)
         label(tr("forge.worn"),mid-260,495,21,0x86f4cc,false,180)
         label(g.name+g.rankSuffix,mid+47,495,25,accent,false,406)
@@ -373,7 +378,7 @@ extension Game {
         let stars=g.starLabels
         if !stars.isEmpty {box(x,186,392,38,11,0x513e3c,0x312234,0xa88952)}
         label(stars.isEmpty ? tr(g.starred ? "forge.star":"forge.growth"):stars.joined(separator:"   •   "),x,186,17,stars.isEmpty ? pale:gold,false,371)
-        pill(.equip,tr("forge.remove"),mid-165,113,308,false,p.bag.count<60)
+        pill(.equip,tr("forge.remove"),mid-165,113,308,false,p.bag.count<Profile.bagLimit)
         pill(.smith(.open(g.id)),tr(g.locked ? "forge.repair":"forge.title"),mid+165,113,308,true)
     }
     private func socketRow(_ g:Gear,_ x:Double,_ y:Double) {
@@ -399,7 +404,7 @@ extension Game {
         label(extra,x+a/2,y,size,0x79ffcc)
     }
     private func comparePane(_ gear:Gear?,_ x:Double,_ heading:String,_ other:Gear?) {
-        let edge=gear?.locked==true ? 0xff637b:gear?.color ?? 0x54719a
+        let edge=gear?.frameColor ?? 0x54719a
         box(x,313,428,353,21,0x23365b,0x101a33,edge)
         label(heading,x,463,19,pale)
         guard let g=gear else {

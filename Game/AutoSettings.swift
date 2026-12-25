@@ -1,20 +1,31 @@
 import Foundation
 
+struct DropSale:Codable,Equatable {
+    enum Scope:Int,Codable,CaseIterable {case off,hunting,always}
+    var scope=Scope.off
+    var filter=GearFilter()
+    func sells(_ gear:Gear,hunting:Bool)->Bool {
+        (scope == .always || (scope == .hunting && hunting)) && filter.matches(gear)
+    }
+}
+
 struct AutoOptions:Codable,Equatable {
     var hp=50,mp=50
     var walk=true,skills=true
-    var valid:Bool {(0...100).contains(hp) && (0...100).contains(mp)}
+    var dropSale:DropSale?
+    var valid:Bool {(0...100).contains(hp) && (0...100).contains(mp) && (dropSale?.filter.valid ?? true)}
 }
 
 enum AutoCommand:Equatable {
     case open,adjust(Int,Int),walk,skills,reset,apply
+    case sales,scope(DropSale.Scope),criteria(SaleAction)
 }
 
 extension Game {
     func editAuto(_ command:AutoCommand) {
         guard b.screen == .pause else {return}
         if command == .open {
-            autoDraft=p.autoOptions;clear();b.play(.tap);return
+            editingSales=false;autoDraft=p.autoOptions;clear();b.play(.tap);return
         }
         guard var next=autoDraft else {return}
         switch command {
@@ -25,6 +36,13 @@ extension Game {
             if row==1 {next.mp=(next.mp+by).clamped(0,100)}
         case .walk:next.walk.toggle()
         case .skills:next.skills.toggle()
+        case .sales:editingSales.toggle()
+        case .scope(let scope):
+            var rule=next.dropSale ?? DropSale()
+            rule.scope=scope;next.dropSale=rule
+        case .criteria(let change):
+            var rule=next.dropSale ?? DropSale()
+            rule.filter.change(change);next.dropSale=rule
         case .reset:next=AutoOptions()
         case .apply:
             b.configureAuto(next);saves.write(p)
@@ -34,7 +52,34 @@ extension Game {
     }
 
     func autoMenu(_ options:AutoOptions) {
-        frame(tr("auto.title"),p.displayName+"   •   "+tr("auto.hint"))
+        let rule=options.dropSale ?? DropSale()
+        frame(tr("auto.title"),"")
+        let on=rule.scope != .off
+        pill(.autoConfig(.sales),tr(editingSales ? "auto.controls":"auto.sales")+(editingSales ? "":"  •  "+tr(on ? "auto.on":"auto.off")),mid+231,519,282,on && !editingSales,true,48)
+        label(tr(editingSales ? "auto.sales":"auto.hint"),mid-86,518,17,pale,false,312)
+        if editingSales {saleOptions(rule)} else {huntOptions(options)}
+        pill(.autoConfig(.reset),tr("auto.reset"),mid-292,89,240,false,true,50)
+        pill(.resume,tr("auto.cancel"),mid,89,224,false,true,50)
+        pill(.autoConfig(.apply),tr("auto.save"),mid+292,89,240,true,true,50)
+    }
+    private func saleOptions(_ rule:DropSale) {
+        func choice(_ i:Int)->String {tr(["auto.noStar","sell.star","sell.all"][i])}
+        for scope in DropSale.Scope.allCases {
+            let i=scope.rawValue,x=mid+Double(i-1)*296
+            pill(.autoConfig(.scope(scope)),tr(["auto.off","auto.hunting","auto.always"][i]),x,423,279,scope==rule.scope,true,51)
+        }
+        levelRange(rule.filter,342){.autoConfig(.criteria($0))}
+        for i in 0...2 {
+            let x=mid+Double(i-1)*296
+            pill(.autoConfig(.criteria(.filter(i))),(i==1 ? "★  ":"")+choice(i),x,261,279,i==rule.filter.mode,true,51)
+        }
+        let on=rule.scope != .off
+        box(mid,180,868,81,17,0x253858,0x111932,on ? 0xf6c871:0x576991)
+        let summary=on ? tr("auto.saleRule",rule.filter.low,rule.filter.high,choice(rule.filter.mode)):tr("auto.saleOff")
+        label(summary,mid,196,20,on ? gold:white,false,831)
+        label(tr("auto.saleHint"),mid,163,17,pale,false,830)
+    }
+    private func huntOptions(_ options:AutoOptions) {
         for i in 0...1 {
             let y=411.0-Double(i)*106,hp=i==0
             let value=hp ? options.hp:options.mp
@@ -63,8 +108,5 @@ extension Game {
             label(tr(on ? "auto.on":"auto.off"),x+132-sign*17,192,17,on ? navy:white,false,65)
             button(.autoConfig(command),x,192,425,91)
         }
-        pill(.autoConfig(.reset),tr("auto.reset"),mid-292,89,240,false,true,50)
-        pill(.resume,tr("auto.cancel"),mid,89,224,false,true,50)
-        pill(.autoConfig(.apply),tr("auto.save"),mid+292,89,240,true,true,50)
     }
 }

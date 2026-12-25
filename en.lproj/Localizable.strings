@@ -538,3 +538,21 @@
 "arena.stay" = "Keep fighting";
 "arena.exit" = "Leave";
 "arena.you" = "You";
+
+"auto.controls" = "Hunt settings";
+"auto.sales" = "Auto-sell";
+"auto.noStar" = "Unstarred";
+"auto.hunting" = "During AUTO only";
+"auto.always" = "All new drops";
+"auto.saleRule" = "Sell Lv. %d–%d drops  •  %@  •  Includes boss gear";
+"auto.saleOff" = "Auto-sell is off";
+"auto.saleHint" = "Applies to new drops only. A full bag still sells the lowest-scoring eligible item.";
+"walk.gearBox" = "Random gear box";
+"walk.shortGear" = "Gear box";
+"walk.gearOdds" = "Monster ★ 92%   •   Unstarred boss 5%   •   Boss ★ 3%";
+"walk.gearBag" = "Open in Bag → Items for gear at your level when opened.";
+"walk.gearLevel" = "Get one Lv. %d item. Gear from boxes is always kept.";
+"walk.gearFull" = "Equipment bag full. Free one slot before opening.";
+"walk.gearWon" = "New equipment";
+"walk.gearStored" = "Added to equipment bag  •  %d/%d slots";
+"walk.done" = "OK";

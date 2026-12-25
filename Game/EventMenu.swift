@@ -7,7 +7,7 @@ enum EventAction:Equatable {
     case sync,select(WalkPrize),confirm(WalkPrize),cancel
 }
 extension Walking {
-    func resetPanel() {notice=nil;prompt=nil;resultCard=nil}
+    func resetPanel() {notice=nil;prompt=nil;resultCard=nil;resultGear=nil}
 }
 
 extension Game {
@@ -39,7 +39,7 @@ extension Game {
     func eventAction(_ command:EventAction) {
         let store=b.screen == .events
         guard store || (b.screen == .bag && consumables && workshop==nil && !detailOpen) else {return}
-        guard walking.resultCard==nil else {return}
+        guard walking.resultCard==nil,walking.resultGear==nil || command == .cancel else {return}
         defer {clear();buttons.removeAll(keepingCapacity:true)}
         switch command {
         #if DEBUG
@@ -84,6 +84,8 @@ extension Game {
                     b.play(old==new ? .loot:.up)
                 case .card(let id):
                     walking.resultCard=id;b.play(.loot)
+                case .gear(let gear):
+                    walking.resultGear=gear;b.play(.loot)
                 }
             }
             saves.write(p)
@@ -128,28 +130,43 @@ extension Game {
         label(tr("walk.shop"),mid-352,222,21,gold,false,175)
         let note=walking.notice ?? tr(trial ? "walk.trial":busy ? "walk.loading":walking.status)
         label(note,mid+90,222,16,walking.notice==nil ? pale:0x77ffcf,false,696)
-        for item in WalkPrize.allCases {
-            let n=item.rawValue,x=mid+Double(n-2)*180
-            let hue=[0xffbf50,0xdd88ff,0x89a4ff,0xffc655,0x56f4ff][n]
+        let offers:[WalkPrize]=[.base,.job,.box,.gearBox,.gold,.diamond]
+        for (i,item) in offers.enumerated() {
+            let n=item.rawValue,x=mid+(Double(i)-2.5)*151
+            let hue=[0xffbf50,0xdd88ff,0x89a4ff,0xffc655,0x56f4ff,0xff97b8][n]
             let earned=balance>=item.cost && walking.eligible
-            box(x,131,170,151,15,[0x563748,0x472962,0x3d326f,0x544035,0x164775][n],0x0b1631,earned ? hue:0x58709a)
+            box(x,131,143,151,15,[0x563748,0x472962,0x3d326f,0x544035,0x164775,0x743049][n],0x0b1631,earned ? hue:0x58709a)
             light("haze",hue,x,160,111,0.42)
             let dy=p.reduced ? 0:sin(t*2.4+Double(n))*2.4
             send(.walkIcon(item.icon),x,166+dy,68,68)
             if earned {
                 light("star",0xffffcf,x+33,185,20,0.65+0.31*cos(t*3+Double(n)),t)
             }
-            label(tr(item.nameKey),x,118,17,white,false,158)
-            box(x,82,148,34,14,earned ? 0xffed92:0x233858,earned ? 0xffa43b:0x111a33,earned ? 0xffeba0:0x455679)
-            send(.walkIcon(0),x-55,83,30,30)
-            label(tr("walk.cost",item.cost.formatted()),x+10,83,17,earned ? navy:pale,false,109)
-            button(.activity(.select(item)),x,131,170,151)
+            label(tr(item.nameKey),x,118,17,white,false,134)
+            box(x,82,129,34,14,earned ? 0xffed92:0x233858,earned ? 0xffa43b:0x111a33,earned ? 0xffeba0:0x455679)
+            send(.walkIcon(0),x-47,83,28,28)
+            label(tr("walk.cost",item.cost.formatted()),x+13,83,17,earned ? navy:pale,false,94)
+            button(.activity(.select(item)),x,131,143,151)
         }
         eventPrompt()
     }
 
     func eventPrompt() {
         if let id=walking.resultCard {fullCard(id);return}
+        if let g=walking.resultGear {
+            buttons.removeAll(keepingCapacity:true)
+            fill(mid,300,w,h,0x040920,0.82)
+            box(mid,300,583,446,26,0x2a3c62,0x11162f,g.frameColor)
+            label(tr("walk.gearWon"),mid,477,25,gold)
+            light("haze",g.frameColor,mid,373,337,0.5)
+            light("sigil",g.frameColor,mid,373,210,0.53,p.reduced ? 0:b.clock*0.42)
+            gearCell(g,mid,372,126,128)
+            label(g.name,mid,270,25,white,true,517)
+            label(g.tier+"    •    "+g.bonuses,mid,232,18,g.frameColor,false,527)
+            label(tr("walk.gearStored",p.bag.count,Profile.bagLimit),mid,194,17,pale,false,517)
+            pill(.activity(.cancel),tr("walk.done"),mid,134,263,true)
+            return
+        }
         guard let item=walking.prompt else {return}
         buttons.removeAll(keepingCapacity:true)
         let store=b.screen == .events,trial=saves.isPractice(p.job)
@@ -161,7 +178,7 @@ extension Game {
         light("sigil",0xacdeff,mid,407,143,0.43,p.reduced ? 0:b.clock*0.55)
         send(.walkIcon(item.icon),mid,409,105,105)
         label(tr(item.nameKey),mid,332,26,white,true,508)
-        let detail=item == .box ? tr("walk.odds"):tr(item.storable ? "walk.storeInfo":"walk.payInfo",p.displayName)
+        let detail=item == .gearBox ? tr("walk.gearOdds"):item == .box ? tr("walk.odds"):tr(item.storable ? "walk.storeInfo":"walk.payInfo",p.displayName)
         label(detail,mid,291,18,blue,false,535)
         let cap=item == .base ? 100:120,amt=p.walkBag.count(item)
         let change=store ? tr("walk.exchange",item.cost.formatted(),walking.balance.formatted(),max(0,walking.balance-item.cost).formatted()):
@@ -169,9 +186,11 @@ extension Game {
         label(change,mid,248,20,white,false,537)
         let hint:String
         if !ready {
-            if !store {hint=tr("walk.maximum",cap)}
+            if !store {hint=item == .gearBox ? tr("walk.gearFull"):tr("walk.maximum",cap)}
             else if trial || !walking.eligible {hint=tr(trial ? "walk.trial":"walk.storage")}
             else {hint=tr("walk.missing",(item.cost-walking.balance).formatted())}
+        } else if item == .gearBox {
+            hint=store ? tr("walk.gearBag"):tr("walk.gearLevel",p.level)
         } else if item == .box {
             hint=store ? tr("walk.storeInfo",p.displayName):tr(trial ? "walk.openTrial":"walk.openInfo")
         } else {hint=store ? tr("walk.shared"):tr("walk.consume")}
@@ -219,8 +238,9 @@ extension Game {
             switch slots[k] {
             case .reward(let item):
                 icon = .walkIcon(item.icon)
-                name=tr(["walk.shortExp","walk.shortJob","walk.shortBox"][item.rawValue])
-                tint=[gold,0xe18aff,0x95d5ff][item.rawValue];count=p.walkBag.count(item)
+                name=tr(item == .gearBox ? "walk.shortGear":["walk.shortExp","walk.shortJob","walk.shortBox"][item.rawValue])
+                tint=item == .gearBox ? 0xffa4bd:[gold,0xe18aff,0x95d5ff][item.rawValue]
+                count=p.walkBag.count(item)
                 action = .activity(.select(item));bg=0x34355b
             case .ore:
                 icon = .jewel(0);name=tr("forge.ore");tint=0x77ffe9

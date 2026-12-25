@@ -97,9 +97,12 @@ extension Game {
         send(k,x,y,height*Double(im.width)/Double(im.height),height,opacity,blade ? -0.73:0)
     }
     func gearCell(_ item:Gear?,_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ slot:Int?=nil) {
-        let col=item?.locked==true ? 0xff566f:item?.color ?? 0x465478
+        let col=item?.frameColor ?? 0x465478
         let royal=item?.royal==true
-        box(x,y,w,h,13,royal ? 0x513561:item==nil ? 0x182342:0x324667,0x111930,col)
+        let top=royal ? (item?.starred==true ? 0x743447:0x674e37):
+            item==nil ? 0x182342:item?.starred==true ? 0x523478:0x324667
+        box(x,y,w,h,13,top,0x111930,col)
+        if royal || item?.starred==true {box(x,y,w-5,h-5,11,top,0x111930,col,0.48)}
         if let g=item {
             // Keep the art centered between the rank and the stone/level row.
             let left=x-w/2,footer=y-h/2+10.5
@@ -161,7 +164,7 @@ extension Game {
         let lastPage=max(0,p.bag.count-1)/12
         orb(.page(max(0,page-1)),"chevron.left",r-185,434,47)
         orb(.page(min(lastPage,page+1)),"chevron.right",r+185,434,47)
-        label("ช่อง \(p.bag.count)/60    •    หน้า \(page+1)/\(lastPage+1)",r,435,18,gold)
+        label("ช่อง \(p.bag.count)/\(Profile.bagLimit)    •    หน้า \(page+1)/\(lastPage+1)",r,435,18,gold)
         for n in 0..<12 {
             let x=r+Double(n%4)*108-162,y=354-Double(n/4)*96,k=n+12*page
             let gear=p.bag.indices.contains(k) ? p.bag[k]:nil

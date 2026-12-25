@@ -468,6 +468,12 @@ final class Battle {
         }
         if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
         for g in gearLoot(f) {
+            if p.autoOptions.dropSale?.sells(g,hunting:hunter.enabled)==true {
+                p.coins+=g.sale;gold+=g.sale
+                fx(.number,f.x,f.mid+47,0xffd367,18,1.1,0,48,0,"AUTO  +\(g.sale) G")
+                play(.loot)
+                continue
+            }
             let sold=p.keep(g);found.append(g);play(.loot)
             toast("\(g.tier)  \(g.name)  Lv.\(g.level)" + (sold>0 ? "  •  ขายชิ้นอ่อนสุด +\(sold)":""))
             fx(.seal,f.x,f.mid,g.color,147,0.5)

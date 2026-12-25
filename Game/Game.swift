@@ -48,7 +48,7 @@ final class Game {
     #if DEBUG
     var adminDraft:AdminDraft?
     #endif
-    var autoDraft:AutoOptions?
+    var autoDraft:AutoOptions?,editingSales=false
     var workshop:Workshop?
     var formulaPage:Int?
     var showingTitles=false
@@ -95,7 +95,7 @@ final class Game {
         entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         var profile=saves.loadOrCreate(hero)
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger)}
-        walking.prompt=nil;walking.resultCard=nil;walking.notice=nil
+        walking.resetPanel()
         let prizes=profile.migrateBestiary()
         b=Battle(profile)
         b.cardDrops=prizes
@@ -330,7 +330,7 @@ final class Game {
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
             b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil
         case .resume:
-            if walking.prompt != nil || walking.resultCard != nil {
+            if walking.prompt != nil || walking.resultCard != nil || walking.resultGear != nil {
                 walking.resetPanel();clear();return
             }
             if old == .stats,showingTitles {showingTitles=false;clear();b.play(.tap);return}
@@ -358,7 +358,7 @@ final class Game {
         case .sell:detailOpen=false;clear();if chosenSlot==nil,p.bag.indices.contains(index),!p.bag[index].invested {b.p.sell(index)}
         case .equip:
             detailOpen=false;clear()
-            if let s=chosenSlot,let k=p.worn.firstIndex(where:{$0.slot==s}),p.bag.count<60 {
+            if let s=chosenSlot,let k=p.worn.firstIndex(where:{$0.slot==s}),p.bag.count<Profile.bagLimit {
                 let g=b.p.worn.remove(at:k);b.p.bag.insert(g,at:0);index=0;chosenSlot=nil
             } else if chosenSlot==nil { b.p.equip(index) }
         case .gear(let i):detailOpen=true;clear();index=i;chosenSlot=nil;persist=false

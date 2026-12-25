@@ -51,7 +51,7 @@ extension Profile {
         for item in deferredEquipment ?? [] {
             guard item.level<=level else {waiting.append(item);continue}
             if !worn.contains(where:{$0.slot==item.slot}) {worn.append(item)}
-            else if bag.count<60 {bag.append(item)}
+            else if bag.count<Profile.bagLimit {bag.append(item)}
             else {waiting.append(item)}
         }
         deferredEquipment=waiting.isEmpty ? nil:waiting
@@ -247,13 +247,13 @@ extension Game {
 #if DEBUG
 extension Game {
     private func rewardPanel(_ d:AdminDraft) {
-        let names=["walk.shortExp","walk.shortJob","walk.shortBox","debug.gold","debug.diamonds"]
-        let colors=[gold,0xe5adff,0xb2caff,0xffda7d,0x82eeff]
+        let names=["walk.shortExp","walk.shortJob","walk.shortBox","debug.gold","debug.diamonds","walk.shortGear"]
+        let colors=[gold,0xe5adff,0xb2caff,0xffda7d,0x82eeff,0xffa4bd]
         for (row,item) in WalkPrize.allCases.enumerated() {
-            let y=435.0-Double(row)*61,queued=d.rewards[item,default:0]
+            let y=441.0-Double(row)*52,queued=d.rewards[item,default:0]
             let available=p.grantCapacity(item)-queued
             let current=p.rewardBalance(item)
-            box(mid,y,902,56,14,0x283f66,0x121d39,queued>0 ? 0x8c7757:0x405887)
+            box(mid,y,902,49,14,0x283f66,0x121d39,queued>0 ? 0x8c7757:0x405887)
             send(.walkIcon(item.icon),mid-416,y,49,49)
             label(tr(names[item.rawValue]),mid-320,y+11,18,colors[item.rawValue],false,139)
             label(current.formatted(),mid-320,y-12,15,pale,false,137)
@@ -266,7 +266,7 @@ extension Game {
             label("→ \((current+queued).formatted())",mid+272,y-12,15,0x81ffde,false,140)
             pill(.admin(.resetReward(item)),tr("admin.reset"),mid+394,y,86,false,queued>0,41)
         }
-        label(tr("debug.rewardsHint"),mid,140,17,pale,false,880)
+        label(tr("debug.rewardsHint"),mid,136,17,pale,false,880)
     }
     private func grantPanel(_ d:AdminDraft) {
         for i in 0...4 {

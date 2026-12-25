@@ -18,7 +18,58 @@ import ImageIO
         let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
         CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
     }
+    static func autoSales() {
+        let legacy=Data(#"{"hp":55,"mp":12,"walk":true,"skills":true}"#.utf8)
+        let options=try! JSONDecoder().decode(AutoOptions.self,from:legacy)
+        precondition(options.valid && options.hp==55 && options.dropSale==nil)
+        for scope in DropSale.Scope.allCases {
+            for mode in 0...2 {
+                let rule=DropSale(scope:scope,filter:GearFilter(low:20,high:50,mode:mode))
+                for level in [19,20,50,51] {
+                    for star in [false,true] {
+                        var g=Gear(slot:1,level:level,rarity:4,star:star)
+                        let match=level>=20 && level<=50 && (mode==2 || mode==(star ? 1:0))
+                        precondition(rule.sells(g,hunting:true)==(scope != .off && match))
+                        precondition(rule.sells(g,hunting:false)==(scope == .always && match))
+                        g.upgrade=Upgrade(rank:1)
+                        precondition(!rule.sells(g,hunting:true))
+                    }
+                }
+            }
+        }
+        #if DEBUG
+        var p=Profile(job:0)
+        p.level=100;p.mastery.level=100
+        p.debugRates=LootKind.allCases.map{[LootKind.gear,.star,.bossGear,.bossStar].contains($0) ? 10000:0}
+        let old=Gear(slot:1,level:20,rarity:0)
+        p.bag=[old]
+        let field=Battle(p,seed:123)
+        let rule=DropSale(scope:.hunting,filter:GearFilter(low:20,high:50,mode:0))
+        field.configureAuto(AutoOptions(dropSale:rule))
+        field.toggleHunt()
+        for f in [Foe(1,20,250,0,0),Foe(28,50,250,0,0)] {
+            let coins=field.p.coins,gold=field.gold
+            let value=Gear(slot:0,level:f.level,rarity:0,bossID:f.boss ? f.species:nil).sale
+            field.reward(f,persist:false)
+            precondition(field.p.coins==coins+f.goldReward+value && field.gold==gold+f.goldReward+value)
+            precondition(field.p.bag==Array(field.found.reversed())+[old] && field.found.last?.starred==true)
+        }
+        precondition(field.found.count==2)
+        field.stopHunt()
+        let foe=Foe(1,25,250,0,0)
+        field.reward(foe,persist:false)
+        precondition(field.found.count==4 && field.p.bag.count==5)
+        field.configureAuto(AutoOptions(dropSale:DropSale(scope:.always,filter:GearFilter(mode:2))))
+        while field.p.bag.count<150 {field.p.bag.append(Gear(slot:0,level:1,rarity:0))}
+        let full=field.p.bag,prior=field.p.coins
+        field.reward(foe,persist:false)
+        precondition(field.p.bag==full && field.found.count==4)
+        precondition(field.p.coins==prior+foe.goldReward+(1+3)*Gear(slot:0,level:25,rarity:0).sale)
+        #endif
+        print("Legacy AUTO settings, drop filters, boundaries, scopes and invested gear passed")
+    }
     static func main() {
+        autoSales()
         let name="SBS.Test.Fashion."+UUID().uuidString
         let defaults=UserDefaults(suiteName:name)!
         defer {defaults.removePersistentDomain(forName:name)}
@@ -79,6 +130,7 @@ import ImageIO
         auto(.open)
         precondition(game.autoDraft==AutoOptions())
         capture(game,"AutoEN")
+        auto(.sales);auto(.scope(.always));capture(game,"AutoSaleEN");auto(.sales)
         auto(.adjust(0,10));auto(.walk);tap(.resume)
         precondition(b.p.autoOptions==AutoOptions() && b.screen == .pause && game.autoDraft==nil)
         tap(.language(.th))
@@ -87,6 +139,10 @@ import ImageIO
         auto(.apply)
         let custom=AutoOptions(hp:61,mp:40,walk:false,skills:true)
         precondition(store.load(0)?.autoOptions==custom && game.autoDraft==nil)
+        auto(.open);auto(.sales);auto(.scope(.hunting))
+        auto(.criteria(.lower(10)));auto(.criteria(.upper(-10)));auto(.criteria(.filter(1)))
+        capture(game,"AutoSaleTH");auto(.apply)
+        precondition(store.load(0)?.autoOptions.dropSale==DropSale(scope:.hunting,filter:GearFilter(low:11,high:90,mode:1)))
         auto(.open);auto(.skills);auto(.reset);auto(.apply)
         precondition(store.load(0)?.autoOptions==AutoOptions())
         auto(.open);auto(.walk);auto(.skills);auto(.apply)
@@ -96,6 +152,23 @@ import ImageIO
         tap(.toggleHunt)
         print("Thai and English AUTO menus, cancel, reset, save, manual controls and AUTO switch passed")
         print("50 map visitors, 900 timed dialogue transitions and persistent Thai/English settings passed")
+        b.p.bag=[]
+        let frames=[0x9eb4d0,0xbc7aff,0xffcd52,0xff4b60]
+        for n in 0..<150 {
+            let g=Gear(slot:n%6,level:n%100+1,rarity:n%5,star:n%2==1,bossID:n%4>1 ? 25:nil)
+            precondition(g.frameColor==frames[n%4])
+            b.p.bag.append(g)
+        }
+        precondition(Profile.bagLimit==150 && b.p.valid)
+        store.write(b.p);precondition(store.load(0)?.bag==b.p.bag)
+        tap(.menu(.bag));capture(game,"GearFrames")
+        for n in 1...12 {tap(.page(n))}
+        game.render();precondition(game.buttons.contains{$0.action == .gear(149)})
+        b.p.stones.add(1);tap(.category(true));tap(.smith(.pick(-1)))
+        for n in 1...12 {tap(.smith(.page(n)))}
+        game.render();precondition(game.buttons.contains{$0.action == .smith(.target(b.p.bag[149].id))})
+        tap(.smith(.back));tap(.resume)
+        print("Four gear frames with five legacy rarity levels, full bag save, slot 150 in inventory and forge passed")
         b.p.bag=(0..<60).map{n in Gear(slot:n%6,level:1+n,rarity:0,star:n%2==1,bossID:n%9==0 ? 25:nil)}
         let pack=b.p.bag,worn=b.p.worn,coins=b.p.coins
         tap(.menu(.bag));capture(game,"BagMulti")

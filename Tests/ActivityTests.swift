@@ -102,6 +102,36 @@ import ImageIO
         precondition(hero.book.ranks[25]==1 && hero.book.copies[25]==1 && hero.useReward(.box)==nil)
         print("1 boss roll and 1,999 regular rolls, all 29 cards reachable, duplicate cards, Base 100 and Job 120 caps passed")
     }
+    static func gearBoxes() throws {
+        let old=Data(#"{"start":0,"connected":true,"earned":28000,"spent":17000,"grants":[[1,1,1,0,1],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]]}"#.utf8)
+        let oldItems=Data(#"{"delivered":[1,1,1,0,1],"used":[0,1,0]}"#.utf8)
+        let disk=Memory();disk.data=old
+        let walk=Walking(disk){_,_,_ in}
+        var p=Profile(job:0)
+        p.eventItems=try JSONDecoder().decode(WalkBag.self,from:oldItems)
+        precondition(p.valid && walk.balance==11000 && !p.receive(walk.ledger!))
+        precondition(p.walkBag.count(.job)==0 && p.walkBag.count(.box)==1 && p.walkBag.diamonds==10)
+        precondition(walk.redeem(.gearBox,hero:&p) && walk.balance==6000 && p.walkBag.count(.gearBox)==1)
+        let next=Walking(disk){_,_,_ in}
+        precondition(next.balance==6000 && !p.receive(next.ledger!))
+        p.level=57
+        p.autoOptions=AutoOptions(dropSale:DropSale(scope:.always,filter:GearFilter(mode:2)))
+        p.bag=(0..<Profile.bagLimit).map{_ in Gear(slot:3,level:5,rarity:0)}
+        precondition(p.useReward(.gearBox,draw:{_ in fatalError()})==nil && p.walkBag.count(.gearBox)==1)
+        p.bag.removeLast()
+        guard case .gear(let item)=p.useReward(.gearBox,draw:{$0-1}) else {fatalError()}
+        precondition(item.level==57 && item.bossID==28 && item.starred && item.slot==5 && p.bag.first==item)
+        precondition(p.valid && p.bag.count==150 && p.walkBag.count(.gearBox)==0 && p.coins==0)
+        var tally=[0,0,0],slots=Set<Int>(),bosses=Set<Int>()
+        for roll in 0..<100 {
+            let g=WalkPrize.gear(level:100){$0==100 ? roll:roll%$0}
+            if let id=g.bossID {bosses.insert(id);tally[g.starred ? 2:1]+=1}
+            else {precondition(g.starred);tally[0]+=1}
+            slots.insert(g.slot)
+        }
+        precondition(tally==[92,5,3] && slots==Set(0...5) && bosses==Set(25...28))
+        print("PASS legacy step grants, gear box persistence, protected full bag, 92/5/3 outcomes, 6 slots and 4 bosses")
+    }
     static func menus() {
         let key="EventTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
@@ -183,10 +213,18 @@ import ImageIO
         precondition(cost==24500 && b.p.coins==10000 && b.p.walkBag.diamonds==10)
         tap(.activity(.sync));b.tick(0.5);snapshot(game,"Events")
         precondition(game.walking.balance==18000 && game.walking.total==42500 && b.p.valid)
+        tap(.activity(.select(.gearBox)));bounds();snapshot(game,"GearOffer")
+        tap(.activity(.confirm(.gearBox)));game.act(.activity(.confirm(.gearBox)))
+        precondition(game.walking.balance==13000 && b.p.walkBag.count(.gearBox)==1)
         tap(.resume)
         for n in 0..<12 {b.p.stones.add(4,option:Affix(n%4,15-n/4))}
         b.p.stones.add(73)
         tap(.menu(.bag));tap(.category(true));snapshot(game,"EventBag")
+        tap(.activity(.select(.gearBox)));tap(.activity(.confirm(.gearBox)))
+        game.act(.activity(.confirm(.gearBox)))
+        precondition(game.walking.resultGear==b.p.bag.first && b.p.bag.count==1 && b.p.walkBag.count(.gearBox)==0)
+        bounds();snapshot(game,"GearWon");tap(.activity(.cancel))
+        precondition(saves.load(1)?.bag==b.p.bag && game.walking.resultGear==nil)
         for width in [1067.0,1300,1440] {game.w=width;bounds()}
         game.w=1300
         let before=b.p
@@ -206,7 +244,7 @@ import ImageIO
         print("Top-right event shortcut, empty stacks, potion fallback, last item removal and page compaction passed")
         tap(.resume);game.play(2)
         tap(.menu(.events))
-        precondition(game.walking.balance==18000 && game.p.coins==0 && game.p.walkBag.diamonds==0)
+        precondition(game.walking.balance==13000 && game.p.coins==0 && game.p.walkBag.diamonds==0)
         tap(.resume);game.play(1)
         precondition(game.p.coins==10000 && game.p.walkBag.count(.box)==1 && game.p.walkBag.diamonds==10)
         game.language = .en;game.words=game.language.resources(game.paint.root)
@@ -214,7 +252,7 @@ import ImageIO
         #if DEBUG
         saves.beginTrial(game.p);game.play(1);tap(.menu(.events))
         tap(.activity(.select(.gold)));game.act(.activity(.confirm(.gold)))
-        precondition(game.walking.balance==18000 && game.p.coins==10000)
+        precondition(game.walking.balance==13000 && game.p.coins==10000)
         let ledgerBefore=game.walking.ledger
         let initial=game.p
         func admin(_ cmd:AdminCommand) {tap(.admin(cmd))}
@@ -225,7 +263,7 @@ import ImageIO
         admin(.addReward(.base,10));tap(.resume)
         precondition(game.p.walkBag==initial.walkBag)
         tap(.language(.th));admin(.open);admin(.tab(6))
-        let grants:[WalkPrize:Int]=[.base:100,.job:10,.box:1000,.gold:1000000,.diamond:1]
+        let grants:[WalkPrize:Int]=[.base:100,.job:10,.box:1000,.gold:1000000,.diamond:1,.gearBox:10]
         for item in WalkPrize.allCases {admin(.addReward(item,grants[item]!))}
         for width in [1067.0,1300,1440] {game.w=width;bounds()}
         game.w=1300
@@ -253,13 +291,13 @@ import ImageIO
         precondition(game.p.book==initial.book && game.walking.ledger==ledgerBefore)
         admin(.open);admin(.switchSave)
         precondition(saves.inTrial(1) && game.p.walkBag==savedTrial.walkBag && game.p.book==savedTrial.book)
-        print("DEBUG grants: five exact amounts, cancel, row reset, clear, apply once, consume, trial restart, no main save or step ledger changes, TH/EN bounds passed")
+        print("DEBUG grants: six exact amounts, cancel, row reset, clear, apply once, consume, trial restart, no main save or step ledger changes, TH/EN bounds passed")
         #endif
-        print("All five prices, actual UI confirmation, no stale taps, trial protection, card reveal, EXP, Job EXP, currency and item persistence, 3 screen widths and 2 languages passed")
+        print("All six prices, actual UI confirmation, no stale taps, trial protection, card reveal, EXP, Job EXP, currency and item persistence, 3 screen widths and 2 languages passed")
     }
-    static func main() {
+    static func main() throws {
         setbuf(stdout,nil)
-        accounting();drops();menus()
+        accounting();drops();try gearBoxes();menus()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.4) {ctx,_ in

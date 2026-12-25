@@ -5,13 +5,27 @@ enum SaleAction:Equatable {
     case toggle(UUID),all,review,back,confirm
 }
 
-struct BatchSale {
-    var low=1,high=100,mode=0,page=0
-    var chosen=Set<UUID>()
-    var review:[Gear]?
+struct GearFilter:Codable,Equatable {
+    var low=1,high=100,mode=0
+    var valid:Bool {low>=1 && low<=high && high<=100 && (0...2).contains(mode)}
     func matches(_ g:Gear)->Bool {
         !g.invested && (low...high).contains(g.level) && (mode==2 || (mode==1)==g.starred)
     }
+    mutating func change(_ command:SaleAction) {
+        switch command {
+        case .lower(let n):low=(low+n).clamped(1,high)
+        case .upper(let n):high=(high+n).clamped(low,100)
+        case .filter(let i):mode=i.clamped(0,2)
+        default:break
+        }
+    }
+}
+
+struct BatchSale {
+    var filter=GearFilter(),page=0
+    var chosen=Set<UUID>()
+    var review:[Gear]?
+    func matches(_ g:Gear)->Bool {filter.matches(g)}
     func selected(_ bag:[Gear])->[Gear] {bag.filter{chosen.contains($0.id) && matches($0)}}
     mutating func change(_ command:SaleAction,_ bag:[Gear]) {
         if review != nil {
@@ -19,9 +33,7 @@ struct BatchSale {
             return
         }
         switch command {
-        case .lower(let n):low=(low+n).clamped(1,high)
-        case .upper(let n):high=(high+n).clamped(low,100)
-        case .filter(let i):mode=i.clamped(0,2)
+        case .lower,.upper,.filter:filter.change(command)
         case .page(let i):
             page=i.clamped(0,max(0,bag.filter(matches).count-1)/10);return
         case .toggle(let id):
@@ -60,6 +72,21 @@ extension Game {
         plan.change(command,p.bag);sale=plan;b.play(.tap)
     }
 
+    func levelRange(_ filter:GearFilter,_ y:Double,_ make:(SaleAction)->Action) {
+        for side in [0,1] {
+            let x=mid+(side==0 ? -220.0:220)
+            box(x,y,428,69,15,0x334776,0x1a2443,0x58689a)
+            label(tr(side==0 ? "sell.min":"sell.max"),x-164,y,17,pale,false,72)
+            let level=side==0 ? filter.low:filter.high
+            label("Lv. \(level)",x+28,y,20,white,false,83)
+            for i in 0...3 {
+                let n=[-10,-1,1,10][i],px=x+[-97.0,-40,98,155][i]
+                let limit=side==0 ? 1...filter.high:filter.low...100
+                let command:SaleAction=side==0 ? .lower(n):.upper(n)
+                pill(make(command),n>0 ? "+\(n)":"\(n)",px,y,53,false,limit.contains(level+(n>0 ? 1:-1)),44)
+            }
+        }
+    }
     func saleMenu(_ plan:BatchSale) {
         let list=p.bag.filter(plan.matches),selected=plan.selected(p.bag)
         let value=selected.reduce(0){$0+$1.sale}
@@ -71,22 +98,10 @@ extension Game {
         label(tr("sell.filter"),mid+30,519,18,pale,false,321)
         currency(mid+292,519,164,true)
         orb(.bulk(.close),"xmark",mid+424,519,54)
-        for side in [0,1] {
-            let x=mid+(side==0 ? -220.0:220)
-            box(x,447,428,69,15,0x334776,0x1a2443,0x58689a)
-            label(tr(side==0 ? "sell.min":"sell.max"),x-164,447,17,pale,false,72)
-            let level=side==0 ? plan.low:plan.high
-            label("Lv. \(level)",x+28,447,20,white,false,83)
-            for i in 0...3 {
-                let n=[-10,-1,1,10][i],px=x+[-97.0,-40,98,155][i]
-                let limit=side==0 ? 1...plan.high:plan.low...100
-                let command:SaleAction=side==0 ? .lower(n):.upper(n)
-                pill(.bulk(command),n>0 ? "+\(n)":"\(n)",px,447,53,false,limit.contains(level+(n>0 ? 1:-1)),44)
-            }
-        }
+        levelRange(plan.filter,447,Action.bulk)
         for i in 0...2 {
             let title=tr(["sell.plain","sell.star","sell.all"][i])
-            pill(.bulk(.filter(i)),i==1 ? "★ "+title:title,mid-338+Double(i)*181,375,170,i==plan.mode,true,46)
+            pill(.bulk(.filter(i)),i==1 ? "★ "+title:title,mid-338+Double(i)*181,375,170,i==plan.filter.mode,true,46)
         }
         let every=plan.chosen.count==list.count && !list.isEmpty
         pill(.bulk(.all),tr(every ? "sell.clear":"sell.any"),mid+179,375,155,false,!list.isEmpty,46)
@@ -97,7 +112,7 @@ extension Game {
         for (i,g) in list.dropFirst(plan.page*10).prefix(10).enumerated() {
             let x=mid+Double(i%5-2)*174,y=284-Double(i/5)*104
             let chosen=plan.chosen.contains(g.id)
-            box(x,y,163,93,15,chosen ? 0x436c72:0x303d61,0x10162b,chosen ? 0x74ffd6:g.color)
+            box(x,y,163,93,15,chosen ? 0x436c72:0x303d61,0x10162b,g.frameColor)
             picture(g,x-42,y+3,56)
             label((g.starred ? "★ ":"")+"Lv. \(g.level)",x+27,y+12,16,g.color,false,83)
             label("\(g.sale) G",x+27,y-13,16,gold,false,90)

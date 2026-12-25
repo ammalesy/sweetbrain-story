@@ -189,6 +189,7 @@ extension Game {
             for slot in 0..<6 {
                 let g=Gear(slot:slot,level:f.level,rarity:0,star:i==1,bossID:f.boss ? f.species:nil)
                 let x=c+81+Double(slot)*40
+                box(x,y,36,36,8,0x303d61,0x10162b,g.frameColor)
                 picture(g,x,y,30)
                 if i==1 {symbol("star.fill",x+11,y+11,12,gold)}
             }

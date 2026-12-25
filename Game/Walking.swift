@@ -2,12 +2,17 @@ import Foundation
 
 // Stable ordering for the single device ledger and all four hero saves.
 enum WalkPrize:Int,CaseIterable {
-    case base,job,box,gold,diamond
-    var cost:Int {[1000,1000,5000,500,10000][rawValue]}
-    var icon:Int {[1,3,2,4,5][rawValue]}
-    var storable:Bool {rawValue<=2}
-    var amount:Int {[10000,10000,1,10000,10][rawValue]}
-    var nameKey:String {["walk.exp","walk.job","walk.box","walk.gold","walk.gem"][rawValue]}
+    case base,job,box,gold,diamond,gearBox
+    var cost:Int {[1000,1000,5000,500,10000,5000][rawValue]}
+    var icon:Int {[1,3,2,4,5,6][rawValue]}
+    var storable:Bool {self != .gold && self != .diamond}
+    var amount:Int {[10000,10000,1,10000,10,1][rawValue]}
+    var nameKey:String {["walk.exp","walk.job","walk.box","walk.gold","walk.gem","walk.gearBox"][rawValue]}
+    static func gear(level:Int,draw:(Int)->Int)->Gear {
+        let roll=draw(100)
+        return Gear(slot:draw(Gear.slots.count),level:level,rarity:0,
+                    star:roll<92 || roll>=97,bossID:roll>=92 ? 25+draw(4):nil)
+    }
     static let denominator=2_000
     static func card(_ roll:Int,_ pick:(Int)->Int)->Int {
         precondition((0..<denominator).contains(roll))
@@ -21,7 +26,7 @@ struct WalkLedger:Codable,Equatable {
     let start:Date
     var connected=false
     private(set) var earned=0,spent=0
-    private(set) var grants=Array(repeating:Array(repeating:0,count:5),count:4)
+    private(set) var grants=Array(repeating:Array(repeating:0,count:WalkPrize.allCases.count),count:4)
     var balance:Int {earned-spent}
     static let upperBound=1_000_000_000_000
     var valid:Bool {
@@ -29,12 +34,22 @@ struct WalkLedger:Codable,Equatable {
               (0...earned).contains(spent),grants.count==4 else {return false}
         var sum=0
         for row in grants {
-            guard row.count==5,row.allSatisfy({(0...Self.upperBound/500).contains($0)}) else {return false}
+            guard row.count==WalkPrize.allCases.count,row.allSatisfy({(0...Self.upperBound/500).contains($0)}) else {return false}
             for prize in WalkPrize.allCases {sum+=row[prize.rawValue]*prize.cost}
         }
         return sum==spent
     }
     init(_ opened:Date,calendar:Calendar = .current) {start=calendar.startOfDay(for:opened)}
+    init(from decoder:Decoder) throws {
+        let c=try decoder.container(keyedBy:CodingKeys.self)
+        start=try c.decode(Date.self,forKey:.start)
+        connected=try c.decode(Bool.self,forKey:.connected)
+        earned=try c.decode(Int.self,forKey:.earned)
+        spent=try c.decode(Int.self,forKey:.spent)
+        grants=try c.decode([[Int]].self,forKey:.grants)
+        // Build 46 had five prize columns. Append a zero without reordering past grants.
+        if grants.allSatisfy({$0.count==5}) {grants=grants.map{$0+[0]}}
+    }
     mutating func sync(_ absolute:Int) {
         guard (0...Self.upperBound).contains(absolute) else {return}
         earned=max(earned,absolute)
@@ -48,17 +63,35 @@ struct WalkLedger:Codable,Equatable {
 }
 
 struct WalkBag:Codable,Equatable {
-    var delivered=[0,0,0,0,0],used=[0,0,0]
+    var delivered=Array(repeating:0,count:WalkPrize.allCases.count)
+    var used=Array(repeating:0,count:WalkPrize.allCases.count)
     #if DEBUG
     // Trial grants are counted in single gems, independently of ten-gem exchanges.
     var trialDiamonds:Int?
     #endif
+    init() {}
+    init(from decoder:Decoder) throws {
+        let c=try decoder.container(keyedBy:CodingKeys.self)
+        delivered=try c.decode([Int].self,forKey:.delivered)
+        used=try c.decode([Int].self,forKey:.used)
+        if delivered.count==5 && used.count==3 {
+            delivered.append(0)
+            used += [0,0,0] // Gold and diamonds are credited directly.
+        }
+        #if DEBUG
+        trialDiamonds=try c.decodeIfPresent(Int.self,forKey:.trialDiamonds)
+        #endif
+    }
     var valid:Bool {
         #if DEBUG
         guard (0...WalkLedger.upperBound).contains(trialDiamonds ?? 0) else {return false}
         #endif
-        return delivered.count==5 && used.count==3 && delivered.allSatisfy{(0...WalkLedger.upperBound/500).contains($0)}
-            && used.indices.allSatisfy{(0...delivered[$0]).contains(used[$0])}
+        return delivered.count==WalkPrize.allCases.count && used.count==delivered.count &&
+            delivered.allSatisfy{(0...WalkLedger.upperBound/500).contains($0)} &&
+            WalkPrize.allCases.allSatisfy{item in
+                let i=item.rawValue
+                return item.storable ? (0...delivered[i]).contains(used[i]):used[i]==0
+            }
     }
     func count(_ item:WalkPrize)->Int {item.storable ? delivered[item.rawValue]-used[item.rawValue]:0}
     var diamonds:Int {
@@ -87,8 +120,9 @@ extension Profile {
     }
     func canUse(_ item:WalkPrize)->Bool {
         walkBag.count(item)>0 && !(item == .base && level>=100) && !(item == .job && mastery.level>=120)
+            && (item != .gearBox || bag.count<Self.bagLimit)
     }
-    enum WalkEffect:Equatable {case exp(Int,Int),card(Int)}
+    enum WalkEffect:Equatable {case exp(Int,Int),card(Int),gear(Gear)}
     mutating func useReward(_ item:WalkPrize,draw:(Int)->Int = {Int.random(in:0..<$0)})->WalkEffect? {
         guard canUse(item) else {return nil}
         let result:WalkEffect
@@ -102,6 +136,10 @@ extension Profile {
             guard book.copies[id]<CardBook.copyLimit else {return nil}
             book.collect(id,MonsterCard(id:id).minimum)
             result = .card(id)
+        case .gearBox:
+            let gear=WalkPrize.gear(level:level,draw:draw)
+            bag.insert(gear,at:0)
+            result = .gear(gear)
         default:return nil
         }
         eventItems!.used[item.rawValue]+=1
@@ -130,6 +168,7 @@ final class Walking {
     var notice:String?
     var prompt:WalkPrize?
     var resultCard:Int?
+    var resultGear:Gear?
     var animateAt=0.0
     var eligible:Bool {ledger != nil && status != "walk.storage"}
     var total:Int {ledger?.earned ?? 0}
@@ -156,7 +195,7 @@ final class Walking {
         } catch {status="walk.storage";return false}
     }
     func open(now:Date=Date(),calendar:Calendar = .current) {
-        notice=nil;prompt=nil;resultCard=nil
+        resetPanel()
         reload()
         guard status != "walk.storage" else {return}
         if ledger==nil && !commit(WalkLedger(now,calendar:calendar)) {return}

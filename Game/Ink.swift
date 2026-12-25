@@ -87,6 +87,25 @@ final class Paint {
             }
         case .jewel(let i):return SmithArt.jewel(i)
         case .anvil:return SmithArt.anvil()
+        case .walkIcon(6):
+            let blade=fetch(.art("sword0")),gem=fetch(.jewel(1))
+            return canvas(180,180,1) {g,_ in
+                func plate(_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ r:Double,_ top:Int,_ base:Int) {
+                    let path=CGPath(roundedRect:rect(x,y,w,h),cornerWidth:r,cornerHeight:r,transform:nil)
+                    g.saveGState();g.addPath(path);g.clip()
+                    g.drawLinearGradient(gradient(rgb(top),rgb(base)),start:CGPoint(x:x,y:y+h/2),end:CGPoint(x:x,y:y-h/2),options:[])
+                    g.restoreGState();g.setLineWidth(4);g.setStrokeColor(rgb(0x381541));g.addPath(path);g.strokePath()
+                }
+                for sign in [-1.0,1] {
+                    g.saveGState();g.translateBy(x:90,y:90);g.rotate(by:sign*0.78)
+                    g.draw(blade,in:rect(0,0,78,212));g.restoreGState()
+                }
+                plate(90,66,140,105,18,0xffe485,0xe07116)
+                plate(90,67,120,86,12,0xff7b9c,0x730c59)
+                for x in [45.0,135] {plate(x,67,16,100,7,0xfff4ac,0xfb9418)}
+                plate(90,72,148,18,7,0xfff7af,0xf99f1c)
+                g.draw(gem,in:rect(90,69,58,58))
+            }
         case .walkIcon(let id):
             let sheet=fetch(.art(id<3 ? "walkIcons":"walkMoney"))
             let w=sheet.width/3
