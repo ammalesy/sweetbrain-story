@@ -5,6 +5,7 @@ import Foundation
 @main struct Campaign {
     static func main() {
         verifyProgression()
+        verifyGear()
         verifyCombat()
         verifyRoutes()
     }
@@ -69,8 +70,9 @@ import Foundation
             precondition(drops.filter{$0.starred}.count==25 && drops.filter{!$0.starred}.count==200)
             for level in 1...100 {
                 for slot in 0...5 {
-                    let a=Gear.drop(level:level,bossID:boss,roll:25,slot:slot)!
-                    let b=Gear.drop(level:level,bossID:boss,roll:0,slot:slot)!
+                    let midpoint:(Int)->Int={$0/2}
+                    let a=Gear.drop(level:level,bossID:boss,roll:25,slot:slot,draw:midpoint)!
+                    let b=Gear.drop(level:level,bossID:boss,roll:0,slot:slot,draw:midpoint)!
                     precondition(a.name==b.name && a.set==b.set && a.royal==(boss != nil))
                     precondition([a.atk,a.hp,a.def,a.crit,a.speed].map{$0*1.25}==[b.atk,b.hp,b.def,b.crit,b.speed])
                 }
@@ -78,12 +80,65 @@ import Foundation
         }
         print("Base 1–100, Job 1–120, 12 max ranks, slots, migration, 50,000 loot outcomes and 3,000 stat pairs passed.")
     }
+    static func verifyGear() {
+        let encoder=JSONEncoder(),decoder=JSONDecoder()
+        let levels=[1,10,20,30,40,50,60,70,80,90,100]
+        let fields=[["ATK"],["DEF","HP"],["DEF","HP"],["ATK","CRIT%"],["DEF","HP","SPD"],["ATK","HP","CRIT%"]]
+        for level in 1...100 {
+            let tier=levels.last{$0<=level}!
+            for boss in [nil,28] {
+                for slot in Gear.slots.indices {
+                    for star in [false,true] {
+                        func item(_ draw:(Int)->Int)->Gear {
+                            Gear.drop(level:level,bossID:boss,roll:star ? 0:25,slot:slot,draw:draw)!
+                        }
+                        let low=item{_ in 0},high=item{$0-1},middle=item{$0/2}
+                        precondition([low,high,middle].allSatisfy{$0.level==tier && $0.statRows.map(\.name)==fields[slot]})
+                        if slot==0 && boss==nil && !star {
+                            precondition(low.atk==Double(tier==1 ? 12:18*(tier/10)))
+                            precondition(high.atk==Double(18*(tier/10+1)) && high.atk-low.atk<=18)
+                        }
+                        for (index,row) in middle.statRows.enumerated() {
+                            let a=low.statRows[index].base,b=high.statRows[index].base
+                            precondition(a<b && (a...b).contains(row.base))
+                            if row.name=="ATK" || row.name=="DEF" || row.name=="HP" {
+                                precondition(low.nextPreview.statRows[index].base==a.rounded(.up))
+                                if level%10==9 {
+                                    let next=Gear.loot(level:level+1,slot:slot,starred:star,bossID:boss){_ in 0}
+                                    precondition(b==next.statRows[index].base)
+                                }
+                            }
+                        }
+                        let copy=try! decoder.decode(Gear.self,from:encoder.encode(middle))
+                        precondition(copy==middle && copy.bonuses==middle.bonuses && copy.score==middle.score)
+                    }
+                }
+            }
+        }
+        let rolled=(0...18).map {n in Gear.loot(level:19,slot:0,starred:false,bossID:nil){_ in n}.atk}
+        precondition(rolled==(18...36).map{Double($0)})
+        var draws=[0,15,0]
+        let ring=Gear.loot(level:50,slot:5,starred:false,bossID:nil){_ in draws.removeFirst()}
+        precondition(draws.isEmpty && ring.atk==20 && ring.hp==90 && ring.crit==2)
+        let old=Data(#"{"id":"A2A8070D-9FD1-4C61-B7FF-228EB2D1DF83","slot":0,"level":57,"rarity":0,"star":true,"bossID":26,"upgrade":{"rank":5,"locked":true,"socket":{"stat":1,"value":7}}}"#.utf8)
+        let fixed=try! decoder.decode(Gear.self,from:old)
+        precondition(fixed.level==50 && fixed.set==5 && fixed.sale==990 && fixed.atk==142)
+        precondition(fixed.locked && fixed.plus==5 && fixed.upgrade?.socket==Affix(1,7))
+        precondition(fixed.matches(Gear.loot(level:50,slot:0,starred:false,bossID:nil){_ in 0}))
+        var profile=Profile(job:0)
+        profile.level=50;profile.worn=[fixed];profile.bag=[ring];profile.stones.add(1)
+        let result=profile.smith(ring,.strike){_ in 0}!
+        precondition(result.after.id==ring.id && result.after.atk==22 && result.after.hp==93)
+        let restored=try! decoder.decode(Profile.self,from:encoder.encode(profile))
+        precondition(restored.valid && restored.worn==profile.worn && restored.bag==profile.bag)
+        print("All 11 tiers, 2,400 slot/quality cases, inclusive bounds, independent stats, migration, repairs and forge persistence passed.")
+    }
     static func trained(_ job:Int,_ level:Int)->Profile {
         var hero=Profile(job:job)
         hero.highest=50;hero.level=level
         hero.recommend()
         hero.mastery.level=min(120,level+level/5)
-        hero.worn=(0...5).map{Gear(slot:$0,level:level,rarity:0)}
+        hero.worn=(0...5).map{Gear.loot(level:level,slot:$0,starred:false,bossID:nil,draw:{$0/2})}
         for id in 0...11 {
             for _ in 0..<10 {hero.mastery.learn(id,base:level)}
         }

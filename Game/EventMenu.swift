@@ -190,7 +190,7 @@ extension Game {
             else if trial || !walking.eligible {hint=tr(trial ? "walk.trial":"walk.storage")}
             else {hint=tr("walk.missing",(item.cost-walking.balance).formatted())}
         } else if item == .gearBox {
-            hint=store ? tr("walk.gearBag"):tr("walk.gearLevel",p.level)
+            hint=store ? tr("walk.gearBag"):tr("walk.gearLevel",Gear.equipmentLevel(p.level))
         } else if item == .box {
             hint=store ? tr("walk.storeInfo",p.displayName):tr(trial ? "walk.openTrial":"walk.openInfo")
         } else {hint=store ? tr("walk.shared"):tr("walk.consume")}

@@ -18,11 +18,23 @@ struct GearScore {
 struct Gear: Codable, Equatable, Identifiable {
     var id = UUID()
     var slot:Int
-    var level:Int
+    // Keep the original level of pre-48 items for their exact stats, set, art and resale value.
+    // New loot only stores the tier. Equipping, filtering and repairs always use that tier.
+    private let sourceLevel:Int
+    var level:Int {Self.equipmentLevel(sourceLevel)}
+    static func equipmentLevel(_ level:Int)->Int {max(1,level.clamped(1,100)/10*10)}
     var rarity:Int
     var star:Bool?
     var bossID:Int?
     var upgrade:Upgrade?
+    private var baseRoll:BaseRoll?
+    private enum CodingKeys:String,CodingKey {
+        case id,slot,sourceLevel="level",rarity,star,bossID,upgrade,baseRoll
+    }
+    init(slot:Int,level:Int,rarity:Int,star:Bool?=nil,bossID:Int?=nil,upgrade:Upgrade?=nil) {
+        self.slot=slot;sourceLevel=level;self.rarity=rarity
+        self.star=star;self.bossID=bossID;self.upgrade=upgrade
+    }
     var starred:Bool {star==true}
     var royal:Bool {bossID != nil}
     // Slot frames identify origin and star status, independently of legacy rarity and locks.
@@ -36,9 +48,9 @@ struct Gear: Codable, Equatable, Identifiable {
     static let colors=[0xdde9ff,0x76f4ae,0x69c6ff,0xea98ff,0xffc45d]
     var tier:String { (royal ? "BOSS ":"")+(starred ? "★ Rare":Self.tiers[rarity]) }
     var color:Int { starred ? 0xffdb72:bossID.map{Wardrobe.colors[$0-25]} ?? Self.colors[rarity] }
-    var set:Int { (level-1)/10 }
+    var set:Int { (sourceLevel-1)/10 }
     var name:String { (bossID.map{Species.all[$0].name} ?? Self.sets[set])+" • "+Self.slots[slot] }
-    var budget:Double { (5+Double(level)*1.55)*[1,1.18,1.38,1.68,2.04][rarity]*(royal ? 1.50:1) }
+    private var legacyBudget:Double { (5+Double(sourceLevel)*1.55)*[1,1.18,1.38,1.68,2.04][rarity]*(royal ? 1.50:1) }
     private func component(_ name:String,_ raw:Double,primary:Bool=false)->GearStat {
         let initial=raw.rounded()*(starred ? 1.25:1)
         // Preserve the exact 25% rare bonus at +0. Never lose a fractional stat
@@ -49,18 +61,28 @@ struct Gear: Codable, Equatable, Identifiable {
         return GearStat(name:name,base:Double(base),bonus:growth+(primary ? plus:0))
     }
     private var attackStat:GearStat {
+        let primary=slot==0 || slot==3 || slot==5
+        if let roll=baseRoll {return component("ATK",primary ? Double(roll.main):0,primary:primary)}
         let raw:Double
         if slot==0 {
-            raw=(15+Double(level)*0.85)*[1,1.18,1.38,1.68,2.04][rarity]*(royal ? 1.50:1)
-        } else {raw=budget*[0,0,0,0.34,0,0.25][slot]}
-        return component("ATK",raw,primary:slot==0 || slot==3 || slot==5)
+            raw=(15+Double(sourceLevel)*0.85)*[1,1.18,1.38,1.68,2.04][rarity]*(royal ? 1.50:1)
+        } else {raw=legacyBudget*[0,0,0,0.34,0,0.25][slot]}
+        return component("ATK",raw,primary:primary)
     }
     private var defenseStat:GearStat {
-        component("DEF",budget*[0,0.31,0.59,0,0.19,0][slot],primary:slot==1 || slot==2 || slot==4)
+        let primary=slot==1 || slot==2 || slot==4
+        let raw=baseRoll.map{primary ? Double($0.main):0} ?? (legacyBudget*[0,0.31,0.59,0,0.19,0][slot])
+        return component("DEF",raw,primary:primary)
     }
-    private var healthStat:GearStat {component("HP",budget*[0,1.5,2.4,0,0.7,0.9][slot])}
-    private var critStat:GearStat {component("CRIT%",slot==3 || slot==5 ? Double(1+rarity+level/30):0)}
-    private var speedStat:GearStat {component("SPD",slot==4 ? Double(rarity*6+8):0)}
+    private var healthStat:GearStat {
+        component("HP",baseRoll.map{Double($0.hp)} ?? (legacyBudget*[0,1.5,2.4,0,0.7,0.9][slot]))
+    }
+    private var critStat:GearStat {
+        component("CRIT%",slot==3 || slot==5 ? Double(baseRoll?.utility ?? (1+rarity+sourceLevel/30)):0)
+    }
+    private var speedStat:GearStat {
+        component("SPD",slot==4 ? Double(baseRoll?.utility ?? (rarity*6+8)):0)
+    }
     var atk:Double {attackStat.total}
     var def:Double {defenseStat.total}
     var hp:Double {healthStat.total}
@@ -74,14 +96,57 @@ struct Gear: Codable, Equatable, Identifiable {
         return GearScore(base:Int(base.rounded()),enhancement:extra,options:options.reduce(0){$0+$1.score})
     }
     var score:Int {scoreParts.total}
-    var sale:Int { (rarity+1)*(level+9)*(starred ? 3:1)*(royal ? 5:1) }
+    var sale:Int { (rarity+1)*(sourceLevel+9)*(starred ? 3:1)*(royal ? 5:1) }
     var bonuses:String {statRows.map(\.caption).joined(separator:"   •   ")}
+}
+
+extension Gear {
+    // Store only the independent integer draws, before stars and forge bonuses.
+    // Main is ATK or DEF. Utility is CRIT on gloves/rings and SPD on boots.
+    private struct BaseRoll:Codable,Equatable {
+        let main:Int,hp:Int,utility:Int
+    }
+    private struct Bands {
+        let main:ClosedRange<Int>,hp:ClosedRange<Int>,utility:ClosedRange<Int>
+        init(slot:Int,level:Int,boss:Bool) {
+            let tier=level/10
+            func band(_ step:Int,_ first:Int)->ClosedRange<Int> {
+                func scaled(_ value:Int)->Int {boss ? (3*value+1)/2:value}
+                return scaled(tier==0 ? first:tier*step)...scaled((tier+1)*step)
+            }
+            let crit=1+tier/3
+            switch slot {
+            case 0:main=band(18,12);hp=0...0;utility=0...0
+            case 1:main=band(5,2);hp=band(24,10);utility=0...0
+            case 2:main=band(10,4);hp=band(40,16);utility=0...0
+            case 3:main=band(6,2);hp=0...0;utility=crit...(crit+1)
+            case 4:main=band(3,1);hp=band(12,5);utility=(5+tier)...(6+tier)
+            case 5:main=band(4,1);hp=band(15,6);utility=crit...(crit+1)
+            default:preconditionFailure("Invalid equipment slot")
+            }
+        }
+        func roll(_ draw:(Int)->Int)->BaseRoll {
+            func pick(_ range:ClosedRange<Int>)->Int {
+                range.lowerBound + (range.count==1 ? 0:draw(range.count))
+            }
+            return BaseRoll(main:pick(main),hp:pick(hp),utility:pick(utility))
+        }
+        func contains(_ value:BaseRoll)->Bool {
+            main.contains(value.main) && hp.contains(value.hp) && utility.contains(value.utility)
+        }
+    }
+    static func loot(level:Int,slot:Int,starred:Bool,bossID:Int?,draw:(Int)->Int)->Gear {
+        let tier=equipmentLevel(level)
+        var item=Gear(slot:slot,level:tier,rarity:0,star:starred,bossID:bossID)
+        item.baseRoll=Bands(slot:slot,level:tier,boss:item.royal).roll(draw)
+        return item
+    }
     // One mutually exclusive draw per kill, including bosses.
-    static func drop(level:Int,bossID:Int?,roll:Int,slot:Int)->Gear? {
+    static func drop(level:Int,bossID:Int?,roll:Int,slot:Int,draw:(Int)->Int = {Int.random(in:0..<$0)})->Gear? {
         let rare=(bossID==nil ? LootKind.star:LootKind.bossStar).base
         let normal=(bossID==nil ? LootKind.gear:LootKind.bossGear).base
         guard (0..<(rare+normal)).contains(roll) else{return nil}
-        return Gear(slot:slot,level:level,rarity:0,star:roll<rare,bossID:bossID)
+        return loot(level:level,slot:slot,starred:roll<rare,bossID:bossID,draw:draw)
     }
 }
 extension Gear {
@@ -89,11 +154,20 @@ extension Gear {
         let c=try decoder.container(keyedBy:CodingKeys.self)
         id=try c.decode(UUID.self,forKey:.id)
         slot=try c.decode(Int.self,forKey:.slot)
-        level=try c.decode(Int.self,forKey:.level)
+        sourceLevel=try c.decode(Int.self,forKey:.sourceLevel)
         rarity=try c.decode(Int.self,forKey:.rarity)
         star=try c.decodeIfPresent(Bool.self,forKey:.star)
         bossID=try c.decodeIfPresent(Int.self,forKey:.bossID)
         upgrade=try c.decodeIfPresent(Upgrade.self,forKey:.upgrade)
+        baseRoll=try c.decodeIfPresent(BaseRoll.self,forKey:.baseRoll)
+        guard (1...100).contains(sourceLevel),Self.slots.indices.contains(slot) else {
+            throw DecodingError.dataCorruptedError(forKey:.sourceLevel,in:c,debugDescription:"Invalid gear level or slot")
+        }
+        if let roll=baseRoll {
+            guard sourceLevel==level,rarity==0,Bands(slot:slot,level:level,boss:royal).contains(roll) else {
+                throw DecodingError.dataCorruptedError(forKey:.baseRoll,in:c,debugDescription:"Invalid gear roll")
+            }
+        }
         // Build 16 only awarded weapons. Derive missing rolls from the item's
         // persistent random UUID so loading a preview, backup or trial can't reroll it.
         if starred,var u=upgrade,u.rank>=10,(u.star10==nil || (u.rank>=20 && u.star20==nil)) {

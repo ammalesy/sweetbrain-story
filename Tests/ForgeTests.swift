@@ -51,7 +51,7 @@ import ImageIO
                     p.stones.add(100)
                     precondition(p.smith(r.after,.strike)==nil && p.stones.stones==100)
                     let required=rank<10 ? 2:5
-                    let wrong=Gear(slot:2,level:2,rarity:0),wrongSlot=Gear(slot:4,level:1,rarity:0)
+                    let wrong=Gear(slot:2,level:10,rarity:0),wrongSlot=Gear(slot:4,level:1,rarity:0)
                     let spare=(0..<required).map{_ in Gear(slot:2,level:1,rarity:0)}
                     p.bag=spare+[wrong,wrongSlot]
                     let short=Set(spare.dropLast().map(\.id))
@@ -359,8 +359,8 @@ import ImageIO
         var layouts=0
         for (w,h) in cellSizes {
             for count in 0...2 {
-                var item=game.p.worn[0]
-                item.level=100
+                let current=game.p.worn[0]
+                var item=Gear(slot:0,level:100,rarity:current.rarity,star:current.star,bossID:current.bossID,upgrade:current.upgrade)
                 if count<2 {item.upgrade?.socket2=nil}
                 if count==0 {item.upgrade?.socket=nil}
                 var stamp:CGRect?,levelLabel:CGRect?,gems=[CGRect]()

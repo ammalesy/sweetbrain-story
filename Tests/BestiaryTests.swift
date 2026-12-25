@@ -154,6 +154,11 @@ import ImageIO
             for b in game.buttons {
                 precondition(b.bounds.minX>=inset && b.bounds.maxX<=w-inset && b.bounds.minY>=0 && b.bounds.maxY<=600)
             }
+            tap(.guide(.drops(true)))
+            for slot in Gear.slots.indices {
+                tap(.guide(.gearSlot(slot)))
+                precondition(game.guide.gearSlot==slot)
+            }
             tap(.resume);precondition(battle.screen == .field)
         }
         game.w=1300;game.inset=80
@@ -161,8 +166,12 @@ import ImageIO
         tap(.menu(.bestiary));capture(game,"Bestiary")
         tap(.guide(.habitat(10)));precondition(game.guide.foe.level==20)
         tap(.guide(.drops(true)));capture(game,"BestiaryDrops")
+        precondition(game.guide.gear[0][0].values.first?.range=="36–54")
+        tap(.guide(.gearSlot(5)));tap(.guide(.habitat(9)))
+        precondition(game.guide.gearSlot==5 && game.guide.gear[5][0].item.level==10)
         tap(.guide(.page(5)));tap(.guide(.entry(28)))
-        capture(game,"BestiaryBossDrops")
+        capture(game,"BestiaryBossRing")
+        tap(.guide(.gearSlot(0)));capture(game,"BestiaryBossDrops")
         tap(.guide(.drops(false)));capture(game,"BestiaryBoss")
         var visits=0
         for page in 0...5 {
@@ -174,7 +183,21 @@ import ImageIO
                     let foe=game.guide.foe
                     precondition(foe.species==id && foe.level==source.level && game.guide.stage.id==source.map)
                     precondition(foe.full==Double(Foe.maxHealth(species:id,level:source.level)))
-                    tap(.guide(.drops(true)));tap(.guide(.drops(false)));visits+=1
+                    tap(.guide(.drops(true)))
+                    for slot in Gear.slots.indices {
+                        tap(.guide(.gearSlot(slot)))
+                        let pair=game.guide.gear[slot]
+                        for i in 0...1 {
+                            let group=pair[i]
+                            func drop(_ draw:(Int)->Int)->Gear {
+                                Gear.drop(level:foe.level,bossID:foe.boss ? id:nil,roll:i==1 ? 0:25,slot:slot,draw:draw)!
+                            }
+                            let low=drop{_ in 0},high=drop{$0-1}
+                            precondition(group.item.level==low.level && group.item.bonuses==low.bonuses)
+                            precondition(group.values.map(\.range)==zip(low.statRows,high.statRows).map{statText($0.base)+"–"+statText($1.base)})
+                        }
+                    }
+                    tap(.guide(.drops(false)));visits+=1
                 }
             }
         }
@@ -185,7 +208,7 @@ import ImageIO
         tap(.resume);tap(.menu(.pause));tap(.language(.en));tap(.resume)
         tap(.menu(.bestiary));tap(.guide(.page(5)));tap(.guide(.entry(28)))
         capture(game,"BestiaryEN")
-        tap(.guide(.drops(true)));capture(game,"BestiaryDropsEN");tap(.guide(.drops(false)))
+        tap(.guide(.drops(true)));capture(game,"BestiaryDropsEN");tap(.guide(.gearSlot(4)));capture(game,"BestiaryBootsEN");tap(.guide(.drops(false)))
         #if DEBUG
         battle.p.debugRates=LootKind.allCases.map(\.base)
         battle.p.debugRates![LootKind.bossCard.rawValue]=1234

@@ -335,11 +335,11 @@ extension Battle {
         if odds(plain) != plain.base || odds(rare) != rare.base {
             return [plain,rare].compactMap { kind in
                 guard random(10000)<odds(kind) else {return nil}
-                return Gear(slot:random(6),level:f.level,rarity:0,star:kind==rare,bossID:boss)
+                return Gear.loot(level:f.level,slot:random(6),starred:kind==rare,bossID:boss,draw:random)
             }
         }
         #endif
-        guard let gear=Gear.drop(level:f.level,bossID:boss,roll:random(10000),slot:random(6)) else {return []}
+        guard let gear=Gear.drop(level:f.level,bossID:boss,roll:random(10000),slot:random(6),draw:random) else {return []}
         return [gear]
     }
     func potionLoot()->[Int] {

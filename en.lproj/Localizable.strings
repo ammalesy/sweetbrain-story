@@ -125,6 +125,7 @@
 "hunt.pattern.7" = "Wave";
 "hunt.pattern.8" = "Ring";
 "hunt.pattern.9" = "Volley";
+"hunt.range" = "Min–Max";
 "hunt.equal" = "per slot";
 "hunt.item" = "each";
 "hunt.hatLook" = "Hat";
@@ -550,7 +551,7 @@
 "walk.gearBox" = "Random gear box";
 "walk.shortGear" = "Gear box";
 "walk.gearOdds" = "Monster ★ 92%   •   Unstarred boss 5%   •   Boss ★ 3%";
-"walk.gearBag" = "Open in Bag → Items for gear at your level when opened.";
+"walk.gearBag" = "Open in Bag → Items for your current gear tier (1, 10, 20 … 100).";
 "walk.gearLevel" = "Get one Lv. %d item. Gear from boxes is always kept.";
 "walk.gearFull" = "Equipment bag full. Free one slot before opening.";
 "walk.gearWon" = "New equipment";

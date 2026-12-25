@@ -10,8 +10,8 @@ enum WalkPrize:Int,CaseIterable {
     var nameKey:String {["walk.exp","walk.job","walk.box","walk.gold","walk.gem","walk.gearBox"][rawValue]}
     static func gear(level:Int,draw:(Int)->Int)->Gear {
         let roll=draw(100)
-        return Gear(slot:draw(Gear.slots.count),level:level,rarity:0,
-                    star:roll<92 || roll>=97,bossID:roll>=92 ? 25+draw(4):nil)
+        return Gear.loot(level:level,slot:draw(Gear.slots.count),starred:roll<92 || roll>=97,
+                         bossID:roll>=92 ? 25+draw(4):nil,draw:draw)
     }
     static let denominator=2_000
     static func card(_ roll:Int,_ pick:(Int)->Int)->Int {

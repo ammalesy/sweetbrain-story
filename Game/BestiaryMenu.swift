@@ -1,12 +1,28 @@
 import Foundation
 
 enum GuideAction:Equatable {
-    case page(Int),entry(Int),habitat(Int),drops(Bool)
+    case page(Int),entry(Int),habitat(Int),drops(Bool),gearSlot(Int)
+}
+
+// Resolve the very same endpoints as a real drop, without advancing battle RNG.
+// Cache these strings per habitat rather than reformatting them on every frame.
+struct GearPreview {
+    let item:Gear
+    let values:[(stat:String,range:String)]
+    init(level:Int,slot:Int,star:Bool,boss:Int?) {
+        let low=Gear.loot(level:level,slot:slot,starred:star,bossID:boss){_ in 0}
+        let high=Gear.loot(level:level,slot:slot,starred:star,bossID:boss){$0-1}
+        item=low
+        values=zip(low.statRows,high.statRows).map {a,b in
+            (a.name,statText(a.base)+"–"+statText(b.base))
+        }
+    }
 }
 
 struct GuideSelection {
     let foe:Foe,stage:Stage
-    var showDrops=false
+    var showDrops=false,gearSlot=0
+    let gear:[[GearPreview]]
     var page:Int {foe.boss ? 5:foe.species/5}
     var sites:[(map:Int,level:Int)] {MonsterCard.sources[foe.species]}
     init(_ id:Int=0,_ map:Int=1) {
@@ -14,6 +30,9 @@ struct GuideSelection {
         let source=sites.first(where:{$0.map==map}) ?? sites[0]
         foe=Foe(id,source.level,0,0,0)
         stage=Stage(source.map)
+        gear=Gear.slots.indices.map {slot in
+            [false,true].map{GearPreview(level:source.level,slot:slot,star:$0,boss:id>=25 ? id:nil)}
+        }
     }
 }
 
@@ -24,7 +43,7 @@ extension Game {
             guide=GuideSelection(id,location);last = .atlas;b.screen = .bestiary
         } else {
             guard b.screen == .bestiary else {return}
-            let show=guide.showDrops
+            let show=guide.showDrops,slot=guide.gearSlot
             switch action {
             case .entry(let id):
                 guard Species.all.indices.contains(id) else {return}
@@ -38,10 +57,13 @@ extension Game {
             case .habitat(let map):
                 guard guide.sites.contains(where:{$0.map==map}) else {return}
                 guide=GuideSelection(guide.foe.species,map)
+            case .gearSlot(let index):
+                guard guide.showDrops,guide.gear.indices.contains(index) else {return}
+                guide.gearSlot=index;clear();b.play(.tap);return
             case .drops(let visible):
                 guide.showDrops=visible;clear();b.play(.tap);return
             }
-            guide.showDrops=show
+            guide.showDrops=show;guide.gearSlot=slot
         }
         clear();b.play(.tap)
     }
@@ -166,62 +188,79 @@ extension Game {
         }
     }
 
+    private func equipmentDrops(_ f:Foe,_ c:Double) {
+        let names=["hunt.weapon","hunt.hat","hunt.armor","hunt.gloves","hunt.boots","hunt.ring"]
+        let pair=guide.gear[guide.gearSlot]
+        box(c,247,615,133,14,0x25355b,0x10182e,0x536a97)
+        label("Lv. \(pair[0].item.level)",c-253,294,19,gold,false,93)
+        label(tr("hunt.range"),c-253,274,14,pale,false,96)
+        for slot in guide.gear.indices {
+            let x=c-161+Double(slot)*84,active=guide.gearSlot==slot
+            box(x,285,80,45,10,active ? 0x39758a:0x374b70,active ? 0x18465f:0x192641,active ? 0x80ffeb:0x536a92)
+            picture(guide.gear[slot][0].item,x-23,285,29)
+            label(tr(names[slot]),x+14,285,15,active ? 0xaeffed:white,false,48)
+            button(.guide(.gearSlot(slot)),x,285,83,49)
+        }
+        let kinds:[LootKind]=f.boss ? [.bossGear,.bossStar]:[.gear,.star]
+        for (i,kind) in kinds.enumerated() {
+            let preview=pair[i],g=preview.item,y=241.0-Double(i)*40
+            let tint=i==1 ? (f.boss ? 0xff97a0:0xe2baff):f.boss ? gold:white
+            box(c-281,y,35,35,9,0x364464,0x121c32,g.frameColor)
+            picture(g,c-281,y,28)
+            if i==1 {symbol("star.fill",c-269,y+11,13,gold)}
+            let line=tr("drop.\(kind.rawValue)")+"  "+b.dropLabel(kind)
+            label(line,c-175,y+9,16,tint,false,167)
+            let chance=String(format:"%.4g%%",Double(b.odds(kind))/100/Double(Gear.slots.count))
+            label(chance+" "+tr("hunt.equal"),c-175,y-9,14,pale,false,165)
+            let width=384.0/Double(preview.values.count)
+            for (column,value) in preview.values.enumerated() {
+                let x=c-86+width*(Double(column)+0.5)
+                fill(x-width/2,y,1,31,0x496088)
+                label(value.stat,x,y+10,13,pale,false,width-6)
+                label(value.range,x,y-8,18,tint,false,width-7)
+            }
+        }
+        fill(c,221,502,1,0x38496b)
+    }
+
     private func dropTable(_ f:Foe,_ c:Double) {
         sites(c,382,616)
         let card=MonsterCard(id:f.species)
-        box(c,326,615,53,14,0x343961,0x1b2545,0x5f678e)
-        cardPortrait(f.species,c-276,326,41)
-        label(tr("drop.\(card.dropKind.rawValue)"),c-175,326,17,white,false,149)
-        label(b.dropLabel(card.dropKind),c-55,326,19,gold,false,92)
-        fill(c+4,326,1,33,0x647699)
-        label(tr("hunt.gold")+"  \(f.goldReward.formatted()) G",c+113,326,18,white,false,197)
-        label("100%",c+253,326,19,gold)
-
-        box(c,230,615,125,14,0x222f52,0x101a33,0x415780)
-        let tiers:[LootKind]=f.boss ? [.bossGear,.bossStar]:[.gear,.star]
-        for (i,kind) in tiers.enumerated() {
-            let y=274.0-Double(i)*37
-            let line=tr("drop.\(kind.rawValue)")+"   "+b.dropLabel(kind)
-            label(line,c-192,y,18,i==0 ? white:gold,false,221)
-            let chance=Double(b.odds(kind))/600
-            let value=String(format:"%.4g%%",chance)
-            label(value+" "+tr("hunt.equal"),c-10,y,16,pale,false,140)
-            for slot in 0..<6 {
-                let g=Gear(slot:slot,level:f.level,rarity:0,star:i==1,bossID:f.boss ? f.species:nil)
-                let x=c+81+Double(slot)*40
-                box(x,y,36,36,8,0x303d61,0x10162b,g.frameColor)
-                picture(g,x,y,30)
-                if i==1 {symbol("star.fill",x+11,y+11,12,gold)}
-            }
-        }
-        fill(c,216,571,1,0x3e5072)
+        box(c,338,615,39,12,0x343961,0x1b2545,0x5f678e)
+        cardPortrait(f.species,c-276,338,34)
+        label(tr("drop.\(card.dropKind.rawValue)"),c-175,338,17,white,false,149)
+        label(b.dropLabel(card.dropKind),c-55,338,19,gold,false,92)
+        fill(c+4,338,1,27,0x647699)
+        label(tr("hunt.gold")+"  \(f.goldReward.formatted()) G",c+113,338,18,white,false,197)
+        label("100%",c+253,338,19,gold)
+        equipmentDrops(f,c)
         let ores:[LootKind]=f.boss ? [.stoneTen,.bossOption]:[.stoneOne,.optionStone]
         for (i,kind) in ores.enumerated() {
             let x=c+(i==0 ? -151.0:151.0)
-            send(.jewel(i==0 ? 0:3),x-121,193,30,30)
-            label(tr("drop.\(kind.rawValue)"),x-12,193,16,white,false,177)
-            label(b.dropLabel(kind),x+107,193,17,gold,false,67)
+            send(.jewel(i==0 ? 0:3),x-121,163,28,28)
+            label(tr("drop.\(kind.rawValue)"),x-12,163,16,white,false,177)
+            label(b.dropLabel(kind),x+107,163,17,gold,false,67)
         }
         for i in 0...5 {
-            let x=c+Double(i%3-1)*206,y=143.0-Double(i/3)*39
+            let x=c+Double(i%3-1)*206,y=130.0-Double(i/3)*34
             let kind=Supply.kinds[i],color=Supply.colour(i)
-            box(x,y,201,36,11,0x283658,0x151e39)
-            art("potion\(i)",x-79,y,33)
+            box(x,y,201,31,11,0x283658,0x151e39)
+            art("potion\(i)",x-79,y,29)
             label(tr("drop.\(kind.rawValue)"),x-11,y,16,white,false,103)
             label(b.dropLabel(kind),x+66,y,17,color,false,59)
         }
         if f.boss {
             fashionOdds(f,c)
         } else {
-            label(f.info.name+"   •   "+tr("hunt.copy"),c,64,17,blue,false,601)
+            label(f.info.name+"   •   "+tr("hunt.copy"),c,59,17,blue,false,601)
         }
     }
 
     private func fashionOdds(_ f:Foe,_ c:Double) {
         let missing=f.unownedFashion(p.looks)
         let rate=b.dropLabel(.fashion)
-        let y=62.0
-        box(c,y,615,40,13,0x493555,0x251d3a,0x956985)
+        let y=59.0
+        box(c,y,615,34,13,0x493555,0x251d3a,0x956985)
         if missing.isEmpty {
             label(tr("hunt.full"),c,y,18,gold)
             return

@@ -25,10 +25,10 @@ import ImageIO
         for scope in DropSale.Scope.allCases {
             for mode in 0...2 {
                 let rule=DropSale(scope:scope,filter:GearFilter(low:20,high:50,mode:mode))
-                for level in [19,20,50,51] {
+                for level in [19,20,50,59,60] {
                     for star in [false,true] {
                         var g=Gear(slot:1,level:level,rarity:4,star:star)
-                        let match=level>=20 && level<=50 && (mode==2 || mode==(star ? 1:0))
+                        let match=level>=20 && level<60 && (mode==2 || mode==(star ? 1:0))
                         precondition(rule.sells(g,hunting:true)==(scope != .off && match))
                         precondition(rule.sells(g,hunting:false)==(scope == .always && match))
                         g.upgrade=Upgrade(rank:1)
@@ -64,7 +64,7 @@ import ImageIO
         let full=field.p.bag,prior=field.p.coins
         field.reward(foe,persist:false)
         precondition(field.p.bag==full && field.found.count==4)
-        precondition(field.p.coins==prior+foe.goldReward+(1+3)*Gear(slot:0,level:25,rarity:0).sale)
+        precondition(field.p.coins==prior+foe.goldReward+(1+3)*Gear(slot:0,level:20,rarity:0).sale)
         #endif
         print("Legacy AUTO settings, drop filters, boundaries, scopes and invested gear passed")
     }

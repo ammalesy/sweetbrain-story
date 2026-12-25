@@ -10,7 +10,7 @@ import Foundation
         if level>1 {
             hero.recommend()
             hero.mastery.level=min(120,level+level/5)
-            hero.worn=(0...5).map{Gear(slot:$0,level:level,rarity:0)}
+            hero.worn=(0...5).map{Gear.loot(level:level,slot:$0,starred:false,bossID:nil,draw:{$0/2})}
             for id in 0..<12 {
                 for _ in 0..<10 {hero.mastery.learn(id,base:level)}
             }

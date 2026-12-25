@@ -120,7 +120,8 @@ import ImageIO
         precondition(p.useReward(.gearBox,draw:{_ in fatalError()})==nil && p.walkBag.count(.gearBox)==1)
         p.bag.removeLast()
         guard case .gear(let item)=p.useReward(.gearBox,draw:{$0-1}) else {fatalError()}
-        precondition(item.level==57 && item.bossID==28 && item.starred && item.slot==5 && p.bag.first==item)
+        precondition(item.level==50 && item.bossID==28 && item.starred && item.slot==5 && p.bag.first==item)
+        precondition(item.atk==45 && item.hp==168.75 && item.crit==3.75)
         precondition(p.valid && p.bag.count==150 && p.walkBag.count(.gearBox)==0 && p.coins==0)
         var tally=[0,0,0],slots=Set<Int>(),bosses=Set<Int>()
         for roll in 0..<100 {
