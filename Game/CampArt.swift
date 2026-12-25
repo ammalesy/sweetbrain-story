@@ -1,64 +1,183 @@
 import Foundation
 import CoreGraphics
 
-enum ResidentPart:Hashable {case head,body,rear,front}
+enum ResidentPart:Hashable {case head,body,rear,front,farRear,farFront}
+
+// Coordinates on the original art are percentages measured from the upper left.
+// A shoe can cross the line between the knees. Its two edges at the sole are
+// independent of the joint, so moving one leg never takes part of the other.
+struct ResidentLeg {
+    let part:ResidentPart
+    let left,right,top,heel,toe:Double
+    let inner,outer:Joint?
+    init(_ part:ResidentPart,_ left:Double,_ right:Double,_ top:Double,_ heel:Double?=nil,_ toe:Double?=nil,
+         inner:Joint?=nil,outer:Joint?=nil) {
+        self.part=part;self.left=left;self.right=right;self.top=top
+        self.heel=heel ?? left;self.toe=toe ?? right
+        self.inner=inner;self.outer=outer
+    }
+    var socket:Double {(left+right)*0.005}
+    var rear:Bool {part == .rear || part == .farRear}
+    var far:Bool {part == .farRear || part == .farFront}
+
+    // The rounded cap fits underneath the hem. The torso keeps the original
+    // bottom edge of the garment, including asymmetric robes and armour.
+    func path(_ size:CGSize,cap:Bool)->CGPath {
+        let w=size.width/100,h=size.height/100
+        let y=(100-top)*h+(cap ? 0:-min(2.4,(100-top)*0.29)*h)
+        let p=CGMutablePath()
+        // The far paw is partly occluded in the source. Round its exposed
+        // corner above the near sole so it cannot carry a sliver of that foot.
+        if cap && part == .farFront && inner != nil {
+            p.move(to:CGPoint(x:(heel+3)*w,y:0))
+            p.addQuadCurve(to:CGPoint(x:heel*w,y:5*h),control:CGPoint(x:(heel+3)*w,y:4*h))
+        } else {p.move(to:CGPoint(x:heel*w,y:0))}
+        if let a=inner {p.addLine(to:CGPoint(x:a.x*w,y:(100-a.y)*h))}
+        p.addLine(to:CGPoint(x:left*w,y:y))
+        p.addQuadCurve(to:CGPoint(x:right*w,y:y),control:CGPoint(x:socket*size.width,y:y+h*(cap ? 7:2.5)))
+        if let a=outer {p.addLine(to:CGPoint(x:a.x*w,y:(100-a.y)*h))}
+        if cap && part == .front && outer != nil {
+            p.addQuadCurve(to:CGPoint(x:(toe-1)*w,y:0),control:CGPoint(x:(toe+1)*w,y:h))
+        } else {p.addLine(to:CGPoint(x:toe*w,y:0))}
+        p.closeSubpath()
+        return p
+    }
+    func frame(_ size:CGSize)->CGRect {
+        let x=min(left,heel,inner?.x ?? left)*size.width/100
+        let end=max(toe,right,outer?.x ?? right)*size.width/100
+        return CGRect(x:x,y:0,width:end-x,height:(104-top)*size.height/100).integral
+    }
+}
 
 extension TownSprite {
-    // Artist coordinates are percentages from the image's upper left.
-    // Pivot at the collar, not the centre of a hat, trunk or tail.
+    // Follow the hems of the original costumes and leave hanging coat panels
+    // on the torso. Far legs draw first, then the near pair. One hind leg on
+    // the griffin is hidden behind its folded wing.
+    private static func pair(_ l:Double,_ m:Double,_ r:Double,_ back:Double,_ front:Double)->[ResidentLeg] {
+        [.init(.rear,l,m,back),.init(.front,m,r,front)]
+    }
+    private static let limbs:[[[ResidentLeg]]] = [
+        [
+            pair(40,61.5,87,90,90),pair(31,53,81,87,88),
+            [.init(.farRear,26,38,81,27,38,inner:Joint(25,89)),.init(.farFront,53,73,75,57,73,inner:Joint(54,90)),
+             .init(.rear,8,26,74,8,27,outer:Joint(25,89)),.init(.front,37,53,73,38,58,outer:Joint(54,90))],
+            pair(30,51.5,76,90,90),pair(41,63,87,92,92),
+            [.init(.farRear,26,40,76,26,40,inner:Joint(24,87)),.init(.farFront,53,70,74,57,70,inner:Joint(53,90)),
+             .init(.rear,11,26,72,11,26,outer:Joint(24,87)),.init(.front,38,53,72,40,58,outer:Joint(53,90))],
+            pair(30,57,85,86,86),pair(40,62,83,91,91)
+        ],
+        [
+            pair(33,55,80,91,92),pair(28,55,93,84,85),
+            [.init(.farRear,27,39,81),.init(.farFront,58,85,79,63,85,inner:Joint(60,90)),
+             .init(.rear,7,27,78),.init(.front,39,58,80,39,64,outer:Joint(60,90))],
+            pair(39,59,80,92,92),pair(32,58,89,87,88),
+            [.init(.farRear,35,50,84,39,51,inner:Joint(32,90)),.init(.farFront,66,85,82,73,85,inner:Joint(67,92)),
+             .init(.rear,18,35,83,18,39,outer:Joint(32,90)),.init(.front,50,66,80,51,74,outer:Joint(67,92))],
+            pair(28,55,92,86,86),pair(43,66,88,87,86)
+        ],
+        [
+            pair(44,64,84,93,93),
+            [.init(.farRear,33,46,86,33,48),.init(.farFront,62,81,84,64,81,inner:Joint(60,91)),
+             .init(.rear,15,33,83),.init(.front,46,62,80,48,64,outer:Joint(60,91))],
+            pair(28,50,74,88,88),pair(45,65,83,94,93),pair(46,63,79,96,96),
+            [.init(.farRear,30,47,80,27,50),.init(.farFront,67,84,79,69,84,inner:Joint(65,91)),
+             .init(.rear,9,30,77,9,27),.init(.front,47,67,79,50,69,outer:Joint(65,91))],
+            pair(37,60,88,88,88),pair(34,56,83,90,90)
+        ],
+        [
+            pair(40,58,76,87,87),pair(23,53,89,83,83),
+            [.init(.farRear,37,48,86,38,50),.init(.farFront,65,85,84),
+             .init(.rear,21,37,85,21,38),.init(.front,48,65,85,50,65)],
+            pair(30,54,81,90,90),pair(38,55,77,77,77),
+            [.init(.farRear,47,59,87,51,60),.init(.farFront,69,83,82,73,83),
+             .init(.rear,34,47,88,36,51),.init(.front,57,69,84,60,73)],
+            pair(39,61,86,87,86),pair(42,61,83,87,84)
+        ],
+        [
+            pair(57,72,86,95,95),
+            [.init(.farFront,71,97,83,82,97),.init(.rear,30,54,89),.init(.front,54,71,83,58,82)],
+            pair(40,60,85,91,87),pair(32,53,80,91,91),pair(34,56,78,94,94),
+            pair(34,59,86,89,88),pair(41,62,92,85,85),pair(40,60,88,88,86)
+        ]
+    ]
+    var legs:[ResidentLeg] {Self.limbs[zone][role]}
     private static let collars=[
-        [(60,45),(58,46),(48,50),(60,43),(57,51),(52,42),(56,49),(60,45)],
-        [(56,46),(58,45),(51,49),(57,45),(55,49),(61,50),(56,50),(57,46)],
-        [(60,47),(50,56),(53,47),(58,46),(54,46),(50,48),(57,48),(60,46)],
-        [(56,46),(57,46),(62,60),(56,46),(54,51),(64,56),(58,47),(54,47)],
-        [(62,45),(62,53),(60,46),(56,47),(57,51),(65,50),(56,49),(58,45)]
+        [(62,44),(54,43),(46,46),(54,43),(57,50),(51,39),(56,46),(59,44)],
+        [(58,45),(54,42),(50,46),(56,45),(55,48),(60,52),(56,48),(57,43)],
+        [(61,45),(50,54),(51,46),(58,46),(55,46),(49,46),(58,46),(58,44)],
+        [(55,47),(57,45),(64,60),(55,45),(54,49),(64,57),(57,46),(54,46)],
+        [(63,42),(62,49),(60,43),(56,44),(54,45),(64,49),(58,43),(58,44)]
     ]
     var collar:Joint {
         let (x,y)=Self.collars[zone][role]
         return Joint(Double(x)/100,Double(y)/100)
     }
-    // Follow ears, chins and scarves. Keep the tail and wings with the body.
+    // Trace the underside of the face and hair. Stay clear of baskets,
+    // raised collars, fans, tails and the griffin's outstretched wing.
     private var neckline:[(Int,Int)] {
         switch (zone,role) {
-        case (0,2):return [(0,0),(16,0),(16,38),(37,53),(45,58),(49,50),(58,55),(100,59)]
-        case (0,5):return [(0,0),(25,0),(25,38),(43,43),(49,39),(57,46),(100,49)]
-        case (1,2):return [(0,0),(10,0),(10,36),(19,50),(39,62),(49,52),(63,58),(100,59)]
-        case (1,5):return [(0,0),(37,0),(37,46),(55,50),(69,55),(100,55)]
-        case (2,1):return [(0,0),(36,0),(36,46),(47,55),(69,61),(100,61)]
-        case (2,5):return [(0,0),(37,0),(37,38),(50,48),(78,55),(100,48)]
-        case (3,2):return [(0,0),(32,0),(32,54),(53,63),(100,65)]
-        case (3,5):return [(0,0),(45,0),(45,53),(65,60),(100,61)]
-        case (4,1):return [(0,0),(29,0),(29,27),(45,33),(47,49),(77,57),(100,57)]
-        case (4,5):return [(0,43),(49,46),(78,53),(100,44)]
+        case (0,2):return [(0,0),(15,0),(15,39),(23,43),(32,53),(44,58),(48,57),(49,50),(57,54),(68,56),(78,58),(100,59)]
+        case (0,3):return [(0,38),(31,40),(46,44),(50,41),(70,44),(100,44)]
         case (0,4):return [(0,55),(40,54),(54,50),(74,52),(100,52)]
+        case (0,5):return [(0,0),(22,0),(22,31),(29,32),(25,38),(41,43),(49,39),(56,46),(67,49),(100,49)]
+        case (0,6):return [(0,57),(28,53),(51,45),(68,47),(84,51),(100,55)]
+        case (1,0):return [(0,52),(41,50),(53,45),(75,47),(100,47)]
+        case (1,1):return [(0,41),(44,42),(60,44),(75,45),(100,42)]
+        case (1,2):return [(0,0),(9,0),(10,36),(19,50),(40,62),(49,52),(57,56),(75,58),(100,58)]
+        case (1,5):return [(0,0),(37,0),(37,45),(53,50),(70,54),(100,54)]
+        case (2,0):return [(0,82),(25,81),(30,73),(36,60),(41,49),(49,47),(55,43),(73,46),(100,49)]
+        case (2,1):return [(0,0),(36,0),(36,46),(47,55),(69,61),(100,61)]
         case (2,4):return [(0,51),(45,50),(54,46),(71,47),(100,47)]
+        case (2,5):return [(0,0),(37,0),(37,38),(50,48),(78,55),(100,48)]
+        case (3,0):return [(0,54),(39,49),(56,47),(72,49),(100,52)]
+        case (3,1):return [(0,41),(38,43),(52,45),(73,48),(100,46)]
+        case (3,2):return [(0,0),(32,0),(32,54),(53,63),(100,65)]
+        case (3,3):return [(0,57),(24,45),(42,43),(60,47),(78,43),(80,20),(100,0)]
         case (3,4):return [(0,56),(39,55),(52,50),(72,52),(100,55)]
+        case (3,5):return [(0,0),(45,0),(45,53),(65,60),(100,61)]
+        case (3,7):return [(0,61),(34,49),(51,45),(71,48),(100,54)]
+        case (4,0):return [(0,46),(47,45),(60,43),(74,43),(100,43)]
+        case (4,1):return [(0,0),(29,0),(29,27),(45,33),(47,49),(77,57),(100,57)]
+        case (4,3):return [(0,42),(33,46),(50,43),(62,46),(100,45)]
+        case (4,4):return [(0,55),(29,47),(42,43),(69,53),(81,51),(100,39)]
+        case (4,5):return [(0,43),(49,46),(78,53),(100,44)]
         default:
             let (x,y)=Self.collars[zone][role]
-            return [(0,y-3),(x-14,y-3),(x,y),(x+16,y+1),(100,y)]
+            return [(0,y-1),(x-16,y-2),(x,y),(x+16,y+2),(100,y+2)]
         }
     }
 
-    static let hemOverlap=4
     func layer(_ part:ResidentPart,from im:CGImage)->CGImage {
-        let w=im.width,h=im.height,leg=Int(Double(h)*ankle),cut=Int(Double(w)*split)
-        switch part {
-        case .rear:return im.cropping(to:CGRect(x:0,y:h-leg,width:cut,height:leg))!
-        case .front:return im.cropping(to:CGRect(x:cut,y:h-leg,width:w-cut,height:leg))!
-        case .body,.head:
-            // Split only once per zone in the texture cache. A small underlap
-            // beneath the collar keeps the joint closed when the head turns.
-            let width=Double(w),height=Double(h),upper=Double(h-leg+Self.hemOverlap)
-            return canvas(width,upper,1) {ctx,_ in
-                let edge=part == .head ? upper:0
-                ctx.move(to:CGPoint(x:0,y:edge))
-                for (x,y) in neckline {
-                    let overlap=part == .body && y>0 ? 0.026*height:0
-                    ctx.addLine(to:CGPoint(x:Double(x)*width/100,y:upper-Double(y)*height/100+overlap))
-                }
-                ctx.addLine(to:CGPoint(x:width,y:edge))
-                ctx.closePath();ctx.clip()
-                ctx.draw(im,in:CGRect(x:0,y:upper-height,width:width,height:height))
+        let size=CGSize(width:im.width,height:im.height)
+        let bounds=CGRect(origin:.zero,size:size)
+        if let leg=legs.first(where:{$0.part==part}) {
+            let crop=leg.frame(size)
+            return canvas(crop.width,crop.height,1) {ctx,_ in
+                ctx.translateBy(x:-crop.minX,y:0)
+                ctx.addPath(leg.path(size,cap:true));ctx.clip()
+                ctx.draw(im,in:bounds)
+            }
+        }
+        // Build the masks once on cache miss. Underlap the neck locally,
+        // without copying the chin or trunk outline onto the chest.
+        return canvas(size.width,size.height,1) {ctx,_ in
+            let edge=part == .head ? size.height:0
+            ctx.move(to:CGPoint(x:0,y:edge))
+            for (x,y) in neckline {
+                let u=Double(x)/100
+                let edgeWeight=eased(abs(u-collar.x),0.09,0.25)
+                let underlap=animal ? 0.032*(1-edgeWeight):0.026+0.012*edgeWeight
+                let overlap=part == .body && y>0 ? underlap:0
+                ctx.addLine(to:CGPoint(x:u*size.width,y:(1-Double(y)/100+overlap)*size.height))
+            }
+            ctx.addLine(to:CGPoint(x:size.width,y:edge));ctx.closePath();ctx.clip()
+            ctx.draw(im,in:bounds)
+            if part == .body {
+                ctx.setBlendMode(.clear)
+                // Adjacent leg masks share an edge. Clear that edge once,
+                // without leaving fractional alpha on the stationary torso.
+                ctx.setShouldAntialias(false)
+                for leg in legs {ctx.addPath(leg.path(size,cap:false));ctx.fillPath()}
             }
         }
     }
@@ -74,7 +193,7 @@ private struct StagePose {
         let beat=time*2.45
         switch sprite.zone {
         case 0: // Graceful alternating balance and head tilt.
-            lean=0.105*sin(beat);nod = -0.14*sin(beat+0.36);kick=sin(beat)
+            lean=0.095*sin(beat);nod = -0.082*sin(beat+0.36);kick=sin(beat)
         case 1: // A short, springy heel click.
             let t=(time/1.58).truncatingRemainder(dividingBy:1)
             let flight=min(1,t/0.31)
@@ -82,11 +201,11 @@ private struct StagePose {
             lean=0.07*cos(beat);nod = -0.08*sin(2*beat)
         case 2: // Fan dance with a deep, slow bow.
             let bow=pow(max(0,sin(beat*0.7)),2)
-            lean = -0.18*bow;nod = -0.14*bow+0.045*cos(beat)
+            lean = -0.135*bow;nod = -0.085*bow+0.028*cos(beat)
         case 3: // Mechanical double take and toe tap.
-            lean=0.09*tanh(3*sin(beat));nod=0.12*sin(beat*2);kick=sin(beat*2)
+            lean=0.09*tanh(3*sin(beat));nod=0.074*sin(beat*2);kick=sin(beat*2)
         default: // A floating astronomer.
-            lift=13+8*sin(beat*0.8);lean=0.07*cos(beat*0.8);nod=0.08*sin(beat)
+            lift=13+8*sin(beat*0.8);lean=0.07*cos(beat*0.8);nod=0.058*sin(beat)
         }
     }
 }
@@ -99,29 +218,43 @@ extension Game {
         let width=Double(im.width)*scale
         let pose=StagePose(sprite,age),beat=age*(sprite.large ? 1.6:sprite.small ? 3.3:2.1)
         let pace=gait.phase*2 * Double.pi,weight=gait.weight
-        let ankle=Double(Int(Double(im.height)*sprite.ankle))*scale
-        let split=Double(Int(Double(im.width)*sprite.split))*scale
+        let size=CGSize(width:im.width,height:im.height)
         let ground=y+pose.lift
-        func leg(_ piece:ResidentPart,_ left:Double,_ length:Double,_ offset:Double) {
-            let step=gait.foot(offset,sprite.stride,0.5,ankle*0.29)*weight
-            let kick=max(0,piece == .front ? pose.kick:-pose.kick)*(1-weight)
-            let center=left+length/2-width/2
-            let shift=step.x*0.62+kick*(piece == .front ? 3:-3)
-            let turn=direction*(step.y/ankle*0.18+kick*0.19)
-            send(.resident(sprite,piece),x+direction*(center+shift),ground+ankle/2+step.y+kick*ankle*0.54,length,ankle,1,turn,flip)
+        let sway=0.012*sin(beat)+0.018*sin(pace)*weight+pose.lean
+        let tilt=0.024*sin(beat-0.6)+pose.nod+(speaking ? 0.036*sin(beat*3):0)
+        let bob=height*(0.002*sin(beat)+0.004*cos(2*pace)*weight-0.003)
+        // Work in facing-right, foot-relative space. Transfer the weight at
+        // the pelvis, then rotate the neck in the torso's local coordinate frame.
+        let hip=Joint(0,height*(sprite.animal ? 0.25:0.17))
+        func body(_ p:Joint)->Joint {hip+(p-hip).rotated(sway)+Joint(0,bob)}
+        let spine=body(Joint(0,height/2))
+        let neck=body(Joint((sprite.collar.x-0.5)*width,(1-sprite.collar.y)*height))
+        let head=neck+(spine-neck).rotated(tilt)
+        func place(_ part:ResidentPart,_ center:Joint,_ w:Double,_ h:Double,_ angle:Double) {
+            send(.resident(sprite,part),x+direction*center.x,ground+center.y,w,h,1,direction*angle,flip)
         }
-        leg(.rear,0,split,0.5)
-        leg(.front,split,width-split,0)
-        let trunk=height-ankle+Double(TownSprite.hemOverlap)*scale
-        let sway=direction*(0.014*sin(beat)+0.021*sin(pace)*weight+pose.lean)
-        let tilt=direction*(0.032*sin(beat+0.9)+pose.nod+(speaking ? 0.057*sin(beat*3):0))
-        let bob=height*(0.003*sin(beat)+0.004*cos(2*pace)*weight-0.004)
-        let hip=Joint(x,ground+ankle+bob)
-        let center=hip+Joint(0,height-ankle-trunk/2).rotated(sway)
-        let pivot=hip+Joint(direction*(sprite.collar.x-0.5)*width,height*(1-sprite.collar.y)-ankle).rotated(sway)
-        let head=pivot+(center-pivot).rotated(tilt)
-        send(.resident(sprite,.body),center.x,center.y,width,trunk,1,sway,flip)
-        send(.resident(sprite,.head),head.x,head.y,width,trunk,1,sway+tilt,flip)
+
+        for leg in sprite.legs {
+            let frame=leg.frame(size)
+            let socket=Joint((leg.socket-0.5)*width,(1-leg.top/100)*height)
+            let joint=body(socket)
+            // Diagonal legs move together, staggered slightly on the far side.
+            let phase=(leg.rear ? 0.5:0)+(leg.far ? 0.57:0)
+            let step=gait.foot(phase,sprite.stride,0.5,min(height*0.036,socket.y*0.31))*weight
+            let kick=max(0,leg.rear ? -pose.kick:pose.kick)*(1-weight)
+            let lever=max(height*0.19,socket.y+height*0.045)
+            let pitch=atan2(step.x,lever)*(sprite.animal ? 0.76:0.58)+kick*(leg.rear ? -0.15:0.15)
+            let lift=step.y+kick*min(5,socket.y*0.49)
+            // Pin the top of each segment to the moving hip. Flex on the
+            // swing and let the rounded end slide up behind the hem.
+            let pivot=Joint(joint.x,socket.y+lift)
+            let center=Joint((frame.midX-size.width/2)*scale,frame.midY*scale)
+            let travel=min(height*(sprite.animal ? 0.006:0.013),(lever-socket.y)*abs(sin(pitch)))
+            let at=pivot+(center-socket).rotated(pitch)+Joint(pitch<0 ? -travel:travel,0)
+            place(leg.part,at,frame.width*scale,frame.height*scale,pitch)
+        }
+        place(.body,spine,width,height,sway)
+        place(.head,head,width,height,sway+tilt)
     }
 
     func campTown(_ city:CityCamp,_ scroll:Double,_ base:Double) {

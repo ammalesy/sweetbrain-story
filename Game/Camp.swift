@@ -26,17 +26,8 @@ struct TownSprite:Hashable {
     var small:Bool {animal && !large}
     var performer:Bool {role==4}
     var winged:Bool {zone==4 && animal}
-    var height:Double {Self.humanHeight*(large ? 2:small ? 1.0/3:1)}
-    var stride:Double {large ? 56:small ? 14:28}
-
-    // Split along the hem or lower leg. The seam between feet changes
-    // with the pose, particularly on the quadrupeds and long coats.
-    private static let ankles=[[8,12,14,8,6,14,12,7],[7,14,15,6,9,12,12,12],
-                  [6,11,10,5,4,13,9,11],[10,12,13,9,11,10,11,11],[4,7,9,7,6,5,8,10]]
-    private static let seams=[[61,64,37,53,55,39,56,58],[56,60,39,58,57,48,50,60],
-                  [64,39,56,60,61,42,57,53],[57,55,42,62,52,48,56,52],[65,52,62,53,61,48,61,60]]
-    var ankle:Double {Double(Self.ankles[zone][role])/100}
-    var split:Double {Double(Self.seams[zone][role])/100}
+    var height:Double {Self.humanHeight*(small ? 0.5:1)}
+    var stride:Double {height*(large ? 0.29:small ? 0.32:0.21)}
 }
 
 struct Resident {
@@ -105,7 +96,7 @@ final class CityCamp {
         rooftops=[[2,4,6],[3,6,8],[2,4,7],[3,6,8],[2,5,8]][z]
         func perch(_ index:Int)->Joint {Joint(terraces[index].x,terraces[index].y)}
         let summit=terraces.max{$0.y<$1.y}!
-        // Reserve open street between balconies for the two-height animals.
+        // Keep larger animals in open stretches of street between balconies.
         // Performers have the rooftop stage. Pets can use any of the four levels.
         let stageTop=Joint(summit.x,summit.y)
         let market=Joint(536,0),pier=Joint(845,0),shop=Joint(1660,0),guardPost=Joint(z==0 ? 2040:2420,0)

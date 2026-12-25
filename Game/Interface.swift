@@ -113,8 +113,7 @@ extension Game {
             else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}
             else if let first=gate.campMap {title=tr("camp.name.\(Stage(first).zone)")}
             else {title="วาร์ป  •  "+gate.name}
-            if b.camp==nil {pill(.warp,title,mid,bottom+84,204,true,!locked,49)}
-            else {pill(.warp,title,inset+102,451,204,true,true,47)}
+            pill(.warp,title,mid,bottom+84,204,true,!locked,49)
         }
         let nearBoss=boss.map{abs($0.x-b.x)<=900 || b.bossInView($0)} ?? false
         if let f=boss,nearBoss {

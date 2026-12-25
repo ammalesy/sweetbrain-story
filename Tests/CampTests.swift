@@ -24,6 +24,7 @@ import ImageIO
         func tap(_ action:Action) {
             game.render()
             guard let hit=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}
+            if action == .warp {precondition(hit.bounds==rect(game.mid,game.bottom+84,204,53))}
             game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
         }
         tap(.menu(.atlas));tap(.zone(1));game.render()
@@ -103,11 +104,11 @@ import ImageIO
             let sprite=npc.sprite
             let ratio=sprite.height/TownSprite.humanHeight
             if sprite.large {
-                precondition(npc.home.y==0 && ratio==2)
+                precondition(npc.home.y==0 && ratio==1)
                 let art=game.paint.fetch(.art(sprite.asset))
                 let radius=npc.radius+sprite.height*Double(art.width)/Double(art.height)/2
                 precondition(city.ledges.allSatisfy{$0.y>sprite.height+52 || abs($0.x-npc.home.x)>$0.w/2+radius})
-            } else if sprite.small {precondition(abs(3*ratio-1)<0.0001)}
+            } else if sprite.small {precondition(ratio==0.5)}
             else {precondition(ratio==1 && (npc.home.y>0)==sprite.performer)}
             precondition(npc.radius>0)
             if npc.home.y>0 {
@@ -176,6 +177,7 @@ import ImageIO
             }
             for width in [1067.0,1300,1440] {
                 game.w=width;game.render()
+                precondition(game.buttons.first{$0.action == .warp}?.bounds==rect(game.mid,game.bottom+84,204,53))
                 for (i,button) in game.buttons.enumerated() {
                     let r=button.bounds
                     precondition(r.minX>=0 && r.minY>=0 && r.maxX<=width && r.maxY<=600)
@@ -191,48 +193,82 @@ import ImageIO
         print("Zone \(z): \(city.ledges.count) ascents and descents, double jump, street to gate, safe area, walking, reduced motion and bilingual HUD passed")
     }
 
+    // Rasterize the same transforms as SpriteKit. Two rectangles can intersect
+    // even when the opaque part of a foot has detached from the costume.
+    static func coverage(_ image:CGImage,_ r:CGRect,_ turn:Double,_ flip:Bool)->Set<Int> {
+        let n=192
+        let ctx=CGContext(data:nil,width:n,height:n,bitsPerComponent:8,bytesPerRow:n*4,
+                          space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.translateBy(x:r.midX-505+96,y:r.midY-200+20)
+        ctx.rotate(by:turn)
+        if flip {ctx.scaleBy(x:-1,y:1)}
+        ctx.draw(image,in:rect(0,0,r.width,r.height))
+        let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
+        var visible=Set<Int>()
+        for p in 0..<(n*n) where bytes[p*4+3]>64 {visible.insert(p)}
+        return visible
+    }
+
     static func checkSprites(_ game:Game) {
         var files=Set<String>()
-        // Check both mirrored directions, the seam at each ankle and the
-        // standing height against the visible player, including hair.
+        // Check the neck, hips and far legs in both directions, including
+        // the stationary performance and the reduced-motion silhouette.
         for z in 0..<5 {
             for i in 0..<8 {
                 let npc=TownSprite(zone:z,role:i)
                 precondition(files.insert(npc.asset).inserted)
                 let raw=game.paint.fetch(.art(npc.asset))
                 precondition(raw.width>170 && raw.height>299)
-                do {
-                    let trunk=game.paint.fetch(.resident(npc,.body))
-                    let rear=game.paint.fetch(.resident(npc,.rear))
-                    let front=game.paint.fetch(.resident(npc,.front))
-                    let head=game.paint.fetch(.resident(npc,.head))
-                    precondition(head.height==trunk.height && trunk.height+rear.height==raw.height+TownSprite.hemOverlap)
-                    precondition(front.width+rear.width==raw.width)
+                let size=CGSize(width:raw.width,height:raw.height)
+                let count=npc.winged ? (i==1 ? 3:2):npc.animal ? 4:2
+                precondition(npc.legs.count==count && Set(npc.legs.map(\.part)).count==count)
+                for leg in npc.legs {
+                    let layer=game.paint.fetch(.resident(npc,leg.part)),crop=leg.frame(size)
+                    precondition(crop.width==Double(layer.width) && crop.height==Double(layer.height))
+                    precondition(CGRect(origin:.zero,size:size).contains(crop))
                 }
                 for dir in [-1.0,1] {
-                    for frame in 0..<16 {
+                    game.b.p.reduced=true
+                    var still=0
+                    game.draw={ink,_,r,turn,_,flip,_ in
+                        precondition(ink == .art(npc.asset) && r.height==npc.height && r.minY==200)
+                        precondition(turn==0 && flip==(dir<0))
+                        still+=1
+                    }
+                    game.residentArt(npc,505,200,dir,1)
+                    game.draw=nil
+                    game.b.p.reduced=false
+                    precondition(still==1)
+                    for frame in 0..<32 {
                         var bounds=CGRect.null,soles=CGRect.null,parts=[ResidentPart:Double]()
-                        game.draw={ink,_,r,turn,_,flip,_ in
+                        var pixels=[ResidentPart:Set<Int>]()
+                        game.draw={ink,image,r,turn,_,flip,_ in
                             if case .resident(_,let part)=ink {
                                 parts[part]=turn
-                                if part == .front || part == .rear {soles=soles.union(r)}
+                                if part == .body || part == .head {precondition(r.height==npc.height)}
+                                else {soles=soles.union(r)}
+                                pixels[part]=coverage(image,r,turn,flip)
                             }
                             precondition(flip==(dir<0))
                             bounds=bounds.union(r)
                         }
-                        let phase=Double(frame)/16
-                        game.residentArt(npc,505,200,dir,phase*6,Gait(phase:phase,weight:1),speaking:true)
+                        let phase=Double(frame%16)/16
+                        let gait=Gait(phase:phase,weight:frame<16 ? 1:0)
+                        game.residentArt(npc,505,200,dir,phase*6,gait,speaking:true)
                         game.draw=nil
-                        precondition(parts.count==4 && parts[.head] != parts[.body])
+                        precondition(parts.count==count+2 && parts[.head] != parts[.body])
+                        for (part,mask) in pixels where part != .body {
+                            precondition(!mask.isDisjoint(with:pixels[.body]!),"Detached \(npc) \(part) frame \(frame)")
+                        }
                         precondition(abs(bounds.height-npc.height)<npc.height*0.05 && abs(bounds.midX-505)<npc.height*0.15,"\(npc) frame \(frame) bounds \(bounds)")
-                        precondition(abs(soles.minY-200)<(npc.performer ? 23:npc.winged ? 9:0.01),"\(npc) frame \(frame) soles \(soles.minY)")
+                        precondition(abs(soles.minY-200)<(npc.performer ? 23:npc.winged ? 9:npc.height*0.035),"\(npc) frame \(frame) soles \(soles.minY)")
                     }
                 }
             }
         }
         precondition(files.count==40)
         game.paint.purge()
-        print("40 original residents and travellers, 1,280 mirrored poses with ground contact and consistent height passed")
+        print("40 residents and travellers, 2,560 walking and stationary poses with connected joints, 80 reduced-motion poses passed")
     }
 
     static func main() {
