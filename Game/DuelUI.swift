@@ -13,7 +13,18 @@ extension Game {
         button(.duel(.open),x,y,108,51)
     }
     private func duelSky(_ room:DuelRoom) {
-        send(.art("colosseum"),mid,300,max(w,1200),600)
+        let tile=max(w,1200)
+        let offset:Double
+        if room.page == .playing {
+            let left=DuelMatch.viewLeft(at:room.position(room.side).x)
+            offset=(DuelMatch.width/2-left-DuelMatch.viewWidth/2)*(right-inset)/DuelMatch.viewWidth
+        } else {offset=0}
+        // Mirrored adjoining terraces keep the floor continuous while panning.
+        for column in -2...2 {
+            let x=mid+offset+Double(column)*tile
+            guard x+tile/2>0,x-tile/2<w else {continue}
+            send(.art("colosseum"),x,300,tile+1,600,1,0,!column.isMultiple(of:2))
+        }
         if !p.reduced {
             for i in 0..<24 {
                 let t=room.clock+Double(i*27)
@@ -133,14 +144,31 @@ extension Game {
     }
 
     private func duelField(_ room:DuelRoom,_ match:DuelMatch) {
-        let frame=match.frame,scale=(w-inset*2)/DuelMatch.width,ground=195.0
+        let frame=match.frame,scale=(right-inset)/DuelMatch.viewWidth,ground=209.0
         let clock=p.reduced ? 0:room.clock
         let positions=(0...1).map{room.position($0)}
-        for i in 0...1 {
+        let left=DuelMatch.viewLeft(at:positions[room.side].x)
+        let offset=inset-left*scale
+        let protection=frame.protectionOpacity(reduced:p.reduced)
+        for edge in [offset,offset+DuelMatch.width*scale] where edge>=0 && edge<=w {
+            let end=edge<mid ? 0:w
+            fill((edge+end)/2,300,abs(edge-end),600,0x140f2d,0.48)
+            light("haze",gold,edge,ground+55,62,0.72,0,6)
+            fill(edge,ground+55,3,365,gold,0.86)
+            light("star",gold,edge,ground,58,0.95)
+        }
+        // Draw the local hero in front when both occupy the same point.
+        for i in [1-room.side,room.side] {
             let s=frame.players[i],hero=match.heroes[i],c=i==0 ? ruby:ice
             if s.hidden && i != room.side {continue}
-            let px=inset+positions[i].x*scale,py=ground+positions[i].y
-            let opacity=s.hidden ? 0.28:s.dodge>1.51 ? 0.64:1
+            let px=offset+positions[i].x*scale,py=ground+positions[i].y
+            if i != room.side && (px<inset || px>right) {
+                let x=px<inset ? inset+28:right-28
+                box(x,411,48,36,16,0x283456,0x131735,c)
+                symbol(px<inset ? "chevron.left.2":"chevron.right.2",x,411,23,c)
+                if px < -195 || px>w+195 {continue}
+            }
+            let opacity=(s.hidden ? 0.28:s.dodge>1.51 ? 0.64:1)*protection
             var motion=HeroMotion(gait:Gait(phase:s.stride,weight:s.walking ? 1:0),
                                   airborne:min(1,s.y/35),dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
             if s.swing>0 {
@@ -155,7 +183,7 @@ extension Game {
             if s.flinch>0 {light("haze",ruby,px,py+64,163,s.flinch*4)}
             if !s.hidden {
                 let name=hero.name
-                let separation=abs(positions[0].x-positions[1].x)*scale
+                let separation=frame.players[1-i].hidden ? 180:abs(positions[0].x-positions[1].x)*scale
                 let space=abs(positions[0].y-positions[1].y)>56 ? 170:max(98,min(170,separation-5))
                 let size=min(space,Double(paint.fetch(.label(name,16,white,true)).width)/2+27)
                 box(px,py-17,size,24,11,0x283456,0x131735,c)
@@ -163,9 +191,9 @@ extension Game {
                 titlePlate(HeroTitle(rawValue:hero.title) ?? .rookie,px,py-44,min(space,145),23)
             }
         }
-        for e in frame.effects where e.id>=0 {duelEffect(e,room,match,ground,scale)}
+        for e in frame.effects where e.id>=0 {duelEffect(e,room,match,ground,scale,offset)}
         for e in frame.effects where e.id<0 {
-            let px=inset+e.x*scale,py=ground+e.y+68
+            let px=offset+e.x*scale,py=ground+e.y+68
             if e.age<0.22 {light("star",e.critical ? gold:white,px,py,132,1-e.age/0.22,clock*5)}
             label(String(e.amount)+(e.critical ? "!":""),px+e.dir*e.age*64,py+72+e.age*114,
                   e.critical ? 37:28,e.critical ? gold:white,true,182,min(1,(0.68-e.age)*5))
@@ -184,7 +212,10 @@ extension Game {
             } else {pill(.duel(.back),tr("arena.back"),mid,209,253,true)}
             return
         }
-        if frame.time>=0 {duelPad(room,match)}
+        if frame.time>=0 {
+            combatPad(frame.players[room.side])
+            if !skillPress.isEmpty {skillInspection()}
+        }
         if frame.time<0.65 {countdown(frame.time,clock)}
         orb(.duel(.exit),"xmark",mid,555,53)
         if room.confirmExit {
@@ -219,48 +250,27 @@ extension Game {
                 chip+=dir*57
             }
         }
-        label("VS",mid,500,29,gold,true)
-    }
-    private func duelPad(_ room:DuelRoom,_ match:DuelMatch) {
-        let low=min(bottom+62,83),unit=min(112,(right-inset)/9.25)
-        let s=match.frame.players[room.side]
-        orb(.walk(-1),"chevron.left",inset+unit*0.48,low,unit*0.86)
-        orb(.walk(1),"chevron.right",inset+unit*1.45,low,unit*0.86)
-        orb(.jump,"arrow.up",inset+unit*2.5,low,unit*0.79,ice)
-        let evadeX=right-unit*1.75
-        orb(.evade,"forward.fill",evadeX,low,unit*0.77,ice)
-        if s.dodge>0 {label(String(format:"%.1f",s.dodge),evadeX,low,24,white,true)}
-        for slot in 0..<Mastery.slotCount {
-            let id=room.local.slots[slot],action:Action=slot==0 ? .hit:.skill(slot-1)
-            let x=slot==0 ? right-unit*0.62:mid+unit*(Double(slot)-2.14)
-            let size=(slot==0 ? 1.09:0.78)*unit
-            let diameter=pressed.values.contains(action) ? size*0.92:size
-            if id<0 {
-                send(.panel(88,88,44,0x35446e,0x16192e,0xa8b3d9),x,low,size,size,0.64)
-                symbol("lock.fill",x,low,26,pale);continue
-            }
-            let skill=room.local.skill(id),cd=s.cooldown[id],enough=s.mp>=Double(skill.mp)
-            let ready=cd<=0 && enough
-            send(.panel(120,120,60,0x261932,0x0f1228,ready ? gold:0x707590),x,low,diameter,diameter)
-            skillIcon(skill,x,low,diameter-7,ready ? 1:0.39)
-            if !ready {label(cd>0 ? String(format:"%.1f",ceil(cd*10)/10):"MP",x,low,22,white,true)}
-            button(action,x,low,size+4,size+4)
-        }
+        if match.frame.protected {
+            let remaining=Int(ceil(DuelFrame.protectionDuration-match.frame.time-1e-9))
+            symbol("shield.fill",mid,500,46,ice)
+            label(String(remaining),mid,501,23,navy)
+        } else {label("VS",mid,500,29,gold,true)}
     }
     private func countdown(_ t:Double,_ clock:Double) {
         let go=t>=0,phase=go ? t/0.65:1-(ceil(-t)+t),opacity=go ? min(1,2-2*phase):1
-        let scale=p.reduced ? 1:1+0.23*expDecay(phase*9)
+        let fit=min(1,(right-inset)/1360)
+        let scale=fit*(p.reduced ? 1:1+0.17*expDecay(phase*9))
         let y=306.0
         fill(mid,300,w,h,0x120c2d,0.22*opacity)
         light("haze",0x180827,mid,y,448,0.92*opacity,0,0.91,false,false)
-        light("sigil",0xffad45,mid,y,276,0.73*opacity,clock*0.55)
+        light("sigil",0xffad45,mid,y,276*fit,0.73*opacity,clock*0.55)
         light("ring",gold,mid,y,224*scale,opacity,clock*0.35)
         for sign in [-1.0,1] {
             for j in 0..<3 {
                 let n=Double(j)
-                send(.panel(112,13,6,0xfff7cc,0xdf8125,0xffd26d),mid+sign*(133-n*6),y+13-16*n,82-n*16,9,opacity,sign*0.24)
+                send(.panel(112,13,6,0xfff7cc,0xdf8125,0xffd26d),mid+sign*(113-n*5)*fit,y+13-16*n,(47-n*11)*fit,9,opacity,sign*0.24)
             }
-            light("star",gold,mid+sign*105,y+11,49,opacity,clock*2)
+            light("star",gold,mid+sign*105*fit,y+11,49*fit,opacity,clock*2)
         }
         let text=go ? "FIGHT!":"\(Int(ceil(-t)))"
         let ink=Ink.label(text,go ? 50:105,0xffedab,true),image=paint.fetch(ink)
@@ -268,18 +278,19 @@ extension Game {
         if !go {
             for n in 1...5 {
                 let c=Double(n)<=ceil(-t) ? gold:0x58466b
-                send(.panel(15,15,3,c,c,-1),mid+Double(n-3)*22,y-71,11,11,1,.pi/4)
+                send(.panel(15,15,3,c,c,-1),mid+Double(n-3)*22,y-71*fit,11,11,1,.pi/4)
             }
         }
     }
-    private func duelEffect(_ e:DuelEffect,_ room:DuelRoom,_ match:DuelMatch,_ floor:Double,_ scale:Double) {
+    private func duelEffect(_ e:DuelEffect,_ room:DuelRoom,_ match:DuelMatch,_ floor:Double,_ scale:Double,_ offset:Double) {
         let hero=match.heroes[e.side],skill=hero.skill(e.id),color=Job.all[hero.job].hue
-        let origin=Joint(inset+e.x*scale,floor+e.y+61),target=Joint(inset+e.targetX*scale,floor+e.targetY+61)
+        let origin=Joint(offset+e.x*scale,floor+e.y+61),target=Joint(offset+e.targetX*scale,floor+e.targetY+61)
         let melee=hero.job==0 || hero.job==3
         if skill.spell != nil {
-            let field=MasterField(origin:origin,dir:e.dir,left:inset,bottom:0,width:right-inset)
+            let castLeft=offset+DuelMatch.viewLeft(at:e.x)*scale
+            let field=MasterField(origin:origin,dir:e.dir,left:castLeft,bottom:0,width:right-inset)
             let pos=room.position(e.side)
-            let start=skill.buff ? Joint(inset+pos.x*scale,floor+pos.y+61):origin
+            let start=skill.buff ? Joint(offset+pos.x*scale,floor+pos.y+61):origin
             var end=target
             if e.id==9 {
                 let sweep=field.supremeSweep(hero.job)

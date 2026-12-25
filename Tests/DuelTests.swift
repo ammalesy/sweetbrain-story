@@ -20,15 +20,19 @@ import Network
                 let bot=DuelHero.bot(job,against:player)
                 precondition(bot.valid && bot.level==p.level && bot.job==job)
                 let m=DuelMatch(player,bot,bot:level)
+                let spawn=m.frame.players.map(\.x)
                 for n in 0..<600 {
                     m.input(0,.controls(1,true));m.input(1,.cast(9));m.input(0,.jump)
-                    precondition(!m.fighting && m.frame.time<0 && m.frame.players[0].x==238)
+                    precondition(!m.fighting && !m.frame.protected && m.frame.time<0 && m.frame.players.map(\.x)==spawn)
                     precondition(m.frame.players[0].hp==player.maxHP && m.frame.players[1].hp==bot.health*10)
                     if n%120==0 {precondition(Int(ceil(-m.frame.time-1e-7))==5-n/120)}
                     m.tick(dt)
                 }
                 precondition(m.frame.time==0 && m.fighting && m.frame.players[0].y==0 && m.frame.effects.isEmpty)
                 for tick in 0..<120*160 {
+                    if tick<600 {
+                        precondition(m.frame.protected && m.frame.players[0].hp==player.maxHP && m.frame.players[1].hp==bot.maxHP)
+                    } else {precondition(!m.frame.protected)}
                     m.tick(dt)
                     if tick%120==0 {precondition(m.frame.valid)}
                     if m.frame.winner != nil {break}
@@ -38,7 +42,7 @@ import Network
                 m.input(0,.cast(9));m.tick(dt);precondition(end==m.frame.time)
             }
             let m=DuelMatch(player,DuelHero(hero(3)))
-            m.frame.time=0;m.frame.players[1].x=350
+            m.frame.time=0;m.frame.players[1].x=m.frame.players[0].x+105
             m.input(0,.cast(3))
             precondition(m.frame.players[0].buff[3]==120 && m.frame.players[0].cooldown[3]==60)
             m.input(1,.cast(2))
@@ -55,6 +59,80 @@ import Network
             m.input(0,.dash);precondition(m.frame.players[0].immune)
         }
         print("PASS all classes, bot tiers, 5s gate, HP x10, buffs, movement, knockout")
+    }
+    static func arena() {
+        let archer=DuelHero(hero(2)),warrior=DuelHero(hero(0))
+        precondition(DuelMatch.width==3240 && DuelMatch.viewWidth==1080)
+        let m=DuelMatch(archer,archer)
+        m.tick(5)
+        precondition(m.frame.time==0 && m.fighting && m.frame.protected)
+        let alpha=m.frame.protectionOpacity(reduced:false)
+        m.input(0,.cast(2));m.input(1,.cast(2))
+        for _ in 0..<30 {m.tick(dt)}
+        precondition(m.frame.protectionOpacity(reduced:false)<alpha)
+        precondition(m.frame.protectionOpacity(reduced:true)==0.72)
+        for side in 0...1 {m.input(side,.controls(0,true))}
+        for _ in 30..<599 {m.tick(dt)}
+        precondition(m.frame.protected && m.frame.players.allSatisfy{
+            $0.hp==archer.maxHP && $0.swings>1 && $0.root==0 && $0.flinch==0
+        })
+        m.tick(dt)
+        precondition(!m.frame.protected && m.frame.protectionOpacity(reduced:false)==1)
+        for _ in 0..<90 {m.tick(dt)}
+        precondition(m.frame.players.allSatisfy{$0.hp<archer.maxHP})
+
+        // A normal walk must never move the other player, even against a wall.
+        for side in 0...1 {
+            let walk=DuelMatch(warrior,warrior)
+            walk.frame.time=6
+            let dir=side==0 ? 1:-1
+            let stationary=walk.frame.players[1-side].x
+            walk.input(side,.controls(dir,false))
+            for _ in 0..<840 {
+                walk.tick(dt)
+                precondition(walk.frame.players[1-side].x==stationary && walk.frame.valid)
+            }
+            let wall=side==0 ? DuelMatch.width-56:56
+            precondition(walk.frame.players[side].x==wall)
+            walk.input(1-side,.controls(dir,false))
+            for _ in 0..<840 {walk.tick(dt)}
+            precondition(walk.frame.players.allSatisfy{$0.x==wall})
+            walk.input(side,.controls(-dir,false))
+            for _ in 0..<100 {walk.tick(dt)}
+            precondition(walk.frame.players[1-side].x==wall && walk.frame.players[side].x != wall)
+        }
+        let cross=DuelMatch(warrior,warrior)
+        cross.frame.time=0
+        cross.input(0,.controls(1,false));cross.input(1,.controls(-1,false))
+        for _ in 0..<120 {cross.tick(dt)}
+        precondition(cross.frame.players[0].x>cross.frame.players[1].x)
+
+        // No map-wide ultimate or triple teleport when only the map grows.
+        for job in 0...3 {
+            for id in [6,9] {
+                let fight=DuelMatch(DuelHero(hero(job)),warrior)
+                fight.frame.time=6
+                fight.frame.players[0].x=56;fight.frame.players[1].x=DuelMatch.width-56
+                fight.input(0,.cast(id))
+                precondition(fight.frame.players[0].cooldown[id]>0)
+                for _ in 0..<160 {fight.tick(dt)}
+                precondition(fight.frame.players[1].hp==warrior.maxHP)
+            }
+        }
+        var tele=archer
+        tele.ranks[Skill.teleport]=1;tele.slots[4]=Skill.teleport
+        let move=DuelMatch(tele,warrior)
+        move.frame.time=6
+        let origin=move.frame.players[0].x
+        move.input(0,.cast(Skill.teleport))
+        precondition(move.frame.players[0].x==origin+756)
+        move.frame.players[0].x=DuelMatch.width-56
+        move.input(0,.controls(1,true))
+        precondition(move.frame.effects.last!.targetX>DuelMatch.width && move.frame.valid)
+        var invalid=move.frame
+        invalid.players[0].x=DuelMatch.width+1
+        precondition(!invalid.valid)
+        print("PASS 3-screen arena, both blink and resist damage and root for 5s, crossing and walls, cast bounds")
     }
     static func wire() throws {
         var p=hero(2)
@@ -94,11 +172,25 @@ import Network
         precondition(host.page == .approve && guest.page == .waiting && host.match==nil)
         host.command(.accept);try flush();try flush()
         precondition(host.page == .playing && guest.page == .playing)
+        var edge=host.match!.frame
+        edge.players[1].x=DuelMatch.width-56
+        edge.effects=[DuelEffect(side:1,id:0,x:edge.players[1].x,y:0,targetX:edge.players[1].x+580,targetY:0,dir:1)]
+        toGuest.append(try DuelStream.encode(.state(edge)))
+        try flush()
+        precondition(guest.match?.frame.players[1].x==DuelMatch.width-56)
+        toGuest.append(try DuelStream.encode(.state(host.match!.frame)))
+        try flush()
         guest.control(.controls(-1,true))
         precondition(toHost.isEmpty)
         for step in 0..<120*110 {
             if step==610 {guest.control(.controls(-1,true))}
+            if step==780 {guest.control(.controls(0,true))}
             host.tick(dt);guest.tick(dt);try flush()
+            if step==900 {
+                precondition(host.match!.frame.protected && guest.match!.frame.protected)
+                precondition(guest.match!.frame.players[1].x<guest.match!.frame.players[0].x)
+                precondition(guest.match!.frame.players[0].hp==host.local.maxHP)
+            }
             if host.match?.frame.winner != nil {break}
         }
         guard let h=host.match,let g=guest.match else {fatalError("Disconnected during duel")}
@@ -135,9 +227,23 @@ import Network
         waitFor{host.page == .playing && guest.page == .playing}
         for _ in 0..<600 {host.tick(dt)}
         waitFor{guest.match!.fighting}
+        let startX=host.match!.frame.players[1].x
         guest.control(.controls(-1,true))
-        waitFor{host.tick(dt);return host.match!.frame.players[1].x<840}
-        for _ in 0..<120 {host.tick(dt)}
+        waitFor{host.tick(dt);return host.match!.frame.players[1].x<startX}
+        guest.control(.controls(0,true))
+        // Give the network run loop a chance to deliver the stop command
+        // before advancing several seconds of virtual time in a tight loop.
+        let walkingX=host.match!.frame.players[1].x
+        waitFor{
+            let last=host.match!.frame.players[1].x
+            host.tick(dt)
+            return host.match!.frame.players[1].x==last
+        }
+        precondition(abs(host.match!.frame.players[1].x-walkingX)<100)
+        for _ in 0..<500 {host.tick(dt)}
+        waitFor{guest.match!.frame.time>3}
+        precondition(guest.match!.frame.protected && guest.match!.frame.players[0].hp==host.local.maxHP)
+        for _ in 0..<200 {host.tick(dt)}
         waitFor{guest.match!.frame.players[0].hp<host.local.maxHP}
         host.reset()
         waitFor{guest.page == .lost}
@@ -161,7 +267,16 @@ import Network
             game.touch(91,CGPoint(x:button.bounds.midX,y:button.bounds.midY),true)
         }
         func tap(_ a:Action) {press(a);game.touch(91,nil)}
+        let controls:[Action]=[.walk(-1),.walk(1),.jump,.down,.evade,.hit,.skill(0),.skill(1),.skill(2),.skill(3)]
+        func bounds()->[CGRect] {
+            controls.map{ action in game.buttons.first{$0.action==action}!.bounds }
+        }
         snapshot(game,"DuelMain")
+        let normal=bounds()
+        game.w=1067;game.inset=16;game.bottom=12
+        game.render()
+        let narrow=bounds()
+        game.w=1300;game.inset=80;game.bottom=25
         tap(.duel(.open))
         snapshot(game,"DuelLobby")
         tap(.duel(.bots));tap(.duel(.choose(1)));tap(.duel(.difficulty(.hard)))
@@ -171,10 +286,23 @@ import Network
         precondition(m.heroes[1].job==1 && m.bot == .hard)
         for _ in 0..<265 {game.simulate(dt)}
         snapshot(game,"DuelCount")
+        precondition(!game.buttons.contains{controls.contains($0.action)})
         for _ in 0..<335 {game.simulate(dt)}
+        let x=m.frame.players[0].x
+        press(.skill(0));for _ in 0..<60 {game.simulate(dt)}
+        precondition(game.heldSkill==2)
+        game.touch(91,nil)
+        precondition(m.frame.players[0].cooldown[2]==0)
+        for _ in 0..<60 {game.simulate(dt)}
         snapshot(game,"DuelPlay")
+        precondition(bounds()==normal && !game.buttons.contains{$0.action == .drink(0) || $0.action == .drink(1)})
+        press(.hit)
+        precondition(m.frame.players[0].swings==1)
+        for _ in 0..<66 {game.simulate(dt)}
+        game.touch(91,nil)
+        precondition(m.frame.players[0].swings>=2)
         press(.walk(1));for _ in 0..<37 {game.simulate(dt)};game.touch(91,nil)
-        precondition(m.frame.players[0].x>238)
+        precondition(m.frame.players[0].x>x)
         for (n,id) in [2,3,6,9].enumerated() {
             tap(.skill(n))
             precondition(m.frame.players[0].cooldown[id]>0)
@@ -183,6 +311,11 @@ import Network
         snapshot(game,"DuelSpells")
         game.w=1067;game.inset=16;game.bottom=12
         snapshot(game,"DuelNarrow")
+        precondition(bounds()==narrow)
+        m.frame.players[0].x=56;m.frame.players[1].x=DuelMatch.width-56
+        m.frame.time=6;m.frame.effects.removeAll()
+        snapshot(game,"DuelEdge")
+        precondition(bounds()==narrow)
         tap(.duel(.exit));tap(.duel(.cancel))
         m.frame.players[1].hp=0
         snapshot(game,"DuelWon")
@@ -194,7 +327,7 @@ import Network
     static func main() throws {
         setbuf(stdout,nil)
         if CommandLine.arguments.contains("--network") {try network();return}
-        rules();try wire();ui()
+        rules();arena();try wire();ui()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

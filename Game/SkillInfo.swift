@@ -12,16 +12,17 @@ extension Game {
     }
     func pressedSkill(_ action:Action)->Int? {
         switch action {
-        case .hit:return b.slotID(0)
-        case .skill(let i):return b.slotID(i+1)
+        case .hit:return duel?.local.slots[0] ?? b.slotID(0)
+        case .skill(let i):return duel?.local.slots[i+1] ?? b.slotID(i+1)
         default:return nil
         }
     }
     var heldSkill:Int? {
-        guard let press=skillPress.values.filter({b.clock-$0.began>=SkillPress.delay})
+        let now=duel?.clock ?? b.clock
+        guard let press=skillPress.values.filter({now-$0.began>=SkillPress.delay})
             .max(by:{$0.began<$1.began}) else {return nil}
         // Expire the tooltip only. The input remains down for continuous attacks.
-        let shown=b.clock-press.began-SkillPress.delay
+        let shown=now-press.began-SkillPress.delay
         if shown+1e-9>=SkillPress.zeroCooldownDisplay && p.skill(press.skill).cooldown==0 {return nil}
         return press.skill
     }
@@ -81,8 +82,9 @@ extension Game {
             name=skill.name+"   Lv. \(skill.rank)"
             description=code==Skill.teleport ? tr("tele.range"):skill.text;detail=code==Skill.teleport ? tr("tele.cool",skill.cooldown):skill.detail;icon=skill.icon
             accent=skill.color
+            let cd=duel.flatMap { $0.match?.frame.players[$0.side].cooldown[code] } ?? b.remaining(code)
             if fromBuff {info=String(format:"บัฟเหลือ %.1f วิ",b.buffs[code])}
-            else if b.remaining(code)>0 {info=String(format:"รออีก %.1f วิ",b.remaining(code))}
+            else if cd>0 {info=String(format:"รออีก %.1f วิ",cd)}
             else {info=code==Skill.teleport ? tr("tele.type"):skill.type}
         }
         let x=fromBuff ? inset+248:mid,y=fromBuff ? 352.0:389.0

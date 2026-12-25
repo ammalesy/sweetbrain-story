@@ -140,17 +140,22 @@ extension Game {
     func duelControls() {
         guard let duel,!duel.confirmExit else {return}
         let axis=(pressed.values.contains(.walk(1)) ? 1:0)-(pressed.values.contains(.walk(-1)) ? 1:0)
-        let held=pressed.values.contains {action in
-            if case .skill(let i)=action {return duel.local.slots[i+1]==0}
-            return action == .hit && duel.local.slots[0]==0
-        }
+        let held=skillPress.values.contains{$0.immediate}
         duel.control(.controls(axis,held))
     }
     func duelTouch(_ id:Int,_ pt:CGPoint?,_ began:Bool) {
         guard let duel else {return}
-        guard let pt else {if pressed.removeValue(forKey:id) != nil {duelControls()};return}
+        guard let pt else {
+            let pending=skillPress.removeValue(forKey:id)
+            if pressed.removeValue(forKey:id) != nil {duelControls()}
+            if let press=pending,!press.immediate,duel.clock-press.began<SkillPress.delay {
+                duel.control(.cast(press.skill))
+            }
+            return
+        }
         let action=buttons.reversed().first{$0.bounds.contains(pt)}?.action
         if !began {
+            if let press=skillPress[id],action != press.action {cancelTouch(id);return}
             if case .walk=pressed[id] {
                 if case .walk=action {pressed[id]=action;duelControls()}
             }
@@ -158,17 +163,19 @@ extension Game {
         }
         guard let action else {return}
         if case .duel(let command)=action {duelAction(command);return}
-        guard duel.match?.fighting==true,!duel.confirmExit else {return}
+        guard let match=duel.match,match.fighting,!duel.confirmExit else {return}
+        if let code=pressedSkill(action) {
+            guard code>=0,match.frame.players[duel.side].cooldown[code]<=0 else {return}
+            skillPress[id]=SkillPress(action:action,skill:code,began:duel.clock,immediate:code==0)
+            pressed[id]=action
+            if code==0 {duelControls()}
+            return
+        }
         pressed[id]=action
         switch action {
         case .walk:duelControls()
         case .jump:duel.control(.jump)
         case .evade:duel.control(.dash)
-        case .hit,.skill:
-            let slot:Int
-            if case .skill(let n)=action {slot=n+1} else {slot=0}
-            let code=duel.local.slots[slot]
-            if code==0 {duelControls()} else if code>0 {duel.control(.cast(code))}
         default:break
         }
     }

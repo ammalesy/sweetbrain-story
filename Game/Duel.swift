@@ -99,13 +99,23 @@ struct DuelEffect:Codable {
     var age=0.0,amount=0,critical=false
     var valid:Bool {
         (0...1).contains(side) && (-1...12).contains(id) && abs(dir)==1 &&
-        [x,y,targetX,targetY].allSatisfy{abs($0)<3000} && (0...2).contains(age) && (0...100_000_000_000_000).contains(amount)
+        (0...DuelMatch.width).contains(x) && (0...210).contains(y) && (0...210).contains(targetY) &&
+        (-DuelMatch.viewWidth...DuelMatch.width+DuelMatch.viewWidth).contains(targetX) &&
+        (0...2).contains(age) && (0...100_000_000_000_000).contains(amount)
     }
 }
 struct DuelFrame:Codable {
     var time = -5.0
     var players:[DuelFighter]
     var effects=[DuelEffect]()
+    // The host's clock drives both damage and the blink on either device.
+    // This never consumes or overwrites a fighter's own shield or Vanish.
+    static let protectionDuration=5.0
+    var protected:Bool {time>=0 && time<Self.protectionDuration-1e-9}
+    func protectionOpacity(reduced:Bool)->Double {
+        guard protected else {return 1}
+        return reduced ? 0.72:0.68+0.32*cos(time*4 * .pi)
+    }
     // A simultaneous knockout is a draw.
     var winner:Int? {
         if players[0].hp<=0 {return players[1].hp<=0 ? 2:1}
@@ -125,7 +135,18 @@ enum DuelDifficulty:Int,CaseIterable {
 
 // One authority for both modes. A guest sends button states, never damage or HP.
 final class DuelMatch {
-    static let width=1080.0
+    static let viewWidth=1080.0
+    static let width=viewWidth*3
+    private static let spawnOffset=160.0
+    // Share the central view at spawn. Beyond it the camera follows its own
+    // fighter, keeping them clear of both thumb zones, even at the walls.
+    static func viewLeft(at x:Double)->Double {
+        x+(width/2-x).clamped(-spawnOffset,spawnOffset)-viewWidth/2
+    }
+    static func inView(_ target:Double,from x:Double)->Bool {
+        let left=viewLeft(at:x)
+        return (left...left+viewWidth).contains(target)
+    }
     let heroes:[DuelHero],bot:DuelDifficulty?
     var frame:DuelFrame
     private var axis=[0,0],held=[false,false],contacts=[0,0]
@@ -137,8 +158,8 @@ final class DuelMatch {
     var cue:((Cue)->Void)?
     init(_ left:DuelHero,_ right:DuelHero,bot:DuelDifficulty?=nil) {
         heroes=[left,right];self.bot=bot
-        frame=DuelFrame(players:[DuelFighter(x:238,face:1,hp:left.maxHP,mp:left.mana),
-                                 DuelFighter(x:Self.width-238,face:-1,hp:right.maxHP,mp:right.mana)])
+        frame=DuelFrame(players:[DuelFighter(x:Self.width/2-Self.spawnOffset,face:1,hp:left.maxHP,mp:left.mana),
+                                 DuelFighter(x:Self.width/2+Self.spawnOffset,face:-1,hp:right.maxHP,mp:right.mana)])
     }
     var fighting:Bool {frame.time>=0 && frame.winner==nil}
     func input(_ side:Int,_ action:DuelMove) {
@@ -177,7 +198,7 @@ final class DuelMatch {
         let event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face)
         frame.effects.append(event)
         if id==Skill.teleport {
-            s.x=(s.x+s.face*Self.width*Skill.travelFraction).clamped(56,Self.width-56)
+            s.x=(s.x+s.face*Self.viewWidth*Skill.travelFraction).clamped(56,Self.width-56)
         } else if skill.buff {
             s.buff[id]=skill.duration
         } else {
@@ -200,12 +221,13 @@ final class DuelMatch {
         let e=hit.cast,i=e.side,k=1-i,h=heroes[i],other=heroes[k]
         var a=frame.players[i],target=frame.players[k]
         if e.id==6 && h.job==0 && hit.first {a.shield=3;frame.players[i]=a}
-        guard !target.immune else {return}
+        guard !frame.protected,!target.immune else {return}
         let melee=h.job==0 || h.job==3
         let dx=(target.x-e.x)*e.dir,dy=abs(target.y-e.y)
         let reach=Job.all[h.job].reach
+        if (e.id==6 || e.id==9) && !Self.inView(target.x,from:e.x) {return}
         switch e.id {
-        case 9:guard !melee || (0...Self.width/2).contains(dx) else {return}
+        case 9:guard !melee || (0...Self.viewWidth/2).contains(dx) else {return}
         case 6:guard h.job==1 || (dx>=0 && (!melee || dy<85)) else {return}
         case 0:guard dx>=0,dx<=reach+28,dy<=74 else {return}
         default:
@@ -232,7 +254,7 @@ final class DuelMatch {
         if a.hp>0 && h.job==0 {a.hp=min(h.maxHP,a.hp+h.health*(e.id==2 ? 0.05:e.id==9 ? 0.08:0))}
         if a.hp>0 && h.job==3 && a.buff[10]>0 {a.hp=min(h.maxHP,a.hp+min(amount*0.04,h.health*0.005))}
         if h.job==2 && e.id==2 {target.root=2}
-        if h.job==1 && e.id==2 {target.x+=(e.targetX-target.x)*0.3}
+        if h.job==1 && e.id==2 {target.x=(target.x+(e.targetX-target.x)*0.3).clamped(56,Self.width-56)}
         target.flinch=0.14;target.hp=max(0,target.hp-amount)
         frame.players[i]=a;frame.players[k]=target
         frame.effects.append(DuelEffect(side:k,id:-1,x:target.x,y:target.y,targetX:0,targetY:0,dir:e.dir,amount:Int(amount),critical:critical))
@@ -255,11 +277,13 @@ final class DuelMatch {
         if level != .easy && player.y>95 && near==false && gap<reach {input(1,.jump)}
         if s.swing>0.085 || s.dash>0 {return}
         frame.players[1].face=Double(toward)
+        let visible=Self.inView(player.x,from:s.x)
         let options=hero.slots.filter { id in
             guard id>0,s.cooldown[id]<=0,s.mp>=Double(hero.skill(id).mp) else {return false}
             if hero.skill(id).buff {return s.buff[id]==0 && (id != 2 || gap<260)}
-            if id==9 {return reach>300 || gap<Self.width/2}
-            if id==6 {return player.y<75 || reach>300}
+            if frame.protected {return false}
+            if id==9 {return visible && (reach>300 || gap<Self.viewWidth/2)}
+            if id==6 {return visible && (player.y<75 || reach>300)}
             return near
         }
         if let id=options.randomElement(),Int.random(in:0..<100)<[18,56,93][level.rawValue] {
@@ -269,15 +293,6 @@ final class DuelMatch {
                 axis[1]=0;held[1]=level != .easy;cast(1,0)
             }
         }
-    }
-    // Dashes and jumps can cross the rival. Walking keeps the two rigs apart.
-    private func separateFighters() {
-        let a=frame.players[0],b=frame.players[1]
-        guard a.dash==0,b.dash==0,!a.hidden,!b.hidden,abs(a.y-b.y)<55,abs(a.x-b.x)<118 else {return}
-        let centre=((a.x+b.x)*0.5).clamped(115,Self.width-115)
-        let offset=a.x<=b.x ? 59.0 : -59.0
-        frame.players[0].x=centre-offset
-        frame.players[1].x=centre+offset
     }
     func tick(_ dt:Double) {
         guard frame.winner==nil else {return}
@@ -315,7 +330,6 @@ final class DuelMatch {
             frame.players[i]=s
             if held[i] && s.attack==0 {cast(i,0)}
         }
-        separateFighters()
         for n in frame.effects.indices {frame.effects[n].age+=dt}
         frame.effects.removeAll{$0.age>=($0.id<0 ? 0.68:$0.id==0 ? 0.35:1.5)}
         for n in hits.indices {hits[n].delay-=dt}

@@ -11,7 +11,7 @@ extension Game {
         label(text,x+(icon==nil ? 0:18),y+1,21,enabled ? (hot ? 0x482231:white):0x8797b4,false,width-(icon==nil ? 15:60))
         if enabled {button(a,x,y,width,height+4)}
     }
-    func orb(_ a:Action,_ icon:String,_ x:Double,_ y:Double,_ size:Double,_ col:Int=0xffffff,_ opacity:Double=0.87) {
+    func orb(_ a:Action,_ icon:String,_ x:Double,_ y:Double,_ size:Double,_ col:Int=0xffffff,_ opacity:Double=0.87,enabled:Bool=true) {
         let r=size*(pressed.values.contains(a) ? 0.92:1)
         if let id=menuIcon(a),icon != "plus" {
             send(.panel(88,88,44,0x402043,0x150e2e,0x815142),x,y-3,r,r,opacity)
@@ -21,7 +21,7 @@ extension Game {
             send(.panel(88,88,44,0x343e68,0x111630,0xb3d0fc),x,y,r,r,opacity)
             symbol(icon,x,y,r*0.49,col)
         }
-        button(a,x,y,size+8,size+8)
+        if enabled {button(a,x,y,size+8,size+8)}
     }
     func frame(_ title:String,_ subtitle:String) {
         box(mid,301,966,543,30,0x354770,0x10152e,0xd6c8a1,0.99)
@@ -150,38 +150,7 @@ extension Game {
             symbol("bubble.left.fill",mapX+npc.x/st.width*250,475+npc.y/Stage.ceiling*37,14,0x87ffac)
             symbol("circle.fill",mapX+b.x/st.width*250,471+b.y/Stage.ceiling*37,10,gold)
         }
-        let low=bottom+68
-        orb(.walk(-1),"chevron.left",inset+46,low,94,white,0.74)
-        orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
-        quickPotion(0,inset+46,low+102)
-        quickPotion(1,inset+155,low+102)
-        orb(.down,"arrow.down",right-141,low+134,86,b.canDescend ? 0xbcfaff:0x7f91b3,b.canDescend ? 0.86:0.42)
-        orb(.jump,"arrow.up",right-42,low+134,86)
-        orb(.evade,"forward.fill",right-190,low,76,0x95edff)
-        if b.dodge>0 {label(String(format:"%.1f",b.dodge),right-190,low,23,white,true)}
-        let ax=right-69
-        let keys:[(Double,Double,Double)]=[
-            (ax,low,123),(right-288,low+51,85),(right-238,low+146,85),
-            (right-159,low+237,87),(right-58,low+237,87)]
-        for i in keys.indices {
-            let (px,py,diam)=keys[i],action:Action=i==0 ? .hit:.skill(i-1)
-            let size=diam*(pressed.values.contains(action) ? 0.91:1)
-            let id=b.slotID(i)
-            if id<0 {
-                orb(.menu(.skills),"plus",px,py,size-8,pale,0.62)
-                continue
-            }
-            let skill=p.skill(id),cd=b.remaining(id)
-            let ready=cd<=0 && b.mp>=Double(skill.mp)
-            if ready {light("haze",p.hero.hue,px,py,size*1.47,0.58)}
-            send(.panel(120,120,60,0x251835,0x0d1029,ready ? (id==0 ? gold:id==Skill.teleport ? 0x6bfff7:white):0x9ca5ba),px,py,size,size)
-            skillIcon(skill,px,py,size-8,ready ? 1:0.41)
-            if !ready {
-                let time=cd>0 ? String(format:"%.1f",ceil(cd*10)/10):"MP"
-                label(time,px,py,i==0 ? 29:23,white,true)
-            }
-            button(action,px,py,diam+5,diam+5)
-        }
+        combatPad()
         bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
         if b.shield>0 {
@@ -211,6 +180,43 @@ extension Game {
         } else if let target=b.nearest(5000),target.x<b.cam+22 || target.x>b.cam+w-22 {
             let dir=target.x<b.x
             label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+58:right-53,382,18,gold,true)
+        }
+    }
+    // Both modes share the same safe-area offsets, art and touch bounds.
+    func combatPad(_ fighter:DuelFighter?=nil) {
+        let low=bottom+68
+        orb(.walk(-1),"chevron.left",inset+46,low,94,white,0.74)
+        orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
+        quickPotion(0,inset+46,low+102,locked:fighter != nil)
+        quickPotion(1,inset+155,low+102,locked:fighter != nil)
+        let canDescend=fighter==nil && b.canDescend
+        orb(.down,"arrow.down",right-141,low+134,86,canDescend ? 0xbcfaff:0x7f91b3,canDescend ? 0.86:0.42)
+        orb(.jump,"arrow.up",right-42,low+134,86)
+        orb(.evade,"forward.fill",right-190,low,76,0x95edff)
+        let dodge=fighter?.dodge ?? b.dodge
+        if dodge>0 {label(String(format:"%.1f",dodge),right-190,low,23,white,true)}
+        let ax=right-69
+        let keys:[(Double,Double,Double)]=[
+            (ax,low,123),(right-288,low+51,85),(right-238,low+146,85),
+            (right-159,low+237,87),(right-58,low+237,87)]
+        for i in keys.indices {
+            let (px,py,diam)=keys[i],action:Action=i==0 ? .hit:.skill(i-1)
+            let size=diam*(pressed.values.contains(action) ? 0.91:1)
+            let id=duel?.local.slots[i] ?? b.slotID(i)
+            if id<0 {
+                orb(.menu(.skills),"plus",px,py,size-8,pale,0.62,enabled:fighter==nil)
+                continue
+            }
+            let skill=p.skill(id),cd=fighter?.cooldown[id] ?? b.remaining(id)
+            let ready=cd<=0 && (fighter?.mp ?? b.mp)>=Double(skill.mp)
+            if ready {light("haze",p.hero.hue,px,py,size*1.47,0.58)}
+            send(.panel(120,120,60,0x251835,0x0d1029,ready ? (id==0 ? gold:id==Skill.teleport ? 0x6bfff7:white):0x9ca5ba),px,py,size,size)
+            skillIcon(skill,px,py,size-8,ready ? 1:0.41)
+            if !ready {
+                let time=cd>0 ? String(format:"%.1f",ceil(cd*10)/10):"MP"
+                label(time,px,py,i==0 ? 29:23,white,true)
+            }
+            button(action,px,py,diam+5,diam+5)
         }
     }
     func pause() {
