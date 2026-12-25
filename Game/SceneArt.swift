@@ -117,8 +117,7 @@ extension Game {
                     light("star",color,tx+sin(t*9)*35,ty-58+139*t,18,0.9)
                 }
             } else {symbol("lock.fill",tx,ty,29)}
-            let toCamp=b.camp==nil && Stage(gate.to).zone != st.zone
-            label(toCamp ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
+            label(gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
         }
         for event in b.invocations where event.skill.wormhole {
             astralCollapse(event,event.target+Joint(-scroll,base),1)

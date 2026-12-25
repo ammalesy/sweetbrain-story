@@ -22,7 +22,7 @@ enum Action:Equatable {
     case hairGroup(Int),hair(Int),tint(Int),camera,album,removePhoto
     case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
     case previewPose(FittingRoom.Pose),turnPreview,clearPreview
-    case job(Int),start,walk(Int),hit,jump,down,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,visitCamp,departCamp,speak(Int),
+    case job(Int),start,walk(Int),hit,jump,down,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,speak(Int),
          attribute(Int,Int),recommend,best,sell,equip,gear(Int),page(Int),sound,motion,again,next,heroes,off(Int),reset
 }
 struct Button {
@@ -344,12 +344,9 @@ final class Game {
             else {b.screen=last;last = .field}
         case .map(let n):location=n;persist=false
         case .zone(let n):zone=n;location=zone*10+1;persist=false
-        case .travel,.visitCamp:
+        case .travel:
             guard old == .atlas,location<=p.highest else {return}
-            b.travel(to:location,visitCamp:a == .visitCamp);last = .field
-        case .departCamp:
-            guard old == .field,b.camp != nil else {return}
-            b.leaveCamp(to:b.stage.id);clear();return
+            b.load(location);last = .field
         case .speak(let i):
             guard old == .field,let city=b.camp,city.nearby(b.x,b.y)==i else {return}
             city.speak(i,b.age);b.play(.tap);return
@@ -380,7 +377,7 @@ final class Game {
         case .motion:b.p.reduced.toggle()
         case .again:b.load(b.stage.id,visit:b.p.campVisit);last = .field
         case .next:
-            if b.stage.id<50 {b.travel(to:b.stage.id+1)}
+            if b.stage.id<50 {b.load(b.stage.id+1)}
             else {location=50;zone=4;last = .clear;b.screen = .atlas}
         case .heroes:
             saves.write(p);profiles=(0...3).map{saves.load($0)};b.screen = .select;persist=false

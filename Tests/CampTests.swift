@@ -26,54 +26,100 @@ import ImageIO
             guard let hit=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}
             game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
         }
-        b.travel(to:11,visitCamp:true)
-        precondition(b.camp==nil && b.stage.id==1)
         tap(.menu(.atlas));tap(.zone(1));game.render()
-        precondition(!game.buttons.contains{$0.action == .visitCamp || $0.action == .travel})
+        precondition(!game.buttons.contains{$0.action == .travel})
         tap(.resume)
-        b.p.highest=50
-        for n in [10,20,30,40] {
-            for (origin,target) in [(n,n+1),(n+1,n)] {
-                b.load(origin)
-                let gate=b.gates.first{$0.to==target}!
-                b.x=gate.foot.x;b.y=gate.foot.y;b.warp()
-                precondition(b.camp?.zone==Stage(target).zone && b.enemies.isEmpty)
-                let resume=Battle(game.saves.load(b.p.job)!)
-                precondition(resume.camp?.visit==CampVisit(origin:origin,viaGate:true))
-                let back=resume.gates.first{$0.to==origin}!
-                resume.x=back.foot.x;resume.warp()
-                precondition(resume.camp==nil && resume.stage.id==origin && resume.nearGate?.to==target)
-                b.leaveCamp(to:origin+3)
-                precondition(b.camp != nil)
-                tap(.departCamp)
-                precondition(b.camp==nil && b.nearGate?.to==origin && b.enemies.count>=60)
-                precondition(game.saves.load(b.p.job)?.campVisit==nil)
-            }
+        for last in [10,20,30,40] {
+            b.p.highest=last;b.load(last)
+            let locked=b.gates.first{$0.to==last+1}!
+            b.x=locked.foot.x;b.y=locked.foot.y;game.render()
+            precondition(!game.buttons.contains{$0.action == .warp})
+            b.warp();precondition(b.camp==nil && b.stage.id==last)
         }
+        b.p.highest=50
+        let entrances=[1,10,11,20,21,30,31,40,41]
+        for map in 1...50 {
+            b.load(map)
+            precondition(b.gates.filter{$0.campMap != nil}.count==(entrances.contains(map) ? 1:0))
+        }
+        for origin in entrances {
+            b.load(origin)
+            let first=origin%10==0 ? origin+1:origin
+            let gate=b.gates.first{$0.campMap==first}!
+            b.x=gate.foot.x;b.y=gate.foot.y
+            tap(.warp)
+            precondition(b.camp?.zone==Stage(first).zone && b.enemies.isEmpty)
+            precondition(b.nearGate?.to==origin && b.nearGate?.foot==Joint(b.x,b.y))
+            precondition(b.gates.map(\.to)==(first==1 ? [1]:[first,first-1]))
+            precondition(b.cam==FieldCamera.left(at:b.x,viewWidth:b.viewWidth,worldWidth:CityCamp.width))
+            let resume=Battle(game.saves.load(b.p.job)!)
+            precondition(resume.camp?.visit==CampVisit(origin:origin,viaGate:true))
+            precondition(resume.nearGate?.to==origin && resume.x==b.x && resume.y==b.y)
+            resume.warp()
+            precondition(resume.camp==nil && resume.stage.id==origin && resume.nearGate?.foot==gate.foot)
+            b.x=1400;game.render()
+            precondition(!game.buttons.contains{$0.action == .warp})
+            b.warp();precondition(b.camp != nil)
+            let exit=b.gates.first{$0.to==gate.to}!
+            b.x=exit.foot.x;b.y=exit.foot.y;tap(.warp)
+            precondition(b.camp==nil && b.stage.id==gate.to && b.nearGate?.to==origin && b.enemies.count>=60)
+            precondition(b.nearGate?.foot==Joint(b.x,b.y) && game.saves.load(b.p.job)?.campVisit==nil)
+        }
+        // A saved reverse crossing from build 57 used the previous field as its stage.
+        b.load(10,visit:CampVisit(origin:11,viaGate:true))
+        precondition(b.stage.id==11 && b.camp?.zone==1 && b.nearGate?.to==11)
+        b.load(17,visit:CampVisit(origin:17,viaGate:false))
+        precondition(b.camp==nil && b.p.campVisit==nil && b.stage.id==17)
         b.load(10);b.screen = .clear;game.act(.next)
-        precondition(b.camp?.zone==1 && b.stage.id==11)
-        tap(.departCamp)
+        precondition(b.camp==nil && b.stage.id==11)
         tap(.menu(.atlas));tap(.map(17));tap(.travel)
         precondition(b.camp==nil && b.stage.id==17)
-        tap(.menu(.atlas));tap(.visitCamp)
-        precondition(b.camp?.zone==1 && b.gates.count==1)
-        tap(.menu(.atlas));tap(.zone(3));tap(.map(38));tap(.travel)
-        precondition(b.camp?.zone==3 && b.stage.id==38)
+        tap(.menu(.atlas));tap(.zone(3));tap(.map(31));tap(.travel)
+        precondition(b.camp==nil && b.stage.id==31)
+        enter(b,31)
         tap(.menu(.bag));tap(.resume)
         precondition(b.camp?.zone==3 && b.screen == .field)
+        b.x=b.camp!.people[0].foot.x
         tap(.speak(0));precondition(b.camp?.speaking==0)
         tap(.speak(0));precondition(b.camp?.line==1)
-        tap(.departCamp)
-        precondition(b.camp==nil && b.stage.id==38 && b.p.highest==50)
-        print("Locked routes, eight zone crossings, return after reload, map selection, next, replay, chat and exit passed")
+        tap(.menu(.atlas));tap(.zone(4));tap(.map(48));tap(.travel)
+        precondition(b.camp==nil && b.stage.id==48 && b.p.highest==50)
+        print("9 physical entrances, 4 locked gates, U-turns, saved arrivals, atlas, next and chat passed")
+    }
+
+    static func enter(_ b:Battle,_ first:Int) {
+        b.load(max(1,first-1))
+        let gate=b.gates.first{$0.campMap==first}!
+        b.x=gate.foot.x;b.y=gate.foot.y;b.warp()
     }
 
     static func checkTown(_ game:Game,_ city:CityCamp) {
         let b=game.b,step=city.ledges.map(\.y).min()!,z=city.zone
         let seed=b.seed,foot=city.people.map(\.foot)
-        precondition(step-52>=TownSprite.height && step<185)
+        precondition(step-52>=TownSprite.humanHeight && step<185)
         precondition(city.people.filter{$0.sprite.animal}.count==2)
         precondition(city.people.count==7 && Set(city.ledges.map(\.y)).count==3)
+        for npc in city.people {
+            let sprite=npc.sprite
+            let ratio=sprite.height/TownSprite.humanHeight
+            if sprite.large {
+                precondition(npc.home.y==0 && ratio==2)
+                let art=game.paint.fetch(.art(sprite.asset))
+                let radius=npc.radius+sprite.height*Double(art.width)/Double(art.height)/2
+                precondition(city.ledges.allSatisfy{$0.y>sprite.height+52 || abs($0.x-npc.home.x)>$0.w/2+radius})
+            } else if sprite.small {precondition(abs(3*ratio-1)<0.0001)}
+            else {precondition(ratio==1 && (npc.home.y>0)==sprite.performer)}
+            precondition(npc.radius>0)
+            if npc.home.y>0 {
+                precondition(city.ledges.contains{$0.y==npc.home.y && $0.supports(npc.home.x-npc.radius) && $0.supports(npc.home.x+npc.radius)})
+            }
+        }
+        for (i,npc) in city.people.enumerated() {
+            for other in city.people.dropFirst(i+1) where other.home.y==npc.home.y {
+                precondition(abs(other.home.x-npc.home.x)>other.radius+npc.radius+146)
+            }
+            precondition(city.gates.allSatisfy{npc.home.y>0 || abs($0.foot.x-npc.home.x)>npc.radius+146})
+        }
         b.toggleHunt();b.cast(0);b.cast(Skill.teleport)
         let item=Gear(slot:0,level:1,rarity:0)
         b.p.piles=[GearPile(x:b.x,y:0,items:[item])]
@@ -155,24 +201,31 @@ import ImageIO
                 precondition(files.insert(npc.asset).inserted)
                 let raw=game.paint.fetch(.art(npc.asset))
                 precondition(raw.width>170 && raw.height>299)
-                if !npc.winged {
+                do {
                     let trunk=game.paint.fetch(.resident(npc,.body))
                     let rear=game.paint.fetch(.resident(npc,.rear))
                     let front=game.paint.fetch(.resident(npc,.front))
-                    precondition(trunk.height+rear.height==raw.height+4 && front.width+rear.width==raw.width)
+                    let head=game.paint.fetch(.resident(npc,.head))
+                    precondition(head.height==trunk.height && trunk.height+rear.height==raw.height+TownSprite.hemOverlap)
+                    precondition(front.width+rear.width==raw.width)
                 }
                 for dir in [-1.0,1] {
                     for frame in 0..<16 {
-                        var bounds=CGRect.null
-                        game.draw={_,_,r,_,_,flip,_ in
+                        var bounds=CGRect.null,soles=CGRect.null,parts=[ResidentPart:Double]()
+                        game.draw={ink,_,r,turn,_,flip,_ in
+                            if case .resident(_,let part)=ink {
+                                parts[part]=turn
+                                if part == .front || part == .rear {soles=soles.union(r)}
+                            }
                             precondition(flip==(dir<0))
                             bounds=bounds.union(r)
                         }
                         let phase=Double(frame)/16
                         game.residentArt(npc,505,200,dir,phase*6,Gait(phase:phase,weight:1),speaking:true)
                         game.draw=nil
-                        precondition((117...126).contains(bounds.height) && abs(bounds.midX-505)<8)
-                        precondition(abs(bounds.minY-200)<(npc.winged ? 9:1))
+                        precondition(parts.count==4 && parts[.head] != parts[.body])
+                        precondition(abs(bounds.height-npc.height)<npc.height*0.05 && abs(bounds.midX-505)<npc.height*0.15,"\(npc) frame \(frame) bounds \(bounds)")
+                        precondition(abs(soles.minY-200)<(npc.performer ? 23:npc.winged ? 9:0.01),"\(npc) frame \(frame) soles \(soles.minY)")
                     }
                 }
             }
@@ -194,12 +247,19 @@ import ImageIO
         checkRoutes(game)
         for z in 0..<5 {
             let target=z*10+1
-            b.load(z==0 ? 11:target-1);b.travel(to:target)
+            enter(b,target)
             checkTown(game,b.camp!)
-            b.load(z==0 ? 1:target-1);b.travel(to:target,visitCamp:z==0)
+            enter(b,target)
+            game.render()
             for _ in 0..<144 {b.tick(1.0/60)}
+            capture(game,"Camp\(z)Entry")
+            b.x=690;b.cam=0
             capture(game,"Camp\(z)")
-            let summit=b.ledges.max{$0.y<$1.y}!
+            let animal=b.camp!.people.first{$0.sprite.animal}!
+            b.x=animal.foot.x-126;b.y=animal.foot.y;b.camY=max(0,b.y-71)
+            b.cam=FieldCamera.left(at:b.x,viewWidth:game.w,worldWidth:b.worldWidth)
+            capture(game,"Camp\(z)Pet")
+            let summit=b.camp!.people[4].home
             b.x=summit.x-94;b.y=summit.y;b.camY=b.y-71;b.cam=min(CityCamp.width-game.w,b.x-game.mid)
             for _ in 0..<50 {b.tick(1.0/60)}
             game.act(.speak(4));precondition(b.camp?.speaking==4)
@@ -214,7 +274,7 @@ import ImageIO
             game.w=1300;game.inset=80;game.bottom=25
             precondition(game.paint.cache.keys.filter{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false}.count==7)
         }
-        game.act(.departCamp);game.render()
+        b.x=b.gates[0].foot.x;b.y=0;game.act(.warp);game.render()
         precondition(!game.paint.cache.keys.contains{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false})
         print("All camps captured, old town art released on zone changes and field entry")
     }

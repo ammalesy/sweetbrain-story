@@ -70,7 +70,10 @@ extension Game {
         for n in 0...2 {art("skill\(selected*12+n)",mid-399+Double(n)*70,96,61)}
         label(hero.trait,mid-33,110,21,white,false,353)
         label(Skill.classes[selected][profiles[selected]?.classIndex ?? 0],mid-33,79,17,accent,false,348)
-        let text=profiles[selected].map{$0.campVisit==nil ? "เล่นต่อ  •  แมป \($0.stage)":tr("camp.name.\(Stage($0.stage).zone)")} ?? "เริ่มผจญภัย  ›"
+        let text=profiles[selected].map{profile in
+            if let first=profile.campVisit?.firstMap(saved:profile.stage) {return tr("camp.name.\(Stage(first).zone)")}
+            return "เล่นต่อ  •  แมป \(profile.stage)"
+        } ?? "เริ่มผจญภัย  ›"
         pill(.start,text,mid+326,96,253,true,true,74)
     }
     func hud() {
@@ -92,7 +95,9 @@ extension Game {
         let progress=b.regularKills>=st.goal && st.boss != nil && !b.bossSlain ? "กำจัดบอสเพื่อเปิดวาร์ป":"กำจัด \(min(st.goal,b.regularKills)) / \(st.goal)"
         let destination=b.gates.first{$0.to>st.id}
         let hint=destination.map{($0.foot.x>b.x ? "→":"←")+($0.foot.y>0 ? " ด้านบน":" พื้นล่าง")} ?? ""
-        let mission=b.camp != nil ? tr("camp.route",st.id):b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress
+        let mission:String
+        if b.camp != nil {mission=st.id==1 ? tr("camp.firstRoute"):tr("camp.route",st.id-1,st.id)}
+        else {mission=b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress}
         #if DEBUG
         if p.debugRates != nil {
             label("TEST  •  "+mission,mid,538,16,gold,false,266)
@@ -106,12 +111,10 @@ extension Game {
             let title:String
             if locked {title="วาร์ปยังล็อก"}
             else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}
-            else if Stage(gate.to).zone != st.zone {title=tr("camp.visit")}
+            else if let first=gate.campMap {title=tr("camp.name.\(Stage(first).zone)")}
             else {title="วาร์ป  •  "+gate.name}
             if b.camp==nil {pill(.warp,title,mid,bottom+84,204,true,!locked,49)}
             else {pill(.warp,title,inset+102,451,204,true,true,47)}
-        } else if b.camp != nil {
-            pill(.departCamp,tr("camp.enter",st.id),inset+102,451,204,true,true,47)
         }
         let nearBoss=boss.map{abs($0.x-b.x)<=900 || b.bossInView($0)} ?? false
         if let f=boss,nearBoss {

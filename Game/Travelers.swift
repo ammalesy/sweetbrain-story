@@ -98,7 +98,7 @@ extension Game {
         label("NPC  •  "+name,x,ground-15,15,hue,false,118)
         let time=10-(npc.next-b.age)
         guard time<6.5,x>10,x<w-10 else {return}
-        let bx=(x-54).clamped(154,w-154),by=ground+TownSprite.height+39
+        let bx=(x-54).clamped(154,w-154),by=ground+npc.sprite.height+39
         groupOpacity=1-eased(time,6,6.5)
         let tail=x.clamped(bx-111,bx+111)
         send(.panel(17,17,2,0xfff4db,0xffe6c2,0x613b49),tail,by-21,17,17,1,.pi/4)

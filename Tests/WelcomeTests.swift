@@ -173,8 +173,7 @@ import CoreGraphics
         }
         game.keyboardEdge=0;game.w=1300;snapshot(game,"NameHero")
         game.entry?.text="  น้องสมองหวาน  ";tap(.saveName)
-        check();precondition(game.b.camp?.zone==0 && game.lesson==nil)
-        tap(.departCamp)
+        precondition(game.b.camp==nil && game.b.stage.id==1)
         check();precondition(game.p.displayName=="น้องสมองหวาน" && game.lesson?.topic == .basics)
         snapshot(game,"GuideMovement")
         let battle=game.b,oldAge=battle.age

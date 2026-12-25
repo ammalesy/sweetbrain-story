@@ -566,12 +566,11 @@
 "camp.name.2" = "Sakura Shrine Quarter";
 "camp.name.3" = "Shin Tokyo 2126";
 "camp.name.4" = "Cloudtop Observatory";
-"camp.visit" = "Visit camp";
-"camp.via" = "Camp before Map %02d  ›";
 "camp.gate" = "CAMP";
 "camp.enter" = "Enter Map %02d  ›";
 "camp.return" = "‹  Back to Map %02d";
-"camp.route" = "Camp  •  Map %02d to the right  →";
+"camp.route" = "← Map %02d    •    Map %02d →";
+"camp.firstRoute" = "Map 01 →";
 "camp.talk" = "Talk";
 "camp.help" = "Stand beside a resident and tap Talk";
 "camp.chat.0.0" = "This bunch of bananas is for Bua-Thong!";
@@ -609,13 +608,13 @@
 "camp.chat.4.4" = "Come see Saturn through my telescope.";
 "camp.chat.4.5" = "Hoot! Look for meteors over the tower.";
 "camp.chat.4.6" = "May the winds bring you back to us.";
-"camp.tip.0" = "Tap Enter Map when you’re ready.";
+"camp.tip.0" = "Walk to a gate when you’re ready.";
 "camp.tip.1" = "Jump again in midair for more height.";
 "camp.tip.2" = "Tap the down arrow to drop a level.";
 "camp.tip.3" = "The shop at the top right sells potions.";
 "camp.tip.4" = "Green dots on the map mark residents.";
-"camp.tip.5" = "Pick an unlocked map to revisit camp.";
-"camp.tip.6" = "The right gate leads to your chosen map.";
+"camp.tip.5" = "Look for camp gates at zone borders.";
+"camp.tip.6" = "The right gate leads to this zone’s first map.";
 
 /* Camp villagers and field travellers */
 "camp.local.0.0" = "Mali";

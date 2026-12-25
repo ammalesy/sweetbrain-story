@@ -93,16 +93,7 @@ final class Paint {
     private func build(_ ink:Ink)->CGImage {
         switch ink {
         case .resident(let sprite,let part):
-            let im=fetch(.art(sprite.asset))
-            let w=im.width,h=im.height
-            let ankle=Int(Double(h)*sprite.ankle),split=Int(Double(w)*sprite.split)
-            let rect:CGRect
-            switch part {
-            case .body:rect=CGRect(x:0,y:0,width:w,height:h-ankle+4)
-            case .rear:rect=CGRect(x:0,y:h-ankle,width:split,height:ankle)
-            case .front:rect=CGRect(x:split,y:h-ankle,width:w-split,height:ankle)
-            }
-            return im.cropping(to:rect)!
+            return sprite.layer(part,from:fetch(.art(sprite.asset)))
         case .focus(let width,let height):
             return canvas(Double(width),Double(height)) {g,bounds in
                 let inset=bounds.insetBy(dx:3,dy:3)

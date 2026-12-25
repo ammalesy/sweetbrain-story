@@ -1,36 +1,127 @@
 import Foundation
+import CoreGraphics
 
-enum ResidentPart:Hashable {case body,rear,front}
+enum ResidentPart:Hashable {case head,body,rear,front}
+
+extension TownSprite {
+    // Artist coordinates are percentages from the image's upper left.
+    // Pivot at the collar, not the centre of a hat, trunk or tail.
+    private static let collars=[
+        [(60,45),(58,46),(48,50),(60,43),(57,51),(52,42),(56,49),(60,45)],
+        [(56,46),(58,45),(51,49),(57,45),(55,49),(61,50),(56,50),(57,46)],
+        [(60,47),(50,56),(53,47),(58,46),(54,46),(50,48),(57,48),(60,46)],
+        [(56,46),(57,46),(62,60),(56,46),(54,51),(64,56),(58,47),(54,47)],
+        [(62,45),(62,53),(60,46),(56,47),(57,51),(65,50),(56,49),(58,45)]
+    ]
+    var collar:Joint {
+        let (x,y)=Self.collars[zone][role]
+        return Joint(Double(x)/100,Double(y)/100)
+    }
+    // Follow ears, chins and scarves. Keep the tail and wings with the body.
+    private var neckline:[(Int,Int)] {
+        switch (zone,role) {
+        case (0,2):return [(0,0),(16,0),(16,38),(37,53),(45,58),(49,50),(58,55),(100,59)]
+        case (0,5):return [(0,0),(25,0),(25,38),(43,43),(49,39),(57,46),(100,49)]
+        case (1,2):return [(0,0),(10,0),(10,36),(19,50),(39,62),(49,52),(63,58),(100,59)]
+        case (1,5):return [(0,0),(37,0),(37,46),(55,50),(69,55),(100,55)]
+        case (2,1):return [(0,0),(36,0),(36,46),(47,55),(69,61),(100,61)]
+        case (2,5):return [(0,0),(37,0),(37,38),(50,48),(78,55),(100,48)]
+        case (3,2):return [(0,0),(32,0),(32,54),(53,63),(100,65)]
+        case (3,5):return [(0,0),(45,0),(45,53),(65,60),(100,61)]
+        case (4,1):return [(0,0),(29,0),(29,27),(45,33),(47,49),(77,57),(100,57)]
+        case (4,5):return [(0,43),(49,46),(78,53),(100,44)]
+        case (0,4):return [(0,55),(40,54),(54,50),(74,52),(100,52)]
+        case (2,4):return [(0,51),(45,50),(54,46),(71,47),(100,47)]
+        case (3,4):return [(0,56),(39,55),(52,50),(72,52),(100,55)]
+        default:
+            let (x,y)=Self.collars[zone][role]
+            return [(0,y-3),(x-14,y-3),(x,y),(x+16,y+1),(100,y)]
+        }
+    }
+
+    static let hemOverlap=4
+    func layer(_ part:ResidentPart,from im:CGImage)->CGImage {
+        let w=im.width,h=im.height,leg=Int(Double(h)*ankle),cut=Int(Double(w)*split)
+        switch part {
+        case .rear:return im.cropping(to:CGRect(x:0,y:h-leg,width:cut,height:leg))!
+        case .front:return im.cropping(to:CGRect(x:cut,y:h-leg,width:w-cut,height:leg))!
+        case .body,.head:
+            // Split only once per zone in the texture cache. A small underlap
+            // beneath the collar keeps the joint closed when the head turns.
+            let width=Double(w),height=Double(h),upper=Double(h-leg+Self.hemOverlap)
+            return canvas(width,upper,1) {ctx,_ in
+                let edge=part == .head ? upper:0
+                ctx.move(to:CGPoint(x:0,y:edge))
+                for (x,y) in neckline {
+                    let overlap=part == .body && y>0 ? 0.026*height:0
+                    ctx.addLine(to:CGPoint(x:Double(x)*width/100,y:upper-Double(y)*height/100+overlap))
+                }
+                ctx.addLine(to:CGPoint(x:width,y:edge))
+                ctx.closePath();ctx.clip()
+                ctx.draw(im,in:CGRect(x:0,y:upper-height,width:width,height:height))
+            }
+        }
+    }
+}
+
+// Extra motion at the rooftop stage is independent of the walking cycle.
+// Each pose has a stationary support foot or a short flight with a landing.
+private struct StagePose {
+    var lean=0.0,nod=0.0,lift=0.0,kick=0.0
+    init(_ sprite:TownSprite,_ time:Double) {
+        if sprite.winged {lift=5+3*sin(time*2.7);return}
+        guard sprite.performer else {return}
+        let beat=time*2.45
+        switch sprite.zone {
+        case 0: // Graceful alternating balance and head tilt.
+            lean=0.105*sin(beat);nod = -0.14*sin(beat+0.36);kick=sin(beat)
+        case 1: // A short, springy heel click.
+            let t=(time/1.58).truncatingRemainder(dividingBy:1)
+            let flight=min(1,t/0.31)
+            lift=4*22*flight*(1-flight);kick=lift/22
+            lean=0.07*cos(beat);nod = -0.08*sin(2*beat)
+        case 2: // Fan dance with a deep, slow bow.
+            let bow=pow(max(0,sin(beat*0.7)),2)
+            lean = -0.18*bow;nod = -0.14*bow+0.045*cos(beat)
+        case 3: // Mechanical double take and toe tap.
+            lean=0.09*tanh(3*sin(beat));nod=0.12*sin(beat*2);kick=sin(beat*2)
+        default: // A floating astronomer.
+            lift=13+8*sin(beat*0.8);lean=0.07*cos(beat*0.8);nod=0.08*sin(beat)
+        }
+    }
+}
 
 extension Game {
-    // Feet use the player gait curve with a shorter stride. Keep the soles
-    // planted during the idle sway, and pivot the torso at the hem.
     func residentArt(_ sprite:TownSprite,_ x:Double,_ y:Double,_ direction:Double,_ age:Double,_ gait:Gait=Gait(),speaking:Bool=false) {
-        let height=TownSprite.height,flip=direction<0
+        let height=sprite.height,flip=direction<0
         if p.reduced {art(sprite.asset,x,y+height/2,height,1,0,flip);return}
         let im=paint.fetch(.art(sprite.asset)),scale=height/Double(im.height)
         let width=Double(im.width)*scale
-        let beat=age*(sprite.animal ? 2.7:2.1),pace=gait.phase*2 * Double.pi
-        let bob=speaking ? sin(beat*3)*0.85:0
-        let sway=(0.016*sin(beat)+0.024*sin(pace)*gait.weight+0.018*bob)*direction
-        if sprite.winged {
-            let hover=4+3.8*sin(beat)
-            art(sprite.asset,x,y+height/2+hover+bob,height,1,sway,flip)
-            return
-        }
+        let pose=StagePose(sprite,age),beat=age*(sprite.large ? 1.6:sprite.small ? 3.3:2.1)
+        let pace=gait.phase*2 * Double.pi,weight=gait.weight
         let ankle=Double(Int(Double(im.height)*sprite.ankle))*scale
         let split=Double(Int(Double(im.width)*sprite.split))*scale
+        let ground=y+pose.lift
         func leg(_ piece:ResidentPart,_ left:Double,_ length:Double,_ offset:Double) {
-            let step=gait.foot(offset,TownSprite.stride,0.48,3.4)*gait.weight
+            let step=gait.foot(offset,sprite.stride,0.5,ankle*0.29)*weight
+            let kick=max(0,piece == .front ? pose.kick:-pose.kick)*(1-weight)
             let center=left+length/2-width/2
-            let turn=direction*step.x*0.004
-            send(.resident(sprite,piece),x+direction*(center+step.x*0.38),y+ankle/2+step.y,length,ankle,1,turn,flip)
+            let shift=step.x*0.62+kick*(piece == .front ? 3:-3)
+            let turn=direction*(step.y/ankle*0.18+kick*0.19)
+            send(.resident(sprite,piece),x+direction*(center+shift),ground+ankle/2+step.y+kick*ankle*0.54,length,ankle,1,turn,flip)
         }
         leg(.rear,0,split,0.5)
         leg(.front,split,width-split,0)
-        let trunk=height-ankle+4*scale
-        let lift=0.39*sin(beat)+0.61*cos(pace*2)*gait.weight+bob*0.5-0.48
-        send(.resident(sprite,.body),x-sin(sway)*trunk/2,y+height-trunk/2+lift,width,trunk,1,sway,flip)
+        let trunk=height-ankle+Double(TownSprite.hemOverlap)*scale
+        let sway=direction*(0.014*sin(beat)+0.021*sin(pace)*weight+pose.lean)
+        let tilt=direction*(0.032*sin(beat+0.9)+pose.nod+(speaking ? 0.057*sin(beat*3):0))
+        let bob=height*(0.003*sin(beat)+0.004*cos(2*pace)*weight-0.004)
+        let hip=Joint(x,ground+ankle+bob)
+        let center=hip+Joint(0,height-ankle-trunk/2).rotated(sway)
+        let pivot=hip+Joint(direction*(sprite.collar.x-0.5)*width,height*(1-sprite.collar.y)-ankle).rotated(sway)
+        let head=pivot+(center-pivot).rotated(tilt)
+        send(.resident(sprite,.body),center.x,center.y,width,trunk,1,sway,flip)
+        send(.resident(sprite,.head),head.x,head.y,width,trunk,1,sway+tilt,flip)
     }
 
     func campTown(_ city:CityCamp,_ scroll:Double,_ base:Double) {
@@ -59,7 +150,7 @@ extension Game {
             }
         }
         let low=city.ledges[0].y
-        let shop=TownSprite.height*2.48,hall=TownSprite.height*3.95
+        let shop=TownSprite.humanHeight*2.48,hall=TownSprite.humanHeight*3.95
         building(0,city.ledges[0].x,0,shop)
         building(1,city.ledges[1].x,0,hall)
         building(2,1420,0,shop*1.13)
@@ -105,7 +196,7 @@ extension Game {
                     fill(column,y-span,19,3,tint,0.92)
                 }
             }
-            let depth=min(low-TownSprite.height,l.w*0.126)
+            let depth=min(low-TownSprite.humanHeight,l.w*0.126)
             send(.art(prefix+"Bridge"),x,y-depth*0.5+5,l.w+7,depth)
             let outer=i%2==0 ? -1.0:1.0
             if i<2 || i%3==0 {
@@ -141,11 +232,13 @@ extension Game {
         let near=city.nearby(b.x,b.y),t=p.reduced ? 0:b.age
         for (i,npc) in city.people.enumerated() {
             let x=npc.foot.x-scroll,foot=npc.foot.y+base
-            guard x > -78,x<w+78,foot > -141,foot<623 else {continue}
+            let height=npc.sprite.height,margin=max(78,height*0.68)
+            guard x > -margin,x<w+margin,foot > -height-42,foot<623 else {continue}
             let phase=t+npc.phase
-            light("haze",0x21142f,x,foot+40,122,0.49,0,1,false,false)
-            light("haze",0x190e30,x,foot,102,0.8,0,0.19,false,false)
-            if near==i {light("ring",city.tint,x,foot+1,93,0.9,0,0.17)}
+            let shadow=max(44,height*0.84)
+            light("haze",0x21142f,x,foot+height/3,height,0.49,0,1,false,false)
+            light("haze",0x190e30,x,foot,shadow,0.8,0,0.19,false,false)
+            if near==i {light("ring",city.tint,x,foot+1,max(61,shadow*0.93),0.9,0,0.17)}
             residentArt(npc.sprite,x,foot+1,npc.direction,phase,npc.gait,speaking:city.speaking==i)
             if abs(b.x-npc.foot.x)>101 || abs(b.y-npc.foot.y)>60 {
                 let nameY=foot-14
@@ -153,7 +246,7 @@ extension Game {
                 label("NPC  "+tr(npc.sprite.nameKey),x,nameY,14,city.tint,false,83)
             }
             if near==i && city.speaking==nil {
-                let y=foot+TownSprite.height+20+3*sin(phase*2.1)
+                let y=foot+height+20+(npc.sprite.performer ? 23:0)+3*sin(phase*2.1)
                 light("haze",0x12082e,x,y,45,1,0,1,false,false)
                 symbol("ellipsis.bubble.fill",x,y,27,city.tint)
             }
@@ -165,7 +258,9 @@ extension Game {
     func campDialogue(_ city:CityCamp) {
         guard let i=city.speaking else {return}
         let npc=city.people[i],x=npc.foot.x-b.cam,y=npc.foot.y+145-b.camY
-        let bx=x.clamped(inset+173,right-177),by=(y+TownSprite.height+52).clamped(245,421)
+        let bx=x.clamped(inset+173,right-177)
+        let clearance=max(npc.sprite.height,TownSprite.humanHeight)+(npc.sprite.performer ? 20:0)
+        let by=(y+clearance+52).clamped(245,464)
         let key=city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)"
         let border=0x583747
         send(.panel(16,16,2,0xffe8c9,0xffe8c9,border),x.clamped(bx-140,bx+140),by-29,16,16,1,.pi/4)

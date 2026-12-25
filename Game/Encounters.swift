@@ -2,6 +2,7 @@ import Foundation
 
 struct Gate {
     let to:Int, foot:Joint
+    var campMap:Int?=nil
     var name:String {String(format:"%02d",to)}
 }
 extension Stage {
@@ -9,8 +10,10 @@ extension Stage {
         let top=terrain.max{$0.y<$1.y}!
         let places=[Joint(width-99,0),Joint(top.x,top.y),Joint(99,0),Joint(width*0.56,0)]
         var result=[Gate]()
-        if id<50 {result.append(Gate(to:id+1,foot:places[(id-1)%4]))}
-        if id>1 {result.append(Gate(to:id-1,foot:places[(id+1)%4]))}
+        // Keep the reciprocal field number even on a camp edge. Map 01
+        // has a single-ended path to its town instead of a previous map.
+        if id<50 {result.append(Gate(to:id+1,foot:places[(id-1)%4],campMap:id%10==0 ? id+1:nil))}
+        result.append(Gate(to:max(1,id-1),foot:places[(id+1)%4],campMap:id%10==1 ? id:nil))
         return result
     }
 }
@@ -73,8 +76,14 @@ extension Battle {
     }
     func warp() {
         guard screen == .field,let gate=nearGate,gate.to<=p.highest else {return}
-        if camp != nil {leaveCamp(to:gate.to)}
-        else {travel(to:gate.to,viaGate:true)}
+        if let first=gate.campMap {
+            load(first,visit:CampVisit(origin:stage.id,viaGate:true))
+        } else {
+            // A U-turn in town uses the same field portal as a through trip.
+            let source=camp != nil && gate.to==stage.id ? max(1,stage.id-1):stage.id
+            load(gate.to)
+            arrive(from:source)
+        }
         fx(.columns,x,y+57,0x7bf5ff,253,0.63)
         play(.cast)
     }

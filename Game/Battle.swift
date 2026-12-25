@@ -147,11 +147,13 @@ final class Battle {
     func load(_ number:Int,visit:CampVisit?=nil) {
         guard number<=p.highest && number>=1 else {return}
         gait=Gait();airBlend=0;dashBlend=0
-        stage=Stage(number);p.stage=number;p.campVisit=visit
-        camp=visit.map{CityCamp(stage,$0)}
+        let first=visit.flatMap{$0.origin>=1 && $0.origin<=p.highest ? $0.firstMap(saved:number):nil}
+        stage=Stage(first ?? number);p.stage=stage.id
+        p.campVisit=first==nil ? nil:visit
+        camp=p.campVisit.map{CityCamp(stage,$0)}
         ledges=camp?.ledges ?? stage.platforms
         gates=camp?.gates ?? stage.gates(on:ledges);camY=0
-        x=camp==nil ? 195:430;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
+        x=195;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
         platformMotion=PlatformMotion();dash=0;dodge=0;window=0;freeze=0;blink=0
         nextBlink=Double.random(in:1.6...4.2);eyesUntil=0
         chain=0;combo=0;shake=0;burst=0;swing=0;attack=0;banner=0
@@ -160,7 +162,9 @@ final class Battle {
         buffs=Array(repeating:0.0,count:12)
         killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
         defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
-        if camp==nil {
+        if let city=camp {
+            arrive(from:city.visit.origin)
+        } else {
             for i in 0..<stage.count {spawn(i)}
             if stage.boss != nil {spawn(stage.count)}
             placeTraveler()
