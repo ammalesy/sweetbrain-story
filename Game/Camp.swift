@@ -56,6 +56,72 @@ struct Resident {
     }
 }
 
+// The market has a single row of street-level buildings. Coordinates for
+// the walkable edges and lantern hooks are measured on the original PNGs
+// from their top left, so scaling a building also scales its collision.
+enum ThaiMarket {
+    enum Facade:Int {
+        case stall,house,pavilion
+        var size:Joint {
+            switch self {
+            case .stall:return Joint(516,419)
+            case .house:return Joint(849,695)
+            case .pavilion:return Joint(561,565)
+            }
+        }
+        var hook:Joint {
+            switch self {
+            case .stall:return Joint(108,81)
+            case .house:return Joint(115,148)
+            case .pavilion:return Joint(160,179)
+            }
+        }
+    }
+    struct Building {
+        let kind:Facade,x,height:Double
+        let mirrored:Bool
+        init(_ kind:Facade,_ x:Double,_ height:Double,_ mirrored:Bool=false) {
+            self.kind=kind;self.x=x;self.height=height;self.mirrored=mirrored
+        }
+        var scale:Double {height/kind.size.y}
+        var width:Double {kind.size.x*scale}
+        var asset:String {"camp0House\(kind.rawValue)"}
+        func hook(_ side:Double)->Joint {
+            Joint(x+side*(kind.size.x/2-kind.hook.x)*scale,height-kind.hook.y*scale)
+        }
+        var surfaces:[Ledge] {
+            func edge(_ inset:Double,_ row:Double)->Ledge {
+                Ledge(x:x,y:height-row*scale,w:width-2*inset*scale)
+            }
+            switch kind {
+            case .stall: return [edge(76,225),edge(118,82)] // canvas awning, ridge
+            // The lower eave is interrupted by the open central doorway.
+            // The gold trim one tier above it runs across the whole facade.
+            case .house: return [edge(62,452),edge(76,261),edge(255,84)]
+            case .pavilion: return [edge(31,318),edge(174,184)] // two tiled roofs
+            }
+        }
+    }
+
+    static let pier=Building(.house,281,434)
+    static let hall=Building(.house,2180,494,true)
+    static let street=[
+        pier,Building(.stall,746,332),Building(.pavilion,1190,364),
+        Building(.stall,1630,312,true),hall,Building(.pavilion,2747,388,true)
+    ]
+    static func residents()->[Resident] {
+        // Both balconies are wide enough for a visitor to stand next to
+        // the resident. The animals stay on the street.
+        func balcony(_ house:Building)->Joint {
+            let floor=house.surfaces[0]
+            return Joint(floor.x,floor.y)
+        }
+        let spots:[(Joint,Double)]=[(Joint(682,0),56),(balcony(pier),48),(Joint(1160,0),28),
+            (Joint(1644,0),52),(balcony(hall),32),(Joint(2244,0),28),(Joint(1980,0),54)]
+        return spots.enumerated().map { Resident(0,$0.offset,$0.element.0,$0.element.1) }
+    }
+}
+
 final class CityCamp {
     static let width=3150.0
     static let top=580.0
@@ -79,30 +145,34 @@ final class CityCamp {
         var exits=[Gate(to:stage.id,foot:Joint(Self.width-403,0))]
         if z>0 {exits.append(Gate(to:stage.id-1,foot:Joint(322,0)))}
         gates=exits
+        if z==0 {
+            ledges=ThaiMarket.street.flatMap(\.surfaces)
+            rooftops=[]
+            people=ThaiMarket.residents()
+            return
+        }
         // Each upper terrace overlaps a lower one. The street stays walkable
         // end-to-end even for a new hero who hasn't tried the midair jump yet.
         let layouts:[[(Int,Int,Int)]]=[
-            [(286,1,284),(660,1,288),(957,2,344),(1260,1,274),(1500,2,378),(1770,3,320),(1984,2,324),(2170,1,308),(1610,1,236)],
             [(300,1,305),(686,1,308),(479,2,322),(960,2,312),(1220,3,360),(1296,1,352),(1550,2,310),(1818,1,329),(2100,2,320),(2260,1,214)],
             [(287,1,280),(690,1,340),(955,2,354),(1210,1,305),(1480,2,350),(1240,3,320),(1745,1,316),(2010,2,348),(2188,1,285)],
             [(292,1,277),(714,1,350),(471,2,316),(978,2,324),(1240,1,328),(1590,1,316),(1810,2,316),(2080,3,356),(2225,2,318),(2130,1,309)],
             [(277,1,298),(680,1,368),(944,2,335),(1190,3,310),(1235,1,331),(1495,2,336),(1732,3,321),(1878,1,357),(2113,2,296),(2245,1,213)]
         ]
         // Leave a full NPC height below a balcony, within one normal jump.
-        let step=[176.0,180,174,178,182][z]
+        let step=[180.0,174,178,182][z-1]
         let streetScale=Self.width/2460
-        let terraces=layouts[z].map{Ledge(x:Double($0.0)*streetScale,y:Double($0.1)*step,w:Double($0.2)*streetScale)}
+        let terraces=layouts[z-1].map{Ledge(x:Double($0.0)*streetScale,y:Double($0.1)*step,w:Double($0.2)*streetScale)}
         ledges=terraces
-        rooftops=[[2,4,6],[3,6,8],[2,4,7],[3,6,8],[2,5,8]][z]
+        rooftops=[[3,6,8],[2,4,7],[3,6,8],[2,5,8]][z-1]
         func perch(_ index:Int)->Joint {Joint(terraces[index].x,terraces[index].y)}
         let summit=terraces.max{$0.y<$1.y}!
         // Keep larger animals in open stretches of street between balconies.
         // Performers have the rooftop stage. Pets can use any of the four levels.
         let stageTop=Joint(summit.x,summit.y)
-        let market=Joint(536,0),pier=Joint(845,0),shop=Joint(1660,0),guardPost=Joint(z==0 ? 2040:2420,0)
+        let market=Joint(536,0),pier=Joint(845,0),shop=Joint(1660,0),guardPost=Joint(2420,0)
         let anchors:[Joint]
         switch z {
-        case 0:anchors=[market,pier,Joint(1234,0),shop,stageTop,Joint(2397,0),guardPost]
         case 1:anchors=[market,pier,Joint(1255,0),shop,stageTop,perch(2),guardPost]
         case 2:anchors=[market,perch(0),pier,shop,stageTop,Joint(1230,0),guardPost]
         case 3:anchors=[market,pier,perch(1),shop,stageTop,perch(6),guardPost]

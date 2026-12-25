@@ -260,8 +260,68 @@ extension Game {
     func campTown(_ city:CityCamp,_ scroll:Double,_ base:Double) {
         let z=city.zone,theme=city.skyline.theme
         let prefix="camp\(z)",time=p.reduced ? 0:b.age
-        let tint=city.tint,neon=(z==1 || z==3)
         sky(city.skyline,scroll/max(1,CityCamp.width-w))
+        if z==0 {thaiMarket(city.tint,scroll,base,time)}
+        else {terracedTown(city,scroll,base,time)}
+        guard base > -115 else {return}
+        let posts=z==0 ? [52.0,535,971,1423,1858,2533,3010]:[177.0,686,1109,1625,2095,2606,2982]
+        let goods=z==0 ? [453.0,868,1350,1512,1940,2579,3055]:[261.0,1007,1506,1720,2243,3067]
+        for x in posts {
+            let px=x-scroll
+            art(prefix+"Post",px,base+75,155)
+            light("haze",city.tint,px,base+113,110,0.51+0.14*sin(time*2+x))
+        }
+        for x in goods {
+            art(prefix+"Goods",x-scroll,base+30,68,1,0,x>1300)
+        }
+        let tile=CityCamp.width/4,trim=[0.15,0.12,0.16,0.12,0.12][z]
+        if base>0 {fill(mid,base/2-15,w,base,0x1c1834)}
+        for i in 0..<4 {
+            send(.art("path\(theme)"),(Double(i)+0.5)*tile-scroll,base-90+trim*180,tile+47,180)
+        }
+    }
+
+    private func thaiMarket(_ tint:Int,_ scroll:Double,_ base:Double,_ time:Double) {
+        // Keep the river visible through the gaps. All architecture tracks
+        // the player at the very same scroll and elevation as the collision.
+        fill(mid,300,w,h,0x472d4d,0.12)
+        for house in ThaiMarket.street {
+            let x=house.x-scroll
+            guard x+house.width/2>0,x-house.width/2<w,base+house.height>0 else {continue}
+            light("haze",0x301436,x,base+4,house.width,0.8,0,0.14,false,false)
+            send(.art(house.asset),x,base+house.height/2,house.width,house.height,1,0,house.mirrored)
+            let pulse=0.21+0.08*sin(time*1.7+house.x)
+            light("haze",tint,x,base+house.height*0.27,house.height*0.55,pulse)
+        }
+        // Pin each cord to two roof finials. Interpolate their different
+        // heights and let the lanterns swing around their suspension points.
+        for (a,b) in zip(ThaiMarket.street,ThaiMarket.street.dropFirst()) {
+            let left=a.hook(1),right=b.hook(-1)
+            guard left.x-scroll<w,right.x-scroll>0 else {continue}
+            let span=right.x-left.x,sag=min(36,span*0.095)
+            func cord(_ t:Double)->Joint {
+                left.toward(right,t)+Joint(-scroll,base-4*t*(1-t)*sag)
+            }
+            let segments=span>265 ? 10:6
+            var last=cord(0)
+            for i in 1...segments {
+                let next=cord(Double(i)/Double(segments)),d=next-last
+                send(.panel(4,4,0,0x603038,0x603038,-1),(last.x+next.x)/2,(last.y+next.y)/2,
+                     hypot(d.x,d.y)+1,2.2,0.92,atan2(d.y,d.x))
+                if i%2==1 {
+                    let phase=left.x+Double(i)*0.83
+                    let angle=p.reduced ? 0:0.105*sin(time*1.7+phase)
+                    let center=next+Joint(0,-18).rotated(angle)
+                    art("camp0Lamp",center.x,center.y,38,1,angle)
+                    light("haze",tint,center.x,center.y,61,0.43+0.1*sin(time*2+phase))
+                }
+                last=next
+            }
+        }
+    }
+
+    private func terracedTown(_ city:CityCamp,_ scroll:Double,_ base:Double,_ time:Double) {
+        let z=city.zone,prefix="camp\(z)",tint=city.tint,neon=(z==1 || z==3)
         // Distant roofs move more slowly than the walkable shop fronts.
         let distance=scroll*0.72
         for (i,pos) in [24.0,504,1128,1650,2072,2620].enumerated() {
@@ -342,21 +402,6 @@ extension Game {
             if neon || z==4 {
                 let pulse=0.36+0.22*sin(time*2+Double(i))
                 light("haze",tint,x,y-28,l.w*0.86,pulse,0,0.12)
-            }
-        }
-        if base > -115 {
-            for x in [177.0,686,1109,1625,2095,2606,2982] {
-                let px=x-scroll
-                art(prefix+"Post",px,base+75,155)
-                light("haze",tint,px,base+113,110,0.51+0.14*sin(time*2+x))
-            }
-            for x in [261.0,1007,1506,1720,2243,3067] {
-                art(prefix+"Goods",x-scroll,base+30,68,1,0,x>1300)
-            }
-            let tile=CityCamp.width/4,trim=[0.15,0.12,0.16,0.12,0.12][z]
-            if base>0 {fill(mid,base/2-15,w,base,0x1c1834)}
-            for i in 0..<4 {
-                send(.art("path\(theme)"),(Double(i)+0.5)*tile-scroll,base-90+trim*180,tile+47,180)
             }
         }
     }
