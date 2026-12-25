@@ -7,9 +7,28 @@ struct CampVisit:Codable,Equatable {
     var viaGate=false
 }
 
+struct TownSprite:Hashable {
+    let zone:Int,role:Int
+    // Rig height excludes the hair and headpiece. Compare full silhouettes.
+    static let height=HeroPose.height+14
+    static let stride=40.0
+    var asset:String {"resident\(zone)_\(role)"}
+    var nameKey:String {"camp.local.\(zone).\(role)"}
+    var animal:Bool {role==5 || role==((zone==2 || zone==4) ? 1:2)}
+    var winged:Bool {zone==4 && animal}
+
+    // Split along the hem or lower leg. The seam between feet changes
+    // with the pose, particularly on the quadrupeds and long coats.
+    private static let ankles=[[8,12,14,8,6,14,12,7],[7,14,15,6,9,12,12,12],
+                  [6,11,10,5,4,13,9,11],[10,12,13,9,11,10,11,11],[4,7,9,7,6,5,8,10]]
+    private static let seams=[[61,64,37,53,55,39,56,58],[56,60,39,58,57,48,50,60],
+                  [64,39,56,60,61,42,57,53],[57,55,42,62,52,48,56,52],[65,52,62,53,61,48,61,60]]
+    var ankle:Double {Double(Self.ankles[zone][role])/100}
+    var split:Double {Double(Self.seams[zone][role])/100}
+}
+
 struct Resident {
-    let hero:Profile
-    let name:String
+    let sprite:TownSprite
     let home:Joint
     let radius,phase:Double
     var foot:Joint
@@ -17,19 +36,10 @@ struct Resident {
     var direction = 1.0
 
     init(_ zone:Int,_ role:Int,_ anchor:Joint,_ radius:Double) {
-        let names=[["Mali","Nok","Ton","Fah","Lek","Kwan","Ping"],
-                   ["Beam","Nami","Jin","Sky","View","June","Peak"],
-                   ["Yui","Sora","Ren","Mio","Yuki","Hana","Rin"],
-                   ["Kira","Zero","Neon","Aoi","Rio","Kai","Rei"],
-                   ["Lyra","Sol","Elio","Nova","Iris","Luna","Altair"]]
-        name=names[zone][role]
-        var model=Profile(job:(zone+role*3)%4)
-        model.worn=[]
-        model.level=[1,30,70,100][(zone+role)%4]
-        model.appearance=Appearance(hair:4+(zone*7+role*3)%20,tone:1+(role+zone*2)%9)
-        hero=model;home=anchor;self.radius=radius
+        sprite=TownSprite(zone:zone,role:role)
+        home=anchor;self.radius=radius
         phase=Double(role*5+zone)*1.31
-        foot=anchor
+        foot=anchor;direction=anchor.x>430 ? -1:1
     }
     mutating func tick(_ dt:Double,_ age:Double,_ player:Joint,_ reduced:Bool) {
         let near=abs(foot.x-player.x)<146 && abs(foot.y-player.y)<68
@@ -38,13 +48,13 @@ struct Resident {
         foot=foot+Joint(dx,0)
         if abs(dx)>0.001 {direction=dx>0 ? 1:-1}
         else if abs(foot.x-player.x)>8 {direction=player.x>foot.x ? 1:-1}
-        gait.advance(abs(dx),84,dt)
+        gait.advance(abs(dx),TownSprite.stride,dt)
     }
 }
 
 final class CityCamp {
-    static let width=2460.0
-    static let top=540.0
+    static let width=3150.0
+    static let top=580.0
     let zone:Int
     let visit:CampVisit
     let ledges:[Ledge]
@@ -74,13 +84,15 @@ final class CityCamp {
             [(292,1,277),(714,1,350),(471,2,316),(978,2,324),(1240,1,328),(1590,1,316),(1810,2,316),(2080,3,356),(2225,2,318),(2130,1,309)],
             [(277,1,298),(680,1,368),(944,2,335),(1190,3,310),(1235,1,331),(1495,2,336),(1732,3,321),(1878,1,357),(2113,2,296),(2245,1,213)]
         ]
-        let step=[145.0,154,143,150,162][z]
-        let terraces=layouts[z].map{Ledge(x:Double($0.0),y:Double($0.1)*step,w:Double($0.2))}
+        // Leave a full NPC height below a balcony, within one normal jump.
+        let step=[176.0,180,174,178,182][z]
+        let streetScale=Self.width/2460
+        let terraces=layouts[z].map{Ledge(x:Double($0.0)*streetScale,y:Double($0.1)*step,w:Double($0.2)*streetScale)}
         ledges=terraces
         rooftops=[[2,4,6],[3,6,8],[2,4,7],[3,6,8],[2,5,8]][z]
         func perch(_ index:Int)->Joint {Joint(terraces[index].x,terraces[index].y)}
         let summit=terraces.max{$0.y<$1.y}!
-        let anchors=[Joint(570,0),perch(0),perch(1),Joint(939,0),Joint(summit.x,summit.y),Joint(1600,0),Joint(1925,0)]
+        let anchors=[Joint(570,0),perch(0),perch(1),Joint(1395,0),Joint(summit.x,summit.y),Joint(1960,0),Joint(2510,0)]
         let radii=[0.0,42,32,36,36,62,25]
         people=anchors.indices.map{Resident(z,$0,anchors[$0],radii[$0])}
     }

@@ -17,6 +17,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 enum FaceExpression:Hashable {case rest,jump,pain}
 enum Ink:Hashable {
     case focus(Int,Int)
+    case resident(TownSprite,ResidentPart)
     case art(String),head(Appearance),forged(String,Int,Bool,Bool)
     indirect case radiance(Ink,WeaponGlow)
     case trim(String,Int,Int)
@@ -72,7 +73,11 @@ final class Paint {
             }
         }
         if let i=cache[ink] {return i}
-        if case .art(let name)=ink,name.hasPrefix("camp") {town.append(ink)}
+        switch ink {
+        case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident"):town.append(ink)
+        case .resident:town.append(ink)
+        default:break
+        }
         let i=build(ink)
         if case .label=ink {
             if labels.count<320 {labels.append(ink)}
@@ -87,6 +92,17 @@ final class Paint {
     }
     private func build(_ ink:Ink)->CGImage {
         switch ink {
+        case .resident(let sprite,let part):
+            let im=fetch(.art(sprite.asset))
+            let w=im.width,h=im.height
+            let ankle=Int(Double(h)*sprite.ankle),split=Int(Double(w)*sprite.split)
+            let rect:CGRect
+            switch part {
+            case .body:rect=CGRect(x:0,y:0,width:w,height:h-ankle+4)
+            case .rear:rect=CGRect(x:0,y:h-ankle,width:split,height:ankle)
+            case .front:rect=CGRect(x:split,y:h-ankle,width:w-split,height:ankle)
+            }
+            return im.cropping(to:rect)!
         case .focus(let width,let height):
             return canvas(Double(width),Double(height)) {g,bounds in
                 let inset=bounds.insetBy(dx:3,dy:3)

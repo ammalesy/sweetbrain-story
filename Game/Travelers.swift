@@ -11,8 +11,7 @@ enum Language:String,CaseIterable {
 }
 
 struct Traveler {
-    static let names=["Pim","Kla-X","Haru","Yuki","Astra"]
-    let character:Profile
+    let sprite:TownSprite
     let foot:Joint
     let zone:Int
     let lines:[Int]
@@ -22,11 +21,7 @@ struct Traveler {
     init(_ stage:Stage,at position:Joint) {
         zone=stage.zone
         foot=position
-        var npc=Profile(job:(stage.id+1)%4)
-        npc.worn=[]
-        npc.level=stage.zone==0 ? 30:70
-        npc.appearance=Appearance(hair:4+(stage.id*7)%20,tone:1+(stage.id*5)%9)
-        character=npc
+        sprite=TownSprite(zone:zone,role:7)
         let options=Array(0...5)+[6+stage.zone]+(stage.boss==nil ? []:[11,12])
         lines=options
         line=options.randomElement()!
@@ -97,13 +92,13 @@ extension Game {
         let sign:Double=b.x<npc.foot.x ? -1:1
         light("haze",0x231833,x,ground,105,0.83,0,0.19,false,false)
         light("ring",hue,x,ground+1,92,0.82,0,0.17)
-        avatar(npc.character,x,ground+1,93,sign)
-        let name=Traveler.names[npc.zone]
+        residentArt(npc.sprite,x,ground+1,sign,b.age+Double(npc.zone))
+        let name=tr(npc.sprite.nameKey)
         box(x,ground-15,127,27,12,0x313456,0x131832,hue)
-        label("NPC  •  "+name,x,ground-15,15,hue)
+        label("NPC  •  "+name,x,ground-15,15,hue,false,118)
         let time=10-(npc.next-b.age)
         guard time<6.5,x>10,x<w-10 else {return}
-        let bx=(x-54).clamped(154,w-154),by=ground+138
+        let bx=(x-54).clamped(154,w-154),by=ground+TownSprite.height+39
         groupOpacity=1-eased(time,6,6.5)
         let tail=x.clamped(bx-111,bx+111)
         send(.panel(17,17,2,0xfff4db,0xffe6c2,0x613b49),tail,by-21,17,17,1,.pi/4)

@@ -1,6 +1,38 @@
 import Foundation
 
+enum ResidentPart:Hashable {case body,rear,front}
+
 extension Game {
+    // Feet use the player gait curve with a shorter stride. Keep the soles
+    // planted during the idle sway, and pivot the torso at the hem.
+    func residentArt(_ sprite:TownSprite,_ x:Double,_ y:Double,_ direction:Double,_ age:Double,_ gait:Gait=Gait(),speaking:Bool=false) {
+        let height=TownSprite.height,flip=direction<0
+        if p.reduced {art(sprite.asset,x,y+height/2,height,1,0,flip);return}
+        let im=paint.fetch(.art(sprite.asset)),scale=height/Double(im.height)
+        let width=Double(im.width)*scale
+        let beat=age*(sprite.animal ? 2.7:2.1),pace=gait.phase*2 * Double.pi
+        let bob=speaking ? sin(beat*3)*0.85:0
+        let sway=(0.016*sin(beat)+0.024*sin(pace)*gait.weight+0.018*bob)*direction
+        if sprite.winged {
+            let hover=4+3.8*sin(beat)
+            art(sprite.asset,x,y+height/2+hover+bob,height,1,sway,flip)
+            return
+        }
+        let ankle=Double(Int(Double(im.height)*sprite.ankle))*scale
+        let split=Double(Int(Double(im.width)*sprite.split))*scale
+        func leg(_ piece:ResidentPart,_ left:Double,_ length:Double,_ offset:Double) {
+            let step=gait.foot(offset,TownSprite.stride,0.48,3.4)*gait.weight
+            let center=left+length/2-width/2
+            let turn=direction*step.x*0.004
+            send(.resident(sprite,piece),x+direction*(center+step.x*0.38),y+ankle/2+step.y,length,ankle,1,turn,flip)
+        }
+        leg(.rear,0,split,0.5)
+        leg(.front,split,width-split,0)
+        let trunk=height-ankle+4*scale
+        let lift=0.39*sin(beat)+0.61*cos(pace*2)*gait.weight+bob*0.5-0.48
+        send(.resident(sprite,.body),x-sin(sway)*trunk/2,y+height-trunk/2+lift,width,trunk,1,sway,flip)
+    }
+
     func campTown(_ city:CityCamp,_ scroll:Double,_ base:Double) {
         let z=city.zone,theme=city.skyline.theme
         let prefix="camp\(z)",time=p.reduced ? 0:b.age
@@ -8,7 +40,7 @@ extension Game {
         sky(city.skyline,scroll/max(1,CityCamp.width-w))
         // Distant roofs move more slowly than the walkable shop fronts.
         let distance=scroll*0.72
-        for (i,pos) in [24.0,447,988,1450,1910,2300].enumerated() {
+        for (i,pos) in [24.0,504,1128,1650,2072,2620].enumerated() {
             let x=pos-distance,height=Double([218,276,203,312,245,325][i])
             if x < -230 || x>w+230 {continue}
             art(prefix+"House\((i+z)%3)",x,145-b.camY*0.65+height*0.5+26,height,0.72,0,i%2==0)
@@ -27,23 +59,24 @@ extension Game {
             }
         }
         let low=city.ledges[0].y
-        building(0,city.ledges[0].x,0,low+47)
-        building(1,city.ledges[1].x,0,low*2.38)
-        building(2,1052,0,low*1.56)
-        building(0,1344,0,low+37,true)
-        building(1,1742,0,low*2.12,true)
-        building(2,2095,0,low*1.39,true)
+        let shop=TownSprite.height*2.48,hall=TownSprite.height*3.95
+        building(0,city.ledges[0].x,0,shop)
+        building(1,city.ledges[1].x,0,hall)
+        building(2,1420,0,shop*1.13)
+        building(0,1810,0,shop,true)
+        building(1,2325,0,hall,true)
+        building(2,2785,0,shop*1.03,true)
         // Rooftop shops, towers and a lookout on each town's upper route.
         let upper=city.rooftops
         for (index,slot) in upper.enumerated() {
             let platform=city.ledges[slot]
             let style=[[0,2,0],[2,0,2],[0,0,2],[0,2,0],[2,0,2]][z][index]
-            building(style,platform.x,platform.y,platform.w*(style==0 ? 0.49:0.61),index==1)
+            building(style,platform.x,platform.y,min(shop,platform.w*(style==0 ? 0.70:0.82)),index==1)
         }
 
         // Garlands are anchored to the roofs. Only the hanging lanterns sway.
         let wire=neon ? 0x80c3f8:0x573742
-        for (left,right,y) in [(10.0,610.0,low*2.26),(780,1592,low*2.9),(1860,2445,low*2.45)] {
+        for (left,right,y) in [(10.0,775.0,low*2.35),(1050,2192,low*2.95),(2480,3160,low*2.42)] {
             if left-scroll>w || right-scroll<0 {continue}
             let step=(right-left)/10
             func line(_ t:Double)->Double {base+y-4*t*(1-t)*56}
@@ -72,7 +105,7 @@ extension Game {
                     fill(column,y-span,19,3,tint,0.92)
                 }
             }
-            let depth=l.w*0.154
+            let depth=min(low-TownSprite.height,l.w*0.126)
             send(.art(prefix+"Bridge"),x,y-depth*0.5+5,l.w+7,depth)
             let outer=i%2==0 ? -1.0:1.0
             if i<2 || i%3==0 {
@@ -88,17 +121,17 @@ extension Game {
             }
         }
         if base > -115 {
-            for x in [169.0,496,875,1154,1470,1842,2316] {
+            for x in [177.0,686,1109,1625,2095,2606,2982] {
                 let px=x-scroll
-                art(prefix+"Post",px,base+60,128)
-                light("haze",tint,px,base+91,103,0.51+0.14*sin(time*2+x))
+                art(prefix+"Post",px,base+75,155)
+                light("haze",tint,px,base+113,110,0.51+0.14*sin(time*2+x))
             }
-            for x in [229.0,773,1221,1520,1778,2362] {
+            for x in [261.0,1007,1506,1720,2243,3067] {
                 art(prefix+"Goods",x-scroll,base+30,68,1,0,x>1300)
             }
-            let tile=820.0,trim=[0.15,0.12,0.16,0.12,0.12][z]
+            let tile=CityCamp.width/4,trim=[0.15,0.12,0.16,0.12,0.12][z]
             if base>0 {fill(mid,base/2-15,w,base,0x1c1834)}
-            for i in 0..<3 {
+            for i in 0..<4 {
                 send(.art("path\(theme)"),(Double(i)+0.5)*tile-scroll,base-90+trim*180,tile+47,180)
             }
         }
@@ -108,20 +141,19 @@ extension Game {
         let near=city.nearby(b.x,b.y),t=p.reduced ? 0:b.age
         for (i,npc) in city.people.enumerated() {
             let x=npc.foot.x-scroll,foot=npc.foot.y+base
-            guard x > -78,x<w+78,foot > -122,foot<623 else {continue}
+            guard x > -78,x<w+78,foot > -141,foot<623 else {continue}
             let phase=t+npc.phase
-            let motion=HeroMotion(gait:npc.gait,idleTime:phase,blinkEyes:!p.reduced && phase.truncatingRemainder(dividingBy:3.6)<0.13)
             light("haze",0x21142f,x,foot+40,122,0.49,0,1,false,false)
             light("haze",0x190e30,x,foot,102,0.8,0,0.19,false,false)
             if near==i {light("ring",city.tint,x,foot+1,93,0.9,0,0.17)}
-            avatar(npc.hero,x,foot+1,84,npc.direction,1,motion)
+            residentArt(npc.sprite,x,foot+1,npc.direction,phase,npc.gait,speaking:city.speaking==i)
             if abs(b.x-npc.foot.x)>101 || abs(b.y-npc.foot.y)>60 {
                 let nameY=foot-14
                 box(x,nameY,92,23,10,0x262f49,0x131832,city.tint,0.94)
-                label("NPC  "+npc.name,x,nameY,14,city.tint,false,83)
+                label("NPC  "+tr(npc.sprite.nameKey),x,nameY,14,city.tint,false,83)
             }
             if near==i && city.speaking==nil {
-                let y=foot+105+3*sin(phase*2.1)
+                let y=foot+TownSprite.height+20+3*sin(phase*2.1)
                 light("haze",0x12082e,x,y,45,1,0,1,false,false)
                 symbol("ellipsis.bubble.fill",x,y,27,city.tint)
             }
@@ -133,12 +165,12 @@ extension Game {
     func campDialogue(_ city:CityCamp) {
         guard let i=city.speaking else {return}
         let npc=city.people[i],x=npc.foot.x-b.cam,y=npc.foot.y+145-b.camY
-        let bx=x.clamped(inset+173,right-177),by=(y+158).clamped(240,407)
+        let bx=x.clamped(inset+173,right-177),by=(y+TownSprite.height+52).clamped(245,421)
         let key=city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)"
         let border=0x583747
         send(.panel(16,16,2,0xffe8c9,0xffe8c9,border),x.clamped(bx-140,bx+140),by-29,16,16,1,.pi/4)
         box(bx,by,332,63,19,0xfffbec,0xffe8c9,border)
-        label(npc.name,bx,by+13,15,0x95422e)
+        label(tr(npc.sprite.nameKey),bx,by+13,15,0x95422e)
         label(tr(key),bx,by-10,17,0x332343,false,308)
     }
 }

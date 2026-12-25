@@ -287,7 +287,7 @@ import ImageIO
             }
             let npc=b.traveler
             var test=npc
-            precondition(test.zone==b.stage.zone && test.character.valid)
+            precondition(test.zone==b.stage.zone && test.sprite==TownSprite(zone:b.stage.zone,role:7))
             for n in 1...18 {
                 let previous=test.line
                 test.update(Double(n)*10-0.001);precondition(test.line==previous)

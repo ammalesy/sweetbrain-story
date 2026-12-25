@@ -71,6 +71,8 @@ import ImageIO
     static func checkTown(_ game:Game,_ city:CityCamp) {
         let b=game.b,step=city.ledges.map(\.y).min()!,z=city.zone
         let seed=b.seed,foot=city.people.map(\.foot)
+        precondition(step-52>=TownSprite.height && step<185)
+        precondition(city.people.filter{$0.sprite.animal}.count==2)
         precondition(city.people.count==7 && Set(city.ledges.map(\.y)).count==3)
         b.toggleHunt();b.cast(0);b.cast(Skill.teleport)
         let item=Gear(slot:0,level:1,rarity:0)
@@ -108,7 +110,7 @@ import ImageIO
         precondition(b.vy>800)
         for _ in 0..<240 {b.tick(1.0/120)}
         b.right=true
-        for _ in 0..<1440 {b.tick(1.0/120);if b.nearGate != nil {break}}
+        for _ in 0..<2200 {b.tick(1.0/120);if b.nearGate != nil {break}}
         precondition(b.nearGate?.to==b.stage.id && b.y==0)
         b.release();b.vx=0
         b.p.reduced=true
@@ -119,6 +121,10 @@ import ImageIO
         for language in Language.allCases {
             game.act(.menu(.pause));game.act(.language(language));game.act(.resume)
             precondition(game.language==language && b.screen == .field)
+            for role in 0...7 {
+                let key=TownSprite(zone:z,role:role).nameKey
+                precondition(!game.tr(key).isEmpty && game.tr(key) != key)
+            }
             for key in ["camp.name.\(z)"]+city.people.indices.flatMap({["camp.chat.\(z).\($0)","camp.tip.\($0)"]}) {
                 precondition(game.tr(key) != key)
             }
@@ -139,6 +145,43 @@ import ImageIO
         print("Zone \(z): \(city.ledges.count) ascents and descents, double jump, street to gate, safe area, walking, reduced motion and bilingual HUD passed")
     }
 
+    static func checkSprites(_ game:Game) {
+        var files=Set<String>()
+        // Check both mirrored directions, the seam at each ankle and the
+        // standing height against the visible player, including hair.
+        for z in 0..<5 {
+            for i in 0..<8 {
+                let npc=TownSprite(zone:z,role:i)
+                precondition(files.insert(npc.asset).inserted)
+                let raw=game.paint.fetch(.art(npc.asset))
+                precondition(raw.width>170 && raw.height>299)
+                if !npc.winged {
+                    let trunk=game.paint.fetch(.resident(npc,.body))
+                    let rear=game.paint.fetch(.resident(npc,.rear))
+                    let front=game.paint.fetch(.resident(npc,.front))
+                    precondition(trunk.height+rear.height==raw.height+4 && front.width+rear.width==raw.width)
+                }
+                for dir in [-1.0,1] {
+                    for frame in 0..<16 {
+                        var bounds=CGRect.null
+                        game.draw={_,_,r,_,_,flip,_ in
+                            precondition(flip==(dir<0))
+                            bounds=bounds.union(r)
+                        }
+                        let phase=Double(frame)/16
+                        game.residentArt(npc,505,200,dir,phase*6,Gait(phase:phase,weight:1),speaking:true)
+                        game.draw=nil
+                        precondition((117...126).contains(bounds.height) && abs(bounds.midX-505)<8)
+                        precondition(abs(bounds.minY-200)<(npc.winged ? 9:1))
+                    }
+                }
+            }
+        }
+        precondition(files.count==40)
+        game.paint.purge()
+        print("40 original residents and travellers, 1,280 mirrored poses with ground contact and consistent height passed")
+    }
+
     static func main() {
         let suite="SBS.Camp."+UUID().uuidString,root=URL(fileURLWithPath:"Art",isDirectory:true)
         let db=UserDefaults(suiteName:suite)!
@@ -147,6 +190,7 @@ import ImageIO
         game.w=1300;game.play(0)
         let b=game.b
         b.p.nickname="Roux"
+        checkSprites(game)
         checkRoutes(game)
         for z in 0..<5 {
             let target=z*10+1
