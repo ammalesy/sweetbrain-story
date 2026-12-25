@@ -180,7 +180,7 @@ extension Game {
                 }
                 // Ensure the next real control is on screen, even for a full bag.
                 switch run.steps[run.index+1].targets[0] {
-                case .gear(let i):page=i/12
+                case .gear(let i):page=i/Self.gearPerPage
                 case .pickCard(let id):albumPage=id/10
                 case .smith(.target(let id)):
                     if let pos=workshop?.choices(p).firstIndex(where:{$0.id==id}) {

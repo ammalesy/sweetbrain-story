@@ -57,6 +57,29 @@ extension Game {
     private func midY(_ height:Double,_ altitude:Double)->Double {
         300+min(44,(height-600)/2-1)*(0.66-altitude*1.63)
     }
+    private func groundGear(_ scroll:Double,_ base:Double) {
+        for pile in p.piles {
+            let x=pile.x-scroll,y=base+pile.y
+            guard x > -50,x<w+50,y > -80,y<h,let gear=pile.items.last else {continue}
+            let hue=gear.frameColor,dy=p.reduced ? 0:sin(b.age*3+pile.x)*2.5
+            light("haze",0x201534,x,y+3,70,0.82,0,0.21,false,false)
+            light("ring",hue,x,y+3,54,0.9,0,0.24)
+            box(x,y+27+dy,38,38,11,0x39446b,0x10132a,hue,0.94)
+            picture(gear,x,y+27+dy,32)
+            if gear.starred {symbol("star.fill",x+15,y+42+dy,13,gold)}
+            if pile.items.count>1 {label("×\(pile.items.count)",x,y+9+dy,14,white,true,48)}
+        }
+    }
+    private func gearFlights(_ scroll:Double,_ base:Double) {
+        for pickup in b.pickups {
+            let t=((b.age-pickup.start)/GearPickup.duration).clamped(0,1)
+            let at=pickup.origin.toward(Joint(b.x,b.y+45),eased(t))
+            let x=at.x-scroll,y=base+at.y+(p.reduced ? 0:sin(.pi*t)*53)
+            let size=36*(1-0.72*t*t)
+            light("haze",pickup.gear.frameColor,x,y,size*2.1,1-t*t)
+            picture(pickup.gear,x,y,size,1-t*t*t)
+        }
+    }
     func world() {
         let st=b.stage, c=p.hero.hue, now=b.age
         let shake = p.reduced ? 0:b.shake
@@ -142,6 +165,7 @@ extension Game {
             }
         }
         traveler(scroll,base)
+        groundGear(scroll,base)
         let px=b.x-scroll,py=b.y+base
         light("haze",0x210a26,px,base+(b.grounded ? b.y:0),130,0.7,0,0.21,false,false)
         if b.inv>0 && b.age>1 && b.blink<=0 { light("ring",c,px,py+54,141,0.7) }
@@ -177,6 +201,7 @@ extension Game {
             light("star",0xffffff,x,y,sz*0.62,1,now*2)
         }
         for e in b.effects where e.age>=0 && e.kind != .seal {effect(e,scroll,base)}
+        gearFlights(scroll,base)
         if b.blink>0.92 && !p.reduced {fill(mid,300,w,h,0xff3151,0.12)}
     }
     func effect(_ e:Effect,_ scroll:Double,_ base:Double) {

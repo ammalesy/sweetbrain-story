@@ -81,11 +81,14 @@ struct RigPainter {
         layer(.art(name),at,height,turn,u,v,opacity,reverse,widthFactor)
     }
     func layer(_ k:Ink,_ at:Joint,_ height:Double,_ turn:Double=0,
-               _ u:Double=0.5,_ v:Double=0.5,_ opacity:Double=1,_ reverse:Bool=false,_ widthFactor:Double=1) {
+               _ u:Double=0.5,_ v:Double=0.5,_ opacity:Double=1,_ reverse:Bool=false,_ widthFactor:Double=1,
+               glow:Int?=nil) {
         let im=game.paint.fetch(k)
         let width=height*Double(im.width)/Double(im.height)*widthFactor
         let center=point(at+Joint((0.5-u)*width*(reverse ? -1:1),(0.5-v)*height).rotated(turn))
-        game.send(k,center.x,center.y,width*scale,height*scale,opacity*alpha,(turn+bank)*dir,(dir<0) != reverse)
+        let rotation=(turn+bank)*dir,flip=(dir<0) != reverse
+        if let glow {game.glow(k,glow,center.x,center.y,width*scale,height*scale,opacity*alpha,rotation,flip)}
+        game.send(k,center.x,center.y,width*scale,height*scale,opacity*alpha,rotation,flip)
     }
     func string(_ a:Joint,_ b:Joint) {
         let p=point((a+b)*0.5)

@@ -13,7 +13,7 @@ struct GearPreview {
         let low=Gear.loot(level:level,slot:slot,starred:star,bossID:boss){_ in 0}
         let high=Gear.loot(level:level,slot:slot,starred:star,bossID:boss){$0-1}
         item=low
-        values=zip(low.statRows,high.statRows).map {a,b in
+        values=zip(low.detailRows,high.detailRows).map {a,b in
             (a.name,statText(a.base)+"–"+statText(b.base))
         }
     }

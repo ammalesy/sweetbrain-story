@@ -162,6 +162,8 @@ extension Game {
         }
         if b.messageTime>0 {
             label(b.message,mid,bottom+27,18,gold,true,401)
+        } else if p.bag.count==Profile.bagLimit && !p.piles.isEmpty {
+            label(tr("bag.groundLoot"),mid,bottom+27,18,gold,true,420)
         } else if st.id==1 && b.age<8 {
             label("กดโจมตีค้างเพื่อทำคอมโบ  •  ↑ กระโดด  •  ↓ ลงตรง ๆ",mid,bottom+28,18,white,true,432)
         }

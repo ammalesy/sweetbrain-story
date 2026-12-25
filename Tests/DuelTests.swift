@@ -16,6 +16,15 @@ import Network
         for job in 0...3 {
             let p=hero(job),player=DuelHero(p)
             precondition(player.valid && player.maxHP==p.maxHP*10)
+            var equipped=p
+            equipped.worn=[Gear(slot:0,level:100,rarity:0,star:true,bossID:28,
+                                upgrade:Upgrade(rank:20,star10:Affix(0,2),star20:Affix(1,10)))]
+            let wire=try! JSONEncoder().encode(DuelHero(equipped))
+            var remote=try! JSONDecoder().decode(DuelHero.self,from:wire)
+            let visual=remote.model.worn[0]
+            precondition(remote.valid && visual.bossID==28 && visual.starred && visual.glowColor==0xff142f)
+            remote.weaponRank=21;precondition(!remote.valid)
+            remote.weaponRank=nil;remote.weaponBoss=29;precondition(!remote.valid)
             for level in DuelDifficulty.allCases {
                 let bot=DuelHero.bot(job,against:player)
                 precondition(bot.valid && bot.level==p.level && bot.job==job)

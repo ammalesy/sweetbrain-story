@@ -3,7 +3,8 @@ import Foundation
 struct Affix:Codable,Equatable {
     let stat:Int,value:Int
     var key:Int {stat*15+value-1}
-    var score:Int {value*3}
+    static let scorePerPoint=3
+    var score:Int {value*Self.scorePerPoint}
     var valid:Bool {(0..<4).contains(stat) && (1...15).contains(value)}
     var caption:String {"\(Profile.perks[stat]) +\(value)"}
     init(_ stat:Int,_ value:Int) {self.stat=stat;self.value=value}

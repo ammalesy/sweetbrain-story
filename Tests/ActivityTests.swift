@@ -121,8 +121,11 @@ import ImageIO
         p.bag.removeLast()
         guard case .gear(let item)=p.useReward(.gearBox,draw:{$0-1}) else {fatalError()}
         precondition(item.level==50 && item.bossID==28 && item.starred && item.slot==5 && p.bag.first==item)
-        precondition(item.atk==45 && item.hp==168.75 && item.crit==3.75)
+        precondition(item.atk==90 && item.hp==337.5 && item.crit==3.75)
         precondition(p.valid && p.bag.count==150 && p.walkBag.count(.gearBox)==0 && p.coins==0)
+        var draws=[97,0,1,0,8]
+        let blade=WalkPrize.gear(level:40){_ in draws.removeFirst()}
+        precondition(draws.isEmpty && blade.slot==0 && blade.bossID==26 && blade.starred && blade.allAP==10)
         var tally=[0,0,0],slots=Set<Int>(),bosses=Set<Int>()
         for roll in 0..<100 {
             let g=WalkPrize.gear(level:100){$0==100 ? roll:roll%$0}

@@ -180,8 +180,9 @@ extension Profile {
     func gearStat(_ index:Int)->Int {
         func value(_ a:Affix?)->Int {guard let a,a.stat==index else {return 0};return a.value}
         return worn.reduce(0){total,item in
-            guard let u=item.upgrade else {return total}
-            return total+value(u.socket)+value(u.socket2)+value(u.star10)+value(u.star20)
+            let base=total+item.allAP
+            guard let u=item.upgrade else {return base}
+            return base+value(u.socket)+value(u.socket2)+value(u.star10)+value(u.star20)
         }
     }
     func stat(_ index:Int)->Int {4+(index==mainIndex ? 9:0)+attributes[index]+gearStat(index)+permanentCardAP}

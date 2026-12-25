@@ -28,8 +28,10 @@ struct Gear: Codable, Equatable, Identifiable {
     var bossID:Int?
     var upgrade:Upgrade?
     private var baseRoll:BaseRoll?
+    private var rolledAP:Int?
+    static let royalAP=2...10
     private enum CodingKeys:String,CodingKey {
-        case id,slot,sourceLevel="level",rarity,star,bossID,upgrade,baseRoll
+        case id,slot,sourceLevel="level",rarity,star,bossID,upgrade,baseRoll,rolledAP
     }
     init(slot:Int,level:Int,rarity:Int,star:Bool?=nil,bossID:Int?=nil,upgrade:Upgrade?=nil) {
         self.slot=slot;sourceLevel=level;self.rarity=rarity
@@ -37,6 +39,15 @@ struct Gear: Codable, Equatable, Identifiable {
     }
     var starred:Bool {star==true}
     var royal:Bool {bossID != nil}
+    var hasRoyalAP:Bool {slot==0 && royal && starred}
+    var allAP:Int {
+        guard hasRoyalAP else {return 0}
+        if let rolledAP {return rolledAP}
+        // Pre-50 items have a permanent random ID. Use it for the same bonus
+        // in previews, primary saves and backups, even before the first save.
+        let bytes=id.uuid
+        return Self.royalAP.lowerBound+(Int(bytes.14)*256+Int(bytes.15))%Self.royalAP.count
+    }
     // Slot frames identify origin and star status, independently of legacy rarity and locks.
     var frameColor:Int {
         if royal {return starred ? 0xff4b60:0xffcd52}
@@ -89,34 +100,44 @@ struct Gear: Codable, Equatable, Identifiable {
     var crit:Double {critStat.total}
     var speed:Double {speedStat.total}
     var statRows:[GearStat] {[attackStat,defenseStat,healthStat,critStat,speedStat].filter{$0.total>0}}
+    var detailRows:[GearStat] {
+        hasRoyalAP ? statRows+[GearStat(name:"ALL AP",base:Double(allAP),bonus:0)]:statRows
+    }
     var scoreParts:GearScore {
         let a=attackStat,d=defenseStat,h=healthStat,c=critStat,s=speedStat
         let base=a.base*6 + d.base*4 + h.base + c.base*9 + s.base
         let extra=a.bonus*6 + d.bonus*4 + h.bonus + c.bonus*9 + s.bonus
-        return GearScore(base:Int(base.rounded()),enhancement:extra,options:options.reduce(0){$0+$1.score})
+        let apScore=Profile.perks.count*allAP*Affix.scorePerPoint
+        return GearScore(base:Int(base.rounded()),enhancement:extra,options:options.reduce(apScore){$0+$1.score})
     }
     var score:Int {scoreParts.total}
     var sale:Int { (rarity+1)*(sourceLevel+9)*(starred ? 3:1)*(royal ? 5:1) }
-    var bonuses:String {statRows.map(\.caption).joined(separator:"   •   ")}
+    var bonuses:String {statRows.map(\.caption).joined(separator:"   •   ")+(hasRoyalAP ? "   •   ALL AP +\(allAP)":"")}
 }
 
 extension Gear {
+    // Weapon ATK per ten levels sets the scale of the other ATK, DEF and HP bands.
+    private enum Scale:Int,Codable {case monster=18,boss48=27,boss=54}
     // Store only the independent integer draws, before stars and forge bonuses.
     // Main is ATK or DEF. Utility is CRIT on gloves/rings and SPD on boots.
     private struct BaseRoll:Codable,Equatable {
         let main:Int,hp:Int,utility:Int
+        let scale:Scale?
     }
     private struct Bands {
         let main:ClosedRange<Int>,hp:ClosedRange<Int>,utility:ClosedRange<Int>
-        init(slot:Int,level:Int,boss:Bool) {
+        let scale:Scale
+        init(slot:Int,level:Int,scale:Scale) {
+            self.scale=scale
             let tier=level/10
             func band(_ step:Int,_ first:Int)->ClosedRange<Int> {
-                func scaled(_ value:Int)->Int {boss ? (3*value+1)/2:value}
+                let unit=Scale.monster.rawValue
+                func scaled(_ value:Int)->Int {(value*scale.rawValue+unit/2)/unit}
                 return scaled(tier==0 ? first:tier*step)...scaled((tier+1)*step)
             }
             let crit=1+tier/3
             switch slot {
-            case 0:main=band(18,12);hp=0...0;utility=0...0
+            case 0:main=band(Scale.monster.rawValue,12);hp=0...0;utility=0...0
             case 1:main=band(5,2);hp=band(24,10);utility=0...0
             case 2:main=band(10,4);hp=band(40,16);utility=0...0
             case 3:main=band(6,2);hp=0...0;utility=crit...(crit+1)
@@ -129,7 +150,19 @@ extension Gear {
             func pick(_ range:ClosedRange<Int>)->Int {
                 range.lowerBound + (range.count==1 ? 0:draw(range.count))
             }
-            return BaseRoll(main:pick(main),hp:pick(hp),utility:pick(utility))
+            return BaseRoll(main:pick(main),hp:pick(hp),utility:pick(utility),scale:scale)
+        }
+        // Build 48 did not store its scale. Map each original roll to the same
+        // relative position in the new range, including both rounded endpoints.
+        func migrate(_ roll:BaseRoll,from old:Bands)->BaseRoll {
+            func convert(_ value:Int,_ before:ClosedRange<Int>,_ after:ClosedRange<Int>)->Int {
+                let width=before.upperBound-before.lowerBound
+                guard width>0 else {return after.lowerBound}
+                let offset=(value-before.lowerBound)*(after.upperBound-after.lowerBound)
+                return after.lowerBound+(offset+width/2)/width
+            }
+            return BaseRoll(main:convert(roll.main,old.main,main),hp:convert(roll.hp,old.hp,hp),
+                            utility:roll.utility,scale:scale)
         }
         func contains(_ value:BaseRoll)->Bool {
             main.contains(value.main) && hp.contains(value.hp) && utility.contains(value.utility)
@@ -138,7 +171,8 @@ extension Gear {
     static func loot(level:Int,slot:Int,starred:Bool,bossID:Int?,draw:(Int)->Int)->Gear {
         let tier=equipmentLevel(level)
         var item=Gear(slot:slot,level:tier,rarity:0,star:starred,bossID:bossID)
-        item.baseRoll=Bands(slot:slot,level:tier,boss:item.royal).roll(draw)
+        item.baseRoll=Bands(slot:slot,level:tier,scale:item.royal ? .boss:.monster).roll(draw)
+        if item.hasRoyalAP {item.rolledAP=royalAP.lowerBound+draw(royalAP.count)}
         return item
     }
     // One mutually exclusive draw per kill, including bosses.
@@ -160,12 +194,21 @@ extension Gear {
         bossID=try c.decodeIfPresent(Int.self,forKey:.bossID)
         upgrade=try c.decodeIfPresent(Upgrade.self,forKey:.upgrade)
         baseRoll=try c.decodeIfPresent(BaseRoll.self,forKey:.baseRoll)
+        rolledAP=try c.decodeIfPresent(Int.self,forKey:.rolledAP)
+        if let rolledAP, !hasRoyalAP || !Self.royalAP.contains(rolledAP) {
+            throw DecodingError.dataCorruptedError(forKey:.rolledAP,in:c,debugDescription:"Invalid boss weapon AP")
+        }
         guard (1...100).contains(sourceLevel),Self.slots.indices.contains(slot) else {
             throw DecodingError.dataCorruptedError(forKey:.sourceLevel,in:c,debugDescription:"Invalid gear level or slot")
         }
         if let roll=baseRoll {
-            guard sourceLevel==level,rarity==0,Bands(slot:slot,level:level,boss:royal).contains(roll) else {
+            let saved=roll.scale ?? (royal ? .boss48:.monster)
+            let bands=Bands(slot:slot,level:level,scale:saved)
+            guard sourceLevel==level,rarity==0,royal == (saved != .monster),bands.contains(roll) else {
                 throw DecodingError.dataCorruptedError(forKey:.baseRoll,in:c,debugDescription:"Invalid gear roll")
+            }
+            if saved == .boss48 {
+                baseRoll=Bands(slot:slot,level:level,scale:.boss).migrate(roll,from:bands)
             }
         }
         // Build 16 only awarded weapons. Derive missing rolls from the item's
@@ -197,6 +240,12 @@ struct Wardrobe: Codable, Equatable {
         guard owned.contains(id) else {return}
         wearing[id%3] = wearing[id%3]==id ? nil:id
     }
+}
+
+// Nearby drops share a marker, but keep every distinct rolled item.
+struct GearPile:Codable {
+    let x,y:Double
+    var items:[Gear]
 }
 
 struct Profile: Codable {
@@ -255,6 +304,15 @@ struct Profile: Codable {
     var attributes=[0,0,0,0]
     var worn:[Gear]=[]
     var bag:[Gear]=[]
+    private var fieldLoot:[Int:[GearPile]]?
+    var piles:[GearPile] {
+        get {fieldLoot?[stage] ?? []}
+        set {
+            if newValue.isEmpty {fieldLoot?[stage]=nil;return}
+            if fieldLoot==nil {fieldLoot=[:]}
+            fieldLoot?[stage]=newValue
+        }
+    }
     var muted=false
     var reduced=false
     init(job:Int) {
@@ -297,16 +355,29 @@ struct Profile: Codable {
             if let i=bag.indices.filter({bag[$0].slot==slot && bag[$0].level<=level}).max(by:{ bag[$0].score<bag[$1].score }), bag[i].score>old {equip(i)}
         }
     }
-    @discardableResult mutating func keep(_ g:Gear) -> Int {
+    @discardableResult mutating func keep(_ g:Gear) -> Bool {
+        guard bag.count<Self.bagLimit else {return false}
         bag.insert(g,at:0)
-        if bag.count<=Self.bagLimit {return 0}
-        // Never convert a player's upgrade investment to gold on overflow.
-        guard let i=bag.indices.filter({!bag[$0].invested}).min(by:{bag[$0].score<bag[$1].score}) else {
-            bag.removeFirst();return 0
+        return true
+    }
+    private var validEquipment:Bool {
+        var ids=Set<UUID>()
+        func check(_ g:Gear)->Bool {
+            ids.insert(g.id).inserted && g.validUpgrade && (1...100).contains(g.level) &&
+            Gear.colors.indices.contains(g.rarity) && Gear.slots.indices.contains(g.slot) &&
+            (25...28).contains(g.bossID ?? 25)
         }
-        let value=bag.remove(at:i).sale
-        coins+=value
-        return value
+        guard bag.count<=Self.bagLimit,bag.allSatisfy(check),worn.allSatisfy(check),
+              Set(worn.map(\.slot)).count==worn.count,worn.allSatisfy({$0.level<=level}) else {return false}
+        for (map,piles) in fieldLoot ?? [:] {
+            guard (1...50).contains(map) else {return false}
+            let width=Stage(map).width
+            for pile in piles {
+                guard (0...width).contains(pile.x),(0...Stage.ceiling).contains(pile.y),
+                      !pile.items.isEmpty,pile.items.allSatisfy(check) else {return false}
+            }
+        }
+        return true
     }
     mutating func sell(_ idx:Int) {
         if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
@@ -316,8 +387,7 @@ struct Profile: Codable {
         (1...50).contains(highest) && (1...highest).contains(stage) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
-        Set((bag+worn).map(\.id)).count==bag.count+worn.count && Set(worn.map(\.slot)).count==worn.count && worn.allSatisfy{$0.level<=level} &&
-        bag.count<=Self.bagLimit && (stockStones?.valid ?? true) && (bag+worn).allSatisfy{$0.validUpgrade && (1...100).contains($0.level) && (0...4).contains($0.rarity) && (0...5).contains($0.slot) && (25...28).contains($0.bossID ?? 25)}
+        validEquipment && (stockStones?.valid ?? true)
     }
 }
 

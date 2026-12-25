@@ -2,7 +2,13 @@ import Foundation
 import CoreGraphics
 
 extension Gear {
+    var glowColor:Int? {
+        guard slot==0,plus>=15 else {return nil}
+        return plus>=20 ? 0xff142f:0xffb000
+    }
+
     func texture(_ art:String,_ bow:Int?=nil)->Ink {
+        if royal && art.hasPrefix("sword") {return .forged("sword9",bossID ?? 0,starred,false)}
         if starred || royal {return .forged(art,bossID ?? 0,starred,bow != nil)}
         return bow.map{Ink.bow($0)} ?? .art(art)
     }
@@ -36,11 +42,95 @@ extension WeaponMount.Staff {
 }
 
 extension Paint {
-    // The original alpha and anchor are shared by the inventory, grip and
-    // combat sprites. A separate finish for each boss adds engraved facets.
+    // Each boss weapon uses its own silhouette, fitted to the original grip
+    // and strike coordinates. The bow string is still drawn by the live rig.
+    private func royalWeapon(_ name:String,_ im:CGImage,_ boss:Int,_ star:Bool,_ strung:Bool)->CGImage {
+        let asset=Int(name.dropFirst(4)) ?? 0
+        let job=name.hasPrefix("sword") ? 0:1+asset/5
+        let crops=[CGRect(x:14,y:8,width:418,height:990),CGRect(x:425,y:12,width:366,height:970),
+                   CGRect(x:797,y:19,width:340,height:968),CGRect(x:1192,y:108,width:288,height:752)]
+        let sprite=fetch(.art("royalWeapons")).cropping(to:crops[job])!
+        let width=job==0 ? 158:job==2 ? 204:im.width
+        let height=job==2 ? 204:im.height
+        return canvas(Double(width),Double(height),1) {g,b in
+            g.saveGState()
+            switch job {
+            case 0:
+                // The sword wings and the crescent overlap in atlas X only.
+                g.clip(to:[CGRect(x:0,y:0,width:b.width,height:b.midY),b.insetBy(dx:6,dy:0)])
+                g.draw(sprite,in:b)
+            case 1:
+                let staff=WeaponMount.Staff.designs[asset]
+                let focus=staff.focus+staff.extensionVector
+                let length=(focus-staff.grip).length+31
+                g.translateBy(x:focus.x,y:focus.y)
+                g.rotate(by:staff.axis - .pi/2)
+                // Jewel at (183, 782) in the cropped Y-up sprite.
+                let h=length*970/782
+                let body=CGRect(x:-h*0.165,y:-length,width:h*0.33,height:h)
+                g.clip(to:[body.insetBy(dx:5,dy:0),CGRect(x:body.minX,y:body.midY,width:body.width,height:h/2)])
+                g.draw(sprite,in:body)
+            case 2:
+                let bow=Bow.royal
+                if !strung {
+                    g.move(to:CGPoint(x:bow.lower.x,y:bow.lower.y))
+                    g.addLine(to:CGPoint(x:bow.upper.x,y:bow.upper.y))
+                    g.setStrokeColor(rgb(0xffdf96));g.setLineWidth(2);g.strokePath()
+                }
+                g.translateBy(x:bow.grip.x,y:bow.grip.y)
+                g.rotate(by:-bow.axis)
+                let sx=Bow.depth*164/Bow.height/257,sy=(bow.upper-bow.lower).length/958
+                g.scaleBy(x:-sx,y:sy)
+                g.draw(sprite,in:CGRect(x:-265,y:-486,width:340,height:968))
+            default:
+                let mount=WeaponMount.resolve(3,(asset-10)*2,ready:0)
+                let h=mount.reach*b.height/mount.height/0.81
+                g.translateBy(x:mount.gripX*b.width,y:mount.gripY*b.height)
+                g.rotate(by:mount.axis - .pi/2)
+                g.draw(sprite,in:CGRect(x:-0.22*h,y:-h*0.18,width:0.44*h,height:h))
+            }
+            g.restoreGState()
+            // Recolour only the cool crystals, retaining gold, ink and specular
+            // highlights. This runs once per cached texture, never per frame.
+            let tint=Wardrobe.colors[boss-25]
+            let channels=[tint>>16,(tint>>8)&255,tint&255]
+            let data=g.data!.assumingMemoryBound(to:UInt8.self)
+            for y in 0..<g.height {
+                for x in 0..<g.width {
+                    let pixel=data.advanced(by:y*g.bytesPerRow+4*x)
+                    let r=Int(pixel[0]),peak=Int(max(pixel[1],pixel[2]))
+                    guard peak>r+12 else {continue}
+                    for i in 0...2 {
+                        let value=r+(peak-r)*channels[i]/255
+                        pixel[i]=UInt8(min(Int(pixel[3]),star ? value*115/100:value))
+                    }
+                }
+            }
+        }
+    }
+
+    // Cache two soft shadows and a narrow edge around the real sprite alpha.
+    func radiance(_ source:Ink,_ tint:Int)->CGImage {
+        let im=fetch(source),w=Double(im.width),h=Double(im.height)
+        let margin=ceil(h*0.16)
+        return canvas(w+2*margin,h+2*margin,1) {g,b in
+            for blur in [0.12,0.066,0.026] {
+                g.setShadow(offset:.zero,blur:h*blur,color:rgb(tint))
+                g.draw(im,in:rect(b.midX,b.midY,w,h))
+            }
+            // Only the glow should remain behind translucent or hidden heroes.
+            g.setShadow(offset:.zero,blur:0,color:nil)
+            g.setBlendMode(.destinationOut)
+            g.draw(im,in:rect(b.midX,b.midY,w,h))
+        }
+    }
+
     func forge(_ name:String,_ family:Int,_ star:Bool,_ strung:Bool)->CGImage {
         let source:Ink=strung ? .bow(Int(name.dropFirst(4))!):.art(name)
         let im=fetch(source)
+        if family>0 && (name.hasPrefix("sword") || name.hasPrefix("arms")) {
+            return royalWeapon(name,im,family,star,strung)
+        }
         let tint=family==0 ? 0x53eeff:Wardrobe.colors[family-25]
         let metal=family>0 ? [0xffd759,0xff4839,0xffcf73,0xcabbfa][family-25]:star ? 0xffdd71:0xe6d8ff
         return canvas(Double(im.width),Double(im.height),1) {g,b in
@@ -59,12 +149,8 @@ extension Paint {
             }
             g.restoreGState()
             if family>0 {
-                let blade=name.hasPrefix("sword")
-                let cx=b.midX,cy=blade ? b.height*0.36:b.midY
-                let staff=WeaponMount.Staff.design(name)
-                let span=staff.map{min($0.source.x,$0.source.y)} ?? min(b.width,b.height)
-                let r=span*(blade ? 0.16:0.105)
-                g.translateBy(x:cx,y:cy)
+                let r=min(b.width,b.height)*0.105
+                g.translateBy(x:b.midX,y:b.midY)
                 g.setLineWidth(1.4);g.setStrokeColor(rgb(0x3e2448))
                 g.saveGState()
                 for _ in 0..<(family-21) {
@@ -88,13 +174,24 @@ extension Paint {
 }
 
 extension Game {
+    func glow(_ key:Ink,_ color:Int,_ x:Double,_ y:Double,_ width:Double,_ height:Double,
+              _ opacity:Double,_ turn:Double,_ flip:Bool) {
+        let halo=Ink.radiance(key,color),image=paint.fetch(key),rim=paint.fetch(halo)
+        let pulse=p.reduced ? 0.8:0.87+0.12*sin(b.clock*4)
+        send(halo,x,y,width*Double(rim.width)/Double(image.width),height*Double(rim.height)/Double(image.height),
+             pulse*opacity,turn,flip)
+    }
     func picture(_ g:Gear,_ x:Double,_ y:Double,_ size:Double,_ opacity:Double=1) {
         let blade=g.slot==0 && p.job==0
-        let name=g.slot>0 ? "gear\(g.set/2*5+g.slot-1)":blade ? "sword\(g.set)":"arms\((p.job-1)*5+g.set/2)"
+        let arm=g.royal && p.job==2 ? Bow.royal.asset:(p.job-1)*5+g.set/2
+        let name=g.slot>0 ? "gear\(g.set/2*5+g.slot-1)":blade ? "sword\(g.set)":"arms\(arm)"
         let k=g.texture(name),im=paint.fetch(k)
         let height=size*(blade ? 1.13:0.93)
-        if g.royal || g.starred {light("haze",g.color,x,y,size*1.52,0.37*opacity)}
-        send(k,x,y,height*Double(im.width)/Double(im.height),height,opacity,blade ? -0.73:0)
+        let width=height*Double(im.width)/Double(im.height),angle=blade ? -0.73:0
+        if let color=g.glowColor {
+            glow(k,color,x,y,width,height,opacity,angle,false)
+        } else if g.royal || g.starred {light("haze",g.color,x,y,size*1.52,0.37*opacity)}
+        send(k,x,y,width,height,opacity,angle)
     }
     func gearCell(_ item:Gear?,_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ slot:Int?=nil) {
         let col=item?.frameColor ?? 0x465478
@@ -137,6 +234,8 @@ extension Game {
             label(Gear.slots[slot],x,y-26,14,pale)
         } else {symbol("diamond",x,y,14,0x364769)}
     }
+    static let gearPerPage=12
+    static let lastGearPage=(Profile.bagLimit-1)/gearPerPage
     func bag() {
         if let forge=workshop {forgeMenu(forge);return}
         if let sale=sale {saleMenu(sale);return}
@@ -161,17 +260,19 @@ extension Game {
         label("2 ชิ้น ATK +8%   •   4 ชิ้น HP +12%   •   6 ชิ้น CRIT +10%",l,125,14,pale,false,394)
         pill(.fashion,"แฟชั่น  \(p.looks.owned.count)/12",l-107,73,198,false,true,46)
         pill(.menu(.studio),"ผมและใบหน้า",l+105,73,198,false,true,46)
-        let lastPage=max(0,p.bag.count-1)/12
-        orb(.page(max(0,page-1)),"chevron.left",r-185,434,47)
-        orb(.page(min(lastPage,page+1)),"chevron.right",r+185,434,47)
+        let lastPage=Self.lastGearPage,first=page*Self.gearPerPage
+        orb(.page(page-1),"chevron.left",r-185,434,47,white,page>0 ? 0.87:0.35,enabled:page>0)
+        orb(.page(page+1),"chevron.right",r+185,434,47,white,page<lastPage ? 0.87:0.35,enabled:page<lastPage)
         label("ช่อง \(p.bag.count)/\(Profile.bagLimit)    •    หน้า \(page+1)/\(lastPage+1)",r,435,18,gold)
-        for n in 0..<12 {
-            let x=r+Double(n%4)*108-162,y=354-Double(n/4)*96,k=n+12*page
+        let end=min(first+Self.gearPerPage,Profile.bagLimit)
+        for k in first..<end {
+            let n=k-first,x=r+Double(n%4)*108-162,y=354-Double(n/4)*96
             let gear=p.bag.indices.contains(k) ? p.bag[k]:nil
             gearCell(gear,x,y,98,88)
             if gear != nil {button(.gear(k),x,y,103,92)}
         }
-        label(p.bag.isEmpty ? "ยังไม่มีไอเทมในกระเป๋า":"แตะไอเทมเพื่อดูรายละเอียดและเทียบค่าสถานะ",r,102,15,pale)
+        let hint=first>=p.bag.count ? tr("bag.emptySlots",first+1,end):"แตะไอเทมเพื่อดูรายละเอียดและเทียบค่าสถานะ"
+        label(hint,r,102,15,pale)
         pill(.bulk(.open),tr("sell.open"),r-107,63,207,false,p.bag.contains{!$0.invested},43)
         pill(.best,"ใส่ของดีที่สุด",r+108,63,205,true,true,43)
         guard detailOpen else{return}

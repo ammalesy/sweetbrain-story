@@ -65,6 +65,8 @@ struct Bow {
         Bow(asset:8,lower:Joint(55,18),upper:Joint(146,143)),
         Bow(asset:9,lower:Joint(56,18),upper:Joint(149,143))
     ]
+    // A longer pair of recurve limbs with the same distance to the nock.
+    static let royal=Bow(asset:9,lower:Joint(76,10),upper:Joint(198,177))
     static let height=57.0, depth=18.0, arrow=49.0, arrowRest=5.4
     static let carryDrop=7.0 * Double.pi / 180
     var halfSpan:Double {(upper-lower).length*0.5*Self.height/164}
@@ -138,7 +140,7 @@ struct WeaponMount {
     }
     func draw(_ r:RigPainter,_ job:Int,_ item:Gear,_ palm:Joint,_ angle:Double) {
         let asset=job==0 ? "sword\(item.set)":"arms\((job-1)*5+item.set/2)"
-        r.layer(item.texture(asset),palm,height,angle-axis,gripX,gripY,1,false,widthFactor)
+        r.layer(item.texture(asset),palm,height,angle-axis,gripX,gripY,1,false,widthFactor,glow:item.glowColor)
     }
 }
 
@@ -378,7 +380,15 @@ extension Game {
             r.layer(outfit.limb(cuff),bone.end,24.4,bone.lowerTurn,clothes==nil ? 0.55:0.6,0.165)
         }
         func weaponGlow(_ item:Gear,_ center:Joint,_ turn:Double,_ size:Double) {
-            guard (item.starred || item.royal) && !model.reduced else {return}
+            guard !model.reduced else {return}
+            if let color=item.glowColor {
+                let wave=0.5+0.5*sin(b.clock*3.1)
+                let pos=r.point(center+Joint((wave-0.5)*size*60,0).rotated(turn))
+                light("star",color,pos.x,pos.y,h*0.28,opacity*0.82,dir*turn+b.clock)
+                light("star",0xfff4cd,pos.x,pos.y,h*0.14,opacity*0.87,dir*turn+b.clock)
+                return
+            }
+            guard item.starred || item.royal else {return}
             let spot=r.point(center)
             let glow=item.royal ? Wardrobe.colors[(item.bossID ?? 25)-25]:0x52dcff
             light("haze",glow,spot.x,spot.y,h*size,opacity*(item.starred ? 0.48:0.25),dir*turn,0.39)
@@ -390,7 +400,7 @@ extension Game {
                 let angle=pose.angle(near:near)
                 let center=bone.end+Joint(pose.mount.reach*0.57,0).rotated(angle)
                 weaponGlow(g,center,angle,pose.mount.reach/86)
-                if job==0 && g.rarity>=2 && !model.reduced {
+                if job==0 && g.rarity>=2 && g.glowColor==nil && !model.reduced {
                     let tip=r.point(pose.weaponTip),palm=r.point(bone.end)
                     light("haze",g.color,(tip.x+palm.x)/2,(tip.y+palm.y)/2,h*0.88,0.37*opacity,dir*angle,0.34)
                 }
@@ -431,15 +441,17 @@ extension Game {
         // the far glove wraps the riser beneath the near drawing arm.
         if job==2 {
             if let g=weapon {
-                let bow=Bow.types[g.set/2]
+                let bow=g.royal ? Bow.royal:Bow.types[g.set/2]
                 for sign in [-1.0,1] {
                     let end=pose.palm+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
                     r.string(end,pose.nock)
                 }
-                weaponGlow(g,pose.palm,.pi/2,0.7)
+                weaponGlow(g,pose.palm,pose.weaponAngle + .pi/2,0.7)
                 let k=g.texture("arms\(bow.asset)",bow.asset),im=paint.fetch(k)
                 let a=pose.weaponAngle
-                r.layer(k,pose.palm,Bow.height,a-bow.axis,bow.grip.x/Double(im.width),bow.grip.y/164,1,true)
+                let height=Double(im.height)
+                r.layer(k,pose.palm,Bow.height*height/164,a-bow.axis,bow.grip.x/Double(im.width),
+                        bow.grip.y/height,1,true,glow:g.glowColor)
                 if pose.arrowAlpha>0 {
                     let tip=r.point(pose.weaponTip)
                     let center=r.point((pose.nock+pose.weaponTip)*0.5)

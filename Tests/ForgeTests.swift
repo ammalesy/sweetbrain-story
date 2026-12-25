@@ -4,7 +4,50 @@ import CoreGraphics
 import ImageIO
 
 @main struct ForgeTests {
+    static func royalBonus() {
+        for boss in [nil,25,26,27,28] {
+            for slot in Gear.slots.indices {
+                for star in [false,true] {
+                    let items=(0...8).map { roll in
+                        Gear.loot(level:100,slot:slot,starred:star,bossID:boss){$0==9 ? roll:0}
+                    }
+                    if boss==nil || slot != 0 || !star {
+                        precondition(items.allSatisfy{$0.allAP==0 && $0.statRows.count==$0.detailRows.count})
+                        continue
+                    }
+                    precondition(items.map(\.allAP)==Array(2...10))
+                    for item in items {
+                        precondition(item.scoreParts.options==item.allAP*12 && item.canInfuse)
+                        for job in 0..<4 {
+                            var p=Profile(job:job)
+                            p.level=100;p.bag=[item]
+                            let base=(0..<4).map(p.stat)
+                            precondition(p.equip(0) && p.points==495)
+                            precondition((0..<4).map(p.stat)==base.map{$0+item.allAP})
+                            p.stones.add(2,option:Affix(0,4));p.stones.add(200)
+                            for _ in 0..<2 {precondition(p.smith(p.worn[0],.infuse(Affix(0,4))) != nil)}
+                            for _ in 0..<20 {precondition(p.smith(p.worn[0],.strike){_ in 0}?.outcome == .success)}
+                            let g=p.worn[0]
+                            precondition(g.allAP==item.allAP && p.str==base[0]+item.allAP+8+1+6)
+                            precondition(g.socketCount==2 && g.options.count==4)
+                            let restored=try! JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(p))
+                            precondition(restored.valid && restored.worn[0]==g && restored.str==p.str)
+                            precondition(p.equip(0) && (0..<4).map(p.stat)==base)
+                        }
+                    }
+                }
+            }
+        }
+        let legacy=Data(#"{"id":"47C9A00E-AE02-4CD2-A7C4-A122E68210B2","level":40,"slot":0,"bossID":26,"star":true,"rarity":0}"#.utf8)
+        let item=try! JSONDecoder().decode(Gear.self,from:legacy)
+        precondition((2...10).contains(item.allAP))
+        precondition((try! JSONDecoder().decode(Gear.self,from:legacy)).allAP==item.allAP)
+        let invalid=Data(String(decoding:legacy,as:UTF8.self).replacingOccurrences(of:"}",with:",\"rolledAP\":11}").utf8)
+        precondition((try? JSONDecoder().decode(Gear.self,from:invalid))==nil)
+        print("All nine ALL AP rolls, four jobs, exclusions, two sockets, +10/+20 stacking, save validation and unequip passed")
+    }
     static func main() {
+        royalBonus()
         setbuf(stdout,nil)
         let rates=ForgeRate.normal
         var checked=0
@@ -177,7 +220,7 @@ import ImageIO
         precondition(resaved.worn==fixed.worn && resaved.bag==fixed.bag)
         for stat in 0...3 {
             let all=fixed.worn.flatMap(\.options).filter{$0.stat==stat}.map(\.value).reduce(0,+)
-            precondition(fixed.gearStat(stat)==all)
+            precondition(fixed.gearStat(stat)==all+fixed.worn[0].allAP)
         }
         print("Build 16 backfill on equipped, bag, locked and deferred gear, stable reload and existing affixes passed")
         let key="ForgeTests."+UUID().uuidString,d=UserDefaults(suiteName:key)!
@@ -261,7 +304,7 @@ import ImageIO
         game.act(.smith(.strike));game.act(.smith(.done))
         precondition(game.workshop?.result != nil && game.p.stones.stones==98 && store.load(0)!.bag[0].plus==10)
         game.b.tick(0.61);snapshot(game,"ForgeWon")
-        precondition(labels().contains("ATK 140 + 52") && game.p.bag[0].atk==192)
+        precondition(labels().contains("ATK 140 + 52   •   ALL AP +\(weapon.allAP)") && game.p.bag[0].atk==192)
         precondition(labels().contains("โบนัสดาว +10") && labels().contains(game.p.bag[0].upgrade!.star10!.caption))
         work(.done)
         work(.strike);game.b.tick(1.11);snapshot(game,"ForgeRed")

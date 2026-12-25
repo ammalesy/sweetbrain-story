@@ -63,10 +63,114 @@ import ImageIO
         while field.p.bag.count<150 {field.p.bag.append(Gear(slot:0,level:1,rarity:0))}
         let full=field.p.bag,prior=field.p.coins
         field.reward(foe,persist:false)
-        precondition(field.p.bag==full && field.found.count==4)
+        precondition(field.p.bag==full && field.found.count==4 && field.p.piles.isEmpty)
         precondition(field.p.coins==prior+foe.goldReward+(1+3)*Gear(slot:0,level:20,rarity:0).sale)
         #endif
         print("Legacy AUTO settings, drop filters, boundaries, scopes and invested gear passed")
+    }
+    static func groundLoot(_ game:Game) {
+        #if DEBUG
+        var p=Profile(job:0)
+        p.level=100;p.highest=50;p.stage=10
+        p.bag=(0..<150).map{_ in Gear(slot:0,level:1,rarity:0)}
+        let bag=p.bag
+        p.debugRates=LootKind.allCases.map{[LootKind.bossStar,.gear].contains($0) ? 10000:0}
+        let field=Battle(p,seed:0)
+        game.b=field
+        field.enemies=[]
+        let foe=Foe(25,20,660,0,0)
+        let other=Foe(1,19,864,0,0)
+        let ledge=field.ledges[0]
+        let flying=Foe(1,19,ledge.x,ledge.y,0)
+        flying.y+=25
+        var saved=0
+        field.save={value in saved+=1;game.saves.write(value)}
+        field.reward(foe);field.reward(foe);field.reward(other);field.reward(flying)
+        let drops=field.p.piles
+        precondition(drops.count==3 && drops[0].items.count==2 && drops[2].y==ledge.y)
+        let blade=drops[0].items.last!
+        precondition(blade.bossID==25 && blade.starred && blade.allAP==2)
+        precondition(field.found.isEmpty && field.p.bag==bag && field.p.valid)
+        precondition(field.p.coins==2*foe.goldReward+other.goldReward+flying.goldReward)
+        field.x=foe.x;field.tick(1.0/60)
+        precondition(field.p.bag==bag && field.pickups.isEmpty && saved==4)
+        let copy=game.saves.load(0)!
+        precondition(copy.piles.flatMap(\.items)==drops.flatMap(\.items) && copy.bag==bag)
+        field.load(11);precondition(field.p.piles.isEmpty)
+        field.load(10);field.enemies=[];precondition(field.p.piles[0].items.last==blade)
+        field.x=510;field.messageTime=0;field.age=15
+        capture(game,"GroundLoot")
+        field.screen = .bag
+        field.p.sell(0);field.tick(0.02)
+        precondition(field.p.bag.count==149 && field.p.piles.count==3)
+        field.screen = .field
+        field.tick(1.0/60)
+        precondition(field.p.bag.count==149 && field.pickups.isEmpty)
+        field.p.autoOptions.dropSale=DropSale(scope:.always,filter:GearFilter(mode:2))
+        field.right=true
+        for _ in 0..<120 {
+            field.tick(1.0/120)
+            if !field.pickups.isEmpty {break}
+        }
+        precondition(field.p.bag.count==150 && field.p.bag[0]==blade && field.found==[blade])
+        precondition(field.pickups.count==1 && field.p.piles[0].items.count==1 && saved==7)
+        precondition(game.saves.load(0)!.piles[0].items==[drops[0].items[0]])
+        for _ in 0..<18 {field.tick(1.0/120)}
+        capture(game,"GroundPickup")
+        for _ in 0..<35 {field.tick(1.0/120)}
+        precondition(field.p.bag.count==150 && field.pickups.isEmpty && field.found==[blade])
+        field.right=false;field.vx=0
+        for _ in 0..<3 {field.p.sell(field.p.bag.count-1)}
+        field.x=ledge.x;field.y=0;field.tick(0.01)
+        precondition(field.p.bag.count==147)
+        field.y=ledge.y;field.tick(0.01)
+        precondition(field.p.bag.first==drops[2].items.first)
+        field.y=0;field.x=foe.x;field.tick(0.01)
+        field.x=other.x;field.tick(0.01)
+        precondition(field.p.piles.isEmpty && field.p.bag.count==150 && field.p.valid)
+        precondition(game.saves.load(0)?.bag==field.p.bag && field.found.count==4)
+        print("Overflow preserves original bag and rolls, save, warp, partial pile, sale, walk-through pickup, raised platforms and exact-once credit passed")
+        #endif
+    }
+    static func weaponArt(_ game:Game) {
+        let ranks=[14,15,19,20]
+        for job in 0..<4 {
+            for boss in [nil,25,26,27,28] {
+                for rank in ranks {
+                    var hero=Profile(job:job)
+                    let gear=Gear(slot:0,level:80,rarity:0,star:boss != nil,bossID:boss,upgrade:Upgrade(rank:rank))
+                    hero.worn=[gear]
+                    let color=rank<15 ? nil:rank==20 ? 0xff142f:0xffb000
+                    precondition(gear.glowColor==color)
+                    for sign in [-1.0,1] {
+                        var halos=[Int]()
+                        game.draw={ink,_,_,_,_,_,_ in if case .radiance(_,let tint)=ink {halos.append(tint)}}
+                        game.avatar(hero,500,180,140,sign,1,HeroMotion(attack:0.4))
+                        game.draw=nil
+                        precondition(halos==(color.map{Array(repeating:$0,count:job==3 ? 2:1)} ?? []))
+                    }
+                }
+            }
+        }
+        precondition(Gear(slot:1,level:1,rarity:0,upgrade:Upgrade(rank:20)).glowColor==nil)
+        capture(game,"RoyalWeapons") {
+            game.box(650,300,1300,600,0,0x42577b,0x141933)
+            for row in 0..<3 {
+                let rank=[0,15,20][row],foot=Double(2-row)*194+19
+                game.fill(650,foot-2,1260,1,0x8499b9)
+                game.label("+\(rank)",47,foot+80,24,[0xffffff,0xffc44b,0xff5768][row])
+                for job in 0..<4 {
+                    var hero=Profile(job:job)
+                    let g=Gear(slot:0,level:80,rarity:0,star:true,bossID:25+job,upgrade:Upgrade(rank:rank))
+                    hero.worn=[g]
+                    let left=Double(job)*305+138
+                    game.avatar(hero,left,foot,142)
+                    game.b.p.job=job
+                    game.picture(g,left+157,foot+90,109)
+                }
+            }
+        }
+        print("Four weapon silhouettes, mirrors, both dagger hands, all boss colours and +14/+15/+19/+20 glow thresholds passed")
     }
     static func main() {
         autoSales()
@@ -75,6 +179,11 @@ import ImageIO
         defer {defaults.removePersistentDomain(forName:name)}
         let store=Saves(defaults),root=URL(fileURLWithPath:"Art",isDirectory:true)
         let game=Game(root,store)
+        let fixture="SBS.Test.Drops."+UUID().uuidString
+        let scratch=UserDefaults(suiteName:fixture)!
+        defer {scratch.removePersistentDomain(forName:fixture)}
+        let field=Game(root,Saves(scratch))
+        groundLoot(field);weaponArt(field)
         game.play(0)
         let b=game.b
         func tap(_ a:Action) {
@@ -172,6 +281,38 @@ import ImageIO
         b.p.bag=(0..<60).map{n in Gear(slot:n%6,level:1+n,rarity:0,star:n%2==1,bossID:n%9==0 ? 25:nil)}
         let pack=b.p.bag,worn=b.p.worn,coins=b.p.coins
         tap(.menu(.bag));capture(game,"BagMulti")
+        func checkGearPage(_ number:Int,_ empty:Int) {
+            var blanks=0
+            game.draw={ink,_,rect,_,_,_,_ in
+                if ink == .glyph("diamond",0x364769),rect.midX>game.mid {blanks+=1}
+            }
+            game.render();game.draw=nil
+            precondition(game.page==number-1 && blanks==empty)
+            precondition(!game.buttons.contains{$0.action == .page(-1) || $0.action == .page(13)})
+            let actual=game.buttons.compactMap{button->Int? in
+                if case .gear(let k)=button.action {return k}
+                return nil
+            }
+            let start=12*(number-1)
+            precondition(actual==Array(b.p.bag.indices.dropFirst(start).prefix(12)))
+        }
+        checkGearPage(1,0)
+        for n in 1...12 {
+            tap(.page(n));checkGearPage(n+1,n<5 ? 0:n==12 ? 6:12)
+            if n==5 {capture(game,"GearEmpty60")}
+        }
+        capture(game,"GearLast60")
+        game.act(.gear(149));precondition(!game.detailOpen)
+        b.p.bag=[]
+        for n in (0...11).reversed() {tap(.page(n));checkGearPage(n+1,12)}
+        b.p.bag=pack+[Gear(slot:0,level:10,rarity:0)]
+        for n in 1...5 {tap(.page(n))}
+        checkGearPage(6,11)
+        tap(.gear(60));tap(.sell);checkGearPage(6,12)
+        precondition(b.p.bag==pack)
+        b.p.coins=coins
+        for n in (0...4).reversed() {tap(.page(n))}
+        print("13 inventory pages at 60/150 and 0/150, six final slots, no empty gear actions, sale of page's last item passed")
         tap(.bulk(.open));tap(.bulk(.all))
         precondition(game.sale!.chosen.count==30)
         tap(.bulk(.lower(10)));precondition(game.sale!.chosen.isEmpty)

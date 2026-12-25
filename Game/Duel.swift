@@ -5,6 +5,8 @@ import Foundation
 struct DuelHero:Codable {
     var name:String,job:Int,level:Int,hair:Int,tone:Int
     var costume:[Int?],weapon:Int,rarity:Int,title:String
+    // Appearance only. Old peers omit these fields.
+    var weaponBoss:Int?,weaponStar:Bool?,weaponRank:Int?
     var health:Double,mana:Double,power:Double,armor:Double,magicArmor:Double
     var speed:Double,crit:Double,critFactor:Double,reduction:Double
     var ranks:[Int],slots:[Int]
@@ -18,6 +20,7 @@ struct DuelHero:Codable {
         costume=p.looks.wearing;title=p.equippedTitle.rawValue
         let gear=p.worn.first{$0.slot==0}
         weapon=gear?.level ?? 0;rarity=gear?.rarity ?? 0
+        weaponBoss=gear?.bossID;weaponStar=gear?.star;weaponRank=gear?.plus
         health=p.maxHP;mana=p.maxMP;power=p.strikePower
         armor=p.defense;magicArmor=p.mdef;speed=p.speed;crit=p.crit;critFactor=p.critFactor
         reduction=MonsterCard.reduction(p.bossRank(27))
@@ -29,6 +32,7 @@ struct DuelHero:Codable {
               NameEntry(hero:job,creating:false,text:name).clean==name,
               Appearance.styles.indices.contains(hair),Appearance.dyes.indices.contains(tone),
               (0...100).contains(weapon),Gear.colors.indices.contains(rarity),HeroTitle(rawValue:title) != nil,
+              (25...28).contains(weaponBoss ?? 25),(0...20).contains(weaponRank ?? 0),
               costume.count==3, Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume).valid,
               (1...1e12).contains(health),(1...30000).contains(mana),(0...1e15).contains(power),
               (0...1999).contains(armor),(0...1999).contains(magicArmor),(1...1000).contains(speed),
@@ -44,7 +48,8 @@ struct DuelHero:Codable {
         var p=Profile(job:job)
         p.nickname=name;p.level=level;p.appearance=Appearance(hair:hair,tone:tone)
         p.looks=Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume)
-        p.worn=weapon==0 ? []:[Gear(slot:0,level:weapon,rarity:rarity)]
+        p.worn=weapon==0 ? []:[Gear(slot:0,level:weapon,rarity:rarity,star:weaponStar,
+                                   bossID:weaponBoss,upgrade:Upgrade(rank:weaponRank ?? 0))]
         return p
     }
     func skill(_ id:Int)->Skill {Skill(job:job,id:id,rank:max(1,ranks[id]),reduction:reduction)}

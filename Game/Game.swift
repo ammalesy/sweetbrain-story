@@ -361,9 +361,13 @@ final class Game {
             if let s=chosenSlot,let k=p.worn.firstIndex(where:{$0.slot==s}),p.bag.count<Profile.bagLimit {
                 let g=b.p.worn.remove(at:k);b.p.bag.insert(g,at:0);index=0;chosenSlot=nil
             } else if chosenSlot==nil { b.p.equip(index) }
-        case .gear(let i):detailOpen=true;clear();index=i;chosenSlot=nil;persist=false
+        case .gear(let i):
+            guard p.bag.indices.contains(i) else {return}
+            detailOpen=true;clear();index=i;chosenSlot=nil;persist=false
         case .off(let i):detailOpen=true;clear();chosenSlot=i;persist=false
-        case .page(let n):page=n;index=n*12;chosenSlot=nil;persist=false
+        case .page(let n):
+            page=n.clamped(0,Self.lastGearPage)
+            index=page*Self.gearPerPage;chosenSlot=nil;persist=false
         case .sound:b.p.muted.toggle()
         case .motion:b.p.reduced.toggle()
         case .again:b.load(b.stage.id);last = .field
@@ -373,7 +377,7 @@ final class Game {
         case .heroes:
             saves.write(p);profiles=(0...3).map{saves.load($0)};b.screen = .select;persist=false
         }
-        page=min(page,max(0,p.bag.count-1)/12);index=min(index,max(0,p.bag.count-1))
+        index=min(index,max(0,p.bag.count-1))
         if old != b.screen {workshop=nil;showingTitles=false;formulaPage=nil;apFeedback=nil;sale=nil;previewStart=nil;clear();if b.screen == .field {prepareSpells()}}
         if persist {
             let newHP=p.maxHP

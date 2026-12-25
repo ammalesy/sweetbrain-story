@@ -111,7 +111,7 @@ extension Game {
             guard let gear,gear==w.snapshot else {return}
             if w.mode == .sale {
                 guard let k=p.bag.firstIndex(where:{$0.id==gear.id}) else {return}
-                b.p.sell(k);page=min(page,max(0,p.bag.count-1)/12)
+                b.p.sell(k)
                 workshop=nil;detailOpen=false;index=0;chosenSlot=nil
                 saves.write(p);b.play(.loot);return
             }
@@ -126,8 +126,7 @@ extension Game {
             let oldHP=p.maxHP
             guard let result=b.p.smith(gear,request) else {return}
             w.mode = .forge;w.started=b.clock;w.result=result
-            if let k=p.bag.firstIndex(where:{$0.id==gear.id}) {index=k;page=k/12}
-            else {page=min(page,max(0,p.bag.count-1)/12)}
+            if let k=p.bag.firstIndex(where:{$0.id==gear.id}) {index=k;page=k/Self.gearPerPage}
             b.hp=min(p.maxHP,b.hp+max(0,p.maxHP-oldHP));b.mp=min(b.mp,p.maxMP)
             saves.write(p);b.play(.hit)
         } else {b.play(.tap)}
@@ -364,7 +363,7 @@ extension Game {
         let points=g.scoreParts
         label(tr("forge.rating",points.total),artX,186,19,white)
         label(tr("forge.points",points.base,points.enhancement,points.options),artX,160,14,blue,false,288)
-        let rows=g.statRows,top=411-Double(3-rows.count)*16
+        let rows=g.detailRows,top=411-Double(3-rows.count)*16
         for (i,row) in rows.enumerated() {
             let y=top-Double(i)*47
             box(x,y,395,42,12,0x284061,0x1c2a49)
@@ -395,7 +394,7 @@ extension Game {
         }
     }
     private func itemValue(_ row:GearStat,_ x:Double,_ y:Double,_ size:Int) {
-        let base=statText(row.base)
+        let base=(row.name=="ALL AP" ? "+":"")+statText(row.base)
         guard row.bonus>0 else {label(base,x,y,size,white,false,148);return}
         let extra="+ \(row.bonus)"
         let a=Double(paint.fetch(.label(base,size,white,false)).width)*0.5
@@ -417,8 +416,12 @@ extension Game {
         label("Lv. \(g.level)    •    "+g.tier,x+58,380,17,white,false,262)
         label(g.locked ? tr("forge.locked"):Gear.sets[g.set]+"    •    "+tr("forge.rating",g.score),x+58,352,16,edge,false,261)
         fill(x,317,381,1,0x53678c)
-        let previous=other?.statRows
-        for (i,row) in g.statRows.enumerated() {
+        let previous=other?.detailRows
+        var rows=g.detailRows
+        if !g.hasRoyalAP,other?.hasRoyalAP==true {
+            rows.append(GearStat(name:"ALL AP",base:0,bonus:0))
+        }
+        for (i,row) in rows.enumerated() {
             let y=293.0-Double(i)*29
             label(row.name,x-137,y,17,pale)
             itemValue(row,x-7,y,19)

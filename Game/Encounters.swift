@@ -15,6 +15,51 @@ extension Stage {
     }
 }
 
+// The bag transfer is committed on contact. A paused or interrupted
+// animation cannot lose the item or award it twice.
+struct GearPickup {
+    let gear:Gear,origin:Joint,start:Double
+    static let duration=0.36
+}
+
+extension Battle {
+    func announceGear(_ item:Gear) {
+        found.append(item);play(.loot)
+        toast("\(item.tier)  \(item.name)  Lv.\(item.level)")
+    }
+    func leaveGear(_ item:Gear,at foe:Foe) {
+        let px=foe.x.clamped(38,stage.width-38)
+        // A flying enemy can die over a platform or a gap.
+        let floor=ledges.lazy.filter{$0.y<=foe.y+0.01 && $0.supports(px)}.map(\.y).max() ?? 0
+        var piles=p.piles
+        if let i=piles.firstIndex(where:{$0.y==floor && abs($0.x-px)<38}) {
+            piles[i].items.append(item)
+        } else {
+            piles.append(GearPile(x:px,y:floor,items:[item]))
+        }
+        p.piles=piles
+        fx(.seal,px,floor+5,item.frameColor,86,0.5)
+    }
+    func collectGear() {
+        if !pickups.isEmpty {pickups.removeAll{age-$0.start>=GearPickup.duration}}
+        guard grounded,hp>0,p.bag.count<Profile.bagLimit,!p.piles.isEmpty else {return}
+        var piles=p.piles
+        let before=p.bag.count
+        for i in piles.indices where abs(y-piles[i].y)<1 && abs(x-piles[i].x)<=40 {
+            let origin=Joint(piles[i].x,piles[i].y+27)
+            while let item=piles[i].items.last,p.keep(item) {
+                piles[i].items.removeLast()
+                announceGear(item)
+                pickups.append(GearPickup(gear:item,origin:origin,start:age))
+            }
+            if p.bag.count==Profile.bagLimit {break}
+        }
+        guard p.bag.count>before else {return}
+        p.piles=piles.filter{!$0.items.isEmpty}
+        save?(p)
+    }
+}
+
 struct Respawn {
     let slot:Int
     var remaining:Double

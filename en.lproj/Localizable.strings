@@ -126,6 +126,7 @@
 "hunt.pattern.8" = "Ring";
 "hunt.pattern.9" = "Volley";
 "hunt.range" = "Min–Max";
+"bag.emptySlots" = "Slots %d–%d are empty";
 "hunt.equal" = "per slot";
 "hunt.item" = "each";
 "hunt.hatLook" = "Hat";
@@ -547,7 +548,8 @@
 "auto.always" = "All new drops";
 "auto.saleRule" = "Sell Lv. %d–%d drops  •  %@  •  Includes boss gear";
 "auto.saleOff" = "Auto-sell is off";
-"auto.saleHint" = "Applies to new drops only. A full bag still sells the lowest-scoring eligible item.";
+"auto.saleHint" = "Only matching new drops are sold. When the bag is full, other gear stays on the ground.";
+"bag.groundLoot" = "Bag full • Sell gear, then walk over a drop to collect it.";
 "walk.gearBox" = "Random gear box";
 "walk.shortGear" = "Gear box";
 "walk.gearOdds" = "Monster ★ 92%   •   Unstarred boss 5%   •   Boss ★ 3%";

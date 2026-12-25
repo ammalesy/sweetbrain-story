@@ -127,6 +127,7 @@ final class Battle {
     var buffer:Double {get {platformMotion.buffer} set {platformMotion.buffer=newValue}}
     var left=false,right=false,held=false
     var foundLook:Int?
+    var pickups=[GearPickup]()
     var killed=0, gold=0, exp=0, found:[Gear]=[],cleared=0.0
     var message="",messageTime=0.0,skillName="",banner=0.0
     var seed:UInt64
@@ -152,7 +153,7 @@ final class Battle {
         shield=0;contactGrace=0;flinch=0;stopHunt()
         waiting=[];regularKills=0;bossSlain=false;jobExp=0;contacts=0
         buffs=Array(repeating:0.0,count:12)
-        killed=0;exp=0;gold=0;found=[];foundLook=nil;cleared=0;age=0;messageTime=0
+        killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
         defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
         for i in 0..<stage.count {spawn(i)}
         if stage.boss != nil {spawn(stage.count)}
@@ -474,9 +475,12 @@ final class Battle {
                 play(.loot)
                 continue
             }
-            let sold=p.keep(g);found.append(g);play(.loot)
-            toast("\(g.tier)  \(g.name)  Lv.\(g.level)" + (sold>0 ? "  •  ขายชิ้นอ่อนสุด +\(sold)":""))
-            fx(.seal,f.x,f.mid,g.color,147,0.5)
+            if p.keep(g) {
+                announceGear(g)
+                fx(.seal,f.x,f.mid,g.color,147,0.5)
+            } else {
+                leaveGear(g,at:f)
+            }
         }
         if f.boss {
             awardFashion(f,random(10000))
@@ -555,6 +559,7 @@ final class Battle {
         }
         if hunter.enabled {hunt(dt)}
         move(dt)
+        collectGear()
 
         for i in queue.indices {queue[i].delay-=dt}
         let due=queue.filter{$0.delay<=0}

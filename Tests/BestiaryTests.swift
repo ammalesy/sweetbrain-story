@@ -172,6 +172,10 @@ import ImageIO
         tap(.guide(.page(5)));tap(.guide(.entry(28)))
         capture(game,"BestiaryBossRing")
         tap(.guide(.gearSlot(0)));capture(game,"BestiaryBossDrops")
+        precondition(game.guide.gear[0][0].values.first?.range=="432–486")
+        precondition(game.guide.gear[0][1].values.first?.range=="540–607.5")
+        precondition(game.guide.gear[0][1].values.last?.stat=="ALL AP")
+        precondition(game.guide.gear[0][1].values.last?.range=="2–10")
         tap(.guide(.drops(false)));capture(game,"BestiaryBoss")
         var visits=0
         for page in 0...5 {
@@ -194,7 +198,7 @@ import ImageIO
                             }
                             let low=drop{_ in 0},high=drop{$0-1}
                             precondition(group.item.level==low.level && group.item.bonuses==low.bonuses)
-                            precondition(group.values.map(\.range)==zip(low.statRows,high.statRows).map{statText($0.base)+"–"+statText($1.base)})
+                            precondition(group.values.map(\.range)==zip(low.detailRows,high.detailRows).map{statText($0.base)+"–"+statText($1.base)})
                         }
                     }
                     tap(.guide(.drops(false)));visits+=1

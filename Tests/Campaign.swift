@@ -94,9 +94,10 @@ import Foundation
                         }
                         let low=item{_ in 0},high=item{$0-1},middle=item{$0/2}
                         precondition([low,high,middle].allSatisfy{$0.level==tier && $0.statRows.map(\.name)==fields[slot]})
-                        if slot==0 && boss==nil && !star {
-                            precondition(low.atk==Double(tier==1 ? 12:18*(tier/10)))
-                            precondition(high.atk==Double(18*(tier/10+1)) && high.atk-low.atk<=18)
+                        if slot==0 && !star {
+                            let step=boss==nil ? 18:54
+                            precondition(low.atk==Double(tier==1 ? step*2/3:step*(tier/10)))
+                            precondition(high.atk==Double(step*(tier/10+1)) && high.atk-low.atk<=Double(step))
                         }
                         for (index,row) in middle.statRows.enumerated() {
                             let a=low.statRows[index].base,b=high.statRows[index].base
@@ -115,6 +116,18 @@ import Foundation
                 }
             }
         }
+        let bossRolls=(0...54).map {n in Gear.loot(level:20,slot:0,starred:false,bossID:25){_ in n}.atk}
+        precondition(bossRolls==(108...162).map{Double($0)})
+        // An original 48 roll must be converted exactly once, even on a shared boundary.
+        let previous=Data(#"{"id":"D2A8070D-9FD1-4C61-B7FF-228EB2D1DF83","slot":0,"level":10,"rarity":0,"bossID":25,"baseRoll":{"main":54,"hp":0,"utility":0}}"#.utf8)
+        let migrated=try! decoder.decode(Gear.self,from:previous)
+        precondition(migrated.atk==108 && migrated.royal && migrated.level==10)
+        let reloaded=try! decoder.decode(Gear.self,from:encoder.encode(migrated))
+        precondition(reloaded==migrated && reloaded.atk==108)
+        let oldBoots=Data(#"{"id":"A2A8070D-9FD1-4C61-B7FF-228EB2D1DF13","slot":4,"level":50,"rarity":0,"bossID":28,"star":true,"baseRoll":{"main":23,"hp":99,"utility":11},"upgrade":{"rank":3,"locked":true,"socket":{"stat":2,"value":4}}}"#.utf8)
+        let boots=try! decoder.decode(Gear.self,from:oldBoots)
+        precondition(boots.statRows.map(\.base)==[57,248,14] && boots.locked && boots.upgrade?.socket==Affix(2,4))
+        precondition((try! decoder.decode(Gear.self,from:encoder.encode(boots)))==boots)
         let rolled=(0...18).map {n in Gear.loot(level:19,slot:0,starred:false,bossID:nil){_ in n}.atk}
         precondition(rolled==(18...36).map{Double($0)})
         var draws=[0,15,0]

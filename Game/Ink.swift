@@ -18,6 +18,7 @@ enum FaceExpression:Hashable {case rest,jump,pain}
 enum Ink:Hashable {
     case focus(Int,Int)
     case art(String),head(Appearance),forged(String,Int,Bool,Bool)
+    indirect case radiance(Ink,Int)
     case trim(String,Int,Int)
     case cardFrame(Int)
     case bossFace(Int,FaceLayer)
@@ -119,6 +120,7 @@ final class Paint {
                 g.draw(scene,in:CGRect(x:257,y:0,width:639,height:213))
                 g.drawLinearGradient(gradient(rgb(0x092240),rgb(0x092240,0)),start:CGPoint(x:258,y:0),end:CGPoint(x:543,y:0),options:[.drawsBeforeStartLocation])
             }
+        case .radiance(let sprite,let tint):return radiance(sprite,tint)
         case .trim(let name,let j,let k):return trim(name,j,k)
         case .cardFrame(let zone):return CardMetal.realms[zone].frame(zone==5)
         case let .bossFace(id,layer):return faceLayer(id,layer)
