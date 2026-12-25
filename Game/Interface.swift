@@ -36,9 +36,10 @@ extension Game {
         fill(mid,300,w,h,0x281331,0.25)
         let hero=Job.all[selected], accent=hero.hue
         light("haze",0x180e36,mid,520,875,0.58,0,0.35,false,false)
-        label("Sweet Brain Story",mid,540,56,0xffefc4,true)
-        light("star",gold,mid-267,543,35,1,b.clock*0.65)
-        light("star",gold,mid+267,543,35,1,-b.clock*0.65)
+        label(Self.gameTitle,mid,540,56,0xffefc4,true)
+        let starX=Double(paint.fetch(.label(Self.gameTitle,56,0xffefc4,true)).width)/4+30
+        light("star",gold,mid-starX,543,35,1,b.clock*0.65)
+        light("star",gold,mid+starX,543,35,1,-b.clock*0.65)
         label("เลือกนักผจญภัย",mid,481,24,white,true)
         let stride=min(239,(w-inset*2-20)/4),cw=stride-15
         for i in 0...3 {
@@ -189,7 +190,7 @@ extension Game {
         orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
         quickPotion(0,inset+46,low+102,locked:fighter != nil)
         quickPotion(1,inset+155,low+102,locked:fighter != nil)
-        let canDescend=fighter==nil && b.canDescend
+        let canDescend=fighter?.canDescend ?? b.canDescend
         orb(.down,"arrow.down",right-141,low+134,86,canDescend ? 0xbcfaff:0x7f91b3,canDescend ? 0.86:0.42)
         orb(.jump,"arrow.up",right-42,low+134,86)
         orb(.evade,"forward.fill",right-190,low,76,0x95edff)
@@ -232,7 +233,7 @@ extension Game {
         light("haze",win ? gold:0xa587ff,mid,436,386,0.4)
         light("sigil",win ? gold:0x9785ff,mid,443,166,0.55,b.clock*0.42)
         avatar(p,mid,387,110)
-        label(finish ? "Sweet Brain Story  •  ครบ 50 แมป":win ? "ผ่านด่านแล้ว!":"พลังชีวิตหมด",mid,343,34,gold,true)
+        label(finish ? Self.gameTitle+"  •  ครบ 50 แมป":win ? "ผ่านด่านแล้ว!":"พลังชีวิตหมด",mid,343,34,gold,true)
         label("\(b.stage.name)    •    \(b.killed) ตัว    •    \(b.exp) EXP    •    \(b.gold) G",mid,292,21,white)
         label("อุปกรณ์ \(b.found.count) ชิ้น    •    Lv. \(p.level)    •    แต้มสถานะ \(p.points)",mid,250,19,blue)
         if let id=b.foundLook {

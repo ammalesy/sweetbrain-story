@@ -77,18 +77,25 @@ struct DuelHero:Codable {
 }
 
 enum DuelMove:Codable,Equatable {
-    case controls(Int,Bool),jump,dash,cast(Int)
+    case controls(Int,Bool),jump,down,dash,cast(Int)
 }
 struct DuelFighter:Codable {
     var x:Double,y=0.0,vy=0.0,face:Double,hp:Double,mp:Double
     var cooldown=Array(repeating:0.0,count:13),buff=Array(repeating:0.0,count:11)
     var swing=0.0,swingLength=0.34,attack=0.0,flinch=0.0,dodge=0.0,dash=0.0,shield=0.0,root=0.0
     var stride=0.0,walking=false,swings=0
+    var motion=PlatformMotion()
+    var scroll:Double?
+    var viewLeft:Double {scroll ?? DuelMatch.viewLeft(at:x)}
+    var canDescend:Bool {motion.grounded && y>0 && root<=0}
     var hidden:Bool {buff[2]>0}
     var immune:Bool {hidden || shield>0 || dodge>1.51}
     var valid:Bool {
-        (0...DuelMatch.width).contains(x) && (0...210).contains(y) && abs(face)==1 &&
-        (0...1e13).contains(hp) && (0...30000).contains(mp) && abs(vy)<2000 &&
+        (0...DuelMatch.width).contains(x) && (0...Stage.ceiling).contains(y) && abs(face)==1 &&
+        (0...DuelMatch.width-DuelMatch.viewWidth).contains(viewLeft) &&
+        (0...1e13).contains(hp) && (0...30000).contains(mp) && abs(vy)<2800 &&
+        (0...1).contains(motion.jumps) && (0...0.14).contains(motion.buffer) && (0...0.1).contains(motion.grace) &&
+        (0...Stage.ceiling).contains(motion.descentFrom ?? 0) &&
         cooldown.count==13 && buff.count==11 && (cooldown+buff).allSatisfy{(0...130).contains($0)}
         && (0.1...0.4).contains(swingLength) && [swing,attack,flinch,dodge,dash,shield,root,stride].allSatisfy{(0...4).contains($0)}
     }
@@ -97,9 +104,15 @@ struct DuelFighter:Codable {
 struct DuelEffect:Codable {
     let side:Int,id:Int,x:Double,y:Double,targetX:Double,targetY:Double,dir:Double
     var age=0.0,amount=0,critical=false
+    // Damage numbers outlive the cast, including delayed and multi-hit skills.
+    var skillImpact:Bool?
+    // Keep screen-sized spells anchored to the view at cast time on both phones.
+    var fieldLeft:Double?
+    var viewLeft:Double {fieldLeft ?? DuelMatch.viewLeft(at:x)}
     var valid:Bool {
         (0...1).contains(side) && (-1...12).contains(id) && abs(dir)==1 &&
-        (0...DuelMatch.width).contains(x) && (0...210).contains(y) && (0...210).contains(targetY) &&
+        (0...DuelMatch.width-DuelMatch.viewWidth).contains(viewLeft) &&
+        (0...DuelMatch.width).contains(x) && (0...Stage.ceiling).contains(y) && (0...Stage.ceiling).contains(targetY) &&
         (-DuelMatch.viewWidth...DuelMatch.width+DuelMatch.viewWidth).contains(targetX) &&
         (0...2).contains(age) && (0...100_000_000_000_000).contains(amount)
     }
@@ -137,20 +150,36 @@ enum DuelDifficulty:Int,CaseIterable {
 final class DuelMatch {
     static let viewWidth=1080.0
     static let width=viewWidth*3
-    private static let spawnOffset=160.0
-    // Share the central view at spawn. Beyond it the camera follows its own
-    // fighter, keeping them clear of both thumb zones, even at the walls.
-    static func viewLeft(at x:Double)->Double {
-        x+(width/2-x).clamped(-spawnOffset,spawnOffset)-viewWidth/2
+    // Each tier overlaps the next by at least 58 units. Both phones derive
+    // the same symmetric geometry without sending terrain in each snapshot.
+    static let tier=158.0
+    static let ledges:[Ledge] = {
+        var result=[Ledge]()
+        for i in 1...11 {
+            let x=Double(i)*width/12
+            let upper=i.isMultiple(of:2)
+            result.append(Ledge(x:x,y:upper ? tier*2:tier,w:upper ? 334:352))
+            if i==3 || i==9 {result.append(Ledge(x:x,y:tier*3,w:324))}
+        }
+        return result
+    }()
+    static func viewBottom(at y:Double)->Double {max(0,y-86)-145}
+    static func inView(height:Double,from y:Double)->Bool {
+        (0...600).contains(height+61-viewBottom(at:y))
     }
-    static func inView(_ target:Double,from x:Double)->Bool {
-        let left=viewLeft(at:x)
+    private static let spawnOffset=160.0
+    // The host and guest use the same bounded view for aiming and drawing.
+    static func viewLeft(at x:Double,velocity:Double=0)->Double {
+        FieldCamera.left(at:x,velocity:velocity,viewWidth:viewWidth,worldWidth:width)
+    }
+    static func inView(_ target:Double,left:Double)->Bool {
         return (left...left+viewWidth).contains(target)
     }
     let heroes:[DuelHero],bot:DuelDifficulty?
     var frame:DuelFrame
     private var axis=[0,0],held=[false,false],contacts=[0,0]
     private var think=0.0
+    private var climbTarget:Joint?
     private struct Impact {
         var cast:DuelEffect,delay:Double,scale:Double,first:Bool
     }
@@ -158,8 +187,9 @@ final class DuelMatch {
     var cue:((Cue)->Void)?
     init(_ left:DuelHero,_ right:DuelHero,bot:DuelDifficulty?=nil) {
         heroes=[left,right];self.bot=bot
-        frame=DuelFrame(players:[DuelFighter(x:Self.width/2-Self.spawnOffset,face:1,hp:left.maxHP,mp:left.mana),
-                                 DuelFighter(x:Self.width/2+Self.spawnOffset,face:-1,hp:right.maxHP,mp:right.mana)])
+        let center=(Self.width-Self.viewWidth)/2
+        frame=DuelFrame(players:[DuelFighter(x:Self.width/2-Self.spawnOffset,face:1,hp:left.maxHP,mp:left.mana,scroll:center),
+                                 DuelFighter(x:Self.width/2+Self.spawnOffset,face:-1,hp:right.maxHP,mp:right.mana,scroll:center)])
     }
     var fighting:Bool {frame.time>=0 && frame.winner==nil}
     func input(_ side:Int,_ action:DuelMove) {
@@ -171,11 +201,18 @@ final class DuelMatch {
             axis[side]=direction;held[side]=basic
             if basic {cast(side,0)}
         case .jump:
-            guard state.y==0,state.vy==0,state.root<=0 else {return}
-            frame.players[side].vy=770;cue?(.jump)
+            guard state.root<=0 else {return}
+            frame.players[side].motion.jump()
+        case .down:
+            guard state.canDescend,Self.ledges.contains(where:{$0.y==state.y && $0.supports(state.x)}) else {return}
+            var s=state
+            s.dash=0;s.motion.drop(from:s.y,vy:&s.vy)
+            frame.players[side]=s
         case .dash:
             guard state.dodge<=0,state.root<=0 else {return}
             if direction(side) != 0 {frame.players[side].face=direction(side)}
+            frame.players[side].motion.descentFrom=nil
+            frame.players[side].vy=max(0,state.vy)
             frame.players[side].dash=0.17;frame.players[side].dodge=1.8;cue?(.jump)
         case .cast(let id):
             guard id>=0,heroes[side].slots.contains(id) else {return}
@@ -192,13 +229,20 @@ final class DuelMatch {
         else if !foe.hidden && id != Skill.teleport {s.face=foe.x>=s.x ? 1:-1}
         s.cooldown[id]=skill.cooldown;s.mp-=Double(skill.mp)
         let range=Job.all[hero.job].reach
-        let aimed = !foe.hidden && abs(foe.x-s.x)<=range+28 && (foe.x-s.x)*s.face>=0
+        let aimed = !foe.hidden && abs(foe.x-s.x)<=range+28 && (foe.x-s.x)*s.face>=0 &&
+            Self.inView(height:foe.y,from:s.y)
         let tx=aimed ? foe.x:(s.x+s.face*range)
         let ty=aimed && id != 0 ? foe.y:s.y
-        let event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face)
+        let event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face,
+                             fieldLeft:id==6 || id==9 ? s.viewLeft:nil)
         frame.effects.append(event)
         if id==Skill.teleport {
             s.x=(s.x+s.face*Self.viewWidth*Skill.travelFraction).clamped(56,Self.width-56)
+            s.scroll=Self.viewLeft(at:s.x)
+            s.motion.descentFrom=nil
+            if s.motion.grounded && s.y>0 && !Self.ledges.contains(where:{$0.y==s.y && $0.supports(s.x)}) {
+                s.motion.grounded=false;s.motion.grace=0
+            }
         } else if skill.buff {
             s.buff[id]=skill.duration
         } else {
@@ -225,7 +269,9 @@ final class DuelMatch {
         let melee=h.job==0 || h.job==3
         let dx=(target.x-e.x)*e.dir,dy=abs(target.y-e.y)
         let reach=Job.all[h.job].reach
-        if (e.id==6 || e.id==9) && !Self.inView(target.x,from:e.x) {return}
+        if e.id==6 || e.id==9 {
+            guard Self.inView(target.x,left:e.viewLeft),Self.inView(height:target.y,from:e.y) else {return}
+        }
         switch e.id {
         case 9:guard !melee || (0...Self.viewWidth/2).contains(dx) else {return}
         case 6:guard h.job==1 || (dx>=0 && (!melee || dy<85)) else {return}
@@ -257,13 +303,38 @@ final class DuelMatch {
         if h.job==1 && e.id==2 {target.x=(target.x+(e.targetX-target.x)*0.3).clamped(56,Self.width-56)}
         target.flinch=0.14;target.hp=max(0,target.hp-amount)
         frame.players[i]=a;frame.players[k]=target
-        frame.effects.append(DuelEffect(side:k,id:-1,x:target.x,y:target.y,targetX:0,targetY:0,dir:e.dir,amount:Int(amount),critical:critical))
+        frame.effects.append(DuelEffect(side:k,id:-1,x:target.x,y:target.y,targetX:0,targetY:0,dir:e.dir,
+                                        amount:Int(amount),critical:critical,skillImpact:e.id>0))
         cue?(.hurt)
+    }
+    // Pick a landing above the bot. For the high balconies, climb via
+    // the overlapping middle tier before jumping to the final platform.
+    private func climb(_ s:DuelFighter,to player:DuelFighter)->Joint? {
+        guard let goal=Self.ledges.first(where:{$0.y==player.y && $0.supports(player.x)}) else {return nil}
+        if s.y==0 {
+            if goal.y<=2*Self.tier {return Joint(goal.x,goal.y)}
+            let toward=s.x<goal.x ? -1.0:1.0
+            return Joint(goal.x+toward*Self.width/12,2*Self.tier)
+        }
+        guard let base=Self.ledges.first(where:{$0.y==s.y && $0.supports(s.x)}) else {return nil}
+        let west=max(base.x-base.w/2,goal.x-goal.w/2)
+        let east=min(base.x+base.w/2,goal.x+goal.w/2)
+        guard east-west>24 else {return nil}
+        return Joint((west+east)/2,goal.y)
     }
     private func decide(_ level:DuelDifficulty) {
         let s=frame.players[1],player=frame.players[0],hero=heroes[1]
         held[1]=false;axis[1]=0
-        guard !player.hidden else {return}
+        guard !player.hidden else {climbTarget=nil;return}
+        if climbTarget != nil && !s.motion.grounded {return}
+        climbTarget=nil
+        if s.motion.grounded && player.motion.grounded && player.y != s.y {
+            if player.y>s.y,let step=climb(s,to:player) {
+                climbTarget=step
+                axis[1]=step.x>s.x ? 1:-1
+            } else if s.canDescend {input(1,.down)}
+            return
+        }
         let gap=abs(player.x-s.x),toward=player.x>=s.x ? 1:-1
         let reach=Job.all[hero.job].reach
         let near=gap<reach+12 && abs(player.y-s.y)<75
@@ -274,16 +345,16 @@ final class DuelMatch {
         if level == .hard && player.swing>0 && s.dodge<=0 && gap<Job.all[heroes[0].job].reach+40 && Bool.random() {
             axis[1]=toward;input(1,.dash);return
         }
-        if level != .easy && player.y>95 && near==false && gap<reach {input(1,.jump)}
+        if level != .easy && player.y>s.y+95 && !near && gap<reach {input(1,.jump)}
         if s.swing>0.085 || s.dash>0 {return}
         frame.players[1].face=Double(toward)
-        let visible=Self.inView(player.x,from:s.x)
+        let visible=Self.inView(player.x,left:s.viewLeft) && Self.inView(height:player.y,from:s.y)
         let options=hero.slots.filter { id in
             guard id>0,s.cooldown[id]<=0,s.mp>=Double(hero.skill(id).mp) else {return false}
             if hero.skill(id).buff {return s.buff[id]==0 && (id != 2 || gap<260)}
             if frame.protected {return false}
             if id==9 {return visible && (reach>300 || gap<Self.viewWidth/2)}
-            if id==6 {return visible && (player.y<75 || reach>300)}
+            if id==6 {return visible && (abs(player.y-s.y)<75 || reach>300)}
             return near
         }
         if let id=options.randomElement(),Int.random(in:0..<100)<[18,56,93][level.rawValue] {
@@ -320,12 +391,24 @@ final class DuelMatch {
             let dx=direction(i),old=s.x
             if s.dash==0 && s.swing==0 && dx != 0 {s.face=dx}
             let boost=s.buff[7]>0 ? [1.0,1,1.25,1.3][hero.job]:1
-            if s.root<=0 {
+            if s.root<=0 && s.motion.descentFrom==nil {
                 s.x+=(s.dash>0 ? s.face*980:dx*hero.speed*boost)*dt
                 s.x=s.x.clamped(56,Self.width-56)
+                if i==1,let step=climbTarget {
+                    if s.motion.grounded && s.y>=step.y {climbTarget=nil;axis[1]=0}
+                    else if s.motion.grounded && (step.x-old)*(step.x-s.x)<=0 {
+                        s.x=step.x;axis[1]=0;s.motion.jump()
+                    } else if !s.motion.grounded && s.motion.jumps>0 && s.vy>0 && s.vy<100 && s.y<step.y {
+                        s.motion.jump()
+                    }
+                }
             }
-            s.y=max(0,s.y+s.vy*dt);s.vy=s.y==0 ? 0:s.vy-1850*dt
-            s.walking=s.x != old && s.y==0 && s.dash==0
+            let movement=s.motion.step(dt,x:s.x,y:&s.y,vy:&s.vy,ledges:Self.ledges)
+            if movement.jumped {cue?(.jump)}
+            let velocity=dt>0 ? (s.x-old)/dt:0
+            let target=Self.viewLeft(at:s.x,velocity:velocity)
+            s.scroll=FieldCamera.follow(s.viewLeft,target,dt)
+            s.walking=s.x != old && s.motion.grounded && s.dash==0
             if s.walking {s.stride=(s.stride+abs(s.x-old)/108).truncatingRemainder(dividingBy:1)}
             frame.players[i]=s
             if held[i] && s.attack==0 {cast(i,0)}

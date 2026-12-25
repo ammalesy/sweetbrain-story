@@ -77,7 +77,7 @@ import ImageIO
                 g.setStrokeColor(rgb(color));g.setLineWidth(border);g.addPath(shape);g.strokePath()
             }
             let gold=0xffda92,white=0xebf4ff
-            text("SWEET BRAIN STORY",35,51,38,gold,0)
+            text(Game.gameTitle.uppercased(),35,51,38,gold,0)
             text(maps ? "เส้นทางผจญภัย   /   50 ด่าน":"สมุดการ์ด   /   25 มอนสเตอร์   +   4 บอส",1665,51,31,white,1)
             g.setFillColor(rgb(0x38415c));g.fill(CGRect(x:36,y:h-92,width:1628,height:2))
             if maps {

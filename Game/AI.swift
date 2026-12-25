@@ -15,6 +15,10 @@ extension Battle {
             if let stride=Foe.strides[f.species] {
                 f.gait.advance(ordinaryMove ? (f.x-oldX)*f.face:0,stride*f.info.size,dt)
             }
+            // Hovering in place still counts as resting. Ease out as the next action starts.
+            let resting=abs(f.x-oldX)<0.0001 && f.flight==nil && f.duration<=0 &&
+                f.cast<=0 && f.strike<=0 && f.stun<=0 && f.flash<=0
+            f.idleWeight=(f.idleWeight+dt*(resting ? 4 : -9)).clamped(0,1)
         }
         let attackStep=dt*f.attackRate
         f.flash-=dt;f.strike-=f.boss ? attackStep:dt;f.stun-=dt

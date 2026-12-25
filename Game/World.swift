@@ -71,6 +71,53 @@ struct Ledge {
     let x,y,w: Double
     func supports(_ px:Double) -> Bool { abs(px-x) <= w/2 }
 }
+// Follow the player until the viewport reaches the end of the stage.
+enum FieldCamera {
+    static func left(at x:Double,velocity:Double=0,viewWidth:Double,worldWidth:Double)->Double {
+        (x-viewWidth*0.42+velocity*0.12).clamped(0,max(0,worldWidth-viewWidth))
+    }
+    static func follow(_ current:Double,_ target:Double,_ dt:Double)->Double {
+        current+(target-current)*(1-expDecay(8*dt))
+    }
+}
+// One-way platforms use the same jump, midair jump and drop rules in both modes.
+struct PlatformMotion:Codable {
+    var grounded=true,grace=0.0,buffer=0.0,jumps=1
+    var descentFrom:Double?
+
+    mutating func jump() {buffer=0.14}
+    mutating func drop(from height:Double,vy:inout Double) {
+        descentFrom=height
+        vy = -115;grounded=false;grace=0;buffer=0
+    }
+    mutating func step(_ dt:Double,x:Double,y:inout Double,vy:inout Double,
+                       ledges:[Ledge],skip:Double?=nil)->(jumped:Bool,landedHard:Bool) {
+        if grounded {grace=0.1;jumps=1} else {grace=max(0,grace-dt)}
+        let jumped=buffer>0 && (grace>0 || jumps>0)
+        if jumped {
+            if grace<=0 {jumps-=1}
+            descentFrom=nil;buffer=0;grace=0;grounded=false;vy=835
+        }
+        buffer=max(0,buffer-dt)
+        let old=y
+        vy-=dt*(vy>0 ? 1780:2280)
+        y=min(Stage.ceiling,y+vy*dt)
+        if y>=Stage.ceiling && vy>0 {vy=0}
+        grounded=false
+        if vy<0 {
+            var floor=0.0
+            for l in ledges where l.y != skip && l.y != descentFrom && l.supports(x) && old>=l.y && y<=l.y {
+                floor=max(floor,l.y)
+            }
+            if y<=floor {
+                let hard=vy < -480
+                y=floor;vy=0;grounded=true;descentFrom=nil
+                return (jumped,hard)
+            }
+        }
+        return (jumped,false)
+    }
+}
 struct Stage {
     let id:Int
     init(_ n:Int) { precondition((1...50).contains(n));id=n }

@@ -26,12 +26,31 @@ struct DefeatMotion {
     }
 }
 
+// Offsets in hundredths of standing height. Keep the feet and hitbox fixed.
+private struct RestPose {
+    var chest=Joint.zero,head=Joint.zero
+    var nod=0.0,swing=0.0
+    init(_ f:Foe,_ time:Double,_ reduced:Bool) {
+        guard !reduced,f.idleWeight>0,f.hp>0 else {return}
+        let strength=eased(f.idleWeight)*(f.boss ? 0.76:1)
+        let phase=time*((f.boss ? 1.85:2.55)+Double(f.species%5)*0.13)
+        let breath=sin(phase)*strength
+        let drift=sin(phase*0.51)*strength
+        // The head follows the rib cage a little later, with a slower shift in balance.
+        chest=Joint(0.38*drift,0.9*breath)
+        head=Joint(0.82*drift,1.38*sin(phase-0.31)*strength)
+        nod=0.018*breath+0.013*drift
+        swing=0.045*sin(phase-0.58)*strength
+    }
+}
+
 private struct CreaturePose {
     let id:Int
     let gait:Gait
     let contact,span,time,wind,hit,tuck:Double
     let air,voice,collapse,recoil:Double
     let rig:RigPainter
+    let rest:RestPose
     let prefix:String
     init(_ f:Foe,_ rig:RigPainter,_ now:Double,defeat t:Double=0) {
         collapse=eased(t,0.19,0.56)
@@ -45,6 +64,7 @@ private struct CreaturePose {
         span=(Foe.strides[f.species] ?? 0)*100
         contact=Anatomy.all[f.species] == .biped ? 0.51:0.55
         time=now+f.home*0.013
+        rest=RestPose(f,time,rig.game.p.reduced)
         let follow=f.strike>0 ? (1-f.strike/0.28).clamped(0,1):1
         let relax=1-eased(t,0,0.32)
         wind=(f.cast>0 ? eased(1-f.cast/max(f.charge,0.01)):1-eased(follow,0,0.25))*relax
@@ -60,6 +80,8 @@ private struct CreaturePose {
     }
     func part(_ i:Int,_ at:Joint,_ height:Double,_ angle:Double=0,_ u:Double=0.5,_ v:Double=0.5,_ flip:Bool=false) {
         var pivot=at,turn=angle
+        if i==0 {pivot=pivot+rest.head;turn+=rest.nod}
+        if i==1 {pivot=pivot+rest.chest}
         if collapse>0 || recoil>0 {
             let side=at.x<0 ? -1.0:1.0
             if i==0 {
@@ -145,7 +167,7 @@ private struct CreaturePose {
             let root=center+Joint(side*(large ? 18:14),large ? 12:8).rotated(tilt)
             let pitch=up ? 0.08-0.47*sin(time*4)+0.42*hit:
                 -0.14+side*0.38*sway+(near ? 0.62:-0.31)*wind-(near ? 1.02:0.38)*hit+air*0.62
-            part(2,root,length*(near ? 1:0.89),pitch,up ? 0.70:0.64,up ? 0.18:0.82)
+            part(2,root+rest.chest,length*(near ? 1:0.89),pitch+side*rest.swing,up ? 0.70:0.64,up ? 0.18:0.82)
         }
         arm(false)
         foot(3,-spread,0.5,leg,10,0.45)
@@ -164,7 +186,7 @@ private struct CreaturePose {
         part(0,Joint(-10+reach,70),54,tilt)
         for side in [-1.0,1] {
             let turn=side*(-0.25+0.44*wind-0.82*hit+0.13*sway)
-            part(2,Joint(side*24,44+7*wind),37,turn,0.78,0.73,side>0)
+            part(2,Joint(side*24,44+7*wind)+rest.chest,37,turn+side*rest.swing,0.78,0.73,side>0)
         }
     }
     func octopus() {
@@ -175,18 +197,18 @@ private struct CreaturePose {
         part(1,Joint(2,40),53,tilt)
         part(0,Joint(-4+reach,68),61,tilt)
         for sign in [-1.0,1] {
-            part(2,Joint(sign*19,45),30,sign*(0.33+0.26*sway+0.49*wind-1.13*hit),0.77,0.79,sign>0)
+            part(2,Joint(sign*19,45)+rest.chest,30,sign*(0.33+0.26*sway+0.49*wind-1.13*hit+rest.swing),0.77,0.79,sign>0)
         }
     }
     func winged() {
         let fish=id==8
         let flap=sin(time*(fish ? 5:8))*(fish ? 0.21:0.40)
         let center=Joint(2,41)
-        part(2,center+Joint(-5,11),43,-flap*0.86,0.12,0.15,true)
+        part(2,center+rest.chest+Joint(-5,11),43,-flap*0.86,0.12,0.15,true)
         part(3,Joint(-9,16),24,-0.19+tilt)
         if !fish {part(3,Joint(10,16),24,0.16+tilt)}
         part(1,center,49,tilt)
-        part(2,center+Joint(11,10),50,flap-0.24*wind,0.12,0.15)
+        part(2,center+rest.chest+Joint(11,10),50,flap-0.24*wind,0.12,0.15)
         part(0,Joint(-14+reach,69),56,tilt)
     }
     func paint() {
@@ -203,14 +225,14 @@ private struct CreaturePose {
             part(1,Joint(-6,25),51,bend,0.5,0.12)
             part(0,Joint(-15,74)+Joint(0,50).rotated(bend)-Joint(0,50),50,bend*0.56)
         case .hover:
-            part(2,Joint(-27,40),25,-sin(time*3)*0.33-0.65*hit)
+            part(2,Joint(-27,40)+rest.chest,25,-sin(time*3)*0.33-0.65*hit)
             part(1,Joint(4,39),60,tilt)
             part(0,Joint(-9+reach,70),54,tilt)
-            part(3,Joint(23,41),27,0.21*sin(time*3)-0.93*hit)
+            part(3,Joint(23,41)+rest.chest,27,0.21*sin(time*3)-0.93*hit)
         case .garuda:
             let flap=(0.23+air*0.14)*sin(time*4)+0.23*wind-0.35*hit+0.16*air*sin(time*18)
             for side in [-1.0,1] {
-                part(2,Joint(16*side,53),66,flap*side,0.09,0.22,side<0)
+                part(2,Joint(16*side,53)+rest.chest,66,flap*side,0.09,0.22,side<0)
                 let angle=0.14*side+0.18*sin(time*3.3)*side+air*0.72+wind*0.32-hit*0.69
                 part(3,Joint(side*10,30),35,angle,0.61,0.86)
             }
@@ -218,11 +240,11 @@ private struct CreaturePose {
             part(0,Joint(-7+reach,75),51,tilt)
         case .dragon:
             let flap=0.24*sin(time*4.3)+0.31*wind-0.32*hit+0.29*air*sin(time*17)
-            part(2,Joint(-7,56),54,0.40+flap,0.10,0.21)
+            part(2,Joint(-7,56)+rest.chest,54,0.40+flap,0.10,0.21)
             for i in 0...1 {part(3,Joint(Double(i*45-22),20+air*8),33,-0.18+tilt+air*0.77-0.41*wind)}
             part(1,Joint(5,43),54,tilt*0.48)
             part(3,Joint(-14-6*hit,20+air*6),37,0.17+tilt+air*0.65-0.65*hit)
-            part(2,Joint(8,51),64,flap-0.17,0.09,0.18)
+            part(2,Joint(8,51)+rest.chest,64,flap-0.17,0.09,0.18)
             part(0,Joint(-34+reach,72+4*wind-4*hit),57,tilt-0.18*wind+0.12*hit)
         }
     }

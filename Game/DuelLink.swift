@@ -30,7 +30,7 @@ struct DuelStream {
 }
 
 final class DuelLink {
-    static let service="_sbs-duel2._tcp"
+    static let service="_sbs-duel3._tcp"
     static var parameters:NWParameters {
         let tcp=NWProtocolTCP.Options()
         tcp.noDelay=true

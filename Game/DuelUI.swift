@@ -13,17 +13,17 @@ extension Game {
         button(.duel(.open),x,y,108,51)
     }
     private func duelSky(_ room:DuelRoom) {
-        let tile=max(w,1200)
-        let offset:Double
         if room.page == .playing {
-            let left=DuelMatch.viewLeft(at:room.position(room.side).x)
-            offset=(DuelMatch.width/2-left-DuelMatch.viewWidth/2)*(right-inset)/DuelMatch.viewWidth
-        } else {offset=0}
-        // Mirrored adjoining terraces keep the floor continuous while panning.
-        for column in -2...2 {
-            let x=mid+offset+Double(column)*tile
-            guard x+tile/2>0,x-tile/2<w else {continue}
-            send(.art("colosseum"),x,300,tile+1,600,1,0,!column.isMultiple(of:2))
+            let focus=room.position(room.side)
+            let left=room.viewLeft
+            // Pan within one continuous backdrop, including the safe-area margins.
+            let progress=left/(DuelMatch.width-DuelMatch.viewWidth)
+            let skyWidth=max(w+132,1600)
+            let skyX=mid+(0.5-progress)*(skyWidth-w)
+            let skyY=305-min(132,(DuelMatch.viewBottom(at:focus.y)+145)*0.35)
+            send(.art("colosseum"),skyX,skyY,skyWidth,860)
+        } else {
+            send(.art("colosseum"),mid,300,max(w,1200)+1,600)
         }
         if !p.reduced {
             for i in 0..<24 {
@@ -143,44 +143,62 @@ extension Game {
         }
     }
 
+    private func duelPlatforms(_ offset:Double,_ ground:Double,_ scale:Double) {
+        // Use the Sky Citadel's marble path with the same 12% top trim.
+        let marble=Ink.art("path12")
+        if ground>0 {
+            fill(mid,(ground-10)/2,w,ground-10,0x171226)
+            let step=878*scale
+            let first=Int(floor(-offset/step))
+            for i in first...(first+Int(ceil(w/step))) {
+                send(marble,offset+(Double(i)+0.5)*step,ground-94+0.12*188,step+44,188)
+            }
+        }
+        for l in DuelMatch.ledges {
+            let px=offset+l.x*scale,py=ground+l.y,span=l.w*scale
+            if py < -25 || py>660 || px+span/2<0 || px-span/2>w {continue}
+            send(marble,px,py-24+0.12*48,span+4,48)
+        }
+    }
     private func duelField(_ room:DuelRoom,_ match:DuelMatch) {
-        let frame=match.frame,scale=(right-inset)/DuelMatch.viewWidth,ground=209.0
+        let frame=match.frame,scale=w/DuelMatch.viewWidth
         let clock=p.reduced ? 0:room.clock
         let positions=(0...1).map{room.position($0)}
-        let left=DuelMatch.viewLeft(at:positions[room.side].x)
-        let offset=inset-left*scale
+        let ground = -DuelMatch.viewBottom(at:positions[room.side].y)
+        let offset = -room.viewLeft*scale
         let protection=frame.protectionOpacity(reduced:p.reduced)
-        for edge in [offset,offset+DuelMatch.width*scale] where edge>=0 && edge<=w {
-            let end=edge<mid ? 0:w
-            fill((edge+end)/2,300,abs(edge-end),600,0x140f2d,0.48)
-            light("haze",gold,edge,ground+55,62,0.72,0,6)
-            fill(edge,ground+55,3,365,gold,0.86)
-            light("star",gold,edge,ground,58,0.95)
-        }
+        duelPlatforms(offset,ground,scale)
         // Draw the local hero in front when both occupy the same point.
         for i in [1-room.side,room.side] {
             let s=frame.players[i],hero=match.heroes[i],c=i==0 ? ruby:ice
             if s.hidden && i != room.side {continue}
             let px=offset+positions[i].x*scale,py=ground+positions[i].y
-            if i != room.side && (px<inset || px>right) {
-                let x=px<inset ? inset+28:right-28
-                box(x,411,48,36,16,0x283456,0x131735,c)
-                symbol(px<inset ? "chevron.left.2":"chevron.right.2",x,411,23,c)
-                if px < -195 || px>w+195 {continue}
+            if i != room.side && (px<0 || px>w || py+61<0 || py+61>490) {
+                let horizontal=px<0 || px>w
+                let direction=horizontal ? (px<0 ? "left":"right"):(py<0 ? "down":"up")
+                let x=horizontal ? (px<0 ? inset+28:right-28):px.clamped(inset+245,right-345)
+                let y=horizontal ? 411.0:py<0 ? bottom+34:461.0
+                box(x,y,48,36,16,0x283456,0x131735,c)
+                symbol("chevron."+direction+".2",x,y,23,c)
+                if px < -195 || px>w+195 || py < -200 || py>660 {continue}
             }
             let opacity=(s.hidden ? 0.28:s.dodge>1.51 ? 0.64:1)*protection
             var motion=HeroMotion(gait:Gait(phase:s.stride,weight:s.walking ? 1:0),
-                                  airborne:min(1,s.y/35),dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
+                                  airborne:s.motion.grounded ? 0:1,dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
             if s.swing>0 {
                 motion.attack=(1-s.swing/s.swingLength).clamped(0,1)
                 motion.style=hero.job==3 ? (s.swings%2==0 ? .nearCut:.farCut):s.swings%2==0 ? .slash:.thrust
             }
-            light("haze",0x311734,px,ground,163,0.77*opacity,0,0.17,false,false)
-            light("ring",c,px,ground,148,opacity,0,0.22)
-            if s.root>0 {light("sigil",0x40ff9a,px,ground+12,153,1,clock,0.37)}
+            if s.motion.grounded {
+                light("haze",0x311734,px,py,163,0.77*opacity,0,0.17,false,false)
+                light("ring",c,px,py,148,opacity,0,0.22)
+            }
+            if s.root>0 {light("sigil",0x40ff9a,px,py+12,153,1,clock,0.37)}
             avatar(room.models[i],px,py,128,s.face,opacity,motion)
             if s.shield>0 {shieldArt(px,py+61,s.shield)}
-            if s.flinch>0 {light("haze",ruby,px,py+64,163,s.flinch*4)}
+            if s.flinch>0,frame.effects.last(where:{$0.id<0 && $0.side==i})?.skillImpact==true {
+                light("haze",ruby,px,py+64,163,s.flinch*4)
+            }
             if !s.hidden {
                 let name=hero.name
                 let separation=frame.players[1-i].hidden ? 180:abs(positions[0].x-positions[1].x)*scale
@@ -194,7 +212,7 @@ extension Game {
         for e in frame.effects where e.id>=0 {duelEffect(e,room,match,ground,scale,offset)}
         for e in frame.effects where e.id<0 {
             let px=offset+e.x*scale,py=ground+e.y+68
-            if e.age<0.22 {light("star",e.critical ? gold:white,px,py,132,1-e.age/0.22,clock*5)}
+            if e.skillImpact==true && e.age<0.22 {light("star",e.critical ? gold:white,px,py,132,1-e.age/0.22,clock*5)}
             label(String(e.amount)+(e.critical ? "!":""),px+e.dir*e.age*64,py+72+e.age*114,
                   e.critical ? 37:28,e.critical ? gold:white,true,182,min(1,(0.68-e.age)*5))
         }
@@ -286,15 +304,17 @@ extension Game {
         let hero=match.heroes[e.side],skill=hero.skill(e.id),color=Job.all[hero.job].hue
         let origin=Joint(offset+e.x*scale,floor+e.y+61),target=Joint(offset+e.targetX*scale,floor+e.targetY+61)
         let melee=hero.job==0 || hero.job==3
+        if melee && e.id==0 {return} // Basic swings already come from the shared avatar rig.
         if skill.spell != nil {
-            let castLeft=offset+DuelMatch.viewLeft(at:e.x)*scale
-            let field=MasterField(origin:origin,dir:e.dir,left:castLeft,bottom:0,width:right-inset)
+            let castLeft=offset+e.viewLeft*scale
+            let bottom=floor+DuelMatch.viewBottom(at:e.y)
+            let field=MasterField(origin:origin,dir:e.dir,left:castLeft,bottom:bottom,width:w)
             let pos=room.position(e.side)
             let start=skill.buff ? Joint(offset+pos.x*scale,floor+pos.y+61):origin
             var end=target
             if e.id==9 {
                 let sweep=field.supremeSweep(hero.job)
-                end=Joint((sweep.start+sweep.end)*0.5,294)
+                end=Joint((sweep.start+sweep.end)*0.5,bottom+294)
             }
             let event=Invocation(skill:skill,origin:origin,target:end,dir:e.dir,age:e.age,field:field)
             if e.age<event.duration {invocation(event,start,end,0.94)}
@@ -303,7 +323,7 @@ extension Game {
             if skill.buff || e.id==Skill.teleport {
                 light("sigil",color,origin.x,origin.y,135+60*t,a,t*4)
             } else if melee {
-                light("blade",color,origin.x+e.dir*89,origin.y,156+(e.id==0 ? 0:55),a,e.dir*(t*2-1),0.94,e.dir<0)
+                light("blade",color,origin.x+e.dir*89,origin.y,211,a,e.dir*(t*2-1),0.94,e.dir<0)
             } else {
                 let at=origin.toward(target,min(1,t*2.2))
                 light(hero.job==1 ? "star":"ray",color,at.x,at.y,hero.job==1 ? 89:130,a,hero.job==1 ? t*4:0,hero.job==1 ? 1:0.13)

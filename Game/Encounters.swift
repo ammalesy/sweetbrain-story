@@ -96,8 +96,7 @@ extension Battle {
             grounded=false;grace=0
         }
         if hunter.enabled {hunter=Hunter(enabled:true)}
-        let target=(x-viewWidth*0.42).clamped(0,max(0,stage.width-viewWidth))
-        cam=target
+        cam=FieldCamera.left(at:x,viewWidth:viewWidth,worldWidth:stage.width)
         for px in [start,x] {
             fx(.portal,px,y+51,skill.color,162,0.44,0,0,face)
         }

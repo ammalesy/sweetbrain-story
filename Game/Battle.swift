@@ -29,7 +29,7 @@ final class Foe {
     var recoveryClock:Double?
     var recovering:Bool {recoveryClock != nil}
     var spawnID = -1
-    var gait=Gait(),patrolTime=0.0
+    var gait=Gait(),patrolTime=0.0,idleWeight=1.0
     var info:Species {Species.all[species]}
     var boss:Bool { species>=25 }
     var fury:Bool {boss && hp<=full*0.5}
@@ -120,9 +120,11 @@ final class Battle {
     var cooldowns=Array(repeating:0.0,count:12),buffs=Array(repeating:0.0,count:12)
     var contacts=0,chain=0,combo=0,window=0.0
     var waiting=[Respawn](),regularKills=0,bossSlain=false,jobExp=0
-    private var descentFrom:Double?
+    private var platformMotion=PlatformMotion()
     var canDescend:Bool {screen == .field && grounded && y>0 && hp>0 && cleared<=0}
-    var grounded=true,grace=0.0,buffer=0.0,jumps=1
+    var grounded:Bool {get {platformMotion.grounded} set {platformMotion.grounded=newValue}}
+    var grace:Double {get {platformMotion.grace} set {platformMotion.grace=newValue}}
+    var buffer:Double {get {platformMotion.buffer} set {platformMotion.buffer=newValue}}
     var left=false,right=false,held=false
     var foundLook:Int?
     var killed=0, gold=0, exp=0, found:[Gear]=[],cleared=0.0
@@ -144,7 +146,7 @@ final class Battle {
         gait=Gait();airBlend=0;dashBlend=0
         stage=Stage(number);p.stage=number;ledges=stage.platforms;gates=stage.gates(on:ledges);camY=0
         x=195;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
-        descentFrom=nil;grounded=true;grace=0;buffer=0;jumps=1;dash=0;dodge=0;window=0;freeze=0;blink=0
+        platformMotion=PlatformMotion();dash=0;dodge=0;window=0;freeze=0;blink=0
         nextBlink=Double.random(in:1.6...4.2);eyesUntil=0
         chain=0;combo=0;shake=0;burst=0;swing=0;attack=0;banner=0
         shield=0;contactGrace=0;flinch=0;stopHunt()
@@ -175,19 +177,19 @@ final class Battle {
         manualMovement()
         // Ignore only the platform underfoot. Gravity and the usual collision
         // check find the first surface directly below, even at an overhang.
-        descentFrom=y
-        dash=0;vx=0;vy = -115;grounded=false;grace=0;buffer=0
+        platformMotion.drop(from:y,vy:&vy)
+        dash=0;vx=0
         fx(.smoke,x,y+4,0xc1edff,68,0.17)
     }
-    func cancelDescent() {descentFrom=nil}
-    func jump() { if screen == .field {buffer=0.14} }
+    func cancelDescent() {platformMotion.descentFrom=nil}
+    func jump() { if screen == .field {platformMotion.jump()} }
     func evade() {
         guard dodge<=0 else{return}
         cancelDescent();dodge=1.8;inv=max(inv,0.29);dash=0.17;vy=max(0,vy);play(.jump)
     }
     func move(_ dt:Double) {
         let startX=x
-        if descentFrom != nil {
+        if platformMotion.descentFrom != nil {
             vx=0
         } else {
             let axis=autoWalk ? hunter.axis:(right ? 1.0:0)-(left ? 1.0:0)
@@ -200,32 +202,16 @@ final class Battle {
             }
             x=(x+vx*dt).clamped(38,stage.width-38)
         }
-        if grounded {grace=0.1;jumps=1} else {grace-=dt}
-        if buffer>0 && (grace>0 || jumps>0) {
-            if grace<=0 {jumps-=1}
-            cancelDescent();buffer=0;grace=0;grounded=false;vy=835;play(.jump)
-            fx(.smoke,x,y+4,0xf7fffc,108,0.25)
-        }
-        buffer-=dt
         let old=y
-        vy-=dt*(vy>0 ? 1780:2280)
-        y=min(Stage.ceiling,y+vy*dt)
-        if y>=Stage.ceiling && vy>0 {vy=0}
-        grounded=false
-        if vy<0 {
-            var floor=0.0
-            for l in ledges where l.y != hunter.dropFrom && l.y != descentFrom && l.supports(x) && old>=l.y && y<=l.y { floor=max(floor,l.y) }
-            if y<=floor {
-                if vy < -480 { fx(.smoke,x,floor+5,0xffefce,125,0.22) }
-                y=floor;vy=0;grounded=true;cancelDescent()
-            }
-        }
+        let motion=platformMotion.step(dt,x:x,y:&y,vy:&vy,ledges:ledges,skip:hunter.dropFrom)
+        if motion.jumped {play(.jump);fx(.smoke,x,old+4,0xf7fffc,108,0.25)}
+        if motion.landedHard {fx(.smoke,x,y+5,0xffefce,125,0.22)}
         let distance=grounded && dash<=0 ? (x-startX)*face:0
         gait.advance(distance,Gait.heroStride*Gait.heroHeight,dt)
         airBlend=(airBlend+(grounded ? -1:1)*dt*12).clamped(0,1)
         dashBlend=(dashBlend+(dash>0 ? 1:-1)*dt*14).clamped(0,1)
-        let target=(x-viewWidth*0.42+vx*0.12).clamped(0,max(0,stage.width-viewWidth))
-        cam+=(target-cam)*(1-expDecay(8*dt))
+        let target=FieldCamera.left(at:x,velocity:vx,viewWidth:viewWidth,worldWidth:stage.width)
+        cam=FieldCamera.follow(cam,target,dt)
         let vertical=(y-71+vy*0.065).clamped(0,Stage.ceiling-150)
         camY+=(vertical-camY)*(1-expDecay(10*dt))
         camY=camY.clamped(max(0,y-174),y+28)

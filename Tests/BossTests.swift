@@ -241,6 +241,48 @@ import ImageIO
         }
         print("All 101 HP/MP thresholds and 16 class/movement/skill combinations passed, including insufficient MP and AUTO basic attacks")
     }
+    static func idle(_ game:Game) {
+        let b=game.b
+        let age=b.age,reduced=b.p.reduced
+        defer {b.age=age;b.p.reduced=reduced;game.draw=nil}
+        for id in Species.all.indices {
+            let f=Foe(id,80,200,0,0)
+            let head:Ink=f.boss ? .bossFace(id,.head):.art("foe\(id)_0")
+            let body=Ink.art("foe\(id)_1")
+            func pose(_ t:Double)->[Ink:[Joint]] {
+                var parts=[Ink:[Joint]]()
+                b.age=t
+                game.draw={ink,_,r,_,_,_,_ in parts[ink,default:[]].append(Joint(r.midX,r.midY))}
+                game.creature(f,500,200,100);game.draw=nil
+                return parts
+            }
+            b.p.reduced=false
+            let first=pose(0)
+            var headMoves=false,chestMoves=false
+            for t in [0.4,0.8,1.2,1.6,2.0] {
+                let current=pose(t)
+                headMoves = headMoves || current[head] != first[head]
+                chestMoves = chestMoves || current[body] != first[body]
+                if Foe.strides[id] != nil {
+                    let feet=Ink.art("foe\(id)_3")
+                    precondition(first[feet] != nil && current[feet]==first[feet])
+                }
+            }
+            precondition(headMoves && chestMoves && first==pose(0))
+            precondition(f.x==200 && f.hp==f.full)
+            b.p.reduced=true
+            let still=pose(0.53)
+            b.p.reduced=false;f.idleWeight=0
+            precondition(still==pose(0.53))
+            f.stun=1;f.idleWeight=1
+            for _ in 0..<16 {b.think(f,dt)}
+            precondition(f.idleWeight==0)
+            f.stun=0;f.timer=10
+            for _ in 0..<35 {b.think(f,dt)}
+            precondition(f.idleWeight==1)
+        }
+        print("PASS idle head and chest motion, planted feet, reduced effects and transitions for all 29 creatures")
+    }
     static func main() {
         preferences()
         setbuf(stdout,nil)
@@ -249,6 +291,7 @@ import ImageIO
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),Saves(d))
         let b=Battle(character(0),seed:2025)
         game.b=b
+        idle(game)
         snapshot(game,"BossMotion",1040) { ctx in
             let titles=["ตั้งท่า","เตรียมโจมตี","โจมตี","บินหนี"]
             for i in 0...3 {

@@ -63,6 +63,26 @@ import Network
     static func arena() {
         let archer=DuelHero(hero(2)),warrior=DuelHero(hero(0))
         precondition(DuelMatch.width==3240 && DuelMatch.viewWidth==1080)
+        let end=DuelMatch.width-DuelMatch.viewWidth
+        for x in stride(from:0.0,through:DuelMatch.width,by:1) {
+            let left=DuelMatch.viewLeft(at:x)
+            precondition((0...end).contains(left) && (left...left+DuelMatch.viewWidth).contains(x))
+            if x<=350 {precondition(left==0)}
+            if x>=DuelMatch.width-350 {precondition(left==end)}
+        }
+        for fps in [30,60,120] {
+            let walk=DuelMatch(warrior,warrior)
+            walk.frame.time=6
+            walk.input(0,.controls(-1,false));walk.input(1,.controls(1,false))
+            for _ in 0..<(fps*7) {
+                walk.tick(1/Double(fps))
+                for s in walk.frame.players {
+                    precondition((0...end).contains(s.viewLeft) && DuelMatch.inView(s.x,left:s.viewLeft))
+                    if s.x<180 {precondition(s.viewLeft<0.5)}
+                    if s.x>DuelMatch.width-180 {precondition(s.viewLeft>end-0.5)}
+                }
+            }
+        }
         let m=DuelMatch(archer,archer)
         m.tick(5)
         precondition(m.frame.time==0 && m.fighting && m.frame.protected)
@@ -134,6 +154,86 @@ import Network
         precondition(!invalid.valid)
         print("PASS 3-screen arena, both blink and resist damage and root for 5s, crossing and walls, cast bounds")
     }
+    static func platforms() {
+        let warrior=DuelHero(hero(0))
+        let tier=DuelMatch.tier
+        precondition(DuelMatch.ledges.count==13)
+        for ledge in DuelMatch.ledges {
+            let m=DuelMatch(warrior,warrior)
+            m.frame.time=0
+            let base=DuelMatch.ledges.filter{$0.y<ledge.y && abs($0.x-ledge.x)<($0.w+ledge.w)/2}
+                .max{$0.y<$1.y}
+            let x=base.map{($0.x+ledge.x)/2} ?? ledge.x
+            let y=base?.y ?? 0
+            precondition(ledge.y-y==tier)
+            m.frame.players[0].x=x;m.frame.players[0].y=y
+            m.input(0,.jump)
+            for _ in 0..<120 {m.tick(dt);precondition(m.frame.valid)}
+            precondition(m.frame.players[0].y==ledge.y && m.frame.players[0].canDescend)
+            m.input(0,.controls(1,false));m.input(0,.down)
+            for _ in 0..<130 {
+                m.tick(dt)
+                precondition(m.frame.players[0].x==x)
+                if m.frame.players[0].motion.grounded {break}
+            }
+            precondition(m.frame.players[0].y==y && m.frame.players[0].motion.grounded)
+        }
+        for side in 0...1 {
+            let m=DuelMatch(warrior,warrior)
+            m.tick(5)
+            m.input(side,.jump)
+            for _ in 0..<48 {m.tick(dt)}
+            m.input(side,.jump)
+            for _ in 0..<20 {m.tick(dt)}
+            let velocity=m.frame.players[side].vy
+            precondition(m.frame.players[side].y>210 && velocity>0 && m.frame.players[side].motion.jumps==0)
+            m.input(side,.jump);m.tick(dt)
+            precondition(m.frame.players[side].vy<velocity)
+            for _ in 0..<110 {m.tick(dt);precondition(m.frame.valid)}
+            precondition(m.frame.players[side].y==2*tier && m.frame.players[side].canDescend)
+            m.input(side,.down)
+            for _ in 0..<80 {m.tick(dt)}
+            precondition(m.frame.players[side].y==tier && m.frame.players[side].canDescend)
+            m.input(side,.jump);m.tick(dt)
+            precondition(m.frame.players[side].vy>800)
+        }
+        // Walking and teleporting beyond a ledge both resume gravity. A
+        // melee swing at ground level must not hit the fighter above it.
+        var traveler=warrior
+        traveler.ranks[Skill.teleport]=1;traveler.slots[4]=Skill.teleport
+        for teleport in [false,true] {
+            let m=DuelMatch(traveler,warrior)
+            m.frame.time=6
+            m.frame.players[0].x=1460;m.frame.players[0].y=tier
+            m.frame.players[1].x=1550
+            m.input(1,.cast(0))
+            for _ in 0..<40 {m.tick(dt)}
+            precondition(m.frame.players[0].hp==traveler.maxHP)
+            if teleport {m.input(0,.cast(Skill.teleport))}
+            else {m.input(0,.controls(1,false))}
+            for _ in 0..<42 {m.tick(dt)}
+            precondition(!m.frame.players[0].motion.grounded && m.frame.players[0].y<tier)
+            for _ in 0..<80 {m.tick(dt)}
+            precondition(m.frame.players[0].motion.grounded && m.frame.players[0].y==0)
+        }
+        for level in DuelDifficulty.allCases {
+            let m=DuelMatch(warrior,warrior,bot:level)
+            m.frame.time=0
+            m.frame.players[0].x=810;m.frame.players[0].y=tier*3
+            for _ in 0..<120*14 {
+                m.tick(dt)
+                if m.frame.players[1].motion.grounded && m.frame.players[1].y==tier*3 {break}
+            }
+            precondition(m.frame.players[1].motion.grounded && m.frame.players[1].y==tier*3,"bot ascent \(level)")
+            m.frame.players[0].y=0
+            for _ in 0..<120*7 {
+                m.tick(dt)
+                if m.frame.players[1].y==0 {break}
+            }
+            precondition(m.frame.players[1].y==0,"bot descent \(level)")
+        }
+        print("PASS all 13 ledges, vertical drops, double jumps, attempted third jump and all bot tiers climbing and dropping")
+    }
     static func wire() throws {
         var p=hero(2)
         p.appearance.photo=UUID()
@@ -183,10 +283,19 @@ import Network
         guest.control(.controls(-1,true))
         precondition(toHost.isEmpty)
         for step in 0..<120*110 {
-            if step==610 {guest.control(.controls(-1,true))}
-            if step==780 {guest.control(.controls(0,true))}
+            if step==610 || step==658 {guest.control(.jump)}
+            if step==820 {
+                precondition(guest.match!.frame.players[1].y==2*DuelMatch.tier)
+                guest.control(.down)
+            }
+            if step==885 {
+                precondition(guest.match!.frame.players[1].y==DuelMatch.tier)
+                guest.control(.down)
+            }
+            if step==950 {guest.control(.controls(-1,true))}
+            if step==1120 {guest.control(.controls(0,true))}
             host.tick(dt);guest.tick(dt);try flush()
-            if step==900 {
+            if step==1150 {
                 precondition(host.match!.frame.protected && guest.match!.frame.protected)
                 precondition(guest.match!.frame.players[1].x<guest.match!.frame.players[0].x)
                 precondition(guest.match!.frame.players[0].hp==host.local.maxHP)
@@ -249,7 +358,76 @@ import Network
         waitFor{guest.page == .lost}
         print("PASS physical TCP loopback, two endpoints and disconnect")
     }
-    static func ui() {
+    static func presentation(_ game:Game) throws {
+        let previous=game.duel,profile=game.b.p
+        defer {game.duel=previous;game.b.p=profile;game.draw=nil}
+        var lumi=hero(1);lumi.nickname="Lumi"
+        lumi.looks=Wardrobe(owned:[0,1,2],wearing:[0,1,2])
+        let room=DuelRoom(lumi)
+        game.b.p=lumi
+        game.duel=room;room.page = .playing
+        for (job,id) in [(0,0),(3,0),(1,0),(2,0),(0,2)] {
+            var rival=hero(job);rival.nickname="Cleo"
+            let m=DuelMatch(DuelHero(lumi),DuelHero(rival))
+            room.models=[lumi,rival];room.match=m
+            m.frame.time=6;m.frame.players[0].x=230;m.frame.players[1].x=340
+            for side in 0...1 {m.frame.players[side].scroll=nil}
+            m.input(1,.cast(id))
+            for _ in 0..<90 {
+                m.tick(dt)
+                if m.frame.effects.contains(where:{$0.id<0}) {break}
+            }
+            var stream=DuelStream()
+            guard case .state(let frame)=try stream.read(DuelStream.encode(.state(m.frame))).first,
+                  let hit=frame.effects.last,hit.id<0,hit.amount>0 else {fatalError("No damage")}
+            precondition(frame.valid && frame.players[1].swing>0 && frame.players[0].flinch>0)
+            m.frame=frame
+            var flashes=false,blade=false,glow=false,number=false,projectile=false
+            game.draw={ink,_,r,_,_,_,_ in
+                switch ink {
+                case .flare("star",_) where r.width==132:flashes=true
+                case .flare("blade",_):blade=true
+                case .flare("haze",0xff7772) where r.width==163:glow=true
+                case .flare("star",_) where r.width==89,.flare("ray",_) where r.width==130:projectile=true
+                case .label(let text,_,_,_) where text==String(hit.amount)+(hit.critical ? "!":""):number=true
+                default:break
+                }
+            }
+            game.render();game.draw=nil
+            precondition(number && flashes==(id>0) && blade==(id>0) && glow==(id>0))
+            precondition(projectile==(job==1 || job==2))
+            if job==0 && id==0 {snapshot(game,"DuelBasic")}
+        }
+        let match=DuelMatch(DuelHero(lumi),DuelHero(room.models[1]))
+        match.frame.time=6;room.match=match
+        for side in 0...1 {match.frame.players[side].scroll=nil}
+        for side in 0...1 {
+            room.side=side
+            game.b.p=room.models[side]
+            var lastSky:CGRect?
+            for distance in [320.0,190,56] {
+                let x=side==0 ? distance:DuelMatch.width-distance
+                match.frame.players[side].x=x
+                match.frame.players[1-side].x=x+(side==0 ? 288:-288)
+                var skies=[CGRect](),localX=0.0
+                game.draw={ink,_,r,_,_,_,_ in
+                    if ink == .art("colosseum") {skies.append(r)}
+                    if ink == .flare("ring",side==0 ? 0xff7772:0x66e5ff) && r.width==148 {localX=r.midX}
+                    precondition(!(r.width==3 && r.height==600))
+                    precondition(ink != .panel(4,4,0,0x140f2d,0x140f2d,-1))
+                }
+                game.render();game.draw=nil
+                precondition(skies.count==1 && skies[0].minX<=0 && skies[0].maxX>=game.w)
+                if let lastSky {precondition(skies[0]==lastSky)}
+                lastSky=skies[0]
+                let margin=distance*game.w/DuelMatch.viewWidth
+                precondition(abs(localX-(side==0 ? margin:game.w-margin))<0.001)
+                if distance==56 {snapshot(game,side==0 ? "DuelLeft":"DuelRight")}
+            }
+        }
+        print("PASS bounded views, continuous backdrop on both sides, basic attacks, projectiles and skill flashes")
+    }
+    static func ui() throws {
         let key="DuelTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
@@ -257,7 +435,9 @@ import Network
         p.looks=Wardrobe(owned:[0,1,2],wearing:[0,1,2])
         saves.write(p)
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        snapshot(game,"AstraWorld")
         game.play(0)
+        try presentation(game)
         let field=game.b
         field.hp-=12
         let hp=field.hp,age=field.age,coins=field.p.coins
@@ -296,6 +476,15 @@ import Network
         for _ in 0..<60 {game.simulate(dt)}
         snapshot(game,"DuelPlay")
         precondition(bounds()==normal && !game.buttons.contains{$0.action == .drink(0) || $0.action == .drink(1)})
+        tap(.jump);for _ in 0..<48 {game.simulate(dt)}
+        tap(.jump);for _ in 0..<120 {game.simulate(dt)}
+        precondition(m.frame.players[0].y==2*DuelMatch.tier)
+        snapshot(game,"DuelHigh")
+        precondition(bounds()==normal)
+        for expected in [DuelMatch.tier,0] {
+            tap(.down);for _ in 0..<58 {game.simulate(dt)}
+            precondition(m.frame.players[0].motion.grounded && m.frame.players[0].y==expected)
+        }
         press(.hit)
         precondition(m.frame.players[0].swings==1)
         for _ in 0..<66 {game.simulate(dt)}
@@ -313,6 +502,7 @@ import Network
         snapshot(game,"DuelNarrow")
         precondition(bounds()==narrow)
         m.frame.players[0].x=56;m.frame.players[1].x=DuelMatch.width-56
+        m.frame.players[0].scroll=nil
         m.frame.time=6;m.frame.effects.removeAll()
         snapshot(game,"DuelEdge")
         precondition(bounds()==narrow)
@@ -327,7 +517,7 @@ import Network
     static func main() throws {
         setbuf(stdout,nil)
         if CommandLine.arguments.contains("--network") {try network();return}
-        rules();arena();try wire();ui()
+        rules();arena();platforms();try wire();try ui()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

@@ -30,6 +30,7 @@ struct Button {
     let bounds:CGRect
 }
 final class Game {
+    static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var duel:DuelRoom?
     let saves:Saves
     var entry:NameEntry?

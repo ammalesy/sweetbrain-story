@@ -1,7 +1,7 @@
 import Foundation
 
 enum Experience {
-    // Current Base level -> EXP to advance. Sweet Brain Story stops at 100.
+    // Current Base level -> EXP to advance. The level cap is 100.
     // https://bbb.hidden-street.net/experience-table
     static let base=[
         0,15,34,57,92,135,372,560,840,1242,

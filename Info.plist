@@ -3,16 +3,16 @@
 <plist version="1.0">
 <dict>
 <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
-<key>CFBundleDisplayName</key><string>Sweet Brain Story</string>
+<key>CFBundleDisplayName</key><string>Astra World</string>
 <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+<key>CFBundleName</key><string>Astra World</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleDevelopmentRegion</key><string>th</string>
 <key>NSHealthShareUsageDescription</key><string>อ่านเฉพาะจำนวนก้าวจากแอปสุขภาพ เพื่อสะสมก้าวแลกรางวัลในกิจกรรมออกกำลังกาย ข้อมูลเก็บในเครื่องนี้เท่านั้น</string>
 <key>NSLocalNetworkUsageDescription</key><string>ค้นหาและเชื่อมต่อกับ iPhone ใกล้เคียงเพื่อดวล PvP แบบ 1 ต่อ 1</string>
-<key>NSBonjourServices</key><array><string>_sbs-duel2._tcp</string></array>
+<key>NSBonjourServices</key><array><string>_sbs-duel3._tcp</string></array>
 <key>NSCameraUsageDescription</key><string>ถ่ายภาพเพื่อครอปใบหน้าสำหรับตัวละคร เก็บเฉพาะส่วนที่เลือกบนเครื่องของคุณ</string>
 <key>UILaunchScreen</key><dict/>
 <key>UIStatusBarHidden</key><true/>

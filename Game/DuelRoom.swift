@@ -104,6 +104,11 @@ final class DuelRoom {
         guard side==1,let old=previous?.players[i],abs(s.x-old.x)<100 else {return point}
         return Joint(old.x,old.y).toward(point,min(1,interpolation/interval))
     }
+    var viewLeft:Double {
+        guard let s=match?.frame.players[side] else {return 0}
+        guard side==1,let old=previous?.players[side],abs(s.x-old.x)<100 else {return s.viewLeft}
+        return old.viewLeft+(s.viewLeft-old.viewLeft)*min(1,interpolation/interval)
+    }
     func tick(_ dt:Double) {
         clock+=dt;interpolation+=dt
         if linked || page == .connecting {
@@ -175,6 +180,7 @@ extension Game {
         switch action {
         case .walk:duelControls()
         case .jump:duel.control(.jump)
+        case .down:duel.control(.down)
         case .evade:duel.control(.dash)
         default:break
         }

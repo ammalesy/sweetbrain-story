@@ -87,7 +87,7 @@ extension Battle {
 
 extension Game {
     func tr(_ key:String,_ values:CVarArg...)->String {
-        let s=NSLocalizedString(key,bundle:words,comment:"Sweet Brain Story")
+        let s=NSLocalizedString(key,bundle:words,comment:"Game interface")
         return values.isEmpty ? s:String(format:s,arguments:values)
     }
     func traveler(_ scroll:Double,_ base:Double) {
@@ -143,7 +143,7 @@ extension Game {
 
     func settings() {
         frame(tr("settings"),"")
-        label("Sweet Brain Story   /   "+b.stage.area,mid-60,519,18,pale,false,343)
+        label(Self.gameTitle+"   /   "+b.stage.area,mid-60,519,18,pale,false,343)
         pill(.tutorial(.open),tr("guide.library"),mid+255,519,231,false,true,47)
         box(mid,426,842,70,17,0x283b61,0x111930,0x5e7ba7)
         menuArt(0,mid-364,426,48)
