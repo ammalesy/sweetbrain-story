@@ -2,7 +2,44 @@ import AVFoundation
 import Foundation
 
 @main struct AudioTests {
+    static func contactMix(_ art:URL) throws {
+        let hit=try CombatSound.impact.load(from:art)
+        let rate=hit.format.sampleRate
+        let window=Int(rate*0.06)
+        let contact=hit.floatChannelData![0]
+        let energy=(0..<window).reduce(0.0){$0+Double(contact[$1])*Double(contact[$1])}
+        let weapons:[(CombatSound,Int)]=[(.slash,0),(.thrust,0),(.staff,1),(.bow,2),(.daggers,3)]
+        for (name,job) in weapons {
+            let sound=try name.load(from:art)
+            let swing=min(0.40,Job.all[job].delay-0.01)
+            let flight=job==1 || job==2 ? 0.115:0
+            let start=Int((swing*AttackStyle.contact+flight)*rate)
+            let blade=sound.floatChannelData![0]
+            var weaponEnergy=0.0
+            for i in 0..<Int(hit.frameLength) {
+                let v=start+i<Int(sound.frameLength) ? blade[start+i]:0
+                if i<window {weaponEnergy+=Double(v)*Double(v)}
+                precondition(abs(v+contact[i])<0.85)
+            }
+            // At least 6 dB above the coincident swing during the first 60 ms.
+            precondition(energy>=4*weaponEnergy,"Impact masked by \(name)")
+        }
+        var voices=EffectVoices()
+        let first=voices.next(for:.combat(.impact))
+        let second=voices.next(for:.combat(.impact))
+        precondition(first != second)
+        let rewards=voices.next(for:.loot)
+        for _ in 0..<60 {
+            precondition(voices.next(for:.loot)==rewards)
+            for voice in [rewards,voices.next(for:.up),voices.next(for:.combat(.slash))] {
+                precondition((0..<EffectVoices.count).contains(voice) && voice != first && voice != second)
+            }
+        }
+        print("PASS impact level and headroom across five attacks, isolated from simultaneous loot")
+    }
+
     static func combat(_ art:URL) throws {
+        try contactMix(art)
         let files=try FileManager.default.contentsOfDirectory(atPath:art.appendingPathComponent("SFX").path)
         precondition(Set(files.filter{$0.hasSuffix(".wav")})==Set(CombatSound.allCases.map{$0.filename}))
         for sound in CombatSound.allCases {

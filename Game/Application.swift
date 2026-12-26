@@ -209,7 +209,7 @@ final class Sounds {
     private var menuVolume=ChannelVolume(percent:UserDefaults.standard.object(forKey:Sounds.menuKey) as? Int ?? SoundChannel.music.initial)
     let format=AVAudioFormat(standardFormatWithSampleRate:44100,channels:1)!
     var nodes=[AVAudioPlayerNode](),clips=[Cue:AVAudioPCMBuffer]()
-    var next=0
+    private var voices=EffectVoices()
     init(){
         try? AVAudioSession.sharedInstance().setCategory(.ambient,mode:.default,options:[.mixWithOthers])
         observation=NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,
@@ -219,7 +219,7 @@ final class Sounds {
             if self.interrupted {self.music.pause()}
             else if self.active {self.music.resume()}
         }
-        for _ in 0..<8 {
+        for _ in 0..<EffectVoices.count {
             let node=AVAudioPlayerNode()
             engine.attach(node)
             engine.connect(node,to:engine.mainMixerNode,format:format)
@@ -283,7 +283,7 @@ final class Sounds {
         guard active,!interrupted,gain>0,let clip=clips[cue] else {return}
         effects(gain)
         if !engine.isRunning {do{try engine.start()}catch{return}}
-        let node=nodes[next];next=(next+1)%nodes.count
+        let node=nodes[voices.next(for:cue)]
         node.scheduleBuffer(clip,at:nil,options:.interrupts,completionHandler:nil)
         if !node.isPlaying {node.play()}
         if cue == .ultimate || cue == .hurt {

@@ -19,13 +19,35 @@ extension CombatSound {
         // Leave headroom when weapon, contact and loot play together.
         let gain:Float
         switch self {
-        case .impact:gain=0.29
+        case .impact:gain=0.53
         case .bow,.staff:gain=0.50
         case .daggers:gain=0.34
         default:gain=0.43
         }
         for i in 0..<Int(clip.frameLength) {samples[i]*=gain}
         return clip
+    }
+}
+
+// Keep the contact transient audible even if a whole group drops loot in one frame.
+struct EffectVoices {
+    private var effect=0,impact=0
+    private static let generalCount=8
+    static let count=generalCount+3
+
+    mutating func next(for cue:Cue)->Int {
+        switch cue {
+        case .combat(.impact):
+            // Alternate so the previous hit can decay during rapid attacks.
+            defer {impact=1-impact}
+            return Self.generalCount+impact
+        case .loot:
+            // Simultaneous rewards share one chime instead of stacking identical waveforms.
+            return Self.generalCount+2
+        default:
+            defer {effect=(effect+1)%Self.generalCount}
+            return effect
+        }
     }
 }
 
