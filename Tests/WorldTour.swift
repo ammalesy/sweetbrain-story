@@ -16,7 +16,7 @@ import ImageIO
                 let st=b.stage
                 precondition(st.id==n && st.theme==t && st.variant==n-starts[t])
                 precondition(names.insert(st.name).inserted)
-                let boss=[10:25,20:26,30:27,40:28][n]
+                let boss=[10:25,20:26,30:27,40:28,50:29][n]
                 precondition(st.boss==boss && st.pair.count==2 && st.pair[0] != st.pair[1])
                 let normal=b.enemies.filter{!$0.boss}
                 precondition(b.enemies.count==40 && normal.count==st.count && Set(normal.map{$0.species})==Set(st.pair))
@@ -39,7 +39,7 @@ import ImageIO
                 }
             }
         }
-        precondition(inhabitants==Set(0...28) && Set(Species.all.map{$0.name}).count==29)
+        precondition(inhabitants==Set(0...29) && Set(Species.all.map{$0.name}).count==30)
         for i in inhabitants {
             let image=game.paint.fetch(.art("portrait\(i)"))
             precondition(image.width==image.height && image.width>=400)
@@ -54,7 +54,7 @@ import ImageIO
         game.draw=nil
         game.w=1300
         b.p.reduced=false
-        print("50 mapped stages at 3 widths, 15 scenery sets, 40 spawns per stage, 25 species, 4 bosses and 29 portraits passed.")
+        print("50 mapped stages at 3 widths, 15 scenery sets, 40 spawns per stage, 25 species, 5 bosses and 30 portraits passed.")
         print("Lightning on stages 44–46 only, reduced motion and scenery eviction passed.")
     }
 
@@ -89,11 +89,11 @@ import ImageIO
                     text(stage.area,x+534,y+239,24,white,1)
                 }
             } else {
-                for i in 0...28 {
+                for i in 0...29 {
                     let boss=i>=25
-                    let x=boss ? 39+Double(i-25)*412:36+Double(i%5)*328
+                    let x=boss ? 39+Double(i-25)*328:36+Double(i%5)*328
                     let y=boss ? 1865.0:117+Double(i/5)*346
-                    let size=boss ? 386.0:304.0
+                    let size=304.0
                     let species=Species.all[i]
                     tile("portrait\(i)",x,y,size,size,boss ? gold:species.color,boss ? 6:2)
                     text(boss ? "MAP \((i-24)*10)   /   \(species.name)":species.name,x+size/2,y+size+20,24,boss ? gold:white)

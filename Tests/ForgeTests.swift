@@ -5,7 +5,7 @@ import ImageIO
 
 @main struct ForgeTests {
     static func royalBonus() {
-        for boss in [nil,25,26,27,28] {
+        for boss in [nil,25,26,27,28,29] {
             for slot in Gear.slots.indices {
                 for star in [false,true] {
                     let items=(0...8).map { roll in
@@ -126,9 +126,9 @@ import ImageIO
         let battle=Battle(old,seed:99)
         precondition(battle.odds(.stoneOne)==100 && battle.odds(.bossOption)==500)
         battle.p.debugRates=Array(repeating:0,count:13)+[10000,10000,10000,10000]
-        for i in 0..<29 {battle.reward(Foe(i,i>=25 ? (i-24)*20:1,500,0,0))}
-        precondition(battle.p.stones.stones==65 && battle.p.stones.counts.reduce(0,+)==29)
-        print("25 monsters and 4 bosses, independent ore and option rewards, both conditional tables and legacy saves passed")
+        for i in 0..<30 {battle.reward(Foe(i,i>=25 ? (i-24)*20:1,500,0,0))}
+        precondition(battle.p.stones.stones==75 && battle.p.stones.counts.reduce(0,+)==30)
+        print("25 monsters and 5 bosses, independent ore and option rewards, both conditional tables and legacy saves passed")
         for job in 0..<4 {
             for high in [true,false] {
                 var p=Profile(job:job)

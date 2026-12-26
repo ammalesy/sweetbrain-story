@@ -10,7 +10,7 @@ import ImageIO
         return p
     }
     static func clocks() {
-        for i in 0...3 {
+        for i in Species.cycles.indices {
             let b=Battle(character(0,(i+1)*10),seed:9981)
             let f=b.enemies.first{$0.boss}!
             b.enemies=[f];b.x=f.x-110
@@ -39,7 +39,7 @@ import ImageIO
                 b.think(f,dt)
                 if t==65 {precondition(f.y>215)}
                 if t==118 {precondition(f.hp==f.full*0.1)}
-                if t==119 {precondition(f.hp==f.full*0.1+[280.0,1600,4800,21600][i])}
+                if t==119 {precondition(f.hp==f.full*0.1+f.full*0.02)}
                 if t==240 {
                     precondition(f.hp==f.full*14/100 && f.recovering)
                     let hit=Strike(id:6,x:f.x,y:f.mid,direction:1,delay:0,factor:1,phase:0,targets:[f])
@@ -54,7 +54,7 @@ import ImageIO
             precondition(f.flight != nil && f.recovering && f.fleeWait==30 && abs(f.flight!.destination-landing)>1100)
             print(f.info.name,normal,rage,"frames, map relocation",Int(first),Int(landing),Int(f.flight!.destination),"exact 30 s repeat")
             // Auto must keep the boss as its target across the initial escape.
-            var fighter=character(i,(i+1)*10)
+            var fighter=character(i%4,(i+1)*10)
             fighter.worn=(0...5).map{Gear(slot:$0,level:100,rarity:0,star:true)}
             for id in 0..<12 {
                 for _ in 0..<10 {fighter.mastery.learn(id,base:100)}
@@ -250,7 +250,7 @@ import ImageIO
         defer {b.age=age;b.p.reduced=reduced;game.draw=nil}
         for id in Species.all.indices {
             let f=Foe(id,80,200,0,0)
-            let head:Ink=f.boss ? .bossFace(id,.head):.art("foe\(id)_0")
+            let head:Ink=f.boss && id != Species.axiom ? .bossFace(id,.head):.art("foe\(id)_0")
             let body=Ink.art("foe\(id)_1")
             func pose(_ t:Double)->[Ink:[Joint]] {
                 var parts=[Ink:[Joint]]()
@@ -284,7 +284,7 @@ import ImageIO
             for _ in 0..<35 {b.think(f,dt)}
             precondition(f.idleWeight==1)
         }
-        print("PASS idle head and chest motion, planted feet, reduced effects and transitions for all 29 creatures")
+        print("PASS idle head and chest motion, planted feet, reduced effects and transitions for all 30 creatures")
     }
     static func main() {
         preferences()
@@ -295,12 +295,12 @@ import ImageIO
         let b=Battle(character(0),seed:2025)
         game.b=b
         idle(game)
-        snapshot(game,"BossMotion",1040) { ctx in
+        snapshot(game,"BossMotion",1285) { ctx in
             let titles=["ตั้งท่า","เตรียมโจมตี","โจมตี","บินหนี"]
-            for i in 0...3 {
+            for i in Species.cycles.indices {
                 let f=Foe(i+25,20+i*20,0,0,0)
                 ctx.saveGState()
-                ctx.translateBy(x:0,y:Double(3-i)*245)
+                ctx.translateBy(x:0,y:Double(4-i)*245)
                 game.fill(game.mid,i==0 ? 152:122.5,game.w,i==0 ? 305:245,0x10132a)
                 let col=f.info.color
                 game.label(f.info.name,123,128,21,col,false,205)
@@ -314,7 +314,7 @@ import ImageIO
                     f.charge=1.30;f.cast=n==1 ? 0.11:0;f.strike=n==2 ? 0.19:0
                     f.flight=n==3 ? BossFlight(origin:.zero,destination:500,elapsed:0.45):nil
                     b.age=Double(n)*0.32
-                    let h=[162.0,128,168,136][i]
+                    let h=[162.0,128,168,136,172][i]
                     game.creature(f,x+(i==3 ? 1:4),n==3 ? 48:39,h)
                 }
                 ctx.restoreGState()
@@ -327,6 +327,11 @@ import ImageIO
         snapshot(game,"Flight")
         for _ in 0..<240 {b.think(f,dt)}
         snapshot(game,"BossRecovery")
+        b.load(50)
+        let finalBoss=b.enemies.first{$0.boss}!
+        b.cam=FieldCamera.left(at:finalBoss.x-200,viewWidth:game.w,worldWidth:b.worldWidth)
+        b.x=finalBoss.x-390;finalBoss.revealed=true;b.camY=0
+        snapshot(game,"AxiomField")
         screenEdges()
         recovery()
         automation()

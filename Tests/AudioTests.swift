@@ -203,8 +203,8 @@ import Foundation
             b.audio={_ in preconditionFailure("Ordinary enemy played a boss cue")}
             b.think(normal,0.02)
         }
-        precondition(observed.count==16)
-        print("PASS four boss rotations, one cue per release including fan, ring, quake and landing")
+        precondition(observed.count==20)
+        print("PASS five boss rotations, one cue per release including fan, ring, quake and landing")
         return observed
     }
 
@@ -213,7 +213,7 @@ import Foundation
         precondition(CombatSound.impact.filename=="critical.wav")
         precondition(CombatSound.miss.filename=="miss_slash.wav")
         let sounds=CombatSound.allCases
-        precondition(sounds.count==48 && Set(sounds.map{$0.filename}).count==48)
+        precondition(sounds.count==52 && Set(sounds.map{$0.filename}).count==52)
         var waveforms=Set<Data>()
         for sound in sounds {
             let pcm=try sound.load(from:art)
@@ -259,7 +259,7 @@ import Foundation
         }
         precondition(observed.count==30)
         precondition(observed.union(bossCasts())==Set(sounds).subtracting([.miss,.impact]))
-        print("PASS 48 distinct WAVs, four classes, empty/evaded/connected attacks, flight, 30 skills, mute and priority")
+        print("PASS 52 distinct WAVs, four classes, empty/evaded/connected attacks, flight, 30 skills, mute and priority")
     }
     static func main() throws {
         let art=URL(fileURLWithPath:"Art",isDirectory:true)
@@ -296,11 +296,9 @@ import Foundation
                 game.b.screen = .pause
                 precondition(game.musicTrack==expected)
             }
-            if zone<4 {
-                let boss=first+9
-                game.b.load(boss,secret:SecretVisit(map:boss,regularKills:0,bossSlain:false))
-                precondition(game.b.inSecret && game.musicTrack==tracks.last)
-            }
+            let boss=first+9
+            game.b.load(boss,secret:SecretVisit(map:boss,regularKills:0,bossSlain:false))
+            precondition(game.b.inSecret && game.musicTrack==tracks.last)
         }
         let files=try FileManager.default.contentsOfDirectory(atPath:art.appendingPathComponent("BGM").path)
         precondition(Set(files.filter{$0.hasSuffix(".mp3")})==Set(districts.joined().map{$0+".mp3"}))
@@ -311,7 +309,7 @@ import Foundation
             let player=try MapMusic.prepare(url)
             precondition(player.duration>30 && player.numberOfLoops == -1 && player.volume==0)
         }
-        print("Opened all 15 MP3s in AVAudioPlayer with infinite looping. Verified 50 fields, 5 camps and 4 hidden floors.")
+        print("Opened all 15 MP3s in AVAudioPlayer with infinite looping. Verified 50 fields, 5 camps and 5 hidden floors.")
         let original=Profile(job:0)
         precondition(original.levels.music.value==65 && original.levels.effects.value==100)
         var legacy=original

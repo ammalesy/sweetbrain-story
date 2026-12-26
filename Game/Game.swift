@@ -142,7 +142,14 @@ final class Game {
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
         if showingDiamondResult {b.clock+=dt;return}
-        if let duel {duel.tick(dt)} else {b.tick(dt)}
+        if let duel {duel.tick(dt)} else {
+            b.tick(dt)
+            // An attack held while approaching a resident must not turn into
+            // a conversation or fire on release after the button changes.
+            if b.camp != nil,!skillPress.isEmpty,b.camp?.nearby(b.x,b.y) != nil {
+                for (finger,press) in skillPress where press.action == .hit {cancelTouch(finger)}
+            }
+        }
         if let bench=workshop,let sound=bench.pendingSound,b.clock-bench.started>=Workshop.chargeTime {
             workshop?.pendingSound=nil
             b.play(.event(sound))
@@ -318,7 +325,9 @@ final class Game {
         case .toggleHunt:
             b.toggleHunt();persist=false
         case .joystick:return // Continuous input is handled by moveStick.
-        case .hit:b.use(-1);return
+        case .hit:
+            guard b.camp?.nearby(b.x,b.y)==nil else {return}
+            b.use(-1);return
         case .jump:b.manualMovement();b.jump();return
         case .evade:b.manualMovement();b.evade();return
         case .drink(let row):b.drink(row);return

@@ -106,10 +106,6 @@ extension Game {
             }
             button(.guide(.entry(id)),x,y,265,70)
         }
-        if guide.page==5 {
-            symbol("crown.fill",x,158,31,gold)
-            label("BOSS    •    04",x,128,17,gold)
-        }
         orb(.guide(.page((guide.page+5)%6)),"chevron.left",x-105,78,46)
         orb(.guide(.page((guide.page+1)%6)),"chevron.right",x+105,78,46)
         let realm=guide.page==5 ? tr("hunt.boss"):guide.stage.area
@@ -249,7 +245,9 @@ extension Game {
             label(tr("drop.\(kind.rawValue)"),x-11,y,16,white,false,103)
             label(b.dropLabel(kind),x+66,y,17,color,false,59)
         }
-        if f.boss {
+        if f.species==Species.axiom {
+            label("AXIOM-Ω   •   Lv. 100     2 ATK +8%     4 HP +12%     6 CRIT +10%",c,59,17,gold,false,608)
+        } else if f.boss {
             fashionOdds(f,c)
         } else {
             label(f.info.name+"   •   "+tr("hunt.copy"),c,59,17,blue,false,601)

@@ -44,6 +44,7 @@ extension Game {
         }
         for i in b.buffs.indices where b.buffs[i]>0 {badge(i,b.buffs[i])}
         if b.shield>0 {badge(12,b.shield)}
+        guard b.camp==nil else {return} // Passive card effects pause in town.
         if p.bossRank(25)>0,let heal=p.book.healing {
             badge(25,heal.remaining>1e-9 ? heal.remaining:heal.wait)
         }

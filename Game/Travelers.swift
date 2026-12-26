@@ -119,8 +119,6 @@ extension Game {
             light("haze",0xffb036,x,y,size*1.09,0.4*a)
             symbol("trophy.fill",x,y-2,size*0.78,0x7c3022)
             symbol("trophy.fill",x,y+1,size*0.76,0xffcd51)
-            symbol("star.fill",x,y+size*0.167,size*0.23,0x954315)
-            light("star",0xfff7cd,x-size*0.24,y+size*0.33,size*0.51,a)
             return
         }
         if id==13 {

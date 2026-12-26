@@ -26,7 +26,7 @@ import Foundation
 
     static func encounters(_ g:Game,_ saves:Saves) {
         var time=1000.0
-        for map in [10,20,30,40] {
+        for map in [10,20,30,40,50] {
             var b=Battle(hero(map),seed:123,now:{time})
             g.b=b;b.save=saves.write
             let boss=b.enemies.first{$0.boss}!
@@ -55,14 +55,17 @@ import Foundation
 
             b.regularKills=13
             let hidden=b.secretEntrance!.foot
-            precondition(b.gates.count==2 && b.gates.allSatisfy{$0.passage==nil})
+            precondition(b.gates.count==(map==50 ? 1:2) && b.gates.allSatisfy{$0.passage==nil})
             b.x=hidden.x+100;precondition(b.nearGate==nil)
             b.x=hidden.x;b.y=55;b.grounded=false;precondition(b.nearGate==nil)
             b.y=0;b.grounded=true
             precondition(b.nearGate?.passage == .entrance)
             let ordinary=Gear(slot:0,level:map,rarity:0)
             b.p.piles=[GearPile(x:100,y:0,items:[ordinary])]
+            var sounds=[Cue]()
+            b.audio={sounds.append($0)}
             g.act(.warp)
+            precondition(sounds.filter{$0 == .event(.warp)}.count==1)
             precondition(b.inSecret && b.stage.id==map && b.stage.theme==Stage(map).theme)
             precondition(b.gates.count==1 && b.nearGate?.passage == .exit && b.secretEntrance==nil)
             precondition(b.ledges.isEmpty && b.enemies.count==40 && b.enemies.allSatisfy{!$0.boss && $0.base==0})
@@ -86,7 +89,7 @@ import Foundation
             precondition(b.p.piles[0].items[0].id==ordinary.id)
             let victim=b.enemies.first{$0.boss}!
             precondition(victim.hp==resumed.hp && victim.revealed && victim.x==resumed.x)
-            let finish=strike(victim,2000000)
+            let finish=strike(victim,Int(victim.full))
             b.resolve(finish);b.resolve(finish)
             precondition(b.bossDeadline==time+600 && b.killed==1 && b.waiting.isEmpty)
             precondition(markers(g).isEmpty && b.bossSlain)
@@ -107,7 +110,7 @@ import Foundation
             let offline=Battle(dead,now:{time+400})
             precondition(offline.enemies.filter{$0.boss}.count==1 && offline.bossDeadline==nil)
         }
-        print("PASS four bosses, hit vs MISS, markers, save/reload, 599.99/600 s, four hidden gates, flat respawns, return and separate gear piles")
+        print("PASS five bosses, hit vs MISS, markers, save/reload, 599.99/600 s, five hidden gates, flat respawns, return and separate gear piles")
     }
 
     static func targeting() {
@@ -140,16 +143,16 @@ import Foundation
 
     static func separateMaps() throws {
         var time=2000.0
-        let b=Battle(hero(40),now:{time})
-        for map in [10,20,30,40] {
+        let b=Battle(hero(50),now:{time})
+        for map in [10,20,30,40,50] {
             b.load(map)
             let f=b.enemies.first{$0.boss}!
-            b.resolve(strike(f,2000000))
+            b.resolve(strike(f,Int(f.full)))
             time+=90
         }
         let data=try JSONEncoder().encode(b.p)
         let restored=Battle(try JSONDecoder().decode(Profile.self,from:data),now:{time})
-        for map in [40,30,20,10] {
+        for map in [50,40,30,20,10] {
             restored.load(map)
             precondition(restored.bossDeadline==2600+Double(map/10-1)*90)
         }
@@ -177,7 +180,7 @@ import Foundation
     }
 
     static func previews(_ g:Game) {
-        for id in 0..<29 {
+        for id in 0..<30 {
             var text=[String]()
             g.draw={key,_,_,_,_,_,_ in
                 if case .label(let s,_,_,_)=key {text.append(s)}
@@ -192,7 +195,7 @@ import Foundation
             precondition(text.contains("ได้การ์ดใหม่"))
             g.draw=nil
         }
-        print("PASS all 29 clean previews, preserved drop notices")
+        print("PASS all 30 clean previews, preserved drop notices")
     }
 
     static func trustedTime() throws {
@@ -202,7 +205,7 @@ import Foundation
         server.accept(10_000,revision:1)
         let b=Battle(hero(10),server:server)
         let victim=b.enemies.first{$0.boss}!
-        b.resolve(strike(victim,2000000))
+        b.resolve(strike(victim,Int(victim.full)))
         guard case .defeated(_,let home,let id)=b.p.bossFields?[10],let id else {preconditionFailure()}
         // A forged client deadline and a local jump cannot skip server confirmation.
         b.p.bossFields?[10] = .defeated(until:1,previousHome:home,id:id)

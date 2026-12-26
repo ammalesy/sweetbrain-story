@@ -30,12 +30,16 @@ import ImageIO
         tap(.menu(.atlas));tap(.zone(1));game.render()
         precondition(!game.buttons.contains{$0.action == .travel})
         tap(.resume)
+        var warpCount=0
+        let prior=b.audio
+        b.audio={if $0 == .event(.warp) {warpCount+=1}}
+        defer {b.audio=prior}
         for last in [10,20,30,40] {
             b.p.highest=last;b.load(last)
             let locked=b.gates.first{$0.to==last+1}!
             b.x=locked.foot.x;b.y=locked.foot.y;game.render()
             precondition(!game.buttons.contains{$0.action == .warp})
-            b.warp();precondition(b.camp==nil && b.stage.id==last)
+            b.warp();precondition(b.camp==nil && b.stage.id==last && warpCount==0)
         }
         b.p.highest=50
         let entrances=[1,10,11,20,21,30,31,40,41]
@@ -48,7 +52,9 @@ import ImageIO
             let first=origin%10==0 ? origin+1:origin
             let gate=b.gates.first{$0.campMap==first}!
             b.x=gate.foot.x;b.y=gate.foot.y
+            let before=warpCount
             tap(.warp)
+            precondition(warpCount==before+1)
             precondition(b.camp?.zone==Stage(first).zone && b.enemies.isEmpty)
             precondition(b.nearGate?.to==origin && b.nearGate?.foot==Joint(b.x,b.y))
             precondition(b.gates.map(\.to)==(first==1 ? [1]:[first,first-1]))
@@ -243,7 +249,10 @@ import ImageIO
                         precondition(overlap.width<1 || overlap.height<1,"\(button.action) vs \(other.action)")
                     }
                 }
-                precondition(!game.buttons.contains{$0.action == .hit || $0.action == .toggleHunt})
+                precondition(game.buttons.contains{$0.action == .hit})
+                precondition(!game.buttons.contains{$0.action == .toggleHunt})
+                precondition(game.buttons.filter{$0.action == .menu(.skills)}.count>=4)
+                for row in 0...1 {precondition(game.buttons.contains{$0.action == .drink(row)})}
             }
         }
         game.act(.menu(.pause));game.act(.language(.th));game.act(.resume);game.w=1300
@@ -350,6 +359,65 @@ import ImageIO
         }
     }
 
+    static func checkControls(_ game:Game) {
+        let b=game.b
+        b.p.level=100;b.p.mastery.level=120
+        for id in [1,3,6,9] {b.p.mastery.learn(id,base:100)}
+        func bounds(_ action:Action)->CGRect {
+            guard let button=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}
+            return button.bounds
+        }
+        func press(_ action:Action) {
+            let r=bounds(action)
+            game.touch(7,CGPoint(x:r.midX,y:r.midY),true)
+        }
+        func tap(_ action:Action) {press(action);game.touch(7,nil)}
+        let fixed:[Action]=[.drink(0),.drink(1),.skill(0),.skill(1),.skill(2),.skill(3),.evade,.jump]
+        b.load(1);game.render()
+        let standard=fixed.map(bounds),primary=bounds(.hit)
+        for z in 0..<5 {
+            enter(b,z*10+1);game.render()
+            let city=b.camp!,entry=Joint(b.x,b.y)
+            precondition(fixed.map(bounds)==standard && bounds(.hit)==primary)
+            press(.hit)
+            precondition(b.swing>0 && b.held)
+            for (i,npc) in city.people.enumerated() {
+                b.x=npc.foot.x;b.y=npc.foot.y
+                game.simulate(1.0/120);game.render()
+                precondition(!b.held && city.speaking==nil && !game.buttons.contains{$0.action == .hit})
+                precondition(bounds(.speak(i))==primary && fixed.map(bounds)==standard)
+                game.touch(7,nil);tap(.speak(i))
+                precondition(city.speaking==i)
+                b.x=entry.x;b.y=entry.y
+                game.simulate(1.0/120);game.render()
+                precondition(city.speaking==nil && bounds(.hit)==primary && fixed.map(bounds)==standard)
+            }
+            for _ in 0..<120 {game.simulate(1.0/120)}
+            precondition(b.queue.isEmpty && b.enemies.isEmpty)
+        }
+        let city=b.camp!,npc=city.people[0]
+        b.x=npc.foot.x;b.y=npc.foot.y;game.render()
+        tap(.skill(0))
+        precondition(b.mp==b.p.maxMP-Double(b.p.skill(1).mp) && b.remaining(1)>0)
+        tap(.skill(1));precondition(b.buffs[3]>0)
+        b.hp=1;b.mp=0
+        let stock=b.p.supplies.counts
+        tap(.drink(0));tap(.drink(1))
+        precondition(b.hp>1 && b.mp>0 && b.p.supplies.counts[0]==stock[0]-1 && b.p.supplies.counts[3]==stock[3]-1)
+        for _ in 0..<120 {game.simulate(1.0/120)}
+        precondition(b.queue.isEmpty && b.enemies.isEmpty && city.speaking==nil)
+        for id in [MonsterCard.daruma,MonsterCard.takomaru] {
+            b.p.book.collect(id,MonsterCard(id:id).minimum);precondition(b.p.book.toggle(id))
+        }
+        b.p.bindSkill(Skill.seeker,to:1);b.p.bindSkill(Skill.teleport,to:2)
+        b.x=b.worldWidth-120;b.y=0;b.face=1;game.render()
+        tap(.skill(0));tap(.skill(1))
+        precondition(b.x==b.worldWidth-38 && b.cam==b.worldWidth-game.w)
+        b.timers(1)
+        for id in Skill.cardSkills {precondition(b.remaining(id)==b.p.skill(id).cooldown-1)}
+        print("Camp pad matches field, 35 NPC switches, held attack cancellation, potions, buffs and card skills passed")
+    }
+
     static func main() {
         let suite="SBS.Camp."+UUID().uuidString,root=URL(fileURLWithPath:"Art",isDirectory:true)
         let db=UserDefaults(suiteName:suite)!
@@ -397,5 +465,6 @@ import ImageIO
         b.x=b.gates[0].foot.x;b.y=0;game.act(.warp);game.render()
         precondition(!game.paint.cache.keys.contains{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false})
         print("All camps captured, old town art released on zone changes and field entry")
+        checkControls(game)
     }
 }

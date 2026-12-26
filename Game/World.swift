@@ -21,6 +21,9 @@ enum Pattern: Int, CaseIterable, Codable {
     var name:String { ["กระโดดทับ","ยิงพลัง","พุ่งชน","ทุบพื้น","ยิงกระจาย","ผนึกระเบิด","ฝนดาว","คลื่นพื้นดิน","วงแหวน","ศรต่อเนื่อง"][rawValue] }
 }
 struct Species {
+    // Stable IDs are shared by saves, the album, drops and the server.
+    static let axiom=29
+    static let bosses=25..<all.count
     let name: String
     let attack: String
     let style: Pattern
@@ -60,11 +63,13 @@ struct Species {
         Species("Phaya Sawet","Ivory Tremor",.quake,0x48f1bc,212,88),
         Species("Garuda X","Plasma Plumes",.fan,0x21e5ff,215,81,true),
         Species("Oni Kagan","Fuji Eruption",.wave,0xff582f,228,68),
-        Species("Rift Ryujin","Eclipse Storm",.rain,0xec50ff,238,93,true)
+        Species("Rift Ryujin","Eclipse Storm",.rain,0xec50ff,238,93,true),
+        Species("AXIOM-Ω","Judgement Protocol",.triple,0xff3548,246,96)
     ]
     static let cycles:[[Pattern]] = [
         [.quake,.rush,.fan,.leap], [.fan,.mine,.ring,.triple],
-        [.wave,.quake,.triple,.rush], [.rain,.fan,.wave,.mine]
+        [.wave,.quake,.triple,.rush], [.rain,.fan,.wave,.mine],
+        [.triple,.rush,.ring,.rain]
     ]
 }
 struct Ledge {
@@ -143,12 +148,13 @@ struct Stage {
     static let chapters=["ประเทศไทย","ไทย 2126","ญี่ปุ่น","ญี่ปุ่น 2126","นครลอยฟ้า"]
     var name:String { Self.names[id-1] }
     var levels: [Int] { [id*2-1,id*2] }
-    var boss:Int? { id%10==0 && id<=40 ? 24+id/10:nil }
+    var boss:Int? { id%10==0 && Species.bosses.contains(24+id/10) ? 24+id/10:nil }
     var pair:[Int] {
         let i=(id-1)%10/2
         return [zone*5+i,zone*5+(i+1)%5]
     }
-    var originalWidth:Double {boss != nil ? 1770:1910+Double((id*73)%6)*88+Double(zone)*50}
+    // Keep the original Moon Citadel width so existing ground loot remains reachable.
+    var originalWidth:Double {boss != nil && id != 50 ? 1770:1910+Double((id*73)%6)*88+Double(zone)*50}
     var width:Double {3*originalWidth}
     static let ceiling=4.0*374
     var summit:Double {

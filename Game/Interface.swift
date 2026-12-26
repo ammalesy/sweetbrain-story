@@ -192,7 +192,7 @@ extension Game {
         orb(.menu(.bestiary),"book.fill",guideX,474,diameter,gold)
         orb(.duel(.open),"shield.fill",duelX,474,diameter,gold)
         orb(.menu(.ranking),"trophy.fill",rankX,474,diameter,gold)
-        if b.camp==nil {buffStrip()}
+        buffStrip()
         minimap(st,boss)
         if let city=b.camp {campDialogue(city)}
         let questContact=b.nearbyQuestNPC.flatMap{p.journal.interaction($0,preferred:b.focusedHandIn)}
@@ -246,29 +246,26 @@ extension Game {
         let firstSkillX=lastSkillX-3*spacing
         let skillY=low+105,potionY=skillY+85
         drawStick(fighter?.canDescend ?? b.canDescend)
-        if fighter != nil || b.camp==nil {
-            quickPotion(0,lastSkillX-spacing,potionY,locked:fighter != nil)
-            quickPotion(1,lastSkillX,potionY,locked:fighter != nil)
-            if fighter==nil {
-                let x=inset+46,y=stickCenter.y+146,auto=b.hunter.enabled
-                box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
-                symbol(auto ? "pause.fill":"play.fill",x-23,y,12,auto ? navy:0x83ffe1)
-                label("AUTO",x+8,y,15,auto ? navy:white,false,45)
-                button(.toggleHunt,x,y,88,60)
-            }
+        quickPotion(0,lastSkillX-spacing,potionY,locked:fighter != nil)
+        quickPotion(1,lastSkillX,potionY,locked:fighter != nil)
+        if fighter==nil && b.camp==nil {
+            let x=inset+46,y=stickCenter.y+146,auto=b.hunter.enabled
+            box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
+            symbol(auto ? "pause.fill":"play.fill",x-23,y,12,auto ? navy:0x83ffe1)
+            label("AUTO",x+8,y,15,auto ? navy:white,false,45)
+            button(.toggleHunt,x,y,88,60)
         }
         orb(.jump,"arrow.up",jumpX,low,primarySize)
         orb(.evade,"forward.fill",firstSkillX,low,68,0x95edff)
         let dodge=fighter?.dodge ?? b.dodge
         if dodge>0 {label(String(format:"%.1f",dodge),firstSkillX,low,20,white,true)}
-        if fighter==nil,let city=b.camp {
-            let person=city.nearby(b.x,b.y)
-            if person != nil {light("haze",city.tint,attackX,low,147,0.64)}
-            orb(.speak(person ?? -1),"bubble.left.fill",attackX,low,primarySize,person==nil ? pale:city.tint,person==nil ? 0.43:0.93,enabled:person != nil)
-            label(tr("camp.talk"),attackX,low-30,16,white,true,76)
-            return
-        }
         for i in 0...4 {
+            if i==0,fighter==nil,let city=b.camp,let person=city.nearby(b.x,b.y) {
+                light("haze",city.tint,attackX,low,147,0.64)
+                orb(.speak(person),"bubble.left.fill",attackX,low,primarySize,city.tint,0.93)
+                label(tr("camp.talk"),attackX,low-30,16,white,true,76)
+                continue
+            }
             let px=i==0 ? attackX:firstSkillX+Double(i-1)*spacing
             let py=i==0 ? low:skillY,diam=i==0 ? primarySize:skillSize
             let action:Action=i==0 ? .hit:.skill(i-1)

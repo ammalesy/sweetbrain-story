@@ -46,7 +46,7 @@ enum Experience {
         20971,26843,34359,43980,56294,72057,92233,118059,151115,193428
     ]
     // https://gamingph.com/2021/07/list-of-all-monsters-and-exp-calculator-in-ragnarok-x-next-generation-rox-guide/
-    // Solo Job payouts stay at 1x. Scale only the four boss entries.
+    // Solo Job payouts stay at 1x. Scale only boss entries.
     private static let soloJob=[
         0,32,17,18,19,20,21,55,46,24,
         50,26,14,28,73,38,31,32,33,68,

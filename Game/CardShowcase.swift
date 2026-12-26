@@ -117,6 +117,8 @@ extension Game {
         } else if id==25 {
             label(MonsterCard.healTrigger,x,76,17,white,false,327)
             label("เพิ่ม 1 วินาทีต่อดาว สูงสุด 9 วินาที",x,57,15,pale,false,325)
+        } else if id==Species.axiom {
+            label(tr("axiom.stars"),x,67,16,pale,false,327)
         } else if id==28 {
             label("คริติคอล 100%  •  ความเร็วเดิน ×2",x,76,16,white)
             label("การโจมตีหรือถูกโจมตีไม่ยกเลิกการซ่อนตัว",x,57,15,pale,false,325)
@@ -151,7 +153,7 @@ extension Game {
         }
         orb(.closeCard,"xmark",x+299,529,59)
         if walking.resultCard != nil {return}
-        let ids=albumTab==2 ? book.active:Array((albumTab==1 ? 25:0)..<29)
+        let ids=albumTab==2 ? book.active:Array((albumTab==1 ? 25:0)..<Species.all.count)
         if let i=ids.firstIndex(of:id),ids.count>1 {
             orb(.viewCard(ids[(i+ids.count-1)%ids.count]),"chevron.left",x-272,y,67,edge)
             orb(.viewCard(ids[(i+1)%ids.count]),"chevron.right",x+272,y,67,edge)

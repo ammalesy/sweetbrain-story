@@ -382,7 +382,7 @@ extension Game {
             label(row.name,x-133,y,17,pale)
             itemValue(row,x+26,y,22)
         }
-        let note=g.locked ? tr("forge.locked"):Gear.sets[g.set]+(g.starred ? "   •   "+tr("forge.rare"):"")
+        let note=g.locked ? tr("forge.locked"):g.setName+(g.starred ? "   •   "+tr("forge.rare"):"")
         label(note,x,top-Double(rows.count)*47,17,accent,false,384)
         fill(x,255,376,1,0x495a7d)
         socketRow(g,x,224)
@@ -426,7 +426,7 @@ extension Game {
         gearCell(g,x-142,383,102,106)
         label(g.name+g.rankSuffix,x+58,410,20,g.color,false,265)
         label("Lv. \(g.level)    •    "+g.tier,x+58,380,17,white,false,262)
-        label(g.locked ? tr("forge.locked"):Gear.sets[g.set]+"    •    "+tr("forge.rating",g.score),x+58,352,16,edge,false,261)
+        label(g.locked ? tr("forge.locked"):g.setName+"    •    "+tr("forge.rating",g.score),x+58,352,16,edge,false,261)
         fill(x,317,381,1,0x53678c)
         let previous=other?.detailRows
         var rows=g.detailRows

@@ -38,6 +38,9 @@ struct Gear: Codable, Equatable, Identifiable {
         self.star=star;self.bossID=bossID;self.upgrade=upgrade
     }
     var starred:Bool {star==true}
+    // Keep the tier used for textures separate from the six-piece set identity.
+    var setKey:Int {bossID==Species.axiom ? Self.sets.count:set}
+    var setName:String {bossID==Species.axiom ? Species.all[Species.axiom].name:Self.sets[set]}
     var royal:Bool {bossID != nil}
     var hasRoyalAP:Bool {slot==0 && royal && starred}
     var allAP:Int {
@@ -226,7 +229,7 @@ struct Wardrobe: Codable, Equatable {
     static let slots=["หมวก","หลัง","ชุด"]
     static let names=["มงกุฎคชสาร","ปีกงาช้างมรกต","ชุดพญาเศวต","รัดเกลาครุฑ","ปีกครุฑพลาสมา","เกราะครุฑจักรกล",
                       "คาบูโตะเขาโอนิ","ปีกเพลิงฟูจิ","เกราะโอนิภูผา","เขามังกรคราส","ปีกมังกรมิติ","เกราะริวจิน"]
-    static let colors=[0x52ebb1,0x47edff,0xff7547,0xef71ff]
+    static let colors=[0x52ebb1,0x47edff,0xff7547,0xef71ff,0xff3047]
     var owned=Set<Int>()
     var wearing:[Int?]=[nil,nil,nil]
     var valid:Bool {
@@ -334,13 +337,13 @@ struct Profile: Codable {
     }
     var hero:Job { Job.all[job] }
     var need:Int {level==100 ? 0:Experience.base[level]}
-    var maxSet:Int { Dictionary(grouping:worn,by:\.set).values.map(\.count).max() ?? 0 }
+    var maxSet:Int { Dictionary(grouping:worn,by:\.setKey).values.map(\.count).max() ?? 0 }
     var crit:Double {
         let chance=Double(job==3 ? 19:9)+worn.reduce(0.0){$0+$1.crit}
         let extra=job==2 ? passive(5):job==3 ? passive(4):0
         return veiled ? 100:min(75,bonus(.critical)+chance+(maxSet>=6 ? 10:0)+extra*100)
     }
-    var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(veiled ? 2:1)}
+    var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(bossRank(Species.axiom)>0 ? 2:1)*(veiled ? 2:1)}
     @discardableResult mutating func gain(_ amount:Int) -> Bool {
         let old=level
         xp+=amount
@@ -378,12 +381,12 @@ struct Profile: Codable {
         func check(_ g:Gear)->Bool {
             ids.insert(g.id).inserted && g.validUpgrade && (1...100).contains(g.level) &&
             Gear.colors.indices.contains(g.rarity) && Gear.slots.indices.contains(g.slot) &&
-            (25...28).contains(g.bossID ?? 25)
+            Species.bosses.contains(g.bossID ?? 25)
         }
         guard bag.count<=Self.bagLimit,bag.allSatisfy(check),worn.allSatisfy(check),
               Set(worn.map(\.slot)).count==worn.count,worn.allSatisfy({$0.level<=level}) else {return false}
         for (map,piles) in fieldLoot ?? [:] {
-            guard (1...50).contains(map) || ((-40 ... -10).contains(map) && Stage(-map).boss != nil) else {return false}
+            guard (1...50).contains(map) || ((-50 ... -10).contains(map) && Stage(-map).boss != nil) else {return false}
             let width=Stage(abs(map)).width
             for pile in piles {
                 if map<0 && pile.y != 0 {return false}

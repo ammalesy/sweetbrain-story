@@ -503,7 +503,7 @@
 "gems.buy" = "Confirm purchase";
 "gems.need" = "Need %@ more diamonds";
 "gems.cost" = "Spend %@ diamonds  •  Balance after purchase  %@";
-"gems.all" = "Unlock secret maps 10, 20, 30 and 40 for all heroes on this account";
+"gems.all" = "Unlock secret maps 10, 20, 30, 40 and 50 for all heroes on this account";
 "gems.find" = "One-time unlock • Walk past a hidden entrance to reveal its portal";
 "gems.stock" = "In your bag  %@";
 "gems.chance" = "Random +5 to +15 • Each value has a 1 in 11 chance";
@@ -552,7 +552,7 @@
 "title.veteran" = "Battle Legend";
 "goal.veteran" = "Defeat 10,000 monsters";
 "title.guardian" = "Fourfold Guardian";
-"goal.guardian" = "Defeat all 4 bosses";
+"goal.guardian" = "Defeat 4 different bosses";
 "title.stellar" = "Star Weaver";
 "goal.stellar" = "Raise a card to 5 stars";
 "title.champion" = "Sky Conqueror";
@@ -560,7 +560,7 @@
 "title.chosen" = "Boss Chosen";
 "goal.chosen" = "Obtain your first boss card";
 "title.sovereign" = "Four-Seal Sovereign";
-"goal.sovereign" = "Collect all 4 boss cards";
+"goal.sovereign" = "Collect 4 different boss cards";
 
 "arena.title" = "Colosseum  •  PvP";
 "arena.rules" = "1 vs 1   •   10× HP for both fighters   •   No items or EXP lost";
@@ -749,7 +749,7 @@
 "quest.empty" = "No active quests";
 "quest.emptyHistory" = "No completed quests yet";
 "quest.help" = "Look for ! in %@ through the return gate on map %d";
-"quest.helpBoss" = "Boss hunts start with travellers on maps 10, 20, 30 and 40";
+"quest.helpBoss" = "Boss hunts start with travellers on maps 10, 20, 30, 40 and 50";
 "quest.close" = "Return to game";
 "quest.earned" = "Received";
 "quest.reward" = "Reward";
@@ -836,6 +836,10 @@
 "quest.34.title" = "Wolves on the Track";
 "quest.34.start" = "Raiwolf are running ahead of the Fuji express.\nTheir sparks have knocked out the brakes.\nStop the pack while I throw the emergency switch.";
 "quest.34.end" = "We stopped just short of the bridge. Thank you!\nThe monitors show a city above the clouds.\nIs that where this train was meant to go?";
+"axiom.stars" = "2★–5★ add 20 ALL AP per star, up to +80";
+"quest.45.title" = "Last Order of the Citadel";
+"quest.45.start" = "Last night AXIOM-Ω turned its guns on the city it guarded.\nIt called me by a childhood name no one remembers.\nStop it before the tower bell rings again.";
+"quest.45.end" = "The guns are silent. People are crossing the bridge again.\nIts core held my voice telling it to guard the city.\nIf I made it, who made me?";
 "quest.35.title" = "Eclipse Eater";
 "quest.35.start" = "Rift Ryujin is tearing a hole in Mount Fuji.\nI believe the god Astra entrusted us with this gate.\nSlay the dragon before two eras collide.";
 "quest.35.end" = "The rift closed, but light slipped through.\nI saw a young girl handing someone a mask.\nShe called me Haru, even though my name is Yuka.";

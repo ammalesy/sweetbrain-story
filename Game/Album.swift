@@ -25,14 +25,14 @@ extension Game {
         for i in 0...2 {
             pill(.albumTab(i),captions[i],mid+[-154.0,-18,139][i],520,[133.0,117,171][i],albumTab==i,true,47)
         }
-        label("สะสม \(book.collected)/29",mid+309,530,19,blue)
+        label("สะสม \(book.collected)/\(Species.all.count)",mid+309,530,19,blue)
         label(tr(saves.isPractice(p.job) ? "card.trial":"card.shared"),mid+309,508,15,pale,false,154)
         if albumTab==2 {activeCards(book);return}
         let bossOnly=albumTab==1
-        let ids=bossOnly ? Array(25..<29):Array((albumPage*10)..<min(29,albumPage*10+10))
+        let ids=bossOnly ? Array(Species.bosses):Array((albumPage*10)..<min(Species.all.count,albumPage*10+10))
         for (i,id) in ids.enumerated() {
             if bossOnly {
-                let x=mid-315+Double(i%2)*292,y=374-Double(i/2)*189
+                let x=mid-167,y=429-Double(i)*74
                 bossTile(id,x,y,book)
             } else {
                 let x=mid-399+Double(i%5)*116,y=375-Double(i/5)*185
@@ -70,19 +70,18 @@ extension Game {
     }
     private func bossTile(_ id:Int,_ x:Double,_ y:Double,_ book:CardBook) {
         let card=MonsterCard(id:id),rank=book.ranks[id],chosen=id==cardPick
-        if chosen {box(x,y,281,177,19,gold,0xe79648,gold)}
-        box(x,y,275,171,16,0x573b56,0x171632,chosen ? gold:0xbd9569)
-        cardPortrait(id,x-67,y+16,115)
-        let r=x+61
-        symbol("crown.fill",r,y+60,27,gold)
-        label("MAP \(card.maps)",r,y+32,17,gold)
-        label(card.name,r,y+5,17,white,false,128)
-        stars(rank,r,y-20,21)
-        label(rank==0 ? "ยังไม่พบ":book.active.contains(id) ? "ใช้งานอยู่":"มีแล้ว",r,y-43,15,rank==0 ? pale:0x69ffe0)
-        label(card.ability(rank,1),x,y-66,17,blue,false,248)
-        button(.pickCard(id),x+60,y,157,175)
-        button(.pickCard(id),x-79,y-65,120,42)
-        button(.viewCard(id),x-67,y+16,116,116)
+        let active=book.active.contains(id)
+        let edge=chosen ? gold:active ? 0x4dffca:0x916377
+        box(x,y,570,68,14,chosen ? 0x634465:0x382942,0x171632,edge)
+        cardPortrait(id,x-248,y,58)
+        label(card.name,x-135,y+12,18,white,false,150)
+        label("MAP \(card.maps)",x-135,y-13,15,gold)
+        stars(rank,x+4,y+13,20)
+        label(rank==0 ? "ยังไม่พบ":active ? "ใช้งานอยู่":"มีแล้ว",x+164,y+13,15,rank==0 ? pale:0x69ffe0)
+        label(card.ability(rank,1),x+110,y-13,17,blue,false,311)
+        symbol(chosen ? "checkmark.circle.fill":"chevron.right",x+262,y+11,chosen ? 22:15,edge)
+        button(.pickCard(id),x+34,y,500,68)
+        button(.viewCard(id),x-248,y,63,65)
     }
     private func cardDetail(_ book:CardBook) {
         let x=mid+290,id=cardPick,card=MonsterCard(id:id)
@@ -121,6 +120,8 @@ extension Game {
             } else if id==25 {
                 label(MonsterCard.healTrigger,x,224,17,white,false,293)
                 label("เพิ่ม 1 วินาทีต่อดาว สูงสุด 9 วินาที",x,202,16,pale,false,293)
+            } else if id==Species.axiom {
+                label(tr("axiom.stars"),x,214,16,pale,false,294)
             } else if id==28 {
                 label("คริติคอล 100%  •  ความเร็วเดิน ×2",x,224,16,white)
                 label("โจมตีหรือถูกโจมตียังซ่อนตัวอยู่",x,202,16,pale)

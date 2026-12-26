@@ -32,10 +32,10 @@ struct DuelHero:Codable {
               NameEntry(hero:job,creating:false,text:name).clean==name,
               Appearance.styles.indices.contains(hair),Appearance.dyes.indices.contains(tone),
               (0...100).contains(weapon),Gear.colors.indices.contains(rarity),HeroTitle(rawValue:title) != nil,
-              (25...28).contains(weaponBoss ?? 25),(0...20).contains(weaponRank ?? 0),
+              Species.bosses.contains(weaponBoss ?? 25),(0...20).contains(weaponRank ?? 0),
               costume.count==3, Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume).valid,
               (1...1e12).contains(health),(1...30000).contains(mana),(0...1e15).contains(power),
-              (0...1999).contains(armor),(0...1999).contains(magicArmor),(1...1000).contains(speed),
+              (0...1999).contains(armor),(0...1999).contains(magicArmor),(1...4000).contains(speed),
               (0...100).contains(crit),(1...3).contains(critFactor),(0...3).contains(reduction),
               ranks.count==Skill.seeker+1,ranks.allSatisfy({(0...10).contains($0)}),Skill.cardSkills.allSatisfy({ranks[$0]<=5}),
               slots.count==Mastery.slotCount,slots.contains(0) else {return false}

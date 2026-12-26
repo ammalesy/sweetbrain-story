@@ -87,7 +87,7 @@ import Foundation
                 precondition(b.camp?.stoneRain==nil)
             }
         }
-        precondition(b.p.journal.finished.count==154 && b.p.stones.stones==2250 && b.seed==seed)
+        precondition(b.p.journal.finished.count==155 && b.p.stones.stones==2250 && b.seed==seed)
         precondition(saves.loadOrCreate(1).stones.stones==0)
         print("All 15 camp milestones: 2,250 collectible stones, every roof and street, boss exclusions, result pause and separate hero saves passed")
 

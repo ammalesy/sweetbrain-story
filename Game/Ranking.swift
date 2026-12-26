@@ -50,7 +50,7 @@ struct RankedHero:Decodable {
         (level...100).contains(maxLevel) && appearance.valid && others.count<=3 &&
         Set(others.map(\.job)+[job]).count==others.count+1 && others.allSatisfy(\.valid) &&
         pvp.valid && name.utf8.count<=128 && worn.count<=6 && Set(worn.map(\.slot)).count==worn.count &&
-        worn.allSatisfy{Gear.colors.indices.contains($0.rarity) && (25...28).contains($0.bossID ?? 25) && $0.validUpgrade}
+        worn.allSatisfy{Gear.colors.indices.contains($0.rarity) && Species.bosses.contains($0.bossID ?? 25) && $0.validUpgrade}
     }
     var title:String {Skill.classes[job][level>=100 ? 3:level>=70 ? 2:level>=30 ? 1:0]}
 }

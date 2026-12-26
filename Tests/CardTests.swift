@@ -260,7 +260,7 @@ import ImageIO
     }
     static func permanentCards() {
         var legacy=CardBook()
-        for id in 0..<29 {
+        for id in 0..<30 {
             collect(id,5,&legacy)
             for _ in 0..<3 {legacy.collect(id,100)}
         }
@@ -269,7 +269,7 @@ import ImageIO
         precondition(!String(decoding:old,as:UTF8.self).contains("bonusSteps"))
         var book=try! JSONDecoder().decode(CardBook.self,from:old)
         precondition(book.valid && book.extraHP==0 && book.extraAll==0)
-        for id in 0..<29 {
+        for id in 0..<30 {
             for k in 1...3 {
                 let hp=book.extraHP,ap=book.extraAll
                 precondition(book.upgrade(id) && book.ranks[id]==5 && book.copies[id]==3-k)
@@ -279,7 +279,7 @@ import ImageIO
             precondition(!book.upgrade(id) && book.extra(id)==3 && book.valid)
             precondition(book.toggle(id) && book.toggle(id) && book.extra(id)==3)
         }
-        precondition(book.extraHP==7500 && book.extraAll==180)
+        precondition(book.extraHP==7500 && book.extraAll==225)
         let key="PermanentCards."+UUID().uuidString
         let defaults=UserDefaults(suiteName:key)!,saves=Saves(defaults)
         defer {defaults.removePersistentDomain(forName:key)}
@@ -290,28 +290,57 @@ import ImageIO
             p.book=book
             precondition(p.points==before.points && p.mainAPHealth==before.mainAPHealth)
             precondition(p.maxHP==before.maxHP+7500)
-            for i in 0...3 {precondition(p.stat(i)==before.stat(i)+180)}
+            for i in 0...3 {precondition(p.stat(i)==before.stat(i)+225)}
             p.attributes=[0,0,0,0]
             saves.write(p)
             let reloaded=saves.load(job)!
-            precondition(reloaded.book==book && reloaded.permanentCardHP==7500 && reloaded.permanentCardAP==180)
+            precondition(reloaded.book==book && reloaded.permanentCardHP==7500 && reloaded.permanentCardAP==225)
             let battle=Battle(reloaded,seed:23)
             battle.awardCard(Foe(25,20,100,0,0),0)
             precondition(battle.p.book.copies[25]==1 && battle.p.book.extra(25)==3)
-            precondition(battle.p.book.upgrade(25) && battle.p.permanentCardAP==195)
-            precondition(saves.load(job)!.permanentCardAP==180)
+            precondition(battle.p.book.upgrade(25) && battle.p.permanentCardAP==240)
+            precondition(saves.load(job)!.permanentCardAP==225)
         }
         let data=try! JSONEncoder().encode(book)
         var raw=try! JSONSerialization.jsonObject(with:data) as! [String:Any]
         raw["bonusSteps"]=[3]
         let invalid=try! JSONDecoder().decode(CardBook.self,from:JSONSerialization.data(withJSONObject:raw))
         precondition(!invalid.valid)
-        print("29 five-star cards, 87 manual copies, permanent HP and four stats, no AP duplication, toggles, drops, old saves, four hero reloads and invalid data passed")
+        print("30 five-star cards, 90 manual copies, permanent HP and four stats, no AP duplication, toggles, drops, old saves, four hero reloads and invalid data passed")
     }
     static func verifyCards() {
+        for job in 0..<4 {
+            let original=hero(job)
+            for star in 1...5 {
+                var p=original
+                collect(29,star,&p.book)
+                precondition(p.speed==original.speed && p.book.toggle(29))
+                precondition(p.speed==original.speed*2)
+                for i in 0..<4 {precondition(p.stat(i)==original.stat(i)+(star-1)*20)}
+                precondition(p.book.toggle(29) && p.speed==original.speed && p.stat(0)==original.stat(0))
+            }
+            var p=original
+            p.worn=(0..<6).map{Gear.loot(level:100,slot:$0,starred:true,bossID:29){$0-1}}
+            precondition(p.valid && p.maxSet==6 && p.worn[0].allAP==10)
+            p.worn[1]=Gear(slot:1,level:100,rarity:0)
+            precondition(p.maxSet==5)
+        }
+        // Pre-90 archives have exactly 29 species, including spent five-star copies.
+        var old=CardBook()
+        collect(28,5,&old);old.collect(28,80)
+        precondition(old.upgrade(28) && old.toggle(28))
+        var json=try! JSONSerialization.jsonObject(with:JSONEncoder().encode(old)) as! [String:Any]
+        for key in ["ranks","levels","copies","bonusSteps"] {
+            json[key]=Array((json[key] as! [Int]).prefix(29))
+        }
+        let migrated=try! JSONDecoder().decode(CardBook.self,from:JSONSerialization.data(withJSONObject:json))
+        precondition(migrated==old && migrated.valid && migrated.extraAll==15)
+        let log=try! JSONDecoder().decode(Bestiary.self,from:JSONEncoder().encode(["counts":Array(0..<29)]))
+        precondition(log.valid && log.counts==Array(0..<29)+[0])
+        print("AXIOM-Ω active speed, star AP, inactive bonuses, separate set and pre-90 book migration passed")
         let base=hero(0)
         var book=CardBook()
-        for id in 0..<29 {
+        for id in 0..<30 {
             let card=MonsterCard(id:id),f=Foe(id,card.minimum,230,0,0)
             let b=Battle(base,seed:8)
             for i in 0..<10000 {b.awardCard(f,i)}
@@ -328,14 +357,14 @@ import ImageIO
                 precondition(copy.total(stat)==stat.value(100,5) && stat.value(100,5)>stat.value(1,5))
             }
         }
-        precondition(book.collected==29 && book.valid)
+        precondition(book.collected==30 && book.valid)
         for id in 0..<10 {precondition(book.toggle(id))}
         precondition(!book.toggle(10) && book.active.count==10)
         precondition(book.toggle(5) && book.toggle(10) && book.valid)
         let saved=try! JSONEncoder().encode(book)
         let back=try! JSONDecoder().decode(CardBook.self,from:saved)
         precondition(book==back)
-        print("29 drop tables, stats, exact costs for 145 star ranks, copy tracking and 10 active slots passed")
+        print("30 drop tables, stats, exact costs for 150 star ranks, copy tracking and 10 active slots passed")
         for k in 1...5 {
             var deck=CardBook()
             for id in 25...28 {collect(id,k,&deck);deck.toggle(id)}
@@ -483,7 +512,7 @@ import ImageIO
         b.toggleHunt()
         b.cardDrops.advance(0.52);snapshot(game,"CardStack")
         b.cardDrops.advance(4.01);precondition(b.cardDrops.current==nil && b.p.book.copies[0]==1)
-        for id in 25...28 {
+        for id in Species.bosses {
             b.cardDrops.enqueue(2,true)
             b.cardDrops.enqueue(id,true)
             b.cardDrops.enqueue(id,false)
@@ -498,7 +527,7 @@ import ImageIO
             precondition(b.cardDrops.current?.id==3 && b.cardDrops.lifetime==4)
             b.cardDrops.advance(4.01);precondition(b.cardDrops.current==nil)
         }
-        print("All four boss drops pinned through a simulated hour, manual close, AUTO resume, touch and queue tests passed")
+        print("All five boss drops pinned through a simulated hour, manual close, AUTO resume, touch and queue tests passed")
         b.p.book=CardBook();b.effects=[]
         tap(.menu(.album));snapshot(game,"AlbumEmpty")
         tap(.viewCard(0));precondition(game.enlargedCard==0)
@@ -507,7 +536,7 @@ import ImageIO
         tap(.cardPage(1));tap(.cardPage(2));tap(.pickCard(28))
         tap(.resume)
         var book=CardBook()
-        for id in 0..<29 where id != 8 && id != 9 {
+        for id in 0..<30 where id != 8 && id != 9 {
             collect(id,id==0 ? 2:(id%5+1),&book)
             if [0,1,3,6,8,12,25,26,27,28].contains(id) {book.toggle(id)}
         }
@@ -518,8 +547,10 @@ import ImageIO
         tap(.toggleCard(0));tap(.toggleCard(0))
         tap(.pickCard(2));tap(.toggleCard(2));precondition(b.p.book.active.count==10)
         tap(.albumTab(1));snapshot(game,"SawetDetail");tap(.pickCard(28));snapshot(game,"BossCards")
+        tap(.pickCard(29));snapshot(game,"AxiomBook");tap(.viewCard(29));snapshot(game,"AxiomCard")
+        tap(.closeCard);tap(.pickCard(28))
         tap(.viewCard(28));snapshot(game,"CardFull");drag(false)
-        tap(.viewCard(25));snapshot(game,"CardKing")
+        tap(.viewCard(29));tap(.viewCard(25));snapshot(game,"CardKing")
         tap(.closeCard);precondition(game.albumTab==1 && game.cardPick==28)
         tap(.albumTab(2));snapshot(game,"ActiveCards")
         tap(.viewCard(0));snapshot(game,"CardMonster");tap(.closeCard)

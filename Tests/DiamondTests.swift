@@ -82,7 +82,7 @@ import ImageIO
         p.stones.add(StonePouch.limit)
         let before=p.walkBag
         precondition(!p.buyWithDiamonds(.ore) && p.walkBag==before)
-        for map in [10,20,30,40] {
+        for map in [10,20,30,40,50] {
             let b=Battle(p)
             b.load(map,secret:SecretVisit(map:map,regularKills:0,bossSlain:false))
             precondition(!b.inSecret && b.secretEntrance==nil)
@@ -188,7 +188,7 @@ import ImageIO
             precondition(other.hasSecretPass && !other.buyWithDiamonds(.pass))
             other.highest=50
             let b=Battle(other)
-            for map in [10,20,30,40] {b.load(map);precondition(b.secretEntrance != nil)}
+            for map in [10,20,30,40,50] {b.load(map);precondition(b.secretEntrance != nil)}
         }
         print("PASS shop, free packs, inventory, double taps, saves, shared debug pass, practice \(practice)")
     }

@@ -122,7 +122,7 @@ import ImageIO
             for _ in 0..<15 {b.tick(1.0/120)}
             precondition(b.hp==after)
         }
-        for id in 0..<29 {
+        for id in 0..<30 {
             let b=Battle(Profile(job:0))
             let f=Foe(id,20,b.x+36,0,0)
             f.timer=1.2
@@ -132,7 +132,7 @@ import ImageIO
             for _ in 0..<3 {b.think(f,1.0/120)}
             precondition(f.cast>0)
         }
-        print("MP, hit response and 29 attack clocks passed")
+        print("MP, hit response and 30 attack clocks passed")
         let id="Supplies."+UUID().uuidString,d=UserDefaults(suiteName:id)!
         defer {d.removePersistentDomain(forName:id)}
         let saves=Saves(d)

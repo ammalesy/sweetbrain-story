@@ -24,6 +24,13 @@ struct Bestiary: Codable, Equatable {
     // Prior saves stored counts only. A count at or above the old target
     // already paid a guaranteed card, independently of any random drops.
     private var cardTarget:Int?=Prize.card.target
+    init() {}
+    init(from decoder:Decoder) throws {
+        let c=try decoder.container(keyedBy:CodingKeys.self)
+        counts=try c.decode([Int].self,forKey:.counts)
+        if counts.count==Species.axiom {counts.append(0)}
+        cardTarget=try c.decodeIfPresent(Int.self,forKey:.cardTarget)
+    }
     mutating func updateCardTarget()->[Int] {
         guard cardTarget != Prize.card.target else {return []}
         let newlyEligible=counts.indices.filter { id in
@@ -74,7 +81,7 @@ extension Profile {
 extension Foe {
     var goldReward:Int {(6+level*2)*(boss ? 12:1)}
     func unownedFashion(_ wardrobe:Wardrobe)->[Int] {
-        guard boss else {return []}
+        guard boss,(species-25)*3<Wardrobe.names.count else {return []}
         let start=(species-25)*3
         return (start..<start+3).filter{!wardrobe.owned.contains($0)}
     }

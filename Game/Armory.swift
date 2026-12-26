@@ -89,6 +89,7 @@ extension Gear {
     }
 
     func texture(_ art:String,_ bow:Int?=nil)->Ink {
+        if bossID==Species.axiom && slot>0 {return .art("axiom\(slot)")}
         if royal && art.hasPrefix("sword") {return .forged("sword9",bossID ?? 0,starred,false)}
         if starred || royal {return .forged(art,bossID ?? 0,starred,bow != nil)}
         return bow.map{Ink.bow($0)} ?? .art(art)
@@ -217,7 +218,7 @@ extension Paint {
             return royalWeapon(name,im,family,star,strung)
         }
         let tint=family==0 ? 0x53eeff:Wardrobe.colors[family-25]
-        let metal=family>0 ? [0xffd759,0xff4839,0xffcf73,0xcabbfa][family-25]:star ? 0xffdd71:0xe6d8ff
+        let metal=family>0 ? [0xffd759,0xff4839,0xffcf73,0xcabbfa,0xffdb91][family-25]:star ? 0xffdd71:0xe6d8ff
         return canvas(Double(im.width),Double(im.height),1) {g,b in
             g.draw(im,in:b);g.saveGState();g.clip(to:b,mask:im)
             g.setBlendMode(.color);g.setFillColor(rgb(star && family>0 ? metal:tint,0.90));g.fill(b)
@@ -246,7 +247,7 @@ extension Paint {
                 }
                 g.restoreGState()
                 // The headdress forms the crest on both equipped and stored gear.
-                let crest=fetch(.art("look\((family-25)*3)"))
+                let crest=fetch(.art(family==Species.axiom ? "axiom1":"look\((family-25)*3)"))
                 let width=r*4.4
                 let height=width*Double(crest.height)/Double(crest.width)
                 g.draw(crest,in:rect(0,height*0.18,width,height))
@@ -288,7 +289,7 @@ extension Game {
         let arm=g.royal && owner==2 ? Bow.royal.asset:(owner-1)*5+g.set/2
         let name=g.slot>0 ? "gear\(g.set/2*5+g.slot-1)":blade ? "sword\(g.set)":"arms\(arm)"
         let k=g.texture(name),im=paint.fetch(k)
-        let height=size*(blade ? 1.13:0.93)
+        let height=size*(blade ? 1.13:0.93)*(g.bossID==Species.axiom && g.slot>0 ? min(1,Double(im.height)/Double(im.width)):1)
         let width=height*Double(im.width)/Double(im.height),angle=blade ? -0.73:0
         if let level=g.weaponGlow {
             glow(k,level,x,y,width,height,opacity,angle,false)

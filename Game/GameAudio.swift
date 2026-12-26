@@ -8,7 +8,7 @@ extension CombatSound {
         case .miss:return "miss_slash.wav"
         case .skill(let name):return "Skills/"+name.replacingOccurrences(of:" ",with:"-")+".wav"
         case .boss(let species,let pattern):
-            let name=Species.all[species].name.replacingOccurrences(of:" ",with:"-")
+            let name=species==Species.axiom ? "Axiom":Species.all[species].name.replacingOccurrences(of:" ",with:"-")
             return "Boss/\(name)-\(String(describing:pattern).capitalized).wav"
         }
     }
@@ -28,7 +28,7 @@ extension CombatSound {
 enum EventSound:String,CaseIterable {
     case openPage="open-page",closePage="close-page"
     case forge="Forge-Charge",success="Forge-Success",failure="Forge-Failure",fusion="Fusion",fusionSuccess="Fusion-Success"
-    case gold="Gold",card="Card-Reveal",level="Level-Up",job="Job-Up"
+    case gold="Gold",card="Card-Reveal",level="Level-Up",job="Job-Up",warp="Warp"
     var filename:String {"Events/"+rawValue+".wav"}
     var voice:Int {
         switch self {
@@ -37,6 +37,7 @@ enum EventSound:String,CaseIterable {
         case .gold:return 2
         case .card:return 3
         case .level,.job:return 4
+        case .warp:return 5
         }
     }
     func load(from art:URL) throws -> AVAudioPCMBuffer {
@@ -79,7 +80,7 @@ struct EffectVoices {
     private static let generalCount=8
     static let contact=generalCount
     private static let eventBase=generalCount+4
-    private static let movement=eventBase+5
+    private static let movement=eventBase+6
     static let count=movement+1
     private var nextCoin=0.0
 

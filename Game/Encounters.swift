@@ -98,7 +98,7 @@ extension Battle {
             arrive(from:source)
         }
         fx(.columns,x,y+57,0x7bf5ff,253,0.63)
-        play(.cast)
+        play(.event(.warp))
     }
     private var regularCount:Int {inSecret ? Stage.enemyLimit:stage.count}
     private var groundCount:Int {max(22,regularCount-ledges.count)}
@@ -192,7 +192,7 @@ extension Battle {
     }
     func teleport() {
         guard screen == .field,hp>0,p.teleportRank>0,remaining(Skill.teleport)<=0 else {return}
-        let destination=(x+face*viewWidth*Skill.travelFraction).clamped(38,stage.width-38)
+        let destination=(x+face*viewWidth*Skill.travelFraction).clamped(38,worldWidth-38)
         guard abs(destination-x)>0.001 else {return}
         let start=x,skill=p.skill(Skill.teleport)
         stopRoute()
@@ -204,7 +204,7 @@ extension Battle {
             grounded=false;grace=0
         }
         if hunter.enabled {hunter=Hunter(enabled:true)}
-        cam=FieldCamera.left(at:x,viewWidth:viewWidth,worldWidth:stage.width)
+        cam=FieldCamera.left(at:x,viewWidth:viewWidth,worldWidth:worldWidth)
         for px in [start,x] {
             fx(.portal,px,y+51,skill.color,162,0.44,0,0,face)
         }
@@ -243,7 +243,7 @@ extension Battle {
         }
     }
     func timers(_ dt:Double) {
-        if camp==nil {cardTimers(dt)}
+        cardTimers(dt)
         if p.job==0 && buffs[10]>0 {hp=min(p.maxHP,hp+min(dt,buffs[10])*p.maxHP*0.02)}
         if p.job==1 && buffs[3]>0 {mp=min(p.maxMP,mp+18.4*min(dt,buffs[3]))}
         for i in cooldowns.indices {

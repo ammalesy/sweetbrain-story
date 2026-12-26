@@ -50,7 +50,7 @@ import CoreGraphics
         let b=game.b
         precondition(b.p.quests==nil && b.p.level==100)
         let jobs=Quest.all
-        precondition(jobs.count==154 && jobs.filter{$0.giver.map != nil}.count==4)
+        precondition(jobs.count==155 && jobs.filter{$0.giver.map != nil}.count==5)
         for z in 0..<5 {
             let local=jobs.filter{$0.giver.zone==z && $0.giver.map==nil}
             let chains=Dictionary(grouping:local,by:{$0.giver})
@@ -184,7 +184,7 @@ import CoreGraphics
             precondition(!b.p.transact(q,at:q.giver) && !b.p.transact(q,at:q.recipient))
             precondition(store.load(0)?.journal==b.p.journal && b.p.valid)
         }
-        print("154 NPC jobs, sequential unlocks, named kills, 4 field bounties, delivery addresses, full potions, duplicate taps, one victory sound per quest, TH/EN and 4 HUD sizes passed")
+        print("155 NPC jobs, sequential unlocks, named kills, 5 field bounties, delivery addresses, full potions, duplicate taps, one victory sound per quest, TH/EN and 4 HUD sizes passed")
         let done=b.p.journal
         precondition(done.active.isEmpty && done.finished==jobs.map(\.id) && done.unopened==jobs.filter{$0.box != nil}.map(\.id))
         precondition(store.loadOrCreate(1).journal.finished.isEmpty)
@@ -205,9 +205,9 @@ import CoreGraphics
             for roll in 0..<100 {
                 var p=b.p
                 guard case .gear(let g)=p.openQuestBox(box,draw:{$0==100 ? roll:0}) else {fatalError()}
-                precondition(g.level==level && g.royal==(roll>=92 && level<100))
+                precondition(g.level==level && g.royal==(roll>=92))
                 if let boss=g.bossID {precondition(MonsterCard(id:boss).minimum==level)}
-                precondition(g.starred==(level==100 || roll<92 || roll>=97))
+                precondition(g.starred==(roll<92 || roll>=97))
                 precondition(p.journal.count(box)==done.count(box)-1 && p.walkBag==b.p.walkBag)
             }
         }
@@ -232,12 +232,12 @@ import CoreGraphics
             precondition(game.b.p.transact(job,at:job.giver))
         }
         let all=game.p.journal
-        precondition(all.latest?.id==deliveries.last?.id && all.active.count==39)
+        precondition(all.latest?.id==deliveries.last?.id && all.active.count==40)
         tap(.menu(.quests));tap(.quest(.select(all.active[all.active.count-2])));tap(.quest(.read))
         precondition(game.questView.page == .story)
         tap(.quest(.back));tap(.resume)
         precondition(game.p.journal.latest?.id==deliveries.last?.id && store.load(1)?.journal==all)
-        print("39 independent quest chains, latest tracking, separate saves and no story spoilers passed")
+        print("40 independent quest chains, latest tracking, separate saves and no story spoilers passed")
         // Turn in right at a class threshold and at the cap. Acknowledge the
         // result only after verifying that the level was already saved.
         for (slot,level) in [(2,29),(3,99)] {

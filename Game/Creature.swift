@@ -10,7 +10,7 @@ enum Anatomy {
         .biped,.quadruped,.octopus,.biped,.quadruped,
         .biped,.quadruped,.crab,.quadruped,.winged,
         .winged,.biped,.biped,.winged,.serpent,
-        .quadruped,.garuda,.biped,.dragon
+        .quadruped,.garuda,.biped,.dragon,.biped
     ]
 }
 
@@ -108,7 +108,7 @@ private struct CreaturePose {
                 }
             }
         }
-        if i==0 && id>=25 {
+        if i==0 && id>=25 && id != Species.axiom {
             rig.bossHead(id,pivot,height,turn,voice)
         } else {rig.part(prefix+String(i),pivot,height,turn,u,v,1,flip)}
     }
@@ -157,14 +157,15 @@ private struct CreaturePose {
         part(0,Joint(hx+reach,neck-1.1*sway+2*wind-3*hit),h,tilt*0.74)
     }
     func biped() {
-        let large=id==27,short=id==10 || id==15,up=id==10
+        let robot=id==Species.axiom
+        let large=id==27 || robot,short=id==10 || id==15,up=id==10
         let spread=large ? 13.0:11,leg=large ? 34.0:short ? 22.0:28
-        let center=Joint(reach*0.56,large ? 44:short ? 33:39)
-        let hh=large ? 51.0:short ? 57.0:52.0
-        let length=large ? 49.0:short ? 31.0:36.0
+        let center=Joint(reach*0.56,robot ? 48:large ? 44:short ? 33:39)
+        let hh=robot ? 39.0:large ? 51.0:short ? 57.0:52.0
+        let length=robot ? 51.0:large ? 49.0:short ? 31.0:36.0
         func arm(_ near:Bool) {
             let side=near ? 1.0:-1
-            let root=center+Joint(side*(large ? 18:14),large ? 12:8).rotated(tilt)
+            let root=center+Joint(side*(robot ? 21:large ? 18:14),robot ? 15:large ? 12:8).rotated(tilt)
             let pitch=up ? 0.08-0.47*sin(time*4)+0.42*hit:
                 -0.14+side*0.38*sway+(near ? 0.62:-0.31)*wind-(near ? 1.02:0.38)*hit+air*0.62
             part(2,root+rest.chest,length*(near ? 1:0.89),pitch+side*rest.swing,up ? 0.70:0.64,up ? 0.18:0.82)
@@ -172,7 +173,7 @@ private struct CreaturePose {
         arm(false)
         foot(3,-spread,0.5,leg,10,0.45)
         foot(3,spread,0,leg,10,0.45)
-        part(1,center,large ? 46:short ? 39:38,tilt)
+        part(1,center,robot ? 51:large ? 46:short ? 39:38,tilt)
         arm(true)
         part(0,Joint((large ? -6:-3)+reach,99-hh/2-2*hit),hh,tilt*0.72)
     }

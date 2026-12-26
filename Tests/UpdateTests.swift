@@ -207,7 +207,7 @@ import ImageIO
                     precondition(abs(pose.mount.reach-raw-WeaponMount.Staff.extra*0.92*unit)<0.001)
                 }
             }
-            for boss in [nil,25,26,27,28] as [Int?] {
+            for boss in [nil,25,26,27,28,29] as [Int?] {
                 for star in [false,true] {
                     let item=Gear(slot:0,level:1+tier*10,rarity:0,star:star,bossID:boss)
                     let key=item.texture(name)
@@ -254,7 +254,7 @@ import ImageIO
                 }
             }
         }
-        print("\(count) staff poses passed for 10 equipment tiers, normal, star and 4 boss finishes, mirrored sword angles, grips and spell origins")
+        print("\(count) staff poses passed for 10 equipment tiers, normal, star and 5 boss finishes, mirrored sword angles, grips and spell origins")
     }
     static func bowHands(_ g:Game) {
         var count=0

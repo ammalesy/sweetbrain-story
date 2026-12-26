@@ -99,7 +99,7 @@ extension Battle {
     // sprite, a minimap marker or a shortcut in the atlas.
     var secretEntrance:Gate? {
         guard p.hasSecretPass,camp==nil,!inSecret,stage.boss != nil else {return nil}
-        let fraction=[0.32,0.72,0.43,0.81][stage.zone]
+        let fraction=[0.32,0.72,0.43,0.81,0.67][stage.zone]
         return Gate(to:stage.id,foot:Joint(stage.width*fraction,0),passage:.entrance)
     }
     func rememberBoss(_ f:Foe) {

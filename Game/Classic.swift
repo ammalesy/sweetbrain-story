@@ -124,7 +124,7 @@ struct ClassicEnemy {
     // scaled value from that one regular enemy, never from a prior boss row.
     static let bossRewardScale=30
     static let bosses:[Int:ClassicEnemy]={
-        let traits:[Int:(speed:Int,avoid:Int)]=[25:(-40,8),26:(-20,10),27:(5,27),28:(-30,30)]
+        let traits:[Int:(speed:Int,avoid:Int)]=[25:(-40,8),26:(-20,10),27:(5,27),28:(-30,30),Species.axiom:(0,38)]
         var rows=[Int:ClassicEnemy]()
         for map in 1...50 {
             let stage=Stage(map)
@@ -185,7 +185,7 @@ extension Profile {
             return base+value(u.socket)+value(u.socket2)+value(u.star10)+value(u.star20)
         }
     }
-    func stat(_ index:Int)->Int {4+(index==mainIndex ? 9:0)+attributes[index]+gearStat(index)+permanentCardAP}
+    func stat(_ index:Int)->Int {4+(index==mainIndex ? 9:0)+attributes[index]+gearStat(index)+permanentCardAP+MonsterCard.axiomAP(bossRank(Species.axiom))}
     var str:Int {stat(0)}
     var dex:Int {stat(1)}
     var int:Int {stat(2)}

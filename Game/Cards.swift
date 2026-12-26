@@ -67,6 +67,7 @@ struct MonsterCard {
     static let healTrigger="HP ≤50%  •  คูลดาวน์ \(Int(healCooldown)) วิ"
     static func crit(_ star:Int)->Double {Double(star)*10}
     static func reduction(_ star:Int)->Double {star>0 ? 0.5+Double(star)*0.5:0}
+    static func axiomAP(_ star:Int)->Int {max(0,star-1)*20}
     static let veilCooldown=180.0
     static func veil(_ star:Int)->Double {star>0 ? 15+Double(star)*5:0}
     func ability(_ star:Int,_ level:Int)->String {
@@ -80,6 +81,7 @@ struct MonsterCard {
         case Self.takomaru:return "Teleport Lv. \(k)"
         case 25:return "ฟื้น HP \(Self.healPercent)%/วิ นาน \(Self.healDuration(k)) วิ"
         case 26:return "ดาเมจคริติคอล +\(k*10)%"
+        case Species.axiom:return "Move Speed +100%"+(k>1 ? " • ALL AP +\(Self.axiomAP(k))":"")
         case 27:return String(format:"คูลดาวน์ทุกสกิล −%g วิ",Self.reduction(k))
         default:return "ซ่อนตัว \(Int(Self.veil(k))) วิ  •  ทุก \(Int(Self.veilCooldown/60)) นาที"
         }
@@ -106,9 +108,9 @@ struct CardBook:Codable,Equatable {
     static let limit=10
     // Room for four full legacy stacks and three redundant five-star cards.
     static let copyLimit=4*999_999+3*15
-    private(set) var ranks=Array(repeating:0,count:29)
-    private(set) var copies=Array(repeating:0,count:29)
-    private(set) var levels=Array(repeating:0,count:29)
+    private(set) var ranks=Array(repeating:0,count:Species.all.count)
+    private(set) var copies=Array(repeating:0,count:Species.all.count)
+    private(set) var levels=Array(repeating:0,count:Species.all.count)
     private(set) var active=[Int]()
     // Absent in older saves. Only materialize on the first manual upgrade.
     // Keeping spent copies per species avoids granting a reward twice on load.
@@ -128,6 +130,25 @@ struct CardBook:Codable,Equatable {
     var veilTime=0.0,veilWait=0.0
     var healing:CardHealing?
     var teleportWait:Double?,seekerWait:Double?
+    init() {}
+    init(from decoder:Decoder) throws {
+        let c=try decoder.container(keyedBy:CodingKeys.self)
+        ranks=try c.decode([Int].self,forKey:.ranks)
+        copies=try c.decode([Int].self,forKey:.copies)
+        levels=try c.decode([Int].self,forKey:.levels)
+        active=try c.decode([Int].self,forKey:.active)
+        bonusSteps=try c.decodeIfPresent([UInt32].self,forKey:.bonusSteps)
+        veilTime=try c.decode(Double.self,forKey:.veilTime)
+        veilWait=try c.decode(Double.self,forKey:.veilWait)
+        healing=try c.decodeIfPresent(CardHealing.self,forKey:.healing)
+        teleportWait=try c.decodeIfPresent(Double.self,forKey:.teleportWait)
+        seekerWait=try c.decodeIfPresent(Double.self,forKey:.seekerWait)
+        // Only migrate an intact pre-90 album. Do not repair mixed-size saves.
+        let old=Species.axiom
+        if ranks.count==old,levels.count==old,copies.count==old,(bonusSteps?.count ?? old)==old {
+            ranks.append(0);levels.append(0);copies.append(0);bonusSteps?.append(0)
+        }
+    }
     var collected:Int {ranks.filter{$0>0}.count}
     // Only independent, pre-sharing saves enter this merge. The caller puts
     // the last hero first so their active cards have priority if all slots fill.
@@ -165,7 +186,8 @@ struct CardBook:Codable,Equatable {
         return result
     }
     var valid:Bool {
-        guard (0...30).contains(seekerWait ?? 0),(0...7).contains(teleportWait ?? 0),ranks.count==29,levels.count==29,copies.count==29,(bonusSteps?.count ?? 29)==29,
+        guard (0...30).contains(seekerWait ?? 0),(0...7).contains(teleportWait ?? 0),ranks.count==Species.all.count,
+              levels.count==ranks.count,copies.count==ranks.count,(bonusSteps?.count ?? ranks.count)==ranks.count,
               active.count<=Self.limit,Set(active).count==active.count,
               active.allSatisfy({ranks.indices.contains($0) && ranks[$0]>0}),
               (0...MonsterCard.veilCooldown).contains(veilWait),(0...40).contains(veilTime),veilTime<=veilWait,
@@ -287,6 +309,7 @@ extension Battle {
         if let remaining=p.cardBook?.teleportWait {
             p.cardBook?.teleportWait=remaining-dt>1e-9 ? remaining-dt:nil
         }
+        guard camp==nil else {return}
         advanceHealing(dt)
         let veil=p.bossRank(28)
         if (p.cardBook?.veilWait ?? 0)>0 {

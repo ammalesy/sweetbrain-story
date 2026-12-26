@@ -142,7 +142,7 @@ import ImageIO
         precondition(WalkPrize.denominator==2_000)
         for roll in 0..<WalkPrize.denominator {
             let id=WalkPrize.card(roll){$0-1}
-            precondition(id==28 || id==24)
+            precondition(id==29 || id==24)
             if id>=25 {rare+=1}
         }
         precondition(rare==1)
@@ -169,7 +169,7 @@ import ImageIO
         precondition(hero.walkBag.count(.base)==1 && hero.walkBag.count(.job)==1)
         for _ in 0...1 {precondition(hero.useReward(.box,draw:{_ in 0}) == .card(25))}
         precondition(hero.book.ranks[25]==1 && hero.book.copies[25]==1 && hero.useReward(.box)==nil)
-        print("1 boss roll and 1,999 regular rolls, all 29 cards reachable, duplicate cards, Base 100 and Job 120 caps passed")
+        print("1 boss roll and 1,999 regular rolls, all 30 cards reachable, duplicate cards, Base 100 and Job 120 caps passed")
     }
     static func gearBoxes() throws {
         let old=Data(#"{"start":0,"connected":true,"earned":28000,"spent":17000,"grants":[[1,1,1,0,1],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]]}"#.utf8)
@@ -192,15 +192,15 @@ import ImageIO
         precondition(p.useReward(.gearBox,draw:{_ in fatalError()})==nil && p.walkBag.count(.gearBox)==1)
         p.bag.removeLast()
         guard case .gear(let item)=p.useReward(.gearBox,draw:{$0-1}) else {fatalError()}
-        precondition(item.level==80 && item.bossID==28 && item.starred && item.slot==5 && p.bag.first==item)
-        precondition(item.atk==135 && item.hp==506.25 && item.crit==5)
+        precondition(item.level==100 && item.bossID==29 && item.starred && item.slot==5 && p.bag.first==item)
+        precondition(item.atk==165 && item.hp==618.75 && item.crit==6.25)
         precondition(p.valid && p.bag.count==150 && p.walkBag.count(.gearBox)==0 && p.coins==0)
         let restored=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(p))
         precondition(restored.valid && restored.bag[0]==item && restored.bag[1]==existing)
         var draws=[97,0,1,0,8]
         let blade=WalkPrize.gear(level:40){_ in draws.removeFirst()}
         precondition(draws.isEmpty && blade.slot==0 && blade.bossID==26 && blade.starred && blade.allAP==10)
-        let tiers=[20,40,60,80]
+        let tiers=[20,40,60,80,100]
         for level in 1...100 {
             var tally=[0,0,0],slots=Set<Int>(),bosses=Set<Int>()
             for roll in 0..<100 {
@@ -214,7 +214,7 @@ import ImageIO
                 }
                 slots.insert(g.slot)
             }
-            precondition(tally==[92,5,3] && slots==Set(0...5) && bosses==Set(25...28))
+            precondition(tally==[92,5,3] && slots==Set(0...5) && bosses==Set(25...29))
         }
         // Both ends of each stat range must match a real drop from that boss.
         for (index,tier) in tiers.enumerated() {
@@ -231,7 +231,7 @@ import ImageIO
                 }
             }
         }
-        print("PASS legacy grants, full bag, all 100 player levels, 92/5/3 odds, boss levels 20/40/60/80 and stat ranges for all 6 slots")
+        print("PASS legacy grants, full bag, all 100 player levels, 92/5/3 odds, boss levels 20/40/60/80/100 and stat ranges for all 6 slots")
     }
     static func menus() {
         let key="EventTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!

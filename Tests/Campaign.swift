@@ -65,7 +65,7 @@ import Foundation
         precondition(v3.style==Appearance(hair:3))
         saves.write(v3)
         precondition(saves.load(1)!.mastery.xp==5)
-        for boss in [nil,25,26,27,28] {
+        for boss in [nil,25,26,27,28,29] {
             let drops=(0..<10000).compactMap {Gear.drop(level:1,bossID:boss,roll:$0,slot:0)}
             precondition(drops.filter{$0.starred}.count==25 && drops.filter{!$0.starred}.count==200)
             for level in 1...100 {
@@ -246,7 +246,7 @@ import Foundation
             p.highest=n;p.stage=n
             var now=1000.0
             let b=Battle(p,seed:41,now:{now})
-            let original=stage.boss != nil ? 1770.0:1910+Double((n*73)%6)*88+Double(stage.zone)*50
+            let original=stage.boss != nil && n != 50 ? 1770.0:1910+Double((n*73)%6)*88+Double(stage.zone)*50
             precondition(stage.width==3*original && Stage.ceiling==1496)
             let summit=b.ledges.max{$0.y<$1.y}!
             precondition(summit.y==stage.summit)

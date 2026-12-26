@@ -48,7 +48,7 @@ import ImageIO
                 precondition(before.p.book.ranks[id]==0 && before.cardDrops.queue.isEmpty)
             }
         }
-        print("29 species: 1,000 / 4,000 ATK and 25,000 card milestones, no early boss awards, automatic save and reload without repeats passed")
+        print("30 species: 1,000 / 4,000 ATK and 25,000 card milestones, no early boss awards, automatic save and reload without repeats passed")
         for job in 0...3 {
             var p=Profile(job:job);p.level=100
             let initial=p.atk
@@ -58,7 +58,7 @@ import ImageIO
             precondition(b.p.bestiary!.counts[0]==1001 && b.p.bestiary!.attackPercent==5)
             precondition(abs(b.p.atk-initial*1.05)<0.001)
             b.p.bestiary=counts(Dictionary(uniqueKeysWithValues:Species.all.indices.map{($0,4_000)}))
-            precondition(b.p.bestiary!.attackPercent==87 && abs(b.p.atk-initial*1.87)<0.0001)
+            precondition(b.p.bestiary!.attackPercent==90 && abs(b.p.atk-initial*1.90)<0.0001)
         }
         precondition(saves.load(3)==nil)
         var mage=Profile(job:1)
@@ -89,7 +89,7 @@ import ImageIO
             precondition(b.cardDrops.queue.count==1 && b.cardDrops.current!.count==2 && b.cardDrops.current!.milestone)
         }
         #endif
-        print("Character separation, cross-map counts, additive 87% maximum and independent double-card awards passed")
+        print("Character separation, cross-map counts, additive 90% maximum and independent double-card awards passed")
     }
 
     static func migration(_ saves:Saves) {
@@ -177,10 +177,15 @@ import ImageIO
         precondition(game.guide.gear[0][1].values.last?.stat=="ALL AP")
         precondition(game.guide.gear[0][1].values.last?.range=="2–10")
         tap(.guide(.drops(false)));capture(game,"BestiaryBoss")
+        tap(.guide(.entry(29)));tap(.guide(.drops(true)))
+        precondition(game.guide.gear[0][0].values.first?.range=="540–594")
+        precondition(game.guide.gear[0][1].values.first?.range=="675–742.5")
+        capture(game,"AxiomDrops")
+        tap(.guide(.drops(false)));capture(game,"AxiomHunt")
         var visits=0
         for page in 0...5 {
             tap(.guide(.page(page)))
-            for id in (page*5)..<min(page*5+5,29) {
+            for id in (page*5)..<min(page*5+5,30) {
                 tap(.guide(.entry(id)))
                 for source in MonsterCard.sources[id] {
                     if id<25 {tap(.guide(.habitat(source.map)))}
@@ -205,7 +210,7 @@ import ImageIO
                 }
             }
         }
-        precondition(visits==104 && battle.seed==seed && battle.p.bestiary==data)
+        precondition(visits==105 && battle.seed==seed && battle.p.bestiary==data)
         tap(.resume);tap(.menu(.atlas));tap(.map(10));tap(.guide(.entry(25)))
         precondition(game.guide.foe.species==25 && game.guide.foe.level==20)
         tap(.resume);precondition(battle.screen == .atlas && game.location==10)
@@ -227,7 +232,7 @@ import ImageIO
         capture(game,"BestiaryPrize")
         precondition(battle.cardDrops.requiresClose);tap(.skipDrop)
         #endif
-        print("104 map/level entries, all 6 pages and both tabs, pause, safe bounds, atlas, TH/EN, custom rates and boss card close passed")
+        print("105 map/level entries, all 6 pages and both tabs, pause, safe bounds, atlas, TH/EN, custom rates and boss card close passed")
     }
     static func main() {
         setbuf(stdout,nil)

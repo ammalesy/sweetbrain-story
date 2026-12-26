@@ -44,7 +44,7 @@ final class Foe {
     // A stride spans one complete pair of steps in standing heights.
     static let strides:[Int:Double]=[
         0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.58,11:0.57,12:0.64,
-        13:0.60,14:0.52,15:0.45,16:0.77,17:0.46,18:0.60,21:0.55,22:0.64,25:0.62,27:0.52
+        13:0.60,14:0.52,15:0.45,16:0.77,17:0.46,18:0.60,21:0.55,22:0.64,25:0.62,27:0.52,Species.axiom:0.56
     ]
     var revealed=false
     var home:Double
@@ -125,7 +125,7 @@ final class Battle {
     var x=195.0,y=0.0,vx=0.0,vy=0.0,face=1.0,cam=0.0,viewWidth=1230.0
     private var nextBlink=0.0,eyesUntil=0.0
     var heroOpacity:Double {
-        if camp != nil {return 1}
+        if camp != nil {return concealed ? 0.17:1}
         let base=concealed ? 0.17:p.veiled ? 0.46:1
         guard blink>0 else {return base}
         return base*(p.reduced ? 0.72:0.68+0.32*cos(blink*8 * .pi))
@@ -286,7 +286,6 @@ final class Battle {
     // positions never refreshes a spell or consumes a passive.
     func use(_ key:Int) {activate(key+1)}
     func cast(_ code:Int) {
-        guard camp==nil else {return}
         if code==Skill.seeker {
             guard screen == .field,hp>0,p.seekerRank>0,remaining(code)<=0 else {return}
             let skill=p.skill(code)
@@ -652,14 +651,19 @@ final class Battle {
         if let city=camp {
             city.tick(dt,age,Joint(x,y),p.reduced)
             updateCampStones(city)
-            return
+        } else {
+            collectGear()
         }
-        collectGear()
 
+        // Town casts still need their timed launches, effects and miss sounds.
         for i in queue.indices {queue[i].delay-=dt}
         let due=queue.filter{$0.delay<=0}
         queue.removeAll{$0.delay<=0}
         for s in due {resolve(s)}
+        if let city=camp {
+            if held && (slotID(0) != 0 || city.nearby(x,y)==nil) {cast(0)}
+            return
+        }
         // A boss card may have appeared during this very hit. Do not let
         // incoming damage or AUTO interrupt the reveal.
         if cardDrops.requiresClose {return}
