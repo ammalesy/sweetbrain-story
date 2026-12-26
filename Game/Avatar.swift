@@ -332,10 +332,24 @@ extension Game {
         let rig=RigPainter(self,x-(left+right)*scale/2,y-(bottom+top)*scale/2,100*scale,1)
         headLayers(model,rig,.zero,0,HeroMotion(),false)
     }
+    // The open arch of the AXIOM crown rests across the temples. Measure its
+    // centre and height in head-local units, ignoring ears, ribbons and tails.
+    // Order follows Appearance.styles, with the same mount for photos and dyes.
+    private static let axiomCrown:[(x:Double,y:Double,height:Double)]=[
+        (2,11,35), (2,6,29), (3,7,29), (-1,7,30),
+        (1,11,32), (2,11,31), (1,10,32), (1,10,32), (2,9,30), (1,10,31),
+        (1,11,33), (2,10,31), (1,9,32), (2,11,32),
+        (2,7,30), (1,9,31), (2,8,30), (1,8,30), (1,8,31), (1,9,31),
+        (2,8,30), (1,8,30), (2,8,30), (1,7,30)
+    ]
     private func headgear(_ model:Profile)->(name:String,center:Joint,height:Double)? {
         let hair=model.appearance.hair
         if let hat=model.looks.wearing[0] {
-            let lift=[25.0,25.0,26.0,24.0,24.0][hat/3]-(hair==1 ? 6:0)
+            if hat==12 {
+                let fit=Self.axiomCrown[hair]
+                return ("look12",Joint(fit.x,fit.y),fit.height)
+            }
+            let lift=[25.0,25.0,26.0,24.0][hat/3]-(hair==1 ? 6:0)
             return ("look\(hat)",Joint(hair==3 ? -3:1,lift),hair==1 ? 36:41)
         }
         if model.job==1 && hair==1 && b.screen != .studio {return ("extra0",Joint(-5,16),41)}

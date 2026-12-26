@@ -508,6 +508,19 @@ import CoreGraphics
                 game.avatar(model,Double(i%6)*212+119,432-Double(i/6)*140,114)
             }
         }
+        for dir in [-1.0,1] {
+            snapshot(dir>0 ? "AxiomHats":"AxiomHatsLeft") {
+                game.fill(game.mid,300,game.w,600,0x293452)
+                for i in Appearance.styles.indices {
+                    var model=Profile(job:i%4)
+                    model.appearance=Appearance(hair:i)
+                    model.worn=[]
+                    model.looks.wearing=[12,nil,14]
+                    game.avatar(model,Double(i%6)*212+119,452-Double(i/6)*148,132,dir)
+                }
+            }
+        }
+        checkCrown(game)
         snapshot("AllEyes") {
             game.fill(game.mid,300,game.w,600,0x293452)
             for i in 0...23 {
@@ -567,6 +580,46 @@ import CoreGraphics
 extension Checks {
     struct Part {
         let key:Ink, frame:CGRect, angle:Double, flip:Bool
+    }
+    // Check contact against the visible hair, including the open space inside
+    // the crown. Merely overlapping the two texture rectangles allows a gap.
+    static func checkCrown(_ game:Game) {
+        defer {game.draw=nil}
+        for n in Appearance.styles.indices {
+            var model=Profile(job:n%4)
+            model.appearance=Appearance(hair:n)
+            model.looks.wearing[0]=12
+            let hair=game.paint.fetch(.head(model.appearance))
+            let mask=canvas(Double(hair.width),Double(hair.height),1) {ctx,b in ctx.draw(hair,in:b)}
+            let data=mask.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
+            func verify(_ draw:()->Void) {
+                var head:Part?,hat:Part?
+                game.draw={key,_,r,turn,_,flip,_ in
+                    if case .head=key {head=Part(key:key,frame:r,angle:turn,flip:flip)}
+                    if key == .art("look12") {hat=Part(key:key,frame:r,angle:turn,flip:flip)}
+                }
+                draw()
+                guard let h=head,let c=hat else {fatalError("Missing head or crown")}
+                precondition(c.flip==h.flip && c.angle==h.angle)
+                let delta=Joint(c.frame.midX-h.frame.midX,c.frame.midY-h.frame.midY).rotated(-h.angle)
+                let scale=Double(mask.height)/h.frame.height
+                // The inner band passes behind the jewel and above both temples.
+                for u in [-0.18,0,0.18] {
+                    let x=Int((h.frame.width/2+(h.flip ? -delta.x:delta.x)+u*c.frame.width)*scale)
+                    let y=Int((h.frame.height/2-delta.y)*scale)
+                    precondition((0..<mask.width).contains(x) && (0..<mask.height).contains(y))
+                    precondition(pixels[y*mask.bytesPerRow+x*4+3]>128,"Crown gap on style \(n), \(u)")
+                }
+                let eyeY=Double(Appearance.eyes[n].1)
+                precondition((h.frame.height/2-delta.y+0.10*c.frame.height)*scale < eyeY-20)
+            }
+            verify {game.hudHead(model,game.mid,300)}
+            for dir in [-1.0,1] {
+                verify {game.avatar(model,game.mid,210,110,dir)}
+                verify {game.avatar(model,game.mid,210,110,dir,1,HeroMotion(attack:0.58,style:AttackStyle.slash.forJob(model.job)))}
+            }
+        }
+        print("AXIOM crown contact and eye clearance passed for all hairstyles in HUD, idle and attacks.")
     }
     static func checkRigs(_ game:Game) {
         let x0=game.mid, y0=215.0

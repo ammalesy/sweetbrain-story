@@ -176,7 +176,7 @@ extension Game {
                 light("haze",col,px-f.face*tail*0.47,py+sz*0.40,tail,0.68*arc.tuck,0,0.24)
                 light("ring",col,px,py+28,sz,0.65*arc.tuck,0,0.28)
             }
-            if f.fury {light("sun",col,px,py+sz/2,sz*1.5,0.42,now)}
+            if f.fury && f.species != Species.axiom {light("sun",col,px,py+sz/2,sz*1.5,0.42,now)}
             if f.cast>0 {
                 let tx=f.target-scroll,ty=base+f.aimY
                 light("sigil",col,px,py+sz*0.5,sz*1.52,0.95,-now*3)

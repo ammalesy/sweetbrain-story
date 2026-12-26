@@ -367,6 +367,16 @@ import ImageIO
         b.x=finalBoss.x-390;finalBoss.revealed=true
         snapshot(game,"AxiomField")
         finalBoss.x=b.worldWidth/2;b.x=finalBoss.x-390;b.cam=b.x-game.w*0.32
+        finalBoss.hp=finalBoss.full/2;finalBoss.face=1
+        precondition(finalBoss.fury && finalBoss.attackRate==2)
+        var bodyVisible=false,starburst=false
+        game.draw={key,_,_,_,_,_,_ in
+            if key == .art("foe\(Species.axiom)_1") {bodyVisible=true}
+            if key == .flare("sun",finalBoss.info.color) {starburst=true}
+        }
+        game.render();game.draw=nil
+        precondition(bodyVisible && !starburst)
+        snapshot(game,"AxiomFury")
         finalBoss.face = -1;finalBoss.target=b.x;finalBoss.aimY=44;finalBoss.pattern = .beam
         finalBoss.cast=0.29;finalBoss.charge=1.30
         snapshot(game,"AxiomWarning")
