@@ -134,10 +134,10 @@ import ImageIO
     }
     static func weaponArt(_ game:Game) {
         // Compare actual light draws at the same instant and weapon pose.
-        func lightSample(_ rank:Int,_ reduced:Bool)->(alphas:[Double],diameters:[Double]) {
+        func lightSample(_ job:Int,_ rank:Int,_ reduced:Bool,_ boss:Int?=nil)->(alphas:[Double],diameters:[Double]) {
             game.b.p.reduced=reduced
-            var hero=Profile(job:0)
-            hero.worn=[Gear(slot:0,level:80,rarity:0,upgrade:Upgrade(rank:rank))]
+            var hero=Profile(job:job)
+            hero.worn=[Gear(slot:0,level:80,rarity:0,bossID:boss,upgrade:Upgrade(rank:rank))]
             var alphas=[Double](),diameters=[Double]()
             game.draw={ink,_,rect,_,alpha,_,_ in
                 switch ink {
@@ -152,19 +152,34 @@ import ImageIO
             game.draw=nil
             return (alphas,diameters)
         }
-        for reduced in [false,true] {
-            let full=lightSample(20,reduced)
-            precondition(reduced ? full.alphas.count==1:full.alphas.count>1)
-            for rank in 15...19 {
-                let sample=lightSample(rank,reduced)
-                precondition(sample.alphas.count==full.alphas.count)
-                for (alpha,peak) in zip(sample.alphas,full.alphas) {
-                    precondition(abs(alpha-peak*0.7)<1e-9)
+        let clock=game.b.clock
+        game.b.clock=Double.pi/8.4 // First glint at the brightest frame.
+        let sword=lightSample(0,20,false)
+        precondition(sword.diameters.count>=7)
+        for job in 0..<4 {
+            for boss in [nil,28] {
+                for reduced in [false,true] {
+                    let full=lightSample(job,20,reduced,boss)
+                    if reduced {
+                        precondition(full.alphas.count==(job==3 ? 2:1) && full.diameters.isEmpty)
+                    } else {
+                        // Each weapon starts with a halo and then its first glint.
+                        precondition(abs(full.alphas[1]-sword.alphas[1])<1e-9)
+                        precondition(full.diameters.prefix(7)==sword.diameters.prefix(7))
+                    }
+                    for rank in 15...19 {
+                        let sample=lightSample(job,rank,reduced,boss)
+                        precondition(sample.alphas.count==full.alphas.count)
+                        for (alpha,peak) in zip(sample.alphas,full.alphas) {
+                            precondition(abs(alpha-peak*0.7)<1e-9)
+                        }
+                        precondition(sample.diameters.map{$0*2}==full.diameters)
+                    }
                 }
-                precondition(sample.diameters.map{$0*2}==full.diameters)
             }
         }
-        print("Ranks +15 through +19: 70% halo and glint intensity, 50% glint diameter, reduced effects passed")
+        game.b.clock=clock
+        print("All four classes match sword glint sizes, +15 through +19 at 70% intensity and 50% diameter, reduced effects passed")
         game.b.p.reduced=false
         capture(game,"GoldComparison") {
             game.box(650,300,1300,600,0,0x1b143b,0x4c2646)

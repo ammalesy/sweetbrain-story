@@ -41,6 +41,7 @@ func gradient(_ a:CGColor,_ b:CGColor)->CGGradient {
 }
 final class Paint {
     var cache=[Ink:CGImage]()
+    var weaponEdges=[Ink:[Joint]]()
     // Dynamic damage numbers have their own eviction budget. Permanent art
     // can exceed that count without invalidating the HUD on every draw.
     private var labels=[Ink]()
@@ -58,7 +59,7 @@ final class Paint {
         townZone=zone
     }
     var evicted:((Ink)->Void)?
-    func purge() {town.removeAll();cache.removeAll();labels.removeAll();scenery.removeAll();cursor=0}
+    func purge() {town.removeAll();weaponEdges.removeAll();cache.removeAll();labels.removeAll();scenery.removeAll();cursor=0}
     var root:URL
     init(_ url:URL) {root=url}
     func fetch(_ ink:Ink)->CGImage {

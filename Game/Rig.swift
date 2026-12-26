@@ -82,7 +82,7 @@ struct RigPainter {
     }
     func layer(_ k:Ink,_ at:Joint,_ height:Double,_ turn:Double=0,
                _ u:Double=0.5,_ v:Double=0.5,_ opacity:Double=1,_ reverse:Bool=false,_ widthFactor:Double=1,
-               glow:WeaponGlow?=nil,glints:(WeaponGlow)->Void={_ in}) {
+               glow:WeaponGlow?=nil,glints:WeaponGlints?=nil) {
         let im=game.paint.fetch(k)
         let width=height*Double(im.width)/Double(im.height)*widthFactor
         let center=point(at+Joint((0.5-u)*width*(reverse ? -1:1),(0.5-v)*height).rotated(turn))
@@ -90,7 +90,10 @@ struct RigPainter {
         if let glow {
             // Let the weapon's own silhouette occlude both layers of light.
             game.glow(k,glow,center.x,center.y,width*scale,height*scale,opacity*alpha,rotation,flip)
-            glints(glow)
+            if let glints,!game.p.reduced {
+                let points=glints.points(game.paint,k,height)
+                game.weaponGlints(points,glints.overlap(points.count),glow,center,rotation,flip,scale,opacity*alpha)
+            }
         }
         game.send(k,center.x,center.y,width*scale,height*scale,opacity*alpha,rotation,flip)
     }

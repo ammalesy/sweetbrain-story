@@ -78,7 +78,7 @@ struct Bow {
 // removed before applying the animation. Staff reach ends at its focus.
 struct WeaponMount {
     let height,gripX,gripY,axis,reach,widthFactor:Double
-    private static let sword=Self(height:103,gripX:0.50,gripY:0.194,axis:.pi/2,reach:103*(1-0.194),widthFactor:0.60)
+    static let sword=Self(height:103,gripX:0.50,gripY:0.194,axis:.pi/2,reach:103*(1-0.194),widthFactor:0.60)
     private static let bow=Self(height:Bow.height,gripX:0,gripY:0,axis:0,reach:Bow.arrow-Bow.depth,widthFactor:1)
     // Measure from the middle of the handle to each focus or point in the
     // sprite's own pixel grid. The five silhouettes have different aspect ratios.
@@ -138,10 +138,10 @@ struct WeaponMount {
         default:return sword
         }
     }
-    func draw(_ r:RigPainter,_ job:Int,_ item:Gear,_ palm:Joint,_ angle:Double,glints:(WeaponGlow)->Void) {
+    func draw(_ r:RigPainter,_ job:Int,_ item:Gear,_ palm:Joint,_ angle:Double,_ reduced:Bool) {
         let asset=job==0 ? "sword\(item.set)":"arms\((job-1)*5+item.set/2)"
         r.layer(item.texture(asset),palm,height,angle-axis,gripX,gripY,1,false,widthFactor,
-                glow:item.weaponGlow,glints:glints)
+                glow:item.weaponGlow,glints:reduced ? nil:job==0 ? .sword:.edge(axis,paired:job==3))
     }
 }
 
@@ -386,36 +386,6 @@ extension Game {
             let glow=item.royal ? Wardrobe.colors[(item.bossID ?? 25)-25]:0x52dcff
             light("haze",glow,spot.x,spot.y,h*size,opacity*(item.starred ? 0.48:0.25),dir*turn,0.39)
         }
-        // Overlap the soft edges even on the longest blade. Sample the live
-        // weapon axis in rig units so the spacing scales with the hero.
-        func glints(_ level:WeaponGlow,_ grip:Joint,_ angle:Double,_ span:Double) {
-            guard !p.reduced,!model.reduced else {return}
-            let time=duel?.clock ?? b.clock
-            let start,end,spacing,size:Double
-            switch job {
-            case 0:(start,end,spacing,size)=(4,span-1,5.5,0.28)
-            case 1:(start,end,spacing,size)=(0,span+5,5.5,0.25)
-            case 2:(start,end,spacing,size)=(-span,span,4.5,0.22)
-            default:(start,end,spacing,size)=(4,span-1,5,0.22)
-            }
-            let steps=Int(ceil((end-start)/spacing))
-            let stride=job==1 ? spacing:(end-start)/Double(steps)
-            for i in 0...steps {
-                // The staff slides through the hand. Anchor its lights to the
-                // focus and fade them at the wrist as more shaft is exposed.
-                let along=end-Double(i)*stride
-                let fade=job==1 ? eased(along,0,spacing):1
-                let phase=Double(i)*2.4
-                let wave=0.5+0.5*sin(time*4.2+phase)
-                let bend=job==2 ? Bow.depth*pow(abs(along/span),2.5):0
-                let spread=job==0 ? 4.3:job==1 && i<4 ? 4.0:1.6
-                let across=bend+(i==0 || (job==2 && i==steps) ? 0:spread*sin(phase+0.7))
-                let pos=r.point(grip+Joint(along,across).rotated(angle))
-                let diameter=h*size*level.sizeScale*(0.68+0.32*wave)
-                light("glint",WeaponGlow.gold,pos.x,pos.y,diameter,
-                      opacity*level.intensity*fade*(0.36+0.60*wave*wave),0.28*sin(time*2+phase))
-            }
-        }
         func arm(_ bone:Chain,_ near:Bool) {
             let sleeve=clothes.map{$0+"sleeve"} ?? base+"2"
             r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79)
@@ -427,9 +397,7 @@ extension Game {
                     let tip=r.point(pose.weaponTip),palm=r.point(bone.end)
                     light("haze",g.color,(tip.x+palm.x)/2,(tip.y+palm.y)/2,h*0.88,0.37*opacity,dir*angle,0.34)
                 }
-                pose.mount.draw(r,job,g,bone.end,angle) { level in
-                    glints(level,bone.end,angle,pose.mount.reach)
-                }
+                pose.mount.draw(r,job,g,bone.end,angle,model.reduced)
             }
             // Keep the free glove behind the torso until it takes
             // the bow or braces the pommel.
@@ -476,9 +444,8 @@ extension Game {
                 let a=pose.weaponAngle
                 let height=Double(im.height)
                 r.layer(k,pose.palm,Bow.height*height/164,a-bow.axis,bow.grip.x/Double(im.width),
-                        bow.grip.y/height,1,true,glow:g.weaponGlow) { level in
-                    glints(level,pose.palm,a + .pi/2,bow.halfSpan)
-                }
+                        bow.grip.y/height,1,true,glow:g.weaponGlow,
+                        glints:model.reduced ? nil:.edge(.pi/2-bow.axis))
                 if pose.arrowAlpha>0 {
                     let tip=r.point(pose.weaponTip)
                     let center=r.point((pose.nock+pose.weaponTip)*0.5)

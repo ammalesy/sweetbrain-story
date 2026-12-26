@@ -8,6 +8,80 @@ enum WeaponGlow:Hashable {
     var intensity:Double {self == .full ? 1:0.7}
 }
 
+// Positions are measured from the sprite centre in the same 100-unit rig
+// as the weapon. The live sprite transform carries its lights through each pose.
+enum WeaponGlints {
+    case sword,edge(Double,paired:Bool=false)
+
+    private static let blade:[Joint] = {
+        // Keep the sword's original spacing and phase as the reference.
+        let m=WeaponMount.sword,end=m.reach-1
+        let steps=Int(ceil((end-4)/5.5)),stride=(end-4)/Double(steps)
+        let palm=Joint(0,(m.gripY-0.5)*m.height)
+        return (0...steps).map { i in
+            let offset=i==0 ? 0:4.3*sin(Double(i)*2.4+0.7)
+            return palm+Joint(end-Double(i)*stride,offset).rotated(m.axis)
+        }
+    }()
+
+    // Two edges or paired blades can have twice as many lights as the
+    // sword. Shorten the bright part of the pulse as their paths fill up.
+    func overlap(_ count:Int)->Double {
+        guard case .edge(_,let paired)=self,count>0 else {return 0}
+        let total=count*(paired ? 2:1)
+        return (2*(1-Double(Self.blade.count)/Double(total))).clamped(0,1)
+    }
+
+    func points(_ paint:Paint,_ key:Ink,_ height:Double)->[Joint] {
+        switch self {
+        case .sword:return Self.blade
+        case .edge(let axis,_):
+            if let cached=paint.weaponEdges[key] {return cached}
+            let points=Self.rim(paint.fetch(key),height,axis)
+            paint.weaponEdges[key]=points
+            return points
+        }
+    }
+
+    // Trace both sides of the actual opaque artwork, including the staff's
+    // focus and the curved bow limbs. The bow texture excludes its string.
+    private static func rim(_ image:CGImage,_ height:Double,_ axis:Double)->[Joint] {
+        let width=height*Double(image.width)/Double(image.height)
+        let side=Int(ceil(hypot(width,height)))+2,half=Double(side)/2
+        guard let mask=CGContext(data:nil,width:side,height:side,bitsPerComponent:8,bytesPerRow:0,
+                                 space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data=mask.data?.assumingMemoryBound(to:UInt8.self) else {return []}
+        mask.translateBy(x:half,y:half)
+        mask.rotate(by:-axis)
+        mask.draw(image,in:rect(0,0,width,height))
+        var top=[Joint](),bottom=[Joint]()
+        for col in 0..<side {
+            var lo=side,hi = -1
+            for row in 0..<side where data[row*mask.bytesPerRow+4*col+3]>96 {
+                lo=min(lo,row);hi=max(hi,row)
+            }
+            guard hi>=lo else {continue}
+            let x=Double(col)+0.5-half,inset=min(3.4,Double(hi-lo)/2)
+            top.append(Joint(x,half-Double(lo)-0.5-inset))
+            bottom.append(Joint(x,half-Double(hi)-0.5+inset))
+        }
+
+        // Walk around the tip instead of jumping across a wide gem. Keep
+        // neighbours touching even at the dimmest frame of a +15 glint.
+        let spacing=8.2
+        var points=[Joint]()
+        for next in top+bottom.reversed() {
+            if var last=points.last {
+                while (next-last).length>=spacing {
+                    last=last.toward(next,spacing/(next-last).length)
+                    points.append(last)
+                }
+            } else {points.append(next)}
+        }
+        return points.map{$0.rotated(axis)}
+    }
+}
+
 extension Gear {
     var weaponGlow:WeaponGlow? {
         guard slot==0,plus>=15 else {return nil}
@@ -185,6 +259,22 @@ extension Paint {
 }
 
 extension Game {
+    func weaponGlints(_ points:[Joint],_ overlap:Double,_ level:WeaponGlow,_ center:Joint,_ turn:Double,
+                      _ flip:Bool,_ scale:Double,_ opacity:Double) {
+        let time=duel?.clock ?? b.clock
+        let size=28*scale*level.sizeScale
+        let axis=Joint(scale,0).rotated(turn)
+        let cross=Joint(-axis.y,axis.x)
+        for (i,point) in points.enumerated() {
+            let phase=Double(i)*2.4,wave=0.5+0.5*sin(time*4.2+phase)
+            let pos=center+axis*(flip ? -point.x:point.x)+cross*point.y
+            // Both envelopes peak at 0.96, at the same diameter and time.
+            let pulse=wave*wave
+            let alpha=(0.36+0.60*pulse)*(1-overlap)+0.96*pulse*pulse*overlap
+            light("glint",WeaponGlow.gold,pos.x,pos.y,size*(0.68+0.32*wave),
+                  opacity*level.intensity*alpha,0.28*sin(time*2+phase))
+        }
+    }
     func glow(_ key:Ink,_ level:WeaponGlow,_ x:Double,_ y:Double,_ width:Double,_ height:Double,
               _ opacity:Double,_ turn:Double,_ flip:Bool) {
         let halo=Ink.radiance(key,level),image=paint.fetch(key),rim=paint.fetch(halo)
