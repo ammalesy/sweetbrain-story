@@ -2,7 +2,42 @@ import Foundation
 import CoreGraphics
 
 @main struct QuestTests {
+    static func rewards() {
+        for zone in 0..<5 {
+            let local=Quest.byZone[zone]!.filter{$0.giver.map==nil}
+            let values=local.map(\.baseEXP)
+            let total=values.reduce(0,+)
+            let budget=Experience.base[(zone*20+1)..<min(zone*20+21,100)].reduce(0,+)
+            print("zone",zone+1,"EXP",values.min()!,values.max()!,total,"share",100*total/budget)
+            precondition(values.min()!>0 && total<budget/2)
+            if zone>0 {
+                let prior=Quest.byZone[zone-1]!.filter{$0.giver.map==nil}
+                for (a,b) in zip(prior,local) {precondition(a.baseEXP<b.baseEXP)}
+            }
+        }
+        var hero=Profile(job:0)
+        hero.highest=50
+        func earned()->Int {Experience.base[..<hero.level].reduce(0,+)+hero.xp}
+        for q in Quest.all {
+            let start=earned()
+            precondition(hero.transact(q,at:q.giver) && earned()==start)
+            if let species=q.target {
+                let stage=Stage(MonsterCard.sources[species].first!.map)
+                for _ in 0..<q.required {hero.quests?.record(species,on:stage)}
+            }
+            if case .potion(let i,_)=q.prize {
+                let prior=hero.supplies.counts[i]
+                hero.supplies.counts[i]=Supplies.limit
+                precondition(!hero.transact(q,at:q.recipient) && earned()==start)
+                hero.supplies.counts[i]=prior
+            }
+            precondition(hero.transact(q,at:q.recipient))
+            precondition(!hero.transact(q,at:q.recipient) && earned()==start+q.baseEXP)
+            precondition(hero.mastery.level==1 && hero.mastery.xp==0 && hero.valid)
+        }
+    }
     static func main() throws {
+        rewards()
         let key="Astra.Quest."+UUID().uuidString,db=UserDefaults(suiteName:key)!
         defer {db.removePersistentDomain(forName:key)}
         let store=Saves(db),game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
@@ -145,6 +180,7 @@ import CoreGraphics
             case .box:boxes.append(q.id)
             }
             precondition(b.p.coins==coins && b.p.supplies==expected && b.p.journal.unopened==boxes)
+            precondition(b.p.level==100 && b.p.xp==0 && game.questView.earnedEXP==0)
             precondition(!b.p.transact(q,at:q.giver) && !b.p.transact(q,at:q.recipient))
             precondition(store.load(0)?.journal==b.p.journal && b.p.valid)
         }
@@ -202,5 +238,26 @@ import CoreGraphics
         tap(.quest(.back));tap(.resume)
         precondition(game.p.journal.latest?.id==deliveries.last?.id && store.load(1)?.journal==all)
         print("39 independent quest chains, latest tracking, separate saves and no story spoilers passed")
+        // Turn in right at a class threshold and at the cap. Acknowledge the
+        // result only after verifying that the level was already saved.
+        for (slot,level) in [(2,29),(3,99)] {
+            var newcomer=Profile(job:slot)
+            newcomer.level=level;newcomer.xp=newcomer.need-1
+            newcomer.lessons=LessonRecord(muted:true)
+            store.write(newcomer);game.play(slot)
+            let field=game.b,q=jobs[0]
+            field.load(1,visit:CampVisit(origin:1,viaGate:true))
+            precondition(field.p.transact(q,at:q.giver))
+            let foot=field.camp!.people[q.recipient.role].foot
+            field.x=foot.x;field.y=foot.y;field.hp=1;field.mp=0
+            game.act(.quest(.meet(q.id)));game.act(.quest(.commit(q.id)))
+            let actual=level==99 ? 1:q.baseEXP
+            precondition(game.questView.page == .result && game.questView.earnedEXP==actual)
+            precondition(store.load(slot)?.level==level+1 && store.load(slot)?.xp==actual-1)
+            precondition(field.promotion==nil)
+            game.act(.resume)
+            precondition(field.hp==game.p.maxHP && field.mp==game.p.maxMP)
+            precondition(field.promotion?.base==true && field.skillName==game.p.classTitle)
+        }
     }
 }

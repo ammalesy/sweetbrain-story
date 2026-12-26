@@ -156,7 +156,9 @@ struct Stage {
         let original=route.enumerated().map { i,h in h+(zone*17+i*id)%21-10 }
         return Double(original.max()!)*4
     }
-    var count:Int { 60 }
+    static let enemyLimit=40
+    // The last slot stays reserved while a defeated boss is on cooldown.
+    var count:Int { Self.enemyLimit-(boss == nil ? 0:1) }
     var goal:Int { 25 }
     // Staggered climbing routes have an overlapping landing strip at every
     // transition. No speed buff or double jump is needed to reach a summit.

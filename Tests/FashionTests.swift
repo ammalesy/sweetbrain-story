@@ -308,7 +308,7 @@ import ImageIO
                 test.update(Double(n)*10-0.001);precondition(test.line==previous)
                 test.update(Double(n)*10);precondition(test.line != previous && test.lines.contains(test.line))
             }
-            precondition(b.seed==seed && b.enemies.count==(b.stage.boss==nil ? 60:61))
+            precondition(b.seed==seed && b.enemies.count==40)
         }
         precondition(raised>0 && ground>0)
         print("1000 randomized NPC placements with valid footing and distance from warps, previous positions and spawns:",ground,"ground,",raised,"platforms")

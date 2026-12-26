@@ -228,7 +228,7 @@ final class Sounds {
             nodes.append(node)
         }
         let notes:[(Cue,(Double,Double,Double,Double))]=[
-          (.jump,(340,890,0.16,0)),(.hit,(310,74,0.14,0.62)),(.cast,(525,1240,0.29,0.05)),(.ultimate,(176,60,0.66,0.21)),
+          (.hit,(310,74,0.14,0.62)),(.cast,(525,1240,0.29,0.05)),(.ultimate,(176,60,0.66,0.21)),
           (.hurt,(163,49,0.21,0.4)),(.loot,(900,1430,0.16,0)),(.up,(523,1046,0.51,0)),(.win,(392,988,0.94,0.025)),
           (.tap,(510,620,0.064,0.02)),(.warning,(160,172,0.35,0.05))]
         for (cue,v) in notes {
@@ -258,6 +258,7 @@ final class Sounds {
             do {clips[.event(sound)]=try sound.load(from:art)}
             catch {print("Cannot load event sound \(sound.filename): \(error)")}
         }
+        clips[.jump]=clips[.combat(.miss)]
         clips[.skillImpact]=clips[.combat(.impact)]
     }
     deinit {if let observation {NotificationCenter.default.removeObserver(observation)}}

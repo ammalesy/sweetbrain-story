@@ -129,8 +129,11 @@ struct DuelEffect:Codable {
 // A guest cannot tell a miss from an in-flight attack by comparing HP.
 struct DuelSound:Codable {
     let sequence:Int,side:Int,id:Int  // -1 miss, 0 hit, positive skill ID
-    var valid:Bool {sequence>0 && (0...1).contains(side) && (id == -1 || Skill.active(id))}
+    // Older peers can still play a movement whoosh as a normal miss.
+    var movement:Bool?
+    var valid:Bool {sequence>0 && (0...1).contains(side) && (id == -1 || (movement != true && Skill.active(id)))}
     func cue(_ heroes:[DuelHero])->Cue {
+        if movement==true {return .jump}
         if id>0 {return .combat(.skill(heroes[side].skill(id).name))}
         return .combat(id==0 ? .impact:.miss)
     }
@@ -235,7 +238,7 @@ final class DuelMatch {
             if direction(side) != 0 {frame.players[side].face=direction(side)}
             frame.players[side].motion.descentFrom=nil
             frame.players[side].vy=max(0,state.vy)
-            frame.players[side].dash=0.17;frame.players[side].dodge=1.8;cue?(.jump)
+            frame.players[side].dash=0.17;frame.players[side].dodge=1.8;play(side,-1,movement:true)
         case .cast(let id):
             guard id>=0,heroes[side].slots.contains(id) else {return}
             cast(side,id)
@@ -289,9 +292,9 @@ final class DuelMatch {
         frame.players[side]=s
         if id>0 {play(side,id)}
     }
-    private func play(_ side:Int,_ id:Int) {
+    private func play(_ side:Int,_ id:Int,movement:Bool?=nil) {
         var events=frame.sounds ?? []
-        let sound=DuelSound(sequence:(events.last?.sequence ?? 0)+1,side:side,id:id)
+        let sound=DuelSound(sequence:(events.last?.sequence ?? 0)+1,side:side,id:id,movement:movement)
         if events.count==8 {events.removeFirst()}
         events.append(sound)
         frame.sounds=events
@@ -442,7 +445,7 @@ final class DuelMatch {
                 }
             }
             let movement=s.motion.step(dt,x:s.x,y:&s.y,vy:&s.vy,ledges:Self.ledges)
-            if movement.jumped {cue?(.jump)}
+            if movement.jumped {play(i,-1,movement:true)}
             let velocity=dt>0 ? (s.x-old)/dt:0
             let target=Self.viewLeft(at:s.x,velocity:velocity)
             s.scroll=FieldCamera.follow(s.viewLeft,target,dt)

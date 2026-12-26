@@ -36,6 +36,29 @@ struct Quest {
         if case .hunt(_,let count)=objective {return count}
         return 0
     }
+    // Use the zone's level curve, never the player's level at hand-in.
+    // Later chains have a higher floor even if they revisit an early field.
+    var baseEXP:Int {
+        let start=giver.zone*20
+        let chainLevel=start+min(sequence*4,19)
+        let reference:Int,percent:Int
+        switch objective {
+        case .delivery(let destination):
+            reference=max(chainLevel,(destination.map ?? 0)*2)
+            percent=destination.map==nil ? 10:16
+        case .hunt(let species,let count):
+            if let map=giver.map {
+                reference=map*2
+                percent=60
+            } else {
+                reference=max(chainLevel,start+(species%5)*4+2)
+                percent=20+count/4
+            }
+        }
+        let level=min(reference,Experience.base.count-1)
+        return (Experience.base[level]*percent+50)/100
+    }
+
     var box:QuestBox? {
         if case .box(let value)=prize {return value}
         return nil
@@ -192,6 +215,7 @@ extension Profile {
             case .gold(let amount):coins+=amount
             case .box:break
             }
+            gain(q.baseEXP)
             log.finish(q)
         }
         quests=log

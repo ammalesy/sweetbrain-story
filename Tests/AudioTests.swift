@@ -17,6 +17,8 @@ import Foundation
         precondition(node(.combat(.skill("Vanish")),0.4,0.46)==spell)
         precondition(node(.combat(.impact),0.85)==nil)
         precondition(node(.combat(.impact),0.87)==combat)
+        let movement=node(.jump,0.25)!
+        precondition(movement==node(.jump,0.30) && ![combat,spell,boss].contains(movement))
         let loot=node(.loot,1)!
         precondition(Set([combat,spell,boss,loot]).count==4)
         for _ in 0..<60 {
@@ -261,6 +263,13 @@ import Foundation
     }
     static func main() throws {
         let art=URL(fileURLWithPath:"Art",isDirectory:true)
+        let b=Battle(Profile(job:0))
+        var moves=0
+        b.audio={if $0 == .jump {moves+=1}}
+        for _ in 0..<3 {b.jump();b.move(1.0/60)}
+        precondition(moves==2)
+        b.evade();b.evade()
+        precondition(moves==3)
         try combat(art)
         try awards(art)
         let districts=[

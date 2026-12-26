@@ -172,7 +172,11 @@ import Foundation
                 let f=Foe(25,100,b.x+94,0,200)
                 f.stun=100;b.enemies=[f]
                 let skill=hero.skill(id)
+                let expected=[0,3,6,6,0,0,24,23,0,36,29,0][id]
+                precondition(skill.mp==expected)
+                let mana=b.mp
                 b.cast(id)
+                precondition(b.mp==mana-Double(expected))
                 if skill.active && id>=3 {
                     precondition(b.invocations.count==1 && b.invocations[0].skill.spell==skill.spell)
                 } else {precondition(b.invocations.isEmpty)}
@@ -247,14 +251,27 @@ import Foundation
             let summit=b.ledges.max{$0.y<$1.y}!
             precondition(summit.y==stage.summit)
             platforms+=b.ledges.count
-            precondition(b.enemies.filter{!$0.boss}.count==60)
+            let normals=b.enemies.filter{!$0.boss}
+            precondition(b.enemies.count==40 && normals.count==stage.count)
+            let ground=normals.filter{$0.base==0}
+            for quarter in 0..<4 {
+                precondition(ground.contains{Int(4*$0.home/stage.width)==quarter})
+            }
+            for f in normals where f.base>0 {
+                precondition(b.ledges.contains{$0.y==f.base && $0.supports(f.home-f.range) && $0.supports(f.home+f.range)})
+            }
+            let initial=normals.map(\.home)
+            b.load(n)
+            precondition(b.enemies.filter{!$0.boss}.map(\.home) != initial && b.seed==41)
             let group=b.enemies
             for f in group where !f.boss {b.reward(f)}
             b.enemies.removeAll{!$0.boss}
             if let boss=b.enemies.first {precondition(!b.objectiveMet);b.reward(boss);b.enemies=[]}
             precondition(b.objectiveMet)
             b.advanceSpawns(3.6)
-            precondition(b.enemies.count==60 && Set(b.enemies.map(\.spawnID)).count==60)
+            precondition(b.enemies.count==stage.count && Set(b.enemies.map(\.spawnID)).count==stage.count)
+            for f in b.enemies {precondition(group[f.spawnID].species==f.species)}
+            precondition(b.enemies.contains{group[$0.spawnID].home != $0.home})
             now+=600;b.advanceSpawns(600)
             precondition(b.enemies.count==group.count)
             // Every landing can be reached with a single jump from the floor

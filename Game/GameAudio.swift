@@ -79,7 +79,8 @@ struct EffectVoices {
     private static let generalCount=8
     static let contact=generalCount
     private static let eventBase=generalCount+4
-    static let count=eventBase+5
+    private static let movement=eventBase+5
+    static let count=movement+1
     private var nextCoin=0.0
 
     // Every strike replaces the previous contact. A spell can still be heard
@@ -103,6 +104,9 @@ struct EffectVoices {
             return Self.generalCount+2
         case .loot:
             return Self.generalCount+3
+        case .jump:
+            // Reuse the miss sample without cutting off a hit or stacking rapid jumps.
+            return Self.movement
         default:
             defer {effect=(effect+1)%Self.generalCount}
             return effect

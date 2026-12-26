@@ -63,7 +63,7 @@ import ImageIO
             b.warp();precondition(b.camp != nil)
             let exit=b.gates.first{$0.to==gate.to}!
             b.x=exit.foot.x;b.y=exit.foot.y;tap(.warp)
-            precondition(b.camp==nil && b.stage.id==gate.to && b.nearGate?.to==origin && b.enemies.count>=60)
+            precondition(b.camp==nil && b.stage.id==gate.to && b.nearGate?.to==origin && b.enemies.count==40)
             precondition(b.nearGate?.foot==Joint(b.x,b.y) && game.saves.load(b.p.job)?.campVisit==nil)
         }
         // A saved reverse crossing from build 57 used the previous field as its stage.

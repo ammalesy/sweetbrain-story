@@ -391,6 +391,11 @@ final class Game {
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
             b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil
         case .resume:
+            // Keep the level-up effect and sound for the return to the field.
+            if old == .quests,questView.page == .result,let prior=questView.levelUpFromClass {
+                b.applyLevelUp(from:prior,base:true,job:false)
+                questView.levelUpFromClass=nil
+            }
             if old == .ranking {
                 if ranking.focus != nil {ranking.focus=nil;clear();return}
                 ranking=RankingMenu();persist=false

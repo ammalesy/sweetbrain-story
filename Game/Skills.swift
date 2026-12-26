@@ -79,7 +79,7 @@ struct Skill {
     var buff:Bool {[3,7,10].contains(id) || vanish}
     var auto:Bool {id==8 || id==11}
     var type:String {id==Self.seeker ? "Card • Reveal":id==Self.teleport ? "Card • Movement":auto ? "Passive • Auto Spell":!active ? "Passive":buff ? "Active • Buff":"Active • ATK"}
-    var mp:Int {Self.card(id) ? 0:[0,10,18,17,0,0,24,23,0,36,29,0][id]}
+    var mp:Int {Self.card(id) ? 0:[0,3,6,6,0,0,24,23,0,36,29,0][id]}
     var reduction=0.0
     private var baseCooldown:Double {
         if buff {return vanish ? 15:60}

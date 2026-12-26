@@ -16,6 +16,16 @@ import Network
         for job in 0...3 {
             let p=hero(job),player=DuelHero(p)
             precondition(player.valid && player.maxHP==p.maxHP*10)
+            for (id,cost) in [(1,3.0),(2,6.0),(3,6.0)] {
+                var caster=player
+                caster.ranks[id]=1;caster.slots=[0,id,-1,-1,-1]
+                let m=DuelMatch(caster,player)
+                m.frame.time=6
+                m.frame.players[0].mp=cost-1
+                m.input(0,.cast(id));precondition(m.frame.players[0].cooldown[id]==0)
+                m.frame.players[0].mp=cost
+                m.input(0,.cast(id));precondition(m.frame.players[0].mp==0 && m.frame.players[0].cooldown[id]>0)
+            }
             var equipped=p
             equipped.worn=[Gear(slot:0,level:100,rarity:0,star:true,bossID:28,
                                 upgrade:Upgrade(rank:20,star10:Affix(0,2),star20:Affix(1,10)))]
@@ -267,8 +277,9 @@ import Network
         host.finished={hostResults.append($0)}
         guest.finished={guestResults.append($0)}
         var hostSounds=[CombatSound](),guestSounds=[CombatSound]()
-        host.cue={if case .combat(let sound)=$0 {hostSounds.append(sound)}}
-        guest.cue={if case .combat(let sound)=$0 {guestSounds.append(sound)}}
+        var hostMoves=0,guestMoves=0
+        host.cue={if case .combat(let sound)=$0 {hostSounds.append(sound)} else if $0 == .jump {hostMoves+=1}}
+        guest.cue={if case .combat(let sound)=$0 {guestSounds.append(sound)} else if $0 == .jump {guestMoves+=1}}
         var clientStream=DuelStream(),serverStream=DuelStream()
         func flush() throws {
             if !toHost.isEmpty {
@@ -322,7 +333,7 @@ import Network
         guest.receive(.state(h.frame));host.tick(dt)
         precondition(hostResults==[.loss] && guestResults==[.win])
         precondition(hostSounds.contains(.miss) && hostSounds.contains(.impact))
-        precondition(guestSounds==hostSounds)
+        precondition(guestSounds==hostSounds && hostMoves==2 && guestMoves==hostMoves)
         for i in 0...1 {
             precondition(g.frame.players[i].hp==h.frame.players[i].hp && g.frame.players[i].x==h.frame.players[i].x)
         }

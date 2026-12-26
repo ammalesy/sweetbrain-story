@@ -65,15 +65,18 @@ import Foundation
             g.act(.warp)
             precondition(b.inSecret && b.stage.id==map && b.stage.theme==Stage(map).theme)
             precondition(b.gates.count==1 && b.nearGate?.passage == .exit && b.secretEntrance==nil)
-            precondition(b.ledges.isEmpty && b.enemies.count==60 && b.enemies.allSatisfy{!$0.boss && $0.base==0})
+            precondition(b.ledges.isEmpty && b.enemies.count==40 && b.enemies.allSatisfy{!$0.boss && $0.base==0})
+            for quarter in 0..<4 {
+                precondition(b.enemies.contains{Int(4*$0.home/b.stage.width)==quarter})
+            }
             precondition(b.nearbyQuestNPC==nil && b.p.piles.isEmpty && markers(g).isEmpty)
             let secret=Gear(slot:1,level:map,rarity:0)
             b.p.piles=[GearPile(x:200,y:0,items:[secret])]
             let mob=b.enemies.first!
             b.resolve(strike(mob,2000000))
-            precondition(b.enemies.count==59 && b.regularKills==0)
+            precondition(b.enemies.count==39 && b.regularKills==0)
             b.advanceSpawns(3.51)
-            precondition(b.enemies.count==60 && Set(b.enemies.map(\.spawnID)).count==60 && b.p.valid)
+            precondition(b.enemies.count==40 && Set(b.enemies.map(\.spawnID)).count==40 && b.p.valid)
             b=Battle(saves.load(0)!,now:{time});g.b=b;b.save=saves.write
             precondition(b.inSecret && b.p.piles[0].items[0].id==secret.id)
             b.screen = .defeat;g.act(.again)

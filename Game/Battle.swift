@@ -203,7 +203,7 @@ final class Battle {
         if let city=camp {
             arrive(from:city.visit.origin)
         } else {
-            for i in 0..<stage.count {spawn(i)}
+            spawnMonsters()
             if inSecret {arrive(from:stage.id)}
             else {
                 if stage.boss != nil {enterBossField()}
@@ -535,6 +535,11 @@ final class Battle {
         toast("แฟชั่นใหม่  •  "+Wardrobe.names[id])
         fx(.drop,f.x,f.mid+55,Wardrobe.colors[set],71,0.92,(x-f.x)/0.92,(y+14-f.mid)/0.92,0,"look"+String(id))
     }
+    func applyLevelUp(from priorClass:Int,base:Bool,job:Bool) {
+        if base {hp=p.maxHP;mp=p.maxMP}
+        celebrate(base:base,job:job)
+        if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
+    }
     func reward(_ f:Foe,persist:Bool=true) {
         killed+=1
         let money=f.goldReward, reward=Experience.reward(f.level,boss:f.boss)
@@ -545,9 +550,7 @@ final class Battle {
         fx(.drop,f.x,f.mid,0xffce4f,34,0.62,(x-f.x)/0.62,(y+38-f.mid)/0.62)
         let priorClass=p.classIndex
         let baseUp=p.gain(xp),jobUp=p.mastery.gain(reward.job)
-        if baseUp {hp=p.maxHP;mp=p.maxMP}
-        celebrate(base:baseUp,job:jobUp)
-        if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
+        applyLevelUp(from:priorClass,base:baseUp,job:jobUp)
         for g in gearLoot(f) {
             if p.autoOptions.dropSale?.sells(g,hunting:hunter.enabled)==true {
                 p.coins+=g.sale;gold+=g.sale

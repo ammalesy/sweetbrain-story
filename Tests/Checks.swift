@@ -303,7 +303,7 @@ import CoreGraphics
             }
             game.label("กว้าง \(Int(game.b.stage.width)) หน่วย",245,67,22,game.white)
             game.label("\(game.b.ledges.count) แท่น    •    จุดสูงสุด \(Int(game.b.stage.summit)) หน่วย",game.mid,67,22,game.blue)
-            game.label("มอนสเตอร์ 60 ตัว",game.w-211,67,22,game.white)
+            game.label("มอนสเตอร์ \(game.b.enemies.count) ตัว",game.w-211,67,22,game.white)
         }
         game.play(0)
         game.b.p.highest=50;game.b.p.level=77;game.b.load(10)

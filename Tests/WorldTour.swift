@@ -19,7 +19,7 @@ import ImageIO
                 let boss=[10:25,20:26,30:27,40:28][n]
                 precondition(st.boss==boss && st.pair.count==2 && st.pair[0] != st.pair[1])
                 let normal=b.enemies.filter{!$0.boss}
-                precondition(normal.count==60 && Set(normal.map{$0.species})==Set(st.pair))
+                precondition(b.enemies.count==40 && normal.count==st.count && Set(normal.map{$0.species})==Set(st.pair))
                 precondition(b.enemies.filter{$0.boss}.map{$0.species}==[boss].compactMap{$0})
                 inhabitants.formUnion(b.enemies.map{$0.species})
                 let drift=game.paint.fetch(.art("drift\(t)"))
@@ -54,7 +54,7 @@ import ImageIO
         game.draw=nil
         game.w=1300
         b.p.reduced=false
-        print("50 mapped stages at 3 widths, 15 scenery sets, 60 spawns per stage, 25 species, 4 bosses and 29 portraits passed.")
+        print("50 mapped stages at 3 widths, 15 scenery sets, 40 spawns per stage, 25 species, 4 bosses and 29 portraits passed.")
         print("Lightning on stages 44–46 only, reduced motion and scenery eviction passed.")
     }
 

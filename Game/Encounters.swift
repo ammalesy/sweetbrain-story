@@ -100,18 +100,52 @@ extension Battle {
         fx(.columns,x,y+57,0x7bf5ff,253,0.63)
         play(.cast)
     }
-    func spawn(_ slot:Int) {
-        guard (0..<stage.count).contains(slot) else {return}
-        // Evenly sample the full run and the elevated ledges, including the summit.
-        let groundCount=max(22,stage.count-ledges.count)
-        let high=slot>=groundCount
-        let upperCount=stage.count-groundCount
-        let peak=high ? (ledges.indices.max{ledges[$0].y<ledges[$1].y} ?? 0):0
-        let row=high ? ((slot-groundCount)*ledges.count/upperCount+peak)%ledges.count:0
-        let ledge=high ? ledges[row]:nil,i=slot%2
+    private var regularCount:Int {inSecret ? Stage.enemyLimit:stage.count}
+    private var groundCount:Int {max(22,regularCount-ledges.count)}
+    private var groundSpan:ClosedRange<Double> {
         let start=inSecret ? 610.0:395.0
-        let end=stage.width-(stage.boss==nil || inSecret ? 205:635)
-        let px=ledge?.x ?? start+Double(slot)*(end-start)/Double(groundCount-1)
+        return start...(stage.width-(stage.boss==nil || inSecret ? 205:635))
+    }
+
+    func spawnMonsters() {
+        // Jitter one point per strip, then shuffle the two species across the map.
+        // Spatial randomness must not advance the combat/loot generator.
+        let span=groundSpan,step=(span.upperBound-span.lowerBound)/Double(groundCount)
+        let ground=(0..<groundCount).map { i in
+            span.lowerBound+(Double(i)+Double.random(in:0.12...0.88))*step
+        }.shuffled()
+        for slot in 0..<regularCount {spawn(slot,groundX:slot<ground.count ? ground[slot]:nil)}
+    }
+
+    private func respawnX()->Double {
+        let occupied=enemies.filter{$0.base==0}.map(\.home)
+        let span=groundSpan
+        // A returning monster can appear anywhere. Prefer room to patrol.
+        let spacing=(span.upperBound-span.lowerBound)/Double(groundCount)*0.50
+        var best=span.lowerBound,clearance = -1.0
+        for _ in 0..<16 {
+            let point=Double.random(in:span)
+            let gap=occupied.reduce(abs(x-point)){min($0,abs($1-point))}
+            if gap>clearance {best=point;clearance=gap}
+            if gap>=spacing {break}
+        }
+        return best
+    }
+
+    private func spawn(_ slot:Int,groundX:Double?=nil) {
+        guard camp==nil,(0..<regularCount).contains(slot),enemies.count<Stage.enemyLimit,
+              !enemies.contains(where:{$0.spawnID==slot}) else {return}
+        let ledge:Ledge?
+        if slot<groundCount {ledge=nil}
+        else if slot==groundCount {ledge=ledges.max{$0.y<$1.y}}
+        else {
+            let summit=stage.summit
+            ledge=ledges.filter { platform in
+                platform.y<summit && !enemies.contains{$0.base==platform.y && platform.supports($0.home)}
+            }.randomElement()
+        }
+        let px=ledge.map{$0.x+Double.random(in:-0.11...0.11)*$0.w} ?? groundX ?? respawnX()
+        let i=slot%2
         let f=Foe(stage.pair[i],stage.levels[i],px,ledge?.y ?? 0,ledge.map{$0.w*0.37} ?? 210)
         f.spawnID=slot;f.timer+=Double(slot%6)*0.24
         enemies.append(f)

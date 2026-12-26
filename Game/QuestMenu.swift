@@ -10,7 +10,10 @@ struct QuestView {
     var page=Page.list
     var resultAt=0.0
     var milestone:Int?
+    var earnedEXP=0
+    var levelUpFromClass:Int?
     static let pageSize=4
+    static let green=0x7fffd5
 }
 
 extension Game {
@@ -39,10 +42,13 @@ extension Game {
         case .commit(let id):
             guard questView.page == .contact,questView.selected==id,let q=Quest.byID[id],
                   let npc=b.nearbyQuestNPC else {return}
-            let sending=p.journal.ready(q)
+            let sending=p.journal.ready(q),before=p
             guard b.p.transact(q,at:npc) else {return}
             saves.write(p)
             if sending {
+                let remaining=Experience.base[before.level...].reduce(0,+)-before.xp
+                questView.earnedEXP=min(q.baseEXP,remaining)
+                if p.level>before.level {questView.levelUpFromClass=before.classIndex}
                 questView.page = .result;questView.resultAt=b.clock
                 questView.milestone=p.journal.milestone(for:q)
                 b.messageTime=0;clear();b.play(.win);return
@@ -86,6 +92,10 @@ extension Game {
         case .gold(let coins):return "\(coins.formatted()) G"
         case .box(let box):return questBoxName(box)
         }
+    }
+    private func prizeLabels(_ q:Quest,_ x:Double,_ width:Double) {
+        label(questPrize(q),x,213,20,gold,false,width)
+        label("+\(q.baseEXP.formatted()) EXP",x,187,18,QuestView.green,false,width)
     }
     private func prizeArt(_ q:Quest,_ x:Double,_ y:Double,_ size:Double) {
         switch q.prize {
@@ -199,7 +209,7 @@ extension Game {
             return
         }
         let l=mid-282,r=mid+172,n=QuestView.pageSize,start=pos/n*n
-        let green=0x7fffd5
+        let green=QuestView.green
         for i in start..<min(ids.count,start+n) {
             guard let job=Quest.byID[ids[i]] else {continue}
             let y=420-Double(i-start)*86,chosen=job.id==q.id
@@ -227,8 +237,8 @@ extension Game {
         label(questHint(q),r,266,18,log.ready(q) ? green:blue,false,504)
         box(r,200,499,72,14,0x202947,0x141b37,0x495986)
         prizeArt(q,r-204,200,58)
-        label(tr(history ? "quest.earned":"quest.reward"),r-118,201,18,pale,false,106)
-        label(questPrize(q),r+84,201,21,gold,false,274)
+        label(tr("quest.reward"),r-118,201,18,pale,false,106)
+        prizeLabels(q,r+84,274)
         orb(.quest(.read),"text.bubble.fill",history ? r:r+173,111,54,gold,1)
         if !history {
             let target=b.destination(q)
@@ -268,7 +278,7 @@ extension Game {
         box(r,199,569,68,15,0x30375b,0x131a34,0x6178a1)
         prizeArt(q,r-237,200,56)
         label(tr("quest.reward"),r-141,200,18,pale,false,128)
-        label(questPrize(q),r+84,200,21,gold,false,311)
+        prizeLabels(q,r+84,311)
         let enabled = !end || p.canReceive(q)
         if !enabled {label(tr("quest.full"),r,146,16,0xffa699,false,545)}
         pill(.resume,tr("quest.later"),r-142,100,248)
@@ -318,9 +328,11 @@ extension Game {
             light("star",i%2==0 ? gold:0xc3ffff,x,y,13+8*sin(t*4+k),0.79,t*0.54)
         }
         let scale=0.6+open*0.4+(p.reduced ? 0:0.13*sin(open * .pi))
-        prizeArt(q,mid,323+pulse*3,149*scale)
-        box(mid,214,453,50,19,0x433354,0x211c38,0xb98f64)
-        label(tr("quest.paid",questPrize(q)),mid,215,23,0xffe89c,false,420)
+        prizeArt(q,mid,330+pulse*3,138*scale)
+        box(mid,217,470,66,19,0x433354,0x211c38,0xb98f64)
+        label(tr("quest.paid",questPrize(q)),mid,230,22,0xffe89c,false,430)
+        let exp=questView.earnedEXP
+        label(exp>0 ? "+\(exp.formatted()) EXP":"EXP MAX",mid,202,19,QuestView.green,false,430)
         if let count=questView.milestone {
             let line=tr("quest.stoneRain",count,tr("camp.name.\(q.giver.zone)"),CampStoneStock.perWave)
             send(.jewel(0),mid-256,164,30,30)
