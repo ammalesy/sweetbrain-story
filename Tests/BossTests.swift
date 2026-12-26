@@ -61,11 +61,22 @@ import ImageIO
                 for _ in 0..<10 {fighter.mastery.learn(id,base:100)}
             }
             fighter.mastery.slots=[0,3,6,9,-1]
-            // The longer pursuit gives AXIOM an extra recovery tick. Equip
-            // one large HP potion for the kill check, with normal AUTO rules.
+            // Check the slower pursuit without speed bonuses first. The
+            // final boss can now heal long enough to outlast this loadout.
+            // Also exercise a full fight with the +100% movement card.
             if f.species==Species.axiom {
                 fighter.supplies.counts[2]=1
                 fighter.supplies.shortcuts[0]=2
+                let pursuit=Battle(fighter,seed:341)
+                let target=pursuit.enemies.first{$0.boss}!
+                target.x=pursuit.worldWidth/2;target.home=target.x;target.hp=1
+                pursuit.enemies=[target];pursuit.x=target.x-215
+                pursuit.toggleHunt()
+                for _ in 0..<1800 where pursuit.contacts==0 {pursuit.tick(dt)}
+                precondition(pursuit.contacts>0 && !target.recovering && target.fleeWait>0)
+                fighter.book.collect(Species.axiom,100)
+                precondition(fighter.book.toggle(Species.axiom))
+                precondition(fighter.walkSpeed==pursuit.p.walkSpeed*2)
             }
             precondition(fighter.valid)
             let hunt=Battle(fighter,seed:341)

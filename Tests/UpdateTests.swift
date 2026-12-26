@@ -376,13 +376,76 @@ import ImageIO
         }
         print("\(count) bow samples passed: horizontal carry, centred grip, relaxed free arm, arrow draw and tip clearance")
     }
+    static func dashArt(_ g:Game) {
+        let original=g.b
+        defer {g.b=original;g.draw=nil}
+        for job in 0..<4 {
+            for camp in [false,true] {
+                let b=Battle(sample(job),seed:98)
+                g.b=b
+                if camp {b.load(1,visit:CampVisit(origin:1,viaGate:true))}
+                b.enemies=[];b.age=2;b.inv=0;b.x=440;b.cam=0
+                let start=b.x,dir=b.face
+                var rings=0
+                g.draw={ink,_,bounds,_,_,_,_ in
+                    if ink == .flare("ring",b.p.hero.hue) && bounds.width==141 {rings+=1}
+                }
+                b.evade()
+                let hp=b.hp
+                for frame in 0...34 {
+                    if frame>0 {b.tick(1.0/120)}
+                    g.world()
+                    b.hurt(5,0)
+                    precondition(rings==0 && b.hp==hp && b.inv>0)
+                    if frame==12 {precondition(abs(b.x-start-dir*98)<0.01 && b.dash>0)}
+                }
+                precondition(b.dash<=0 && b.dodge>0)
+                b.tick(1.0/120)
+                precondition(b.inv==0)
+                // The general evasion indicator should still work after Dash.
+                b.inv=0.64;g.world()
+                precondition(rings==1)
+            }
+        }
+        print("Dash hides the immunity ring through recovery in fields and camps while retaining speed and protection")
+    }
+    static func levelArt(_ g:Game) {
+        let original=g.b
+        defer {g.b=original;g.draw=nil}
+        let b=Battle(Profile(job:0),seed:98)
+        g.b=b;b.x=420;b.enemies=[];b.age=3;b.inv=0
+        for reduced in [false,true] {
+            b.p.reduced=reduced
+            for (base,job) in [(true,false),(false,true),(true,true)] {
+                let color=base ? 0xfff3b2:0xb6ffff
+                for phase in [0.05,0.20,0.36,0.55,0.80,0.97] {
+                    b.promotion=nil
+                    var feet=[CGRect](),ground=0
+                    g.draw={key,_,bounds,angle,_,_,_ in
+                        if key == .art("starterFoot") {feet.append(bounds)}
+                        if key == .flare("sigil",color) {
+                            precondition(angle==0 && abs(bounds.height/bounds.width-0.30)<0.0001)
+                            ground+=1
+                        }
+                    }
+                    g.world()
+                    let before=feet
+                    feet.removeAll()
+                    b.promotion=Promotion(start:b.age-phase*Promotion.duration,base:base,job:job)
+                    g.world()
+                    precondition(before.count==2 && feet==before && ground==1)
+                }
+            }
+        }
+        print("Level and job celebrations keep both feet planted and the ground sigil horizontal")
+    }
     static func gameTests() {
         let key="UpdateTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         saves.write(sample(1,3));g.play(1)
-        staffs(g);bowHands(g)
+        staffs(g);bowHands(g);dashArt(g);levelArt(g)
         func press(_ action:Action) {
             g.render()
             guard let r=g.buttons.first(where:{$0.action==action})?.bounds else {fatalError("Missing \(action) on \(g.b.screen)")}

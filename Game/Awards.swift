@@ -50,20 +50,19 @@ extension Game {
     }
 
     // All motion is relative to the hero's draw position. No world movement or combat RNG.
-    func promotionArt(_ x:Double,_ y:Double,front:Bool)->Double {
-        guard let event=b.promotion,b.screen == .field else {return 0}
+    func promotionArt(_ x:Double,_ y:Double,front:Bool) {
+        guard let event=b.promotion,b.screen == .field else {return}
         let t=(b.age-event.start)/Promotion.duration
-        guard t>=0,t<1 else {return 0}
+        guard t>=0,t<1 else {return}
         let quiet=p.reduced
         let fade=min(1,t*14,(1-t)*4.6)
         let hue=event.base ? 0xffbd46:0x39cfff,glint=event.base ? 0xfff3b2:0xb6ffff
-        let lift=quiet ? 0:sin(min(1,max(0,t-0.105)*1.93)*Double.pi)*17
         let spin=quiet ? 0:t*2.9
         if !front {
             let expansion=quiet ? 1:1-pow(max(0,1-t*4),3)
             let size=106+126*expansion
             light("haze",hue,x,y+63,size*1.24,fade*(quiet ? 0.23:0.48))
-            light("sigil",glint,x,y+6,size,0.85*fade,spin,0.30)
+            light("sigil",glint,x,y+6,size,0.85*fade,0,0.30)
             light("ring",hue,x,y+6,size+12,0.91*fade,0,0.29)
             if !quiet {
                 light("sigil",hue,x,y+72,198*expansion,0.42*fade,-spin*0.57)
@@ -76,7 +75,7 @@ extension Game {
                     light("haze",i%2==0 ? glint:hue,x+k*21,y+length*0.48,width,fade*(0.31+0.24*pulse),-k*0.042,length/width)
                 }
             }
-            return lift
+            return
         }
         if !quiet {
             for i in 0..<20 {
@@ -94,6 +93,5 @@ extension Game {
         label(primary,cx,h,size,glint,true,226,fade)
         for side in [-1.0,1.0] {light("star",glint,cx+side*122,h,29,fade,side*spin)}
         if event.base && event.job {label("JOB LEVEL UP  \(p.mastery.level)",cx,h-29,20,0x94f8ff,true,228,fade)}
-        return lift
     }
 }

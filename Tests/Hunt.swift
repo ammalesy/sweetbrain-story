@@ -298,7 +298,9 @@ import ImageIO
             precondition(top.base==b.stage.summit)
             b.enemies=[top];top.stun=400
             b.toggleHunt()
-            for _ in 0..<5400 {
+            // Budget one field crossing at actual walking speed plus the climb.
+            let seconds=Int(ceil(b.worldWidth/b.p.walkSpeed))+22
+            for _ in 0..<(120*seconds) {
                 b.tick(1.0/120)
                 if top.hp<top.full {break}
             }

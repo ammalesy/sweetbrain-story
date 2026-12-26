@@ -669,7 +669,7 @@ extension Checks {
             let field=Battle(Profile(job:job))
             field.right=true
             for _ in 0..<60 {field.move(1.0/60)}
-            close(field.vx,field.p.speed*0.8)
+            close(field.vx,field.p.speed*0.4)
             var tips=[Joint](),wrists=[Joint](),second=[Joint]()
             for frame in 0...240 {
                 let phase=Double(frame)/240

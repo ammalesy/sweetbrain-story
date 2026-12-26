@@ -109,6 +109,12 @@ struct Invocation {
     }
 }
 
+enum Dash {
+    static let speed=980.0, duration=0.17, cooldown=1.8, protection=0.29
+    // Immunity continues briefly after movement ends.
+    static func protected(_ remaining:Double)->Bool {remaining>cooldown-protection}
+}
+
 final class Battle {
     var p:Profile
     let server:BossClock?
@@ -245,7 +251,7 @@ final class Battle {
     func evade() {
         stopRoute()
         guard dodge<=0 else{return}
-        cancelDescent();dodge=1.8;inv=max(inv,0.29);dash=0.17;vy=max(0,vy);play(.jump)
+        cancelDescent();dodge=Dash.cooldown;inv=max(inv,Dash.protection);dash=Dash.duration;vy=max(0,vy);play(.jump)
     }
     func move(_ dt:Double) {
         let startX=x
@@ -257,7 +263,7 @@ final class Battle {
             let desired=axis*p.walkSpeed*(buffs[7]>0 ? [1.0,1,1.25,1.30][p.job]:1)
             if flinch<=0 {vx+=(desired-vx).clamped(-dt*3050,dt*3050)}
             if dash>0 {
-                vx=face*980
+                vx=face*Dash.speed
                 if Int(age*120)%3==0 {fx(.echo,x,y,p.hero.hue,105,0.18,0,0,face)}
             }
             x=(x+vx*dt).clamped(38,worldWidth-38)

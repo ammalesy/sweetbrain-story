@@ -218,7 +218,9 @@ extension Game {
         }
         let px=b.x-scroll,py=b.y+base
         light("haze",0x210a26,px,base+(b.grounded ? b.y:0),130,0.7,0,0.21,false,false)
-        if b.inv>0 && b.age>1 && b.blink<=0 { light("ring",c,px,py+54,141,0.7) }
+        if b.inv>0 && b.age>1 && b.blink<=0 && !Dash.protected(b.dodge) {
+            light("ring",c,px,py+54,141,0.7)
+        }
         if b.burst>0 {light("sigil",c,px,py+49,302,0.94,now*2)}
         // Put ground glyphs behind the fighter and keep the sword silhouette clear.
         for e in b.effects where e.age>=0 && e.kind == .seal {effect(e,scroll,base)}
@@ -231,9 +233,9 @@ extension Game {
             light("ring",0x66e9ff,px,py+4,134,0.92,0,0.29)
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
-        let lift=promotionArt(px,py,front:false)
-        avatar(p,px,py+lift,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
-        if b.promotion != nil {_=promotionArt(px,py,front:true)}
+        promotionArt(px,py,front:false)
+        avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
+        promotionArt(px,py,front:true)
         if let city=b.camp {campMarkers(city,scroll,base)}
         if b.camp != nil || (!b.concealed && !p.veiled) {
             let name=p.displayName

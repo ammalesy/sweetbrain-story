@@ -11,7 +11,7 @@ import Foundation
 
     // Exercise real collision, braking, jump and warp code with deterministic
     // physics and no combat knockback. Test live combat separately below.
-    static func run(_ b:Battle,_ fps:Int=60,_ limit:Int=60) {
+    static func run(_ b:Battle,_ fps:Int=60,_ limit:Int=120) {
         let dt=1.0/Double(fps)
         for _ in 0..<(fps*limit) {
             guard let route=b.route else {return}
@@ -46,7 +46,7 @@ import Foundation
                     if let first=gate.campMap {destination=QuestNPC(Stage(first).zone,0)}
                     else {destination=QuestNPC(field:gate.to)}
                     b.load(map)
-                    b.route=QuestRoute(0,.person(destination));run(b,fps,100)
+                    b.route=QuestRoute(0,.person(destination));run(b,fps,180)
                     precondition(b.nearbyQuestNPC==destination)
                 }
             }

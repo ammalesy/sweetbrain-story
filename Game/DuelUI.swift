@@ -174,7 +174,7 @@ extension Game {
                 symbol("chevron."+direction+".2",x,y,23,c)
                 if px < -195 || px>w+195 || py < -200 || py>660 {continue}
             }
-            let opacity=(s.hidden ? 0.28:s.dodge>1.51 ? 0.64:1)*protection
+            let opacity=(s.hidden ? 0.28:Dash.protected(s.dodge) ? 0.64:1)*protection
             var motion=HeroMotion(gait:Gait(phase:s.stride,weight:s.walking ? 1:0),
                                   airborne:s.motion.grounded ? 0:1,dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
             if s.swing>0 {

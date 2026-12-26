@@ -21,7 +21,7 @@ import Network
             let origin=walk.frame.players[0].x
             walk.input(0,.controls(1,false))
             for _ in 0..<120 {walk.tick(dt)}
-            precondition(player.speed==p.speed && abs(walk.frame.players[0].x-origin-p.speed*0.8)<0.001)
+            precondition(player.speed==p.speed && abs(walk.frame.players[0].x-origin-p.speed*0.4)<0.001)
             for (id,cost) in [(1,3.0),(2,6.0),(3,6.0)] {
                 var caster=player
                 caster.ranks[id]=1;caster.slots=[0,id,-1,-1,-1]
@@ -96,11 +96,14 @@ import Network
             if x<=350 {precondition(left==0)}
             if x>=DuelMatch.width-350 {precondition(left==end)}
         }
+        let walkSpeed=warrior.speed*Gait.walkScale
+        let spawn=DuelMatch(warrior,warrior).frame.players
+        let secondsToWall=ceil((DuelMatch.width-56-spawn[0].x)/walkSpeed)
         for fps in [30,60,120] {
             let walk=DuelMatch(warrior,warrior)
             walk.frame.time=6
             walk.input(0,.controls(-1,false));walk.input(1,.controls(1,false))
-            for _ in 0..<(fps*7) {
+            for _ in 0..<(fps*Int(secondsToWall)) {
                 walk.tick(1/Double(fps))
                 for s in walk.frame.players {
                     precondition((0...end).contains(s.viewLeft) && DuelMatch.inView(s.x,left:s.viewLeft))
@@ -134,14 +137,14 @@ import Network
             let dir=side==0 ? 1:-1
             let stationary=walk.frame.players[1-side].x
             walk.input(side,.controls(dir,false))
-            for _ in 0..<840 {
+            for _ in 0..<Int(secondsToWall/dt) {
                 walk.tick(dt)
                 precondition(walk.frame.players[1-side].x==stationary && walk.frame.valid)
             }
             let wall=side==0 ? DuelMatch.width-56:56
             precondition(walk.frame.players[side].x==wall)
             walk.input(1-side,.controls(dir,false))
-            for _ in 0..<840 {walk.tick(dt)}
+            for _ in 0..<Int(secondsToWall/dt) {walk.tick(dt)}
             precondition(walk.frame.players.allSatisfy{$0.x==wall})
             walk.input(side,.controls(-dir,false))
             for _ in 0..<100 {walk.tick(dt)}
@@ -150,7 +153,8 @@ import Network
         let cross=DuelMatch(warrior,warrior)
         cross.frame.time=0
         cross.input(0,.controls(1,false));cross.input(1,.controls(-1,false))
-        for _ in 0..<120 {cross.tick(dt)}
+        let gap=cross.frame.players[1].x-cross.frame.players[0].x
+        for _ in 0...Int(gap/(2*walkSpeed*dt)) {cross.tick(dt)}
         precondition(cross.frame.players[0].x>cross.frame.players[1].x)
 
         // No map-wide ultimate or triple teleport when only the map grows.
@@ -237,7 +241,13 @@ import Network
             precondition(m.frame.players[0].hp==traveler.maxHP)
             if teleport {m.input(0,.cast(Skill.teleport))}
             else {m.input(0,.controls(1,false))}
-            for _ in 0..<42 {m.tick(dt)}
+            // Allow enough time to walk off the edge, then test gravity
+            // while the fighter is still in the air.
+            let ledge=DuelMatch.ledges.first{$0.y==tier && $0.supports(1460)}!
+            let edge=ledge.x+ledge.w/2
+            let walkSpeed=traveler.speed*Gait.walkScale
+            let frames=teleport ? 42:Int(ceil((edge-1460)/(walkSpeed*dt)))+2
+            for _ in 0..<frames {m.tick(dt)}
             precondition(!m.frame.players[0].motion.grounded && m.frame.players[0].y<tier)
             for _ in 0..<80 {m.tick(dt)}
             precondition(m.frame.players[0].motion.grounded && m.frame.players[0].y==0)
@@ -325,8 +335,10 @@ import Network
                 precondition(guest.match!.frame.players[1].y==DuelMatch.tier)
                 guest.control(.down)
             }
-            if step==950 {guest.control(.controls(-1,true))}
-            if step==1120 {guest.control(.controls(0,true))}
+            // Walk both players toward each other so they cross before
+            // spawn protection ends at the new, slower walking speed.
+            if step==950 {host.control(.controls(1,false));guest.control(.controls(-1,true))}
+            if step==1120 {host.control(.controls(0,false));guest.control(.controls(0,true))}
             host.tick(dt);guest.tick(dt);try flush()
             if step==1150 {
                 precondition(host.match!.frame.protected && guest.match!.frame.protected)

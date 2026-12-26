@@ -101,7 +101,7 @@ struct DuelFighter:Codable {
     var viewLeft:Double {scroll ?? DuelMatch.viewLeft(at:x)}
     var canDescend:Bool {motion.grounded && y>0 && root<=0}
     var hidden:Bool {buff[2]>0}
-    var immune:Bool {hidden || shield>0 || dodge>1.51}
+    var immune:Bool {hidden || shield>0 || Dash.protected(dodge)}
     var valid:Bool {
         (0...DuelMatch.width).contains(x) && (0...Stage.ceiling).contains(y) && abs(face)==1 &&
         (0...DuelMatch.width-DuelMatch.viewWidth).contains(viewLeft) &&
@@ -241,7 +241,7 @@ final class DuelMatch {
             if direction(side) != 0 {frame.players[side].face=direction(side)}
             frame.players[side].motion.descentFrom=nil
             frame.players[side].vy=max(0,state.vy)
-            frame.players[side].dash=0.17;frame.players[side].dodge=1.8;play(side,-1,movement:true)
+            frame.players[side].dash=Dash.duration;frame.players[side].dodge=Dash.cooldown;play(side,-1,movement:true)
         case .cast(let id):
             guard id>=0,heroes[side].slots.contains(id) else {return}
             cast(side,id)
@@ -436,7 +436,7 @@ final class DuelMatch {
             if s.dash==0 && s.swing==0 && dx != 0 {s.face=dx}
             let boost=s.buff[7]>0 ? [1.0,1,1.25,1.3][hero.job]:1
             if s.root<=0 && s.motion.descentFrom==nil {
-                s.x+=(s.dash>0 ? s.face*980:dx*hero.speed*Gait.walkScale*boost)*dt
+                s.x+=(s.dash>0 ? s.face*Dash.speed:dx*hero.speed*Gait.walkScale*boost)*dt
                 s.x=s.x.clamped(56,Self.width-56)
                 if i==1,let step=climbTarget {
                     if s.motion.grounded && s.y>=step.y {climbTarget=nil;axis[1]=0}
