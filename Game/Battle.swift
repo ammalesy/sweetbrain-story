@@ -378,7 +378,7 @@ final class Battle {
     }
     private func launch(_ s:Strike) {
         let weapon=p.worn.first{$0.slot==0}
-        let pose=HeroPose(job:p.job,motion:heroMotion,tier:weapon?.set ?? 0)
+        let pose=HeroPose(job:p.job,motion:heroMotion,tier:weapon?.set ?? 0,royal:weapon?.royal==true)
         let wrist=pose.palm,tip=pose.weaponTip
         let scale=HeroPose.height/100
         let muzzle=weapon != nil ? tip:wrist

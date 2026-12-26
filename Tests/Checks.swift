@@ -635,6 +635,26 @@ extension Checks {
             draw();game.draw=nil
             return parts
         }
+        // Match the lower-leg centre to the boot opening in screen space,
+        // including when the planted sole and the shin have different angles.
+        for job in 0..<4 {
+            let model=Profile(job:job)
+            for i in 0...60 {
+                let motion=i==0 ? HeroMotion():.running(Double(i)/60)
+                for dir in [-1.0,1] {
+                    let layers=measure {game.avatar(model,x0,y0,100,dir,1,motion)}
+                    let shins=layers.filter{$0.key == .art("starterShin")}
+                    let boots=layers.filter{$0.key == .art("starterFoot")}
+                    precondition(shins.count==2 && boots.count==2)
+                    for (shin,boot) in zip(shins,boots) {
+                        let cuff=Joint(shin.frame.midX,shin.frame.midY)+Joint(0,-0.38*shin.frame.height).rotated(shin.angle)
+                        let opening=Joint(boot.frame.midX,boot.frame.midY)+Joint(-dir*0.25*boot.frame.width,2.4-0.01*boot.frame.height).rotated(boot.angle)
+                        close((cuff-opening).length,0)
+                        if i==0 {precondition(abs(boot.frame.minY-y0)<0.1 && boot.angle==0)}
+                    }
+                }
+            }
+        }
         // Compare draw calls by layer, since the far limb can share a texture
         // with the near one and have a different, fixed size.
         func verify(job:Int?=nil,glove:Ink?=nil,_ render:(Double,Double)->Void) {
@@ -647,14 +667,9 @@ extension Checks {
                 precondition(idle.count==right.count && idle.count==left.count)
                 var expected=idle
                 if let job=job,let glove=glove {
-                    // Only the offhand changes depth. The bow hands stay
-                    // below the face and hats even at full draw.
+                    // Only the sword/staff supporting hand changes depth.
                     precondition(idle.filter{$0.key==glove}.count==2)
-                    if job==2 && (0.10..<0.805).contains(t) {
-                        let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
-                        let bow=expected.firstIndex { if case .bow=$0.key {return true};return false }!
-                        expected.insert(offhand,at:bow+1)
-                    } else if job<2 && SwordGrip.support(t)>0.5 {
+                    if job<2 && SwordGrip.support(t)>0.5 {
                         let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
                         expected.append(offhand)
                     }
@@ -766,14 +781,15 @@ extension Checks {
         let styles:[[AttackStyle]]=[[.slash,.thrust],[.slash,.thrust],[.shoot],[.nearCut,.farCut]]
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
-            close(idle.weaponAngle*180/Double.pi,job==2 ? -29:-22)
+            close(idle.weaponAngle*180/Double.pi,job==2 ? 0:-22)
             let hand=idle.frontArm.end
             if job==2 {
-                precondition(idle.palm==hand && hand.x>idle.rearArm.end.x+16)
+                precondition(idle.palm==idle.rearArm.end && idle.palm.x>hand.x+16)
             } else {
                 precondition(hand.x < -10 && (22...27).contains(hand.y))
             }
-            precondition(idle.weaponTip.x>idle.palm.x && idle.weaponTip.y<idle.palm.y)
+            precondition(idle.weaponTip.x>idle.palm.x)
+            if job==2 {close(idle.weaponTip.y,idle.palm.y)} else {precondition(idle.weaponTip.y<idle.palm.y)}
             for style in styles[job] {
                 var last=Double.infinity
                 for i in 0...120 {
@@ -870,7 +886,7 @@ extension Checks {
                             }
                             for (index,part) in weapons.enumerated() {
                                 let w=part.frame.width,h=part.frame.height
-                                let near=job==2 ? !(0.10..<0.805).contains(t):index==weapons.count-1
+                                let near=job != 2 && index==weapons.count-1
                                 let wrist=(near ? pose.frontArm:pose.rearArm).end
                                 let grip:Joint
                                 if case .bow(let id)=part.key {
