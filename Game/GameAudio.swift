@@ -13,21 +13,7 @@ extension CombatSound {
         }
     }
 
-    // Preserve the supplied stereo WAV on disk. Convert to the player's mono format once.
     func load(from art:URL) throws -> AVAudioPCMBuffer {
-        let url=art.appendingPathComponent("SFX",isDirectory:true).appendingPathComponent(filename)
-        let file=try AVAudioFile(forReading:url,commonFormat:.pcmFormatFloat32,interleaved:false)
-        let format=file.processingFormat
-        guard format.sampleRate==44100,(1...2).contains(format.channelCount),
-              file.length>0,file.length<=88200,
-              let source=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:AVAudioFrameCount(file.length))
-        else {throw CocoaError(.fileReadCorruptFile)}
-        try file.read(into:source)
-        guard source.frameLength==file.length,let channels=source.floatChannelData,
-              let mono=AVAudioFormat(standardFormatWithSampleRate:format.sampleRate,channels:1),
-              let clip=AVAudioPCMBuffer(pcmFormat:mono,frameCapacity:source.frameLength),
-              let samples=clip.floatChannelData?[0] else {throw CocoaError(.fileReadCorruptFile)}
-        clip.frameLength=source.frameLength
         let gain:Float
         switch self {
         case .impact:gain=0.34 * 0.70
@@ -35,10 +21,54 @@ extension CombatSound {
         case .skill:gain=0.50
         case .boss:gain=0.38
         }
-        let left=channels[0],right=channels[Int(format.channelCount)-1]
-        for i in 0..<Int(clip.frameLength) {samples[i]=(left[i]+right[i])*(gain*0.5)}
-        return clip
+        return try loadEffect(art,filename,gain)
     }
+}
+
+enum EventSound:String,CaseIterable {
+    case openPage="open-page",closePage="close-page"
+    case forge="Forge-Charge",success="Forge-Success",failure="Forge-Failure",fusion="Fusion"
+    case gold="Gold",card="Card-Reveal",level="Level-Up",job="Job-Up"
+    var filename:String {"Events/"+rawValue+".wav"}
+    var voice:Int {
+        switch self {
+        case .openPage,.closePage:return 0
+        case .forge,.success,.failure,.fusion:return 1
+        case .gold:return 2
+        case .card:return 3
+        case .level,.job:return 4
+        }
+    }
+    func load(from art:URL) throws -> AVAudioPCMBuffer {
+        let gain:Float
+        switch self {
+        case .gold:gain=0.19
+        case .openPage,.closePage:gain=0.50
+        case .card,.level,.job:gain=0.48
+        default:gain=0.39
+        }
+        return try loadEffect(art,filename,gain)
+    }
+}
+
+// Decode once into the mixer's mono format.
+private func loadEffect(_ art:URL,_ filename:String,_ gain:Float) throws -> AVAudioPCMBuffer {
+    let url=art.appendingPathComponent("SFX",isDirectory:true).appendingPathComponent(filename)
+    let file=try AVAudioFile(forReading:url,commonFormat:.pcmFormatFloat32,interleaved:false)
+    let format=file.processingFormat
+    guard format.sampleRate==44100,(1...2).contains(format.channelCount),
+          file.length>0,file.length<=88200,
+          let source=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:AVAudioFrameCount(file.length))
+    else {throw CocoaError(.fileReadCorruptFile)}
+    try file.read(into:source)
+    guard source.frameLength==file.length,let channels=source.floatChannelData,
+          let mono=AVAudioFormat(standardFormatWithSampleRate:format.sampleRate,channels:1),
+          let clip=AVAudioPCMBuffer(pcmFormat:mono,frameCapacity:source.frameLength),
+          let samples=clip.floatChannelData?[0] else {throw CocoaError(.fileReadCorruptFile)}
+    clip.frameLength=source.frameLength
+    let left=channels[0],right=channels[Int(format.channelCount)-1]
+    for i in 0..<Int(clip.frameLength) {samples[i]=(left[i]+right[i])*(gain*0.5)}
+    return clip
 }
 
 struct EffectVoices {
@@ -46,12 +76,20 @@ struct EffectVoices {
     private var skillUntil=0.0
     private static let generalCount=8
     static let contact=generalCount
-    static let count=generalCount+4
+    private static let eventBase=generalCount+4
+    static let count=eventBase+5
+    private var nextCoin=0.0
 
     // Every strike replaces the previous contact. A spell can still be heard
     // through its own hits, without letting a late basic mask the spell.
     mutating func next(for cue:Cue,at now:Double,duration:Double)->Int? {
         switch cue {
+        case .event(let sound):
+            if sound == .gold {
+                guard now>=nextCoin else {return nil}
+                nextCoin=now+0.105
+            }
+            return Self.eventBase+sound.voice
         case .combat(.skill):
             skillUntil=now+duration
             return Self.generalCount+1

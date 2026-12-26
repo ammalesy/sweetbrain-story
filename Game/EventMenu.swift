@@ -67,10 +67,10 @@ extension Game {
             walking.resetPanel()
             var next=p
             guard let result=next.openQuestBox(box),next.valid else {walking.notice=tr("walk.cannot");return}
-            b.p=next;saves.write(p);b.play(.loot)
+            b.p=next;saves.write(p)
             switch result {
-            case .card(let id):walking.resultCard=id
-            case .gear(let gear):walking.resultGear=gear
+            case .card(let id):walking.resultCard=id;b.play(.event(.card))
+            case .gear(let gear):walking.resultGear=gear;b.play(.loot)
             case .exp:break
             }
         case .select(let item):
@@ -86,7 +86,7 @@ extension Game {
                     return
                 }
                 walking.notice=tr(item.storable ? "walk.bagged":"walk.paid",tr(item.nameKey))
-                b.play(.loot)
+                if item != .gold {b.play(.loot)}
             } else {
                 var next=p
                 guard let result=next.useReward(item),next.valid else {walking.notice=tr("walk.cannot");return}
@@ -96,9 +96,9 @@ extension Game {
                     let level=item == .base ? "Lv.":"Job Lv."
                     walking.notice="+10,000 "+(item == .base ? "EXP":"Job EXP")+"    •    \(level) \(old) → \(new)"
                     if new>old && item == .base {b.hp=p.maxHP;b.mp=p.maxMP}
-                    b.play(old==new ? .loot:.up)
+                    if new>old {b.celebrate(base:item == .base,job:item == .job)} else {b.play(.loot)}
                 case .card(let id):
-                    walking.resultCard=id;b.play(.loot)
+                    walking.resultCard=id;b.play(.event(.card))
                 case .gear(let gear):
                     walking.resultGear=gear;b.play(.loot)
                 }

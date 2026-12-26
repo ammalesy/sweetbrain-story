@@ -173,9 +173,11 @@ extension Game {
             var test=p
             test.setTrial(d)
             guard test.valid else {return}
+            let baseUp=test.level>p.level,jobUp=test.mastery.level>p.mastery.level
             let changed=test.level != p.level || test.mastery.level != p.mastery.level
             saves.write(p);saves.beginTrial(test)
             b.p=test
+            b.celebrate(base:baseUp,job:jobUp)
             if changed {
                 b.queue=[];b.invocations=[];b.attack=0;b.swing=0;b.shield=0
                 b.cooldowns=Array(repeating:0,count:12);b.buffs=Array(repeating:0,count:12)

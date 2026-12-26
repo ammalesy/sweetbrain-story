@@ -81,17 +81,16 @@ extension Game {
             label(text,mid,115,15,0x81fadc,false,871)
         }
         let guideY=permanent ? 73.0:80.0
-        box(l,guideY,427,54,17,0x39587e,0x1b3054,0x92ccea)
-        symbol("book.fill",l-172,guideY,28,gold)
-        label(tr("panel.title"),l,guideY,21,white,false,284)
-        symbol("chevron.right",l+178,guideY,18,blue)
-        button(.formula(0),l,guideY,427,58)
-        box(r,guideY,427,54,17,0x534267,0x221d3b,0xe0ad69)
-        symbol("crown.fill",r-178,guideY,26,gold)
-        label(tr("titles.name"),r-123,guideY,20,white,false,75)
-        titlePlate(p.equippedTitle,r+33,guideY,213,33)
-        symbol("chevron.right",r+178,guideY,18,gold)
-        button(.titles,r,guideY,427,58)
+        let left=mid-334,right=mid+320
+        box(left,guideY,212,54,17,0x39587e,0x1b3054,0x92ccea)
+        symbol("book.fill",left-81,guideY,25,gold)
+        label(tr("panel.title"),left+15,guideY,18,white,false,156)
+        button(.formula(0),left,guideY,212,58)
+        pvpSummary(p.pvp ?? PvPRecord(),mid-14,guideY,411)
+        box(right,guideY,240,54,17,0x534267,0x221d3b,0xe0ad69)
+        symbol("crown.fill",right-95,guideY,23,gold)
+        titlePlate(p.equippedTitle,right+15,guideY,185,33)
+        button(.titles,right,guideY,240,58)
     }
     private func formulas(_ page:Int) {
         let spell=p.job==1,lv=b.stage.id*2

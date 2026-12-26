@@ -228,7 +228,9 @@ extension Game {
             light("ring",0x66e9ff,px,py+4,134,0.92,0,0.29)
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
-        avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
+        let lift=promotionArt(px,py,front:false)
+        avatar(p,px,py+lift,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
+        if b.promotion != nil {_=promotionArt(px,py,front:true)}
         if let city=b.camp {campMarkers(city,scroll,base)}
         if b.camp != nil || (!b.concealed && !p.veiled) {
             let name=p.displayName

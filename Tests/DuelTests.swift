@@ -263,6 +263,9 @@ import Network
         var toHost=Data(),toGuest=Data()
         let host=DuelRoom(hero(0)){toGuest.append(try! DuelStream.encode($0))}
         let guest=DuelRoom(hero(2)){toHost.append(try! DuelStream.encode($0))}
+        var hostResults=[PvPResult](),guestResults=[PvPResult]()
+        host.finished={hostResults.append($0)}
+        guest.finished={guestResults.append($0)}
         var hostSounds=[CombatSound](),guestSounds=[CombatSound]()
         host.cue={if case .combat(let sound)=$0 {hostSounds.append(sound)}}
         guest.cue={if case .combat(let sound)=$0 {guestSounds.append(sound)}}
@@ -316,6 +319,8 @@ import Network
         }
         guard let h=host.match,let g=guest.match else {fatalError("Disconnected during duel")}
         precondition(h.frame.winner==1 && g.frame.winner==1)
+        guest.receive(.state(h.frame));host.tick(dt)
+        precondition(hostResults==[.loss] && guestResults==[.win])
         precondition(hostSounds.contains(.miss) && hostSounds.contains(.impact))
         precondition(guestSounds==hostSounds)
         for i in 0...1 {
@@ -482,6 +487,8 @@ import Network
             game.render()
             game.draw=nil
             let pvp=shortcut(.duel(.open)),guide=shortcut(.menu(.bestiary))
+            let rank=shortcut(.menu(.ranking))
+            precondition(rank.minX>game.mid+138 && rank.maxX<pvp.minX)
             precondition(pvp.size==guide.size && pvp.midY==guide.midY && (0...10).contains(guide.minX-pvp.maxX))
             let auto=shortcut(.toggleHunt),stick=shortcut(.joystick)
             precondition(auto.minY>stick.maxY && auto.maxY<shortcut(.menu(.quests)).minY)

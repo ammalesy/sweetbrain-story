@@ -282,9 +282,10 @@ extension Game {
         send(halo,x,y,width*Double(rim.width)/Double(image.width),height*Double(rim.height)/Double(image.height),
              pulse*opacity*level.intensity,turn,flip)
     }
-    func picture(_ g:Gear,_ x:Double,_ y:Double,_ size:Double,_ opacity:Double=1) {
-        let blade=g.slot==0 && p.job==0
-        let arm=g.royal && p.job==2 ? Bow.royal.asset:(p.job-1)*5+g.set/2
+    func picture(_ g:Gear,_ x:Double,_ y:Double,_ size:Double,_ opacity:Double=1,job:Int?=nil) {
+        let owner=job ?? p.job
+        let blade=g.slot==0 && owner==0
+        let arm=g.royal && owner==2 ? Bow.royal.asset:(owner-1)*5+g.set/2
         let name=g.slot>0 ? "gear\(g.set/2*5+g.slot-1)":blade ? "sword\(g.set)":"arms\(arm)"
         let k=g.texture(name),im=paint.fetch(k)
         let height=size*(blade ? 1.13:0.93)

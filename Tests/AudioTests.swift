@@ -59,6 +59,61 @@ import Foundation
         precondition(heard.isEmpty)
     }
 
+    static func awards(_ art:URL) throws {
+        var voices=EffectVoices(),clips=Set<Data>()
+        for sound in EventSound.allCases {
+            let pcm=try sound.load(from:art)
+            let data=UnsafeBufferPointer(start:pcm.floatChannelData![0],count:Int(pcm.frameLength))
+            let peak=data.map{abs($0)}.max()!
+            precondition(peak>0.002 && peak<1 && clips.insert(Data(buffer:data)).inserted)
+            print(sound.filename,peak)
+        }
+        let coin=voices.next(for:.event(.gold),at:0,duration:0.28)!
+        precondition(voices.next(for:.event(.gold),at:0.01,duration:0.28)==nil)
+        precondition(voices.next(for:.event(.gold),at:0.15,duration:0.28)==coin)
+        let key="Awards."+UUID().uuidString,d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        let game=Game(art,Saves(d))
+        var heard=[Cue]()
+        game.cues={heard.append($0)}
+        game.play(0)
+        heard=[]
+        game.act(.menu(.bag));game.act(.resume)
+        precondition(heard==[.event(.openPage),.event(.closePage)])
+        let b=game.b
+        b.p.xp=b.p.need-1;b.p.mastery.xp=b.p.mastery.need-1
+        b.reward(Foe(0,1,b.x+90,0,0))
+        precondition(heard.contains(.event(.gold)) && heard.contains(.event(.level)))
+        precondition(b.promotion?.job==true && b.promotion?.base==true)
+        b.cardDrops=CardDrops()
+        b.grantCard(Foe(0,1,b.x,0,0),milestone:true)
+        precondition(heard.last == .event(.card))
+        b.cardDrops=CardDrops();game.act(.menu(.bag))
+        b.p.bag=[Gear(slot:1,level:1,rarity:0)]
+        heard=[];game.act(.sell)
+        precondition(heard.contains(.event(.gold)))
+        b.p.stones.add(25)
+        game.workshop=Workshop(mode:.forge,target:b.p.worn[0].id)
+        heard=[]
+        game.act(.smith(.strike));game.simulate(0.77)
+        precondition(heard==[.event(.forge)])
+        game.simulate(0.02);game.simulate(0.4)
+        precondition(heard==[.event(.forge),.event(.success)])
+        game.act(.smith(.done))
+        #if DEBUG
+        b.p.trialForge=Array(repeating:ForgeRate(success:0,lock:0),count:4)
+        game.act(.smith(.strike));game.simulate(1.2)
+        precondition(heard.last == .event(.failure))
+        game.act(.smith(.done))
+        #endif
+        let stone=Affix(1,5)
+        b.p.stones.add(1,option:stone)
+        game.workshop=Workshop(mode:.review,target:b.p.worn[0].id,option:stone,snapshot:b.p.worn[0])
+        game.act(.smith(.accept))
+        precondition(heard.contains(.event(.fusion)))
+        print("PASS window pair, payouts, dual track, card, forge timing, fusion and voice limits")
+    }
+
     static func lifecycle() {
         var focus=AudioFocus()
         precondition(!focus.wantsPlayback)
@@ -203,6 +258,7 @@ import Foundation
     static func main() throws {
         let art=URL(fileURLWithPath:"Art",isDirectory:true)
         try combat(art)
+        try awards(art)
         let districts=[
             ["bkk_new","market","mountain"],["bkk100year","market100year","mountain100year"],
             ["tokyo","osaka","fuji"],["tokyo100year","osaka100year","fuji100year"],

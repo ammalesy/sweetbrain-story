@@ -115,6 +115,14 @@ extension Game {
             art("foe0_0",x,y+size*0.13,size*0.74,a)
             return
         }
+        if id==14 {
+            light("haze",0xffb036,x,y,size*1.09,0.4*a)
+            symbol("trophy.fill",x,y-2,size*0.78,0x7c3022)
+            symbol("trophy.fill",x,y+1,size*0.76,0xffcd51)
+            symbol("star.fill",x,y+size*0.167,size*0.23,0x954315)
+            light("star",0xfff7cd,x-size*0.24,y+size*0.33,size*0.51,a)
+            return
+        }
         if id==13 {
             art("sword6",x,y,size,a,0.78)
             art("sword1",x,y,size,a,-0.78,true)
@@ -133,6 +141,7 @@ extension Game {
         case .menu(.album):return 4
         case .menu(.bestiary):return 12
         case .duel(.open):return 13
+        case .menu(.ranking):return 14
         case .menu(.skills):return 5
         case .menu(.shop):return 6
         case .menu(.studio):return 7

@@ -21,6 +21,7 @@ struct Workshop {
     var donors=Set<UUID>(),page=0
     var snapshot:Gear?
     var result:SmithResult?
+    var pendingSound:EventSound?
     var started=0.0
     func choices(_ p:Profile)->[Gear] {
         (p.worn+p.bag).filter {option==nil || $0.canInfuse}
@@ -113,7 +114,7 @@ extension Game {
                 guard let k=p.bag.firstIndex(where:{$0.id==gear.id}) else {return}
                 b.p.sell(k)
                 workshop=nil;detailOpen=false;index=0;chosenSlot=nil
-                saves.write(p);b.play(.loot);return
+                saves.write(p);return
             }
             guard w.mode == .review else {return}
             request=w.option.map{.infuse($0)} ?? .repair(w.donors)
@@ -128,7 +129,15 @@ extension Game {
             w.mode = .forge;w.started=b.clock;w.result=result
             if let k=p.bag.firstIndex(where:{$0.id==gear.id}) {index=k;page=k/Self.gearPerPage}
             b.hp=min(p.maxHP,b.hp+max(0,p.maxHP-oldHP));b.mp=min(b.mp,p.maxMP)
-            saves.write(p);b.play(.hit)
+            saves.write(p)
+            let end:EventSound
+            switch result.outcome {
+            case .success:end = .success
+            case .locked,.unchanged:end = .failure
+            case .infused,.repaired:end = .fusion
+            }
+            if p.reduced || end == .fusion {b.play(.event(end))}
+            else {w.pendingSound=end;b.play(.event(.forge))}
         } else {b.play(.tap)}
         workshop=w
     }

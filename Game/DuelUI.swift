@@ -215,7 +215,12 @@ extension Game {
             let won=winner==room.side
             light("sigil",won ? gold:ice,mid,368,160,0.42,clock*0.65)
             label(tr(winner==2 ? "arena.draw":won ? "arena.win":"arena.lose"),mid,365,48,won ? gold:white,true)
-            label(winner==2 ? "0   :   0":match.heroes[winner].name+"   •   "+tr("arena.champion"),mid,287,24,pale,true,430)
+            label(winner==2 ? "0   :   0":match.heroes[winner].name+"   •   "+tr("arena.champion"),mid,302,24,pale,true,430)
+            if let result=room.result {
+                label("PvP  +\(result.rawValue)    •    \((p.pvp ?? PvPRecord()).points.formatted()) pts",mid,263,21,gold,true,488)
+            } else if match.bot != nil {
+                label(language == .th ? "ฝึกกับบอท • ไม่นับสถิติ PvP":"Practice • Unranked",mid,263,18,ice,false,443)
+            }
             if match.bot != nil {
                 pill(.duel(.bots),tr("arena.back"),mid-125,209,210)
                 pill(.duel(.fight),tr("arena.again"),mid+125,209,236,true)

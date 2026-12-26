@@ -6,6 +6,7 @@ import Security
 import SwiftUI
 
 private struct AccountReply:Decodable {
+    var ranking:RankPage?
     var token:String?, id:String?, username:String?, linked:Bool?
     var revision:Int?, save:String?, nonce:String?, error:String?, ok:Bool?
 }
@@ -119,6 +120,19 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         inMenu=false;notice=""
         window?.rootViewController=controller
         if signedIn {
+            controller.level.game.fetchRanking={ [weak self,weak store] sort,page,done in
+                Task { @MainActor in
+                    guard let self,let store,self.store===store,let session=self.ticket else {done(nil);return}
+                    // Include the just-finished match even if the save debounce hasn't fired.
+                    for _ in 0..<2 where store.defaults.bool(forKey:CloudSave.dirtyKey) {
+                        self.flush()
+                        await self.uploading?.value
+                    }
+                    guard self.store===store,self.ticket?.token==session.token else {done(nil);return}
+                    let reply=try? await AccountAPI.call("ranking",["sort":sort,"page":page],token:session.token)
+                    done(self.store===store ? reply?.ranking:nil)
+                }
+            }
             store.saved={ [weak self,weak store] in
                 guard let self,let store,self.store === store else {return}
                 self.changed()

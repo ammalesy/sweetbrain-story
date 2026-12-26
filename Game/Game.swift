@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 
 enum Action:Equatable {
-    case account
+    case account,rank(RankAction)
     case quest(QuestAction)
     case duel(DuelCommand)
     #if DEBUG
@@ -35,6 +35,8 @@ final class Game {
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
+    var ranking=RankingMenu()
+    var fetchRanking:((String,Int,@escaping (RankPage?)->Void)->Void)?
     let saves:Saves
     var entry:NameEntry?
     var keyboardEdge=0.0
@@ -97,11 +99,13 @@ final class Game {
         profiles=(0...3).map{store.load($0)}
         b=Battle(profiles[selected] ?? Profile(job:selected))
         b.screen = .select
+        b.audio={ [weak self] value in self?.cues?(value) }
         gemStore.attach(self)
     }
     func play(_ hero:Int) {
         entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         var profile=saves.loadOrCreate(hero)
+        let previousGold=profile.coins
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger,owner:saves.accountID)}
         walking.resetPanel()
         let prizes=profile.migrateBestiary()
@@ -109,7 +113,9 @@ final class Game {
         b.cardDrops=prizes
         b.save={ [weak self] value in self?.saves.write(value) }
         b.audio={ [weak self] value in self?.cues?(value) }
-        saves.write(b.p);b.play(.tap);prepareSpells()
+        saves.write(b.p);prepareSpells()
+        if previousGold<p.coins {b.play(.event(.gold))}
+        if prizes.current != nil {b.play(.event(.card))} else {b.play(.tap)}
         if p.points>=5 {b.toast(tr("stats.new",p.points))}
         detailOpen=false;dressing=false;last = .field;selected=hero;clear()
     }
@@ -133,6 +139,10 @@ final class Game {
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
         if let duel {duel.tick(dt)} else {b.tick(dt)}
+        if let bench=workshop,let sound=bench.pendingSound,b.clock-bench.started>=Workshop.chargeTime {
+            workshop?.pendingSound=nil
+            b.play(.event(sound))
+        }
     }
     func suspend(){
         if let duel {
@@ -204,9 +214,25 @@ final class Game {
     func act(_ a:Action) {
         if b.screen == .field && a != .skipDrop && (b.cleared>0 || b.cardDrops.requiresClose) {return}
         let old=b.screen,oldHP=p.maxHP
+        let previous=b,depth=windowDepth,coins=p.coins,outer=b.pendingTap==nil
+        if outer {b.pendingTap=false}
+        defer {
+            if outer {
+                let tapped=previous.pendingTap==true
+                previous.pendingTap=nil
+                if b===previous {
+                    let next=windowDepth
+                    if coins<p.coins {b.play(.event(.gold))}
+                    if next != depth {b.play(.event(next>depth ? .openPage:.closePage))}
+                    else if next>0 && old != b.screen {b.play(.event(a == .resume ? .closePage:.openPage))}
+                    else if tapped && coins>=p.coins {b.play(.tap)}
+                }
+            }
+        }
         var adjustedAP=false
         var persist=true
         switch a {
+        case .rank(let command):rankingAction(command);return
         case .account:if old == .select {clear();accountPanel?()};return
         case .quest(let action):questAction(action);return
         #if DEBUG
@@ -245,6 +271,7 @@ final class Game {
             if old == .field {
                 let modal=b.cardDrops.requiresClose
                 b.cardDrops.skip()
+                if b.cardDrops.current != nil {b.play(.event(.card))}
                 if modal || b.cardDrops.requiresClose {clear()} else {resetCardGesture()}
             }
             return
@@ -340,6 +367,12 @@ final class Game {
             dressing=false;persist=false;clear()
         case .menu(let m):
             dressing=false;detailOpen=false;portraitError=""
+            if m == .ranking {
+                guard old == .field else {return}
+                ranking=RankingMenu()
+                refreshRanks()
+                persist=false
+            }
             if m == .quests {
                 guard old == .field else {return}
                 questView=QuestView(selected:p.journal.active.last)
@@ -358,6 +391,10 @@ final class Game {
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
             b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil
         case .resume:
+            if old == .ranking {
+                if ranking.focus != nil {ranking.focus=nil;clear();return}
+                ranking=RankingMenu();persist=false
+            }
             if walking.prompt != nil || walking.questBox != nil || walking.resultCard != nil || walking.resultGear != nil {
                 walking.resetPanel();clear();return
             }
@@ -490,6 +527,7 @@ final class Game {
         }
         fill(mid,300,w,h,0x0a0b22,0.65)
         switch b.screen {
+        case .ranking:rankingMenu()
         case .pause:pause()
         case .stats:stats()
         case .skills:skillMenu()

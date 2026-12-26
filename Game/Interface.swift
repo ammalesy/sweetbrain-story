@@ -161,8 +161,10 @@ extension Game {
             let buttonY=gate.passage==nil ? bottom+84:max(53,bottom+25)
             pill(.warp,title,mid,buttonY,204,true,!locked,49)
         }
-        let guideX=right-174,duelX=guideX-70
-        let bossWidth=min(407,2*(duelX-40-mid))
+        let pitch=min(70,(right-mid-148)/5)
+        let diameter=min(58,pitch-9),start=right-pitch/2
+        let guideX=start-2*pitch,duelX=start-3*pitch,rankX=start-4*pitch
+        let bossWidth=min(407,2*(rankX-40-mid))
         if let f=boss,nearBoss,f.cast>0 {
             label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)
         }
@@ -174,11 +176,12 @@ extension Game {
         for (i,item) in commands.enumerated() {
             orb(item.0,item.1,first-Double(i+1)*spacing,551,cell-8,i==4 ? gold:white)
         }
-        orb(.menu(.skills),"sparkles",right-30,474,58,0x86fff2)
-        if p.mastery.points>0 {label("+\(p.mastery.points)",right-58,453,17,gold,true)}
-        orb(.menu(.shop),"cart.fill",right-104,474,58,gold)
-        orb(.menu(.bestiary),"book.fill",guideX,474,58,gold)
-        orb(.duel(.open),"shield.fill",duelX,474,58,gold)
+        orb(.menu(.skills),"sparkles",start,474,diameter,0x86fff2)
+        if p.mastery.points>0 {label("+\(p.mastery.points)",start-23,453,17,gold,true)}
+        orb(.menu(.shop),"cart.fill",start-pitch,474,diameter,gold)
+        orb(.menu(.bestiary),"book.fill",guideX,474,diameter,gold)
+        orb(.duel(.open),"shield.fill",duelX,474,diameter,gold)
+        orb(.menu(.ranking),"trophy.fill",rankX,474,diameter,gold)
         if b.camp==nil {buffStrip()}
         minimap(st,boss)
         if let city=b.camp {campDialogue(city)}

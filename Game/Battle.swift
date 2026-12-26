@@ -1,6 +1,6 @@
 import Foundation
 
-enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests}
+enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests,ranking}
 enum CombatSound:Hashable,CaseIterable {
     case miss,impact,skill(String),boss(Int,Pattern)
 
@@ -18,7 +18,7 @@ enum CombatSound:Hashable,CaseIterable {
 }
 enum Cue:Hashable {
     case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning
-    case combat(CombatSound),skillImpact
+    case combat(CombatSound),skillImpact,event(EventSound)
 
     var heavy:Bool {
         if case .combat(.skill(let name))=self {return Skill.names.contains{$0[9]==name}}
@@ -162,6 +162,8 @@ final class Battle {
     var message="",messageTime=0.0,skillName="",banner=0.0
     var seed:UInt64
     var save:((Profile)->Void)?
+    var pendingTap:Bool?
+    var promotion:Promotion?
     var audio:((Cue)->Void)?
     init(_ profile:Profile,seed:UInt64 = .random(in:1...UInt64.max),
          now:@escaping ()->TimeInterval={Date().timeIntervalSince1970}) {
@@ -194,7 +196,7 @@ final class Battle {
         shield=0;contactGrace=0;flinch=0;stopHunt()
         waiting=[];regularKills=0;bossSlain=false;jobExp=0;contacts=0
         buffs=Array(repeating:0.0,count:12)
-        killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
+        promotion=nil;killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
         defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
         if let city=camp {
             arrive(from:city.visit.origin)
@@ -210,7 +212,10 @@ final class Battle {
     }
     func release(){left=false;right=false;held=false;buffer=0}
     func toast(_ text:String) { message=text;messageTime=1.7 }
-    func play(_ cue:Cue) {if p.levels.effects.gain>0 {audio?(cue)}}
+    func play(_ cue:Cue) {
+        if cue == .tap,pendingTap != nil {pendingTap=true;return}
+        if p.levels.effects.gain>0 {audio?(cue)}
+    }
     func fx(_ kind:VFX,_ px:Double,_ py:Double,_ color:Int,_ size:Double,_ life:Double,
             _ dx:Double=0,_ dy:Double=0,_ angle:Double=0,_ name:String="",delay:Double=0) {
         effects.append(Effect(kind:kind,x:px,y:py,color:color,size:size,life:life,age:-delay,vx:dx,vy:dy,angle:angle,text:name))
@@ -534,22 +539,19 @@ final class Battle {
         let xp=reward.base
         jobExp+=reward.job
         p.coins+=money;gold+=money;exp+=xp
+        if money>0 {play(.event(.gold))}
         fx(.number,f.x,f.mid+6,0x8bffbd,20,1.1,0,56,0,"+\(xp) EXP  +\(reward.job) JOB")
         fx(.drop,f.x,f.mid,0xffce4f,34,0.62,(x-f.x)/0.62,(y+38-f.mid)/0.62)
         let priorClass=p.classIndex
-        if p.gain(xp) {
-            hp=p.maxHP;mp=p.maxMP;play(.up);fx(.columns,x,y+30,0xffd65c,260,0.66)
-            fx(.number,x,y+125,0xffe692,25,1.35,0,54,0,"LEVEL UP  \(p.level)")
-        }
-        if p.mastery.gain(reward.job) {
-            fx(.number,x,y+95,0x8cf2ff,23,1.2,0,39,0,"JOB UP  \(p.mastery.level)")
-        }
+        let baseUp=p.gain(xp),jobUp=p.mastery.gain(reward.job)
+        if baseUp {hp=p.maxHP;mp=p.maxMP}
+        celebrate(base:baseUp,job:jobUp)
         if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
         for g in gearLoot(f) {
             if p.autoOptions.dropSale?.sells(g,hunting:hunter.enabled)==true {
                 p.coins+=g.sale;gold+=g.sale
                 fx(.number,f.x,f.mid+47,0xffd367,18,1.1,0,48,0,"AUTO  +\(g.sale) G")
-                play(.loot)
+                play(.event(.gold))
                 continue
             }
             if p.keep(g) {
@@ -607,11 +609,14 @@ final class Battle {
     func tick(_ dt:Double) {
         clock+=dt
         guard !lessonPaused,screen == .field,!cardDrops.held else{return}
+        let previousCard=cardDrops.current?.id
         cardDrops.advance(dt)
+        if let card=cardDrops.current,card.id != previousCard {play(.event(.card))}
         if cardDrops.requiresClose {return}
         attack-=dt
         if freeze>0 {freeze-=dt;return}
         age+=dt
+        if let promotion,age-promotion.start>=Promotion.duration {self.promotion=nil}
         if camp==nil && !inSecret {traveler.update(age)}
         if !defeats.isEmpty {defeats.removeAll{age-$0.began >= $0.duration}}
         // Cosmetic timing must never advance the combat / drop RNG.

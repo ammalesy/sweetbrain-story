@@ -248,7 +248,8 @@ extension Battle {
         let card=MonsterCard(id:f.species)
         let fresh=p.book.ranks[f.species]==0
         p.book.collect(f.species,f.level)
-        cardDrops.enqueue(card.id,fresh,milestone:milestone);play(.loot)
+        if cardDrops.current==nil {play(.event(.card))}
+        cardDrops.enqueue(card.id,fresh,milestone:milestone)
         fx(.drop,f.x,f.mid+42,card.info.color,64,0.95,(x-f.x)/0.95,(y+55-f.mid)/0.95,0,"card\(card.id)")
     }
     // Check on damage as well as field ticks, before an AUTO potion can

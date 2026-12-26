@@ -15,6 +15,16 @@ final class DuelRoom {
     var models=[Profile]()
     var side=0,confirmExit=false
     var cue:((Cue)->Void)?
+    var finished:((PvPResult)->Void)?
+    private(set) var result:PvPResult?
+    private func finishIfNeeded() {
+        guard let match,let winner=match.frame.winner else {return}
+        confirmExit=false
+        guard result==nil,match.bot==nil,match.frame.time>=DuelFrame.protectionDuration-1e-9 else {return}
+        let outcome:PvPResult=winner==2 ? .draw:winner==side ? .win:.loss
+        result=outcome
+        finished?(outcome)
+    }
     var clock=0.0
     private var silence=0.0,sendIn=0.0,pulse=0.0
     private var linked=false
@@ -34,7 +44,7 @@ final class DuelRoom {
         link.failed={ [weak self] in self?.lost() }
     }
     func reset(_ next:Page = .lobby) {
-        link.close();linked=false;guest=nil;match=nil;models=[];previous=nil
+        link.close();linked=false;guest=nil;match=nil;models=[];previous=nil;result=nil
         silence=0;sendIn=0;pulse=0;side=0;confirmExit=false;page=next
     }
     private func lost() {
@@ -42,6 +52,7 @@ final class DuelRoom {
         reset(.lost)
     }
     private func prepare(_ challenger:DuelHero,_ bot:DuelDifficulty?=nil) {
+        result=nil
         let opponent=challenger.model
         models=side==0 ? [model,opponent]:[opponent,model]
         match=side==0 ? DuelMatch(local,challenger,bot:bot):DuelMatch(challenger,local)
@@ -90,7 +101,7 @@ final class DuelRoom {
             }
             previous=last;interpolation=0
             match.frame=frame
-            if frame.winner != nil {confirmExit=false}
+            finishIfNeeded()
         case .ping:break
         case .leave:lost()
         default:lost()
@@ -120,7 +131,7 @@ final class DuelRoom {
         }
         guard page == .playing,side==0,let match,match.frame.winner==nil else {return}
         match.tick(dt)
-        if match.frame.winner != nil {confirmExit=false}
+        finishIfNeeded()
         guard linked else {return}
         sendIn-=dt
         if sendIn<=0 || match.frame.winner != nil || match.frame.time==0 {
@@ -138,6 +149,13 @@ extension Game {
         if command == .open {
             guard b.screen == .field,duel==nil else {return}
             duel=DuelRoom(p)
+            duel?.finished={ [weak self] result in
+                guard let self else {return}
+                var record=self.p.pvp ?? PvPRecord()
+                record.add(result)
+                self.b.p.pvp=record
+                self.saves.write(self.p)
+            }
             duel?.cue={ [weak self] sound in self?.b.play(sound) }
         } else if command == .back && duel?.page == .lobby {
             duel?.reset();duel=nil
@@ -166,7 +184,7 @@ extension Game {
             return
         }
         guard let action else {return}
-        if case .duel(let command)=action {duelAction(command);return}
+        if case .duel=action {act(action);return}
         guard let match=duel.match,match.fighting,!duel.confirmExit else {return}
         if action == .joystick {moveStick(id,pt);return}
         if let code=pressedSkill(action) {

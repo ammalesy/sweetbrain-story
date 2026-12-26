@@ -253,6 +253,10 @@ final class Sounds {
                 print("Cannot load combat sound \(sound.filename): \(error)")
             }
         }
+        for sound in EventSound.allCases {
+            do {clips[.event(sound)]=try sound.load(from:art)}
+            catch {print("Cannot load event sound \(sound.filename): \(error)")}
+        }
         clips[.skillImpact]=clips[.combat(.impact)]
     }
     deinit {if let observation {NotificationCenter.default.removeObserver(observation)}}
@@ -285,7 +289,7 @@ final class Sounds {
             if !engine.isRunning {try engine.start()}
             engine.mainMixerNode.outputVolume=effectGain
             #if DEBUG
-            print("[Audio] Session active, engine running: \(engine.isRunning), WAVs: \(CombatSound.allCases.filter{clips[.combat($0)] != nil}.count)")
+            print("[Audio] Session active, engine running: \(engine.isRunning), combat: \(CombatSound.allCases.filter{clips[.combat($0)] != nil}.count), events: \(EventSound.allCases.filter{clips[.event($0)] != nil}.count)")
             #endif
         } catch {
             // The system can still be handing back the route when the scene becomes active.

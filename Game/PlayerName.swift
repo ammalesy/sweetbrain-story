@@ -89,7 +89,8 @@ extension Game {
             avatar(model,x-(model.job==0 ? 27:8),218,169)
             label(model.classTitle,x,157,22,gold,true,277)
             label(title,y,436,33,white,true,462)
-            label(tr("name.subtitle"),y,392,18,pale,false,460)
+            let visibility=language == .th ? "ผู้เล่นที่เข้าสู่ระบบจะเห็นชื่อนี้ใน Ranking":"Signed-in players can see this name in Ranking"
+            label(saves.accountID==nil ? tr("name.subtitle"):visibility,y,392,18,pale,false,460)
             label(hint,y-34,257,17,valid ? blue:0xff9b96,false,385)
             label(count,y+191,257,16,valid ? gold:0xff9b96,false,70)
             pill(.closeName,tr("name.back"),y-145,170,150,false,true,60)

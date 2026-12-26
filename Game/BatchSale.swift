@@ -67,7 +67,7 @@ extension Game {
             b.p.bag.removeAll{plan.chosen.contains($0.id)}
             b.p.coins+=list.reduce(0){$0+$1.sale}
             sale=nil;page=0;index=0;chosenSlot=nil
-            saves.write(p);b.play(.loot);return
+            saves.write(p);return
         }
         plan.change(command,p.bag);sale=plan;b.play(.tap)
     }
