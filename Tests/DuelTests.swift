@@ -16,6 +16,12 @@ import Network
         for job in 0...3 {
             let p=hero(job),player=DuelHero(p)
             precondition(player.valid && player.maxHP==p.maxHP*10)
+            let walk=DuelMatch(player,player)
+            walk.frame.time=6
+            let origin=walk.frame.players[0].x
+            walk.input(0,.controls(1,false))
+            for _ in 0..<120 {walk.tick(dt)}
+            precondition(player.speed==p.speed && abs(walk.frame.players[0].x-origin-p.speed*0.8)<0.001)
             for (id,cost) in [(1,3.0),(2,6.0),(3,6.0)] {
                 var caster=player
                 caster.ranks[id]=1;caster.slots=[0,id,-1,-1,-1]

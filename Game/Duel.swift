@@ -436,7 +436,7 @@ final class DuelMatch {
             if s.dash==0 && s.swing==0 && dx != 0 {s.face=dx}
             let boost=s.buff[7]>0 ? [1.0,1,1.25,1.3][hero.job]:1
             if s.root<=0 && s.motion.descentFrom==nil {
-                s.x+=(s.dash>0 ? s.face*980:dx*hero.speed*boost)*dt
+                s.x+=(s.dash>0 ? s.face*980:dx*hero.speed*Gait.walkScale*boost)*dt
                 s.x=s.x.clamped(56,Self.width-56)
                 if i==1,let step=climbTarget {
                     if s.motion.grounded && s.y>=step.y {climbTarget=nil;axis[1]=0}

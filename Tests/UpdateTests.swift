@@ -330,7 +330,8 @@ import ImageIO
             var archer=look<0 ? Profile(job:2):sample(2)
             if look>0 {let k=look-1;archer.looks.wearing=[k*3,k*3+1,k*3+2]}
             let outfit=Regalia(archer)
-            let cuff=outfit.limb(outfit.starter ? "starterGlove":outfit.costume.map{"dress\($0)_glove"} ?? "unit2_3")
+            let cuff=outfit.glove(palm:false),palm=outfit.glove(palm:true)
+            precondition(cuff != palm)
             let sleeve=outfit.limb(outfit.starter ? "starterSleeve":outfit.costume.map{"dress\($0)_sleeve"} ?? "unit2_2")
             let string=Ink.panel(4,4,0,0xfff7ca,0x97ffe7,-1)
             for i in 0..<5 {
@@ -341,7 +342,7 @@ import ImageIO
                         g.draw={k,_,_,_,_,_,_ in keys.append(k)}
                         g.avatar(archer,400,100,100,dir,1,m)
                         g.draw=nil
-                        let gloves=keys.indices.filter{keys[$0]==cuff}
+                        let gloves=keys.indices.filter{keys[$0]==cuff || keys[$0]==palm}
                         let arms=keys.indices.filter{keys[$0]==sleeve}
                         let strings=keys.indices.filter{keys[$0]==string}
                         let chest=keys.firstIndex(of:.art(outfit.torso))!
@@ -349,6 +350,9 @@ import ImageIO
                         precondition(arms.count==2 && gloves.count==2 && strings.count==2)
                         precondition(arms[0]<chest && strings[1]<bow && bow<gloves[1] && gloves[1]<arms[1])
                         precondition(gloves[0]<arms[0] && arms[0]<chest)
+                        precondition(keys[gloves[0]]==palm && keys[gloves[1]]==cuff)
+                        let head=keys.firstIndex(of:.head(archer.appearance))!
+                        precondition(head<strings[0] && head<bow)
                         if m.attack==0.40 {
                             let shaft=keys.firstIndex(of:.shaft)!
                             precondition(bow<shaft && shaft<gloves[1])

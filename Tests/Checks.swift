@@ -271,7 +271,11 @@ import CoreGraphics
             for (x,y) in [(125,55),(118,46),(51,112),(135,70)] {
                 let i=y*im.bytesPerRow+x*4
                 let rgb=[pixels[i],pixels[i+1],pixels[i+2]]
-                precondition(pixels[i+3]>200 && rgb.max()!<110 && rgb.max()!-rgb.min()!<25)
+                // The bob has a brighter highlight; the midtones on both
+                // default styles should read charcoal and keep a neutral tint.
+                let highlight=hair==1 && x==135
+                let range:ClosedRange<UInt8>=highlight ? 100...130:48...90
+                precondition(pixels[i+3]>200 && range.contains(rgb.max()!) && rgb.max()!-rgb.min()!<20)
             }
         }
         tap(.hairGroup(1));tap(.hair(4));tap(.tint(4));snapshot("StudioMale")
@@ -662,9 +666,17 @@ extension Checks {
                 player.style=Appearance(hair:old,tone:6,photo:id)
                 precondition(player.appearance==Appearance(hair:expected,photo:id))
             }
+            let field=Battle(Profile(job:job))
+            field.right=true
+            for _ in 0..<60 {field.move(1.0/60)}
+            close(field.vx,field.p.speed*0.8)
+            var tips=[Joint](),wrists=[Joint](),second=[Joint]()
             for frame in 0...240 {
                 let phase=Double(frame)/240
                 let pose=HeroPose(job:job,motion:.running(phase))
+                tips.append(pose.weaponTip)
+                wrists.append(pose.palm)
+                if job==3 {second.append(pose.rearArm.end)}
                 for (leg,offset,base) in [(pose.frontLeg,0.5,-4.0),(pose.rearLeg,0.0,4.0)] {
                     let t=(phase+offset).truncatingRemainder(dividingBy:1)
                     precondition(leg.joint.y<pose.root.y-5 && leg.end.y<=10.001)
@@ -673,6 +685,10 @@ extension Checks {
                         close(leg.end.x,base+100*Gait.heroStride*(Gait.heroContact/2-t))
                     }
                 }
+            }
+            for track in [tips,wrists,second] where !track.isEmpty {
+                let xs=track.map(\.x),ys=track.map(\.y)
+                precondition(xs.max()!-xs.min()!<2.8 && ys.max()!-ys.min()!<1.7)
             }
         }
         // Match the lower-leg centre to the boot opening in screen space,
@@ -687,11 +703,20 @@ extension Checks {
                     let boots=layers.filter{$0.key == .art("starterFoot")}
                     precondition(shins.count==2 && boots.count==2)
                     let sleeves=layers.indices.filter{layers[$0].key == .art("starterSleeve")}
-                    let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove")}
+                    let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove") || layers[$0].key == .art("starterPalm")}
                     precondition(gloves.count==2 && sleeves.count==2)
                     precondition(gloves[0]<sleeves[0] && gloves[1]<sleeves[1])
+                    precondition(layers[gloves[0]].key == .art(job==3 ? "starterGlove":"starterPalm"))
+                    precondition(layers[gloves[1]].key == .art("starterGlove"))
                     let shirt=layers.first{$0.key == .art("starter\(job)")}!
                     close(shirt.frame.height,42)
+                    // Test the socket independently of the wrist and elbow.
+                    let sleeve=layers[sleeves[1]],pose=HeroPose(job:job,motion:motion)
+                    let anchor=Joint(sleeve.frame.midX,sleeve.frame.midY)
+                        + Joint(0,0.15*sleeve.frame.height).rotated(sleeve.angle)
+                    let hole=pose.torso+Joint(-9.5,6.8).rotated(pose.lean)
+                    close(anchor.x,x0+dir*hole.x)
+                    close(anchor.y,y0+hole.y)
                     precondition(boots.allSatisfy{$0.frame.width<15})
                     for (shin,boot) in zip(shins,boots) {
                         let cuff=Joint(shin.frame.midX,shin.frame.midY)+Joint(0,-0.38*shin.frame.height).rotated(shin.angle)
@@ -715,7 +740,7 @@ extension Checks {
                 var expected=idle
                 if let job=job,let glove=glove {
                     // Only the sword/staff supporting hand changes depth.
-                    precondition(idle.filter{$0.key==glove}.count==2)
+                    precondition(idle.filter{$0.key==glove}.count==(job==3 ? 2:1))
                     if job<2 && SwordGrip.support(t)>0.5 {
                         let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
                         expected.insert(offhand,at:expected.count-1)
@@ -741,7 +766,7 @@ extension Checks {
                     p.looks.owned=Set(Wardrobe.names.indices)
                     p.looks.wearing=[set*3,set*3+1,set*3+2]
                 }
-                let glove=Ink.art(set<0 ? "starterGlove":"dress\(set)_glove")
+                let glove=Regalia(p).glove(palm:job != 3)
                 verify(job:job,glove:glove) {t,dir in
                     var motion=t==0 ? HeroMotion():.running(t)
                     motion.airborne=t>0.75 ? sin((t-0.75)*4*Double.pi):0
@@ -921,13 +946,15 @@ extension Checks {
                             precondition(weapons.count==(job==3 ? 2:1))
                             if job<2 {
                                 let blade=layers.firstIndex{$0.key==weapons[0].key}!
-                                let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove")}
+                                let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove") || layers[$0].key == .art("starterPalm")}
                                 let braced=style == .slash && (0.10...0.775).contains(t)
                                 precondition(gloves.count==2 && gloves.filter{$0>blade}.count==(braced ? 2:1))
                                 for (i,layer) in gloves.enumerated() {
                                     let part=layers[layer]
                                     let arm=(i==0)==braced ? pose.frontArm:pose.rearArm
-                                    let grip=Joint(dir*0.05*part.frame.width,-0.335*part.frame.height).rotated(part.angle)
+                                    let isPalm=part.key == .art("starterPalm")
+                                    precondition(isPalm==(arm.end==pose.rearArm.end))
+                                    let grip=Joint(isPalm ? 0:dir*0.05*part.frame.width,-0.335*part.frame.height).rotated(part.angle)
                                     close(part.frame.midX+grip.x,x0+dir*arm.end.x)
                                     close(part.frame.midY+grip.y,y0+arm.end.y)
                                 }

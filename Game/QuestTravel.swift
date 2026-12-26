@@ -105,7 +105,7 @@ extension Battle {
     private func walkRoute(_ path:QuestRoute,to goal:Joint) {
         func steer(_ aim:Double) {
             let stop=x+vx*abs(vx)/(2*3050)
-            path.axis=((aim-stop)/max(18,p.speed*0.085)).clamped(-1,1)
+            path.axis=((aim-stop)/max(18,p.walkSpeed*0.085)).clamped(-1,1)
         }
         if !grounded {
             if let landing=path.landing {steer(landing)}

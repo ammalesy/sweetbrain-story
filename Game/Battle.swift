@@ -254,7 +254,7 @@ final class Battle {
         } else {
             let axis=route?.axis ?? (autoWalk ? hunter.axis:(right ? 1.0:0)-(left ? 1.0:0))
             if axis != 0 && dash<=0 && swing<=0 {face=axis>0 ? 1:-1}
-            let desired=axis*p.speed*(buffs[7]>0 ? [1.0,1,1.25,1.30][p.job]:1)
+            let desired=axis*p.walkSpeed*(buffs[7]>0 ? [1.0,1,1.25,1.30][p.job]:1)
             if flinch<=0 {vx+=(desired-vx).clamped(-dt*3050,dt*3050)}
             if dash>0 {
                 vx=face*980

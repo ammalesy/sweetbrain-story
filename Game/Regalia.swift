@@ -16,6 +16,12 @@ struct Regalia {
     var height:Double {costume != nil ? 40:[42,36,39,42][tier]}
     var metal:Int {job==3 ? 0xddf3ff:0xffda78}
     var hue:Int {[0xff394c,0xb456ff,0x2ee49a,0x47eaff][job]}
+    // The off hand shows curled fingers, not the knuckles of the weapon hand.
+    func glove(palm:Bool)->Ink {
+        if starter {return .art(palm ? "starterPalm":"starterGlove")}
+        if let set=costume {return .art("dress\(set)_"+(palm ? "palm":"glove"))}
+        return limb("unit\(job)_"+(palm ? "palm":"3"))
+    }
     func limb(_ name:String)->Ink {
         tier==0 ? .art(name):.trim(name,job,tier)
     }

@@ -61,6 +61,12 @@ import ImageIO
                 for _ in 0..<10 {fighter.mastery.learn(id,base:100)}
             }
             fighter.mastery.slots=[0,3,6,9,-1]
+            // The longer pursuit gives AXIOM an extra recovery tick. Equip
+            // one large HP potion for the kill check, with normal AUTO rules.
+            if f.species==Species.axiom {
+                fighter.supplies.counts[2]=1
+                fighter.supplies.shortcuts[0]=2
+            }
             precondition(fighter.valid)
             let hunt=Battle(fighter,seed:341)
             let runner=hunt.enemies.first{$0.boss}!
@@ -70,9 +76,13 @@ import ImageIO
             hunt.enemies=[runner];hunt.regularKills=25
             hunt.x=runner.x-215;runner.hp=1
             hunt.toggleHunt()
-            for _ in 0..<3500 where !hunt.bossSlain {hunt.tick(dt)}
+            // Verify reacquisition before the potion can affect survival.
+            for frame in 1...3500 where !hunt.bossSlain {
+                hunt.tick(dt)
+                if frame==1200 {precondition(hunt.contacts>0 && !runner.recovering && runner.fleeWait>0)}
+            }
             precondition(hunt.bossSlain && hunt.objectiveMet && runner.fleeWait>0 && !runner.recovering,
-                         "job \(i) HP \(runner.hp) wait \(runner.fleeWait) hits \(hunt.contacts)")
+                         "boss \(runner.info.name) job \(fighter.job) HP \(runner.hp) wait \(runner.fleeWait) hits \(hunt.contacts)")
         }
         let b=Battle(character(1))
         let m=Foe(5,20,b.x+120,0,230)

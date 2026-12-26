@@ -131,10 +131,10 @@ extension Paint {
                 }
                 let light=(r+2*green+b)/4
                 let value=style==0 ? light:light*3/4
-                let tone=6+value/3+max(0,value-105)/2
+                let tone=10+value/2+max(0,value-108)/3
                 p[i]=UInt8(tone*alpha/255)
                 p[i+1]=UInt8((tone+tone/16)*alpha/255)
-                p[i+2]=UInt8((tone+tone/5)*alpha/255)
+                p[i+2]=UInt8((tone+tone/7)*alpha/255)
             }
         }
     }

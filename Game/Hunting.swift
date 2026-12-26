@@ -169,7 +169,7 @@ extension Battle {
         let stop=x+vx*abs(vx)/(2*3050)
         if abs(destination-stop)>tolerance {
             // Proportional braking prevents oscillation at double walking speed.
-            hunter.axis=((destination-stop)/max(18,p.speed*0.08)).clamped(-1,1)
+            hunter.axis=((destination-stop)/max(18,p.walkSpeed*0.08)).clamped(-1,1)
         }
     }
 }

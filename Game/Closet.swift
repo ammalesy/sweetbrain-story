@@ -28,7 +28,7 @@ struct FittingRoom {
         let t=max(0,clock-started)
         switch pose {
         case .idle:return HeroMotion()
-        case .run:return .running((t/0.62).truncatingRemainder(dividingBy:1))
+        case .run:return .running((t*Gait.walkScale/0.62).truncatingRemainder(dividingBy:1))
         case .strike:
             let phase=t.truncatingRemainder(dividingBy:1.36)/0.86
             let first=Int(t/1.36).isMultiple(of:2)

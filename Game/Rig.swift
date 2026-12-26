@@ -42,6 +42,8 @@ struct Gait {
     var phase=0.0,weight=0.0
     static let heroStride=0.78,heroContact=0.42
     static let heroHeight=108.0
+    // World distance per SPD point. Stats and network profiles stay in SPD.
+    static let walkScale=0.80
     mutating func advance(_ delta:Double,_ stride:Double,_ dt:Double) {
         let moving=abs(delta)>0.0001 && stride>0
         if moving {
