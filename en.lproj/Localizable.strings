@@ -276,13 +276,13 @@
 
 "walk.menu" = "Events";
 "walk.title" = "Walk to level up";
-"walk.total" = "%@ total steps";
-"walk.left" = "%@ steps left";
+"walk.permanent" = "Permanent event";
+"walk.left" = "Step balance  %@";
 "walk.cost" = "%@ steps";
-"walk.progress" = "10 diamonds  •  %@ / 10,000 steps";
+"walk.progress" = "Today  %@ / %@ steps";
 "walk.shop" = "Event shop";
 "walk.intro" = "Connect to count steps from midnight on day one. Totals stay on this device.";
-"walk.ready" = "Steps are shared across heroes on this device. Tap a reward for details.";
+"walk.ready" = "Earn up to %@ steps per day. Unspent steps carry over.";
 "walk.empty" = "No automatic steps found. Check permission to read Steps in Health.";
 "walk.error" = "Cannot read steps. Unlock your iPhone and try syncing again.";
 "walk.storage" = "Step record unavailable. Unlock your iPhone and try again.";

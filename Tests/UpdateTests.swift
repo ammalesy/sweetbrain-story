@@ -438,7 +438,7 @@ import ImageIO
         print("Skill HUD, menu, drag, skill inspection, card activation, held attack, down touch and single-frame preview without foreground sparkles passed")
         #if DEBUG
         let disk=TestWalkStorage(defaults:defaults)
-        let reader:WalkReader={_,_,reply in reply(.count(2000))}
+        let reader:WalkReader={_,_,reply in reply(.days([2000]))}
         g.walking=Walking(disk,reader)
         saves.beginTrial(g.p);g.play(1)
         tap(.menu(.events));tap(.activity(.sync));tap(.activity(.select(.base)))

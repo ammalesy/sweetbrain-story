@@ -116,12 +116,8 @@ extension Game {
         light("haze",0x155586,mid-383,428,869,0.55)
         light("haze",0x633471,mid+467,149,894,0.52)
         light("sigil",0x5290cf,mid-495,307,693,0.10,t*0.04)
-        frame(tr("walk.menu"),"")
+        frame(tr("walk.permanent"),"")
         currency(mid+232,519,125,false)
-        let cx=mid-58
-        box(cx,519,278,47,22,0x166265,0x0a3049,0x4dbab7)
-        send(.walkIcon(0),cx-113,520,43,43)
-        label(tr("walk.total",walking.total.formatted()),cx+14,520,20,0xa0ffdf,false,224)
         box(mid,354,900,217,18,0xffdb94,0x337d8e,0xffdf91)
         send(.walkBanner,mid,354,896,213)
         if !p.reduced {
@@ -135,15 +131,17 @@ extension Game {
         let l=mid-260
         label(tr("walk.title"),l,426,28,0xffecaf,true,355)
         label(tr("walk.left",balance.formatted()),l,384,28,white,true,363)
-        let portion=min(1,Double(balance)/10000)
+        let today=walking.today,limit=WalkLedger.dailyLimit
+        let portion=Double(today)/Double(limit)
         bar(portion*entered,l,355,322,12,0x38f3d4)
         if portion>0 {light("star",0xc8fff9,l-158+316*portion*entered,355,23,0.85,t)}
-        label(tr("walk.progress",min(10000,balance).formatted()),l,334,15,0xa8ffee,false,339)
+        label(tr("walk.progress",today.formatted(),limit.formatted()),l,334,17,0xa8ffee,false,339)
         let busy=walking.busy
         let reconnect=walking.ledger?.connected != true || ["walk.empty","walk.unavailable"].contains(walking.status)
         pill(.activity(.sync),tr(busy ? "walk.loading":reconnect ? "walk.connect":"walk.sync"),l,289,268,false,!busy,45)
         label(tr("walk.shop"),mid-352,222,21,gold,false,175)
-        let note=walking.notice ?? tr(trial ? "walk.trial":busy ? "walk.loading":walking.status)
+        let status=trial ? "walk.trial":busy ? "walk.loading":walking.status
+        let note=walking.notice ?? (status=="walk.ready" ? tr(status,limit.formatted()):tr(status))
         label(note,mid+90,222,16,walking.notice==nil ? pale:0x77ffcf,false,696)
         let offers:[WalkPrize]=[.base,.job,.box,.gearBox,.gold,.diamond]
         for (i,item) in offers.enumerated() {

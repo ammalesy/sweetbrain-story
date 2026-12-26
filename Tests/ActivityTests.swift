@@ -20,7 +20,7 @@ import ImageIO
         let opened=calendar.date(from:DateComponents(year:2026,month:12,day:24,hour:17,minute:30))!
         let start=calendar.startOfDay(for:opened)
         let reader:WalkReader={from,_,callback in
-            precondition(from==start)
+            precondition(from.start==start)
             callbacks.append(callback)
         }
         let a=Walking(disk,reader)
@@ -28,15 +28,15 @@ import ImageIO
         precondition(callbacks.isEmpty && a.ledger?.start==start)
         a.sync(request:true,now:opened);a.sync(request:true,now:opened)
         precondition(callbacks.count==1 && a.busy)
-        callbacks[0](.count(12456));callbacks[0](.count(77777))
+        callbacks[0](.days([12456]));callbacks[0](.days([77777]))
         precondition(a.total==12456 && !a.busy)
         let writes=disk.writes
         var heroes=(0..<4).map{Profile(job:$0)}
         for _ in 0..<100 {
-            a.sync(request:false,now:opened);callbacks.last!(.count(12456))
+            a.sync(request:false,now:opened);callbacks.last!(.days([12456]))
         }
         precondition(disk.writes==writes && a.balance==12456)
-        for result in [WalkReading.empty,.error,.count(-1),.count(0),.count(80),.count(Int.max),.count(12456)] {
+        for result in [WalkReading.empty,.error,.days([-1]),.days([0]),.days([80]),.days([Int.max]),.days([12456])] {
             a.sync(request:false,now:opened);callbacks.last!(result)
             precondition(a.total==12456)
         }
@@ -44,7 +44,7 @@ import ImageIO
         for job in 0...3 {
             precondition(a.redeem(.gold,hero:&heroes[job]) && heroes[job].coins==10000)
         }
-        callbacks.last!(.count(13000))
+        callbacks.last!(.days([13000]))
         precondition(a.total==13000 && a.balance==11000)
         precondition(a.redeem(.diamond,hero:&heroes[2]) && a.balance==1000)
         precondition(!a.redeem(.box,hero:&heroes[1]) && heroes[2].walkBag.diamonds==10)
@@ -52,24 +52,90 @@ import ImageIO
         var restored=Profile(job:2)
         let newSession=Walking(disk,reader)
         calendar.timeZone=TimeZone(identifier:"America/Chicago")!
-        newSession.open(now:opened+86400,calendar:calendar);callbacks.last!(.count(13000))
+        newSession.open(now:opened+86400,calendar:calendar);callbacks.last!(.days([13000]))
         precondition(restored.receive(newSession.ledger!) && !restored.receive(newSession.ledger!))
         precondition(restored.coins==10000 && restored.walkBag.diamonds==10 && newSession.balance==1000)
         disk.broken=true
         precondition(!newSession.redeem(.base,hero:&restored) && restored.walkBag.count(.base)==0)
         disk.broken=false
-        newSession.open(now:opened+86400);callbacks.last!(.count(13000))
+        newSession.open(now:opened+86400);callbacks.last!(.days([13000]))
         precondition(newSession.redeem(.base,hero:&restored) && newSession.balance==0)
         precondition(!a.redeem(.base,hero:&heroes[1]))
         precondition(!newSession.redeem(.gold,hero:&restored))
         let empty=Walking(disk,reader)
-        empty.open(now:opened+86400);callbacks.last!(.count(13240))
+        empty.open(now:opened+86400);callbacks.last!(.days([13240]))
         precondition(empty.total==13240 && empty.balance==240)
         disk.data=Data([1,2,3])
         let malformed=Walking(disk,reader)
         malformed.open(now:opened)
         precondition(!malformed.eligible && disk.data==Data([1,2,3]))
         print("First local midnight, timezone change, 100 duplicate reads, lower totals, delayed reply, concurrent saves, locked storage, 4 heroes and interrupted delivery passed")
+    }
+    static func dailyLimit() throws {
+        let disk=Memory()
+        var calendar=Calendar(identifier:.gregorian)
+        calendar.timeZone=TimeZone(identifier:"Asia/Bangkok")!
+        let midnight=calendar.date(from:DateComponents(year:2026,month:12,day:26))!
+        var windows=[WalkPeriod](),reply:((WalkReading)->Void)?
+        let reader:WalkReader={period,_,finish in windows.append(period);reply=finish}
+        let game=Walking(disk,reader)
+        game.open(now:midnight-30,calendar:calendar)
+        game.sync(request:true,now:midnight-30,calendar:calendar)
+        reply?(.days([49_999]))
+        precondition(game.today==49_999 && game.balance==49_999)
+        game.sync(request:false,now:midnight-25,calendar:calendar)
+        reply?(.days([50_000]))
+        var hero=Profile(job:1)
+        precondition(game.today==50_000 && game.redeem(.diamond,hero:&hero))
+        precondition(game.today==50_000 && game.balance==40_000)
+        game.sync(request:false,now:midnight-10,calendar:calendar)
+        reply?(.days([80_000]))
+        precondition(game.today==50_000 && game.balance==40_000)
+        // The open panel rolls over even inside the usual 60-second throttle.
+        game.refreshIfDue(now:midnight,calendar:calendar)
+        precondition(windows.count==4 && windows.last?.today==midnight && game.today==0)
+        reply?(.days([80_000,0]))
+        precondition(game.balance==40_000 && game.today==0)
+        game.sync(request:true,now:midnight+3600,calendar:calendar)
+        reply?(.days([80_000,12_345]))
+        precondition(game.balance==52_345 && game.today==12_345)
+        let restored=Walking(disk,reader)
+        restored.open(now:midnight+4000,calendar:calendar)
+        precondition(restored.balance==52_345 && restored.today==12_345)
+        reply?(.days([90_000,12_345]))
+        precondition(restored.balance==52_345 && restored.today==12_345)
+        // Missed days, late data from a watch and a duplicate read.
+        let later=midnight+3*86400+100
+        for days in [[90_000,12_345,99_000,90_000,1200],[90_000,15_000,99_000,90_000,1200]] {
+            restored.open(now:later,calendar:calendar)
+            reply?(.days(days))
+            precondition(restored.balance==141_200+days[1] && restored.today==1200)
+        }
+        let value=restored.ledger
+        for invalid in [[],[10,-1],[WalkLedger.upperBound,1]] {
+            restored.sync(request:false,now:later,calendar:calendar)
+            reply?(.days(invalid))
+            precondition(restored.status=="walk.error" && restored.ledger==value)
+        }
+        // Build 70 had uncapped earnings and an existing debit of 10,000.
+        let legacy=Memory()
+        legacy.data=Data(#"{"start":0,"connected":true,"earned":78000,"spent":10000,"grants":[[0,0,0,0,1,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]}"#.utf8)
+        let upgrade=Walking(legacy,reader)
+        upgrade.open(now:midnight,calendar:calendar)
+        reply?(.days([80_000,0]))
+        precondition(upgrade.balance==68_000 && upgrade.today==0)
+        for _ in 0..<2 {
+            upgrade.open(now:midnight+4000,calendar:calendar)
+            reply?(.days([85_000,1800]))
+            precondition(upgrade.balance==69_800 && upgrade.today==1800)
+        }
+        let saved=try JSONDecoder().decode(WalkLedger.self,from:legacy.data!)
+        precondition(saved.valid && saved.grants[0][WalkPrize.diamond.rawValue]==1)
+        calendar.timeZone=TimeZone(identifier:"Asia/Tokyo")!
+        upgrade.open(now:midnight+4500,calendar:calendar)
+        reply?(.days([85_000,1850]))
+        precondition(upgrade.balance==69_850 && upgrade.today==1850)
+        print("Daily cap, midnight reset, persistent balance, late sync, skipped days and pre-cap credit passed")
     }
     static func drops() {
         var rare=0
@@ -80,7 +146,10 @@ import ImageIO
             if id>=25 {rare+=1}
         }
         precondition(rare==1)
-        var ledger=WalkLedger(Date());ledger.sync(200000)
+        var ledger=WalkLedger(Date())
+        let day=ledger.start+3*86400
+        let period=WalkPeriod(start:ledger.start,today:day,end:day+3600)
+        precondition(ledger.sync(Array(repeating:50_000,count:4),through:period))
         for id in 0...28 {
             var hero=Profile(job:0)
             precondition(ledger.buy(.box,hero:0))
@@ -170,7 +239,7 @@ import ImageIO
         let saves=Saves(defaults)
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         let disk=Memory()
-        game.walking=Walking(disk){_,_,cb in cb(.count(42500))}
+        game.walking=Walking(disk){_,_,cb in cb(.days([42500]))}
         game.play(1)
         let b=game.b
         func tap(_ action:Action) {
@@ -240,11 +309,24 @@ import ImageIO
             tap(.activity(.confirm(item)))
             game.act(.activity(.confirm(item)))
             cost+=item.cost
-            precondition(game.walking.balance==42500-cost)
+            precondition(game.walking.balance==42500-cost && game.walking.today==42500)
         }
         precondition(cost==24500 && b.p.coins==10000 && b.p.walkBag.diamonds==10)
         tap(.activity(.sync));b.tick(0.5);snapshot(game,"Events")
         precondition(game.walking.balance==18000 && game.walking.total==42500 && b.p.valid)
+        var captions=[String](),progress=0.0
+        game.draw={ink,_,frame,_,_,_,_ in
+            switch ink {
+            case .label(let text,_,_,_):captions.append(text)
+            case .panel(140,14,6,0x38f3d4,_,_):progress=frame.width/(322-4)
+            default:break
+            }
+        }
+        game.render();game.draw=nil
+        precondition(captions.contains("กิจกรรมถาวร"))
+        precondition(captions.contains(game.tr("walk.left",18000.formatted())))
+        precondition(captions.contains(game.tr("walk.progress",42500.formatted(),50000.formatted())))
+        precondition(abs(progress-0.85)<0.0001)
         tap(.activity(.select(.gearBox)));bounds();snapshot(game,"GearOffer")
         tap(.activity(.confirm(.gearBox)));game.act(.activity(.confirm(.gearBox)))
         precondition(game.walking.balance==13000 && b.p.walkBag.count(.gearBox)==1)
@@ -331,7 +413,7 @@ import ImageIO
     }
     static func main() throws {
         setbuf(stdout,nil)
-        accounting();drops();try gearBoxes();menus()
+        accounting();try dailyLimit();drops();try gearBoxes();menus()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.4) {ctx,_ in

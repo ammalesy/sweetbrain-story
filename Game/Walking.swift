@@ -26,17 +26,29 @@ enum WalkPrize:Int,CaseIterable {
 }
 
 // The balance is device-wide. Purchases and the debit are committed in
-// one record. Never sum query results, per-source totals or daily deltas.
+// one record. Every read replaces the same interval, never adding a delta.
 struct WalkLedger:Codable,Equatable {
+    static let dailyLimit=50_000
+    struct Day:Codable,Equatable {
+        let start:Date
+        let steps:Int
+    }
     let start:Date
     var connected=false
     private(set) var earned=0,spent=0
+    private(set) var latest:Day?
+    private var legacyExcess:Int?=0
     private(set) var grants=Array(repeating:Array(repeating:0,count:WalkPrize.allCases.count),count:4)
     var balance:Int {earned-spent}
     static let upperBound=1_000_000_000_000
     var valid:Bool {
         guard start.timeIntervalSince1970.isFinite, (0...Self.upperBound).contains(earned),
               (0...earned).contains(spent),grants.count==4 else {return false}
+        if let latest {
+            guard latest.start.timeIntervalSince1970.isFinite,
+                  (0...min(earned,Self.dailyLimit)).contains(latest.steps) else {return false}
+        }
+        if let legacyExcess,!(0...earned).contains(legacyExcess) {return false}
         var sum=0
         for row in grants {
             guard row.count==WalkPrize.allCases.count,row.allSatisfy({(0...Self.upperBound/500).contains($0)}) else {return false}
@@ -51,13 +63,39 @@ struct WalkLedger:Codable,Equatable {
         connected=try c.decode(Bool.self,forKey:.connected)
         earned=try c.decode(Int.self,forKey:.earned)
         spent=try c.decode(Int.self,forKey:.spent)
+        latest=try c.decodeIfPresent(Day.self,forKey:.latest)
+        legacyExcess=try c.decodeIfPresent(Int.self,forKey:.legacyExcess)
         grants=try c.decode([[Int]].self,forKey:.grants)
         // Build 46 had five prize columns. Append a zero without reordering past grants.
         if grants.allSatisfy({$0.count==5}) {grants=grants.map{$0+[0]}}
     }
-    mutating func sync(_ absolute:Int) {
-        guard (0...Self.upperBound).contains(absolute) else {return}
-        earned=max(earned,absolute)
+    // HealthKit returns chronological day totals, ending with today (even
+    // when zero). Recompute the capped total so late Watch syncs still count.
+    mutating func sync(_ days:[Int],through window:WalkPeriod)->Bool {
+        let today=window.today
+        guard window.start==start,today<=window.end,let last=days.last else {return false}
+        var raw=0,capped=0,excess=0
+        for steps in days {
+            guard steps>=0,steps<=Self.upperBound-raw else {return false}
+            // The first complete read after upgrading must preserve any
+            // over-limit steps already awarded under the old rules.
+            if legacyExcess==nil {
+                let credited=min(steps,max(0,earned-raw))
+                excess+=max(0,credited-Self.dailyLimit)
+            }
+            raw+=steps
+            capped+=min(steps,Self.dailyLimit)
+        }
+        if legacyExcess==nil,raw>=earned {legacyExcess=excess}
+        let total=capped+(legacyExcess ?? 0)
+        guard total<=Self.upperBound else {return false}
+        earned=max(earned,total)
+        // Ignore a stale reply from before the latest midnight. Travelling
+        // east can move local midnight earlier even as the clock advances.
+        if let latest,window.end<latest.start {return true}
+        let previous=latest.flatMap{$0.start==today ? $0.steps:nil} ?? 0
+        latest=Day(start:today,steps:max(previous,min(last,Self.dailyLimit)))
+        return true
     }
     mutating func buy(_ prize:WalkPrize,hero:Int)->Bool {
         guard grants.indices.contains(hero),balance>=prize.cost else {return false}
@@ -156,15 +194,18 @@ extension Profile {
     }
 }
 
-// Only a cumulative number, first local midnight and exchange counts are
-// retained. No raw health samples, individual workouts or source IDs.
+// Cache only the latest day alongside the balance and exchange counts.
+// No history of health samples, individual workouts or source IDs.
 protocol WalkStorage {
     func read() throws -> Data?
     func write(_ bytes:Data,creating:Bool) throws
 }
 enum WalkFailure:Error {case invalid,unavailable,read,changed}
-enum WalkReading {case count(Int),empty,unavailable,error}
-typealias WalkReader=(Date,Bool,@escaping (WalkReading)->Void)->Void
+struct WalkPeriod {
+    let start,today,end:Date
+}
+enum WalkReading {case days([Int]),empty,unavailable,error}
+typealias WalkReader=(WalkPeriod,Bool,@escaping (WalkReading)->Void)->Void
 
 final class Walking {
     private let storage:WalkStorage
@@ -174,6 +215,7 @@ final class Walking {
     private(set) var busy=false
     private var token=0
     private var lastStart=Date.distantPast
+    private var day:DateInterval?
     var notice:String?
     var prompt:WalkPrize?
     var questBox:QuestBox?
@@ -183,6 +225,10 @@ final class Walking {
     var eligible:Bool {ledger != nil && status != "walk.storage"}
     var total:Int {ledger?.earned ?? 0}
     var balance:Int {ledger?.balance ?? 0}
+    var today:Int {
+        guard let latest=ledger?.latest,latest.start==day?.start else {return 0}
+        return latest.steps
+    }
     init(_ storage:WalkStorage,_ reader:@escaping WalkReader) {
         self.storage=storage;self.reader=reader
         reload()
@@ -206,21 +252,28 @@ final class Walking {
     }
     func open(now:Date=Date(),calendar:Calendar = .current) {
         resetPanel()
+        day=calendar.dateInterval(of:.day,for:now)
         reload()
         guard status != "walk.storage" else {return}
         if ledger==nil && !commit(WalkLedger(now,calendar:calendar)) {return}
-        if ledger?.connected==true {sync(request:false,now:now)}
+        if ledger?.connected==true {sync(request:false,now:now,calendar:calendar)}
     }
-    func refreshIfDue(now:Date=Date()) {
+    func refreshIfDue(now:Date=Date(),calendar:Calendar?=nil) {
+        if let day,now>=day.end || now<day.start {
+            self.day=(calendar ?? .current).dateInterval(of:.day,for:now)
+            lastStart = .distantPast
+        }
         guard eligible,ledger?.connected==true,prompt==nil,now.timeIntervalSince(lastStart)>=60 else {return}
-        sync(request:false,now:now)
+        sync(request:false,now:now,calendar:calendar ?? .current)
     }
-    func sync(request:Bool,now:Date=Date()) {
+    func sync(request:Bool,now:Date=Date(),calendar:Calendar = .current) {
         guard !busy else {return}
-        if status=="walk.storage" {open(now:now);if busy {return}}
+        if status=="walk.storage" {open(now:now,calendar:calendar);if busy {return}}
         guard var current=ledger,eligible,request || current.connected else {return}
         lastStart=now
-        guard now>=current.start else {status="walk.error";return}
+        guard now>=current.start,let period=calendar.dateInterval(of:.day,for:now) else {status="walk.error";return}
+        day=period
+        let window=WalkPeriod(start:current.start,today:period.start,end:now)
         if request && !current.connected {
             current.connected=true
             guard commit(current) else {return}
@@ -228,16 +281,14 @@ final class Walking {
         token+=1
         let version=token
         busy=true;notice=nil
-        reader(current.start,request){[weak self] result in
+        reader(window,request){[weak self] result in
             guard let self=self,self.token==version,self.busy else {return}
             self.busy=false
             switch result {
-            case .count(let absolute):
+            case .days(let counts):
                 guard self.refreshLedger() else {return}
-                guard var newest=self.ledger,(0...WalkLedger.upperBound).contains(absolute),
-                      newest.start==current.start else {self.status="walk.error";return}
-                newest.sync(absolute)
-                if self.commit(newest) {self.status=absolute==0 ? "walk.empty":"walk.ready"}
+                guard var newest=self.ledger,newest.sync(counts,through:window) else {self.status="walk.error";return}
+                if self.commit(newest) {self.status=counts.contains(where:{$0>0}) ? "walk.ready":"walk.empty"}
             case .empty:self.status="walk.empty"
             case .unavailable:self.status="walk.unavailable"
             case .error:self.status="walk.error"
@@ -303,21 +354,32 @@ struct WalkKeychain:WalkStorage {
 final class StepReader {
     private lazy var store=HKHealthStore()
     private let type=HKQuantityType(.stepCount)
-    func read(from:Date,request:Bool,completion:@escaping (WalkReading)->Void) {
+    func read(_ window:WalkPeriod,request:Bool,completion:@escaping (WalkReading)->Void) {
         guard HKHealthStore.isHealthDataAvailable() else {completion(.unavailable);return}
         func finish(_ result:WalkReading) {DispatchQueue.main.async {completion(result)}}
         func query() {
-            let dates=HKQuery.predicateForSamples(withStart:from,end:Date(),options:[.strictStartDate,.strictEndDate])
+            let dates=HKQuery.predicateForSamples(withStart:window.start,end:window.end,options:[.strictStartDate,.strictEndDate])
             let entered=HKQuery.predicateForObjects(withMetadataKey:HKMetadataKeyWasUserEntered,allowedValues:[NSNumber(value:true)])
             let automatic=NSCompoundPredicate(notPredicateWithSubpredicate:entered)
             let filter=NSCompoundPredicate(andPredicateWithSubpredicates:[dates,automatic])
-            // HealthKit merges overlapping sources (e.g. Watch and iPhone).
-            let task=HKStatisticsQuery(quantityType:self.type,quantitySamplePredicate:filter,options:.cumulativeSum) { _,stats,error in
+            // Use calendar days, including 23/25-hour days. Keep overlapping
+            // Watch and iPhone sources merged by HealthKit within each bucket.
+            let task=HKStatisticsCollectionQuery(quantityType:self.type,quantitySamplePredicate:filter,
+                options:.cumulativeSum,anchorDate:window.today,intervalComponents:DateComponents(day:1))
+            task.initialResultsHandler={ _,collection,error in
                 if let e=error as? HKError {finish(e.code == .errorNoData ? .empty:.error);return}
-                guard error==nil else {finish(.error);return}
-                guard let count=stats?.sumQuantity()?.doubleValue(for:.count()) else {finish(.empty);return}
-                guard count.isFinite,count>=0,count<=Double(WalkLedger.upperBound) else {finish(.error);return}
-                finish(.count(Int(count)))
+                guard error==nil,let collection else {finish(.error);return}
+                var days=[Int](),today=0,invalid=false
+                collection.enumerateStatistics(from:window.start,to:window.end) { stats,stop in
+                    guard let count=stats.sumQuantity()?.doubleValue(for:.count()) else {return}
+                    guard count.isFinite,count>=0,count<=Double(WalkLedger.upperBound) else {
+                        invalid=true;stop.pointee=true;return
+                    }
+                    if stats.startDate<window.today {days.append(Int(count))}
+                    else {today=Int(count)}
+                }
+                days.append(today)
+                finish(invalid ? .error:.days(days))
             }
             self.store.execute(task)
         }
