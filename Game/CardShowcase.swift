@@ -83,11 +83,12 @@ extension Game {
         }
         cardPose=CardPose(x:x,offset:offset,scale:scale,angle:angle)
         send(.cardFrame(card.region),x,y,396,552)
-        let status=rank==0 ? "ยังไม่พบ":book.active.contains(id) ? "ใช้งานอยู่":"สะสมแล้ว"
-        let badge=reward.map{($0.fresh ? "ได้การ์ดใหม่":"ได้การ์ดซ้ำ")+($0.count>1 ? " ×\($0.count)":"")} ?? status
-        label(String(format:"№ %02d",id+1),x-126,539,17,edge)
         label(card.boss ? "BOSS":"MONSTER",x,539,19,edge)
-        label(badge,x+116,539,16,edge,false,115)
+        if let reward {
+            let badge=(reward.fresh ? "ได้การ์ดใหม่":"ได้การ์ดซ้ำ")+(reward.count>1 ? " ×\(reward.count)":"")
+            label(String(format:"№ %02d",id+1),x-126,539,17,edge)
+            label(badge,x+116,539,16,edge,false,115)
+        }
         cardPortrait(id,x,363,301)
         // The small fixed diamond inlays belong to the original metalwork.
         // Sparkles stay in the background, behind the single opaque frame.
@@ -99,8 +100,8 @@ extension Game {
         }
         box(x,209,189,36,18,metal.inner,metal.base,edge)
         stars(rank,x,209,30)
-        label(card.name,x,165,29,white,false,332)
-        label("MAP \(card.maps)    •    Lv. \(level)",x,136,16,pale,false,331)
+        label(card.name,x,reward==nil ? 154:165,29,white,false,332)
+        if reward != nil {label("MAP \(card.maps)    •    Lv. \(level)",x,136,16,pale,false,331)}
         ornament(x,118,150,edge)
         label((rank==0 ? "1★   ":"")+card.ability(rank,level),x,98,22,edge,false,334)
         if rank==5 {

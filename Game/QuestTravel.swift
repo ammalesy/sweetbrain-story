@@ -51,9 +51,10 @@ extension Battle {
         guard let job=Quest.byID[path.id],p.journal.active.contains(job.id) else {stopRoute();return}
         if case .monster=path.destination,p.journal.ready(job) {stopRoute();return}
         path.axis=0
-        if routePosition != path.destination.position {
+        if inSecret || routePosition != path.destination.position {
             let forward=path.destination.position>routePosition
             guard let gate=gates.first(where:{gate in
+                if inSecret {return gate.passage == .exit}
                 let position=gate.campMap.map{2*$0-1} ?? 2*gate.to
                 return (forward ? position>routePosition:position<routePosition) && gate.to<=p.highest
             }) else {stopRoute();return}

@@ -43,6 +43,7 @@ extension Battle {
         func available(_ foot:Joint)->Bool {
             // At the map limits the camera cannot pan past the HUD.
             guard foot.x>=380 && foot.x<=stage.width-495 else {return false}
+            if foot.y==0,let hidden=secretEntrance,abs(foot.x-hidden.foot.x)<220 {return false}
             if let last=lastTravelerSpot[stage.id],(last-foot).length<145 {return false}
             if gates.contains(where:{abs($0.foot.y-foot.y)<96 && abs($0.foot.x-foot.x)<176}) {return false}
             return !enemies.contains { f in

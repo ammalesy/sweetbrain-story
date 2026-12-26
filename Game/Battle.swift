@@ -23,6 +23,7 @@ final class Foe {
         0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.58,11:0.57,12:0.64,
         13:0.60,14:0.52,15:0.45,16:0.77,17:0.46,18:0.60,21:0.55,22:0.64,25:0.62,27:0.52
     ]
+    var revealed=false
     var home:Double
     var flight:BossFlight?
     var fleeWait=0.0
@@ -87,6 +88,8 @@ struct Invocation {
 
 final class Battle {
     var p:Profile
+    let now:()->TimeInterval
+    var inSecret:Bool {p.secretVisit != nil}
     var stage:Stage
     var camp:CityCamp?
     var invocations=[Invocation]()
@@ -137,25 +140,30 @@ final class Battle {
     var seed:UInt64
     var save:((Profile)->Void)?
     var audio:((Cue)->Void)?
-    init(_ profile:Profile,seed:UInt64 = .random(in:1...UInt64.max)) {
+    init(_ profile:Profile,seed:UInt64 = .random(in:1...UInt64.max),
+         now:@escaping ()->TimeInterval={Date().timeIntervalSince1970}) {
+        self.now=now
         motionSeed=seed ^ 0x875eb412990cdea3
         p=profile;self.seed=seed;stage=Stage(profile.stage)
-        load(profile.stage,visit:profile.campVisit)
+        load(profile.stage,visit:profile.campVisit,secret:profile.secretVisit)
     }
     func random(_ n:Int)->Int {
         seed ^= seed<<13;seed ^= seed>>7;seed ^= seed<<17
         return Int(seed%UInt64(n))
     }
-    func load(_ number:Int,visit:CampVisit?=nil) {
+    func load(_ number:Int,visit:CampVisit?=nil,secret:SecretVisit?=nil) {
         guard number<=p.highest && number>=1 else {return}
+        if stage.boss != nil,let boss=enemies.first(where:{$0.boss}) {rememberBoss(boss)}
         stopRoute()
         gait=Gait();airBlend=0;dashBlend=0
         let first=visit.flatMap{$0.origin>=1 && $0.origin<=p.highest ? $0.firstMap(saved:number):nil}
         stage=Stage(first ?? number);p.stage=stage.id
         p.campVisit=first==nil ? nil:visit
         camp=p.campVisit.map{CityCamp(stage,$0)}
-        ledges=camp?.ledges ?? stage.platforms
-        gates=camp?.gates ?? stage.gates(on:ledges);camY=0
+        p.secretVisit=camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
+        ledges=inSecret ? []:camp?.ledges ?? stage.platforms
+        gates=inSecret ? [Gate(to:stage.id,foot:Joint(380,0),passage:.exit)]:camp?.gates ?? stage.gates(on:ledges)
+        camY=0
         x=195;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
         platformMotion=PlatformMotion();dash=0;dodge=0;window=0;freeze=0;blink=0
         nextBlink=Double.random(in:1.6...4.2);eyesUntil=0
@@ -169,8 +177,11 @@ final class Battle {
             arrive(from:city.visit.origin)
         } else {
             for i in 0..<stage.count {spawn(i)}
-            if stage.boss != nil {spawn(stage.count)}
-            placeTraveler()
+            if inSecret {arrive(from:stage.id)}
+            else {
+                if stage.boss != nil {enterBossField()}
+                placeTraveler()
+            }
         }
         save?(p)
     }
@@ -233,9 +244,13 @@ final class Battle {
         camY+=(vertical-camY)*(1-expDecay(10*dt))
         camY=camY.clamped(max(0,y-174),y+28)
     }
-    func nearest(_ reach:Double)->Foe? {
-        enemies.filter{$0.hp>0 && abs($0.x-x)<reach}
-            .min{ hypot($0.x-x,$0.mid-y-50)<hypot($1.x-x,$1.mid-y-50) }
+    func closer(_ a:Foe,_ b:Foe)->Bool {
+        let ax=a.x-x,ay=a.mid-y-50,bx=b.x-x,by=b.mid-y-50
+        return ax*ax+ay*ay<bx*bx+by*by
+    }
+    func nearest(_ reach:Double,visibleOnMap:Bool=false)->Foe? {
+        enemies.lazy.filter{$0.hp>0 && abs($0.x-self.x)<reach && (!visibleOnMap || !$0.boss || $0.revealed)}
+            .min(by:closer)
     }
     // Slot bindings live in Mastery. Cooldowns belong to skills, so swapping
     // positions never refreshes a spell or consumes a passive.
@@ -259,7 +274,7 @@ final class Battle {
         let foe=enemies.filter { f in
             if let lane=basicLane {return lane.contains(f)}
             return abs(f.x-x)<range+(f.boss ? 70:30) && abs(f.mid-y-50)<(j==1 || j==2 ? 330:110)+(f.boss ? 50:0)
-        }.min {hypot($0.x-x,$0.mid-y-50)<hypot($1.x-x,$1.mid-y-50)}
+        }.min(by:closer)
         if !basic && code != 6 && code != 9,let f=foe {face=f.x>=x ? 1:-1}
         let tx=foe?.x ?? x+face*min(range,275),ty=basic ? y+50:(foe?.mid ?? y+50)
         let id=basic ? -1:code==1 ? j*3:code==2 ? j*3+1:code==6 ? j*3+2:12+j
@@ -397,7 +412,8 @@ final class Battle {
             }
         }
         let previousKills=killed
-        let bossFight=stage.boss != nil && !bossSlain
+        let bossFight=stage.boss != nil && !inSecret && !bossSlain
+        var firstBossHit=false
         for f in connected {
             if s.id==12 {fx(.columns,f.x,f.mid,hue,196,0.33)}
             if s.id==14 {fx(.beam,f.x,f.mid,hue,215,0.24,0,0,-1.16)}
@@ -422,7 +438,11 @@ final class Battle {
                 }
             }
             f.hp-=amount;f.flash=0.128
-            if f.boss {f.recoveryClock=nil}
+            if f.boss {
+                firstBossHit = !f.revealed
+                f.revealed=true;f.recoveryClock=nil
+                rememberBoss(f)
+            }
             if !master && !f.boss && f.duration<=0 {f.x=(f.x+s.direction*6).clamped(max(44,f.bounds.lowerBound),min(stage.width-44,f.bounds.upperBound))}
             combo=window>0 ? combo+1:1;window=1.8
             fx(.burst,f.x,f.mid,hue,critical ? 157:101,0.23)
@@ -439,7 +459,7 @@ final class Battle {
         }
         enemies.removeAll{$0.hp<=0}
         // Commit one complete profile per impact, including all loot and EXP.
-        if killed != previousKills {save?(p)}
+        if killed != previousKills || firstBossHit {save?(p)}
     }
     private func autoSpell(_ s:Strike) {
         let px=s.x,py=s.y,d=s.direction
@@ -552,7 +572,7 @@ final class Battle {
         attack-=dt
         if freeze>0 {freeze-=dt;return}
         age+=dt
-        if camp==nil {traveler.update(age)}
+        if camp==nil && !inSecret {traveler.update(age)}
         if !defeats.isEmpty {defeats.removeAll{age-$0.began >= $0.duration}}
         // Cosmetic timing must never advance the combat / drop RNG.
         if age>=nextBlink {
@@ -596,7 +616,10 @@ final class Battle {
         if cardDrops.requiresClose {return}
         if held && !enemies.isEmpty {cast(0)}
         else if hunter.fire {autoAttack()}
-        for f in enemies {think(f,dt)}
+        for f in enemies {
+            think(f,dt)
+            if f.boss {rememberBoss(f)}
+        }
         if contactGrace<=0 && inv<=0 && shield<=0 && !concealed && dash<=0 {
             if let foe=enemies.first(where:{ f in
                 f.hp>0 && f.stun<=0 && f.duration<=0 && f.flight==nil &&

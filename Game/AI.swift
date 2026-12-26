@@ -137,7 +137,7 @@ extension Battle {
 
 // All attack durations use the boss's combat clock. Relocation instead
 // runs on the same unscaled field clock as movement and respawns.
-struct BossFlight {
+struct BossFlight:Codable {
     let origin:Joint,destination:Double
     var elapsed=0.0
     static let duration=1.12,interval=30.0

@@ -1250,3 +1250,9 @@
 "quest.529.title" = "Gate Above the Clouds";
 "quest.529.start" = "Bright wings block the airship docks.\nOne last favor for everyone in this town.\nCould you hunt down the Nimbus?";
 "quest.529.end" = "You did it!\nThe first ship flies the flags of all five cities.\nWhile you travel, this gate will stay open.";
+
+"secret.enter" = "Enter secret map";
+"secret.exit" = "Exit";
+"secret.return" = "Return to Map %02d";
+"secret.name" = "Secret map  •  Exit on the left";
+"boss.respawn" = "Boss returns in %02d:%02d";

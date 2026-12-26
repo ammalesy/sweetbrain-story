@@ -1,0 +1,206 @@
+import Foundation
+
+@main struct BossFieldTests {
+    static func hero(_ map:Int,_ job:Int=0)->Profile {
+        var p=Profile(job:job)
+        p.stage=map;p.highest=map;p.level=100;p.recommend()
+        p.lessons=LessonRecord(muted:true)
+        return p
+    }
+
+    static func strike(_ f:Foe,_ amount:Int)->Strike {
+        let roll=ImpactRoll(amount:amount,critical:false)
+        return Strike(id:6,x:f.x,y:f.mid,direction:1,delay:0,factor:1,phase:0,
+                      targets:[f],plan:[ObjectIdentifier(f):[roll]])
+    }
+
+    static func markers(_ g:Game)->[Double] {
+        var crowns=[Double]()
+        g.buttons.removeAll()
+        g.draw={ink,_,r,_,_,_,_ in
+            if ink == .glyph("crown.fill",0xff768b) {crowns.append(r.midX)}
+        }
+        g.hud();g.draw=nil
+        return crowns
+    }
+
+    static func encounters(_ g:Game,_ saves:Saves) {
+        var time=1000.0
+        for map in [10,20,30,40] {
+            var b=Battle(hero(map),seed:123,now:{time})
+            g.b=b;b.save=saves.write
+            let boss=b.enemies.first{$0.boss}!
+            let spawn=boss.home
+            precondition(b.p.valid && !boss.revealed && markers(g).isEmpty)
+            b.x=boss.x-70;b.cam=FieldCamera.left(at:b.x,viewWidth:g.w,worldWidth:b.worldWidth)
+            precondition(b.bossInView(boss) && markers(g).isEmpty)
+            let trained=b.p
+            b.p.level=1;b.p.attributes=[0,0,0,0]
+            precondition(b.p.hitRate(boss.reference,level:boss.level)==0)
+            b.resolve(strike(boss,100))
+            precondition(!boss.revealed && boss.hp==boss.full && markers(g).isEmpty)
+            b.p=trained
+            b.resolve(strike(boss,177))
+            precondition(boss.hp==boss.full-177 && boss.revealed && markers(g).count==1)
+            let saved=Battle(saves.load(0)!,now:{time})
+            precondition(saved.enemies.first{$0.boss}!.hp==boss.hp)
+            boss.x+=37;boss.seq=3;boss.fleeWait=15;boss.cast=0.38;boss.charge=1.30
+            b.load(map-1)
+            time+=10000
+            b.load(map)
+            let resumed=b.enemies.first{$0.boss}!
+            precondition(resumed.x==boss.x && resumed.hp==boss.hp && resumed.fleeWait==15)
+            precondition(resumed.seq==3 && resumed.cast==0.38 && resumed.revealed)
+            precondition(abs(markers(g)[0]-(g.mid-125+resumed.x/b.stage.width*250))<0.01)
+
+            b.regularKills=13
+            let hidden=b.secretEntrance!.foot
+            precondition(b.gates.count==2 && b.gates.allSatisfy{$0.passage==nil})
+            b.x=hidden.x+100;precondition(b.nearGate==nil)
+            b.x=hidden.x;b.y=55;b.grounded=false;precondition(b.nearGate==nil)
+            b.y=0;b.grounded=true
+            precondition(b.nearGate?.passage == .entrance)
+            let ordinary=Gear(slot:0,level:map,rarity:0)
+            b.p.piles=[GearPile(x:100,y:0,items:[ordinary])]
+            g.act(.warp)
+            precondition(b.inSecret && b.stage.id==map && b.stage.theme==Stage(map).theme)
+            precondition(b.gates.count==1 && b.nearGate?.passage == .exit && b.secretEntrance==nil)
+            precondition(b.ledges.isEmpty && b.enemies.count==60 && b.enemies.allSatisfy{!$0.boss && $0.base==0})
+            precondition(b.nearbyQuestNPC==nil && b.p.piles.isEmpty && markers(g).isEmpty)
+            let secret=Gear(slot:1,level:map,rarity:0)
+            b.p.piles=[GearPile(x:200,y:0,items:[secret])]
+            let mob=b.enemies.first!
+            b.resolve(strike(mob,2000000))
+            precondition(b.enemies.count==59 && b.regularKills==0)
+            b.advanceSpawns(3.51)
+            precondition(b.enemies.count==60 && Set(b.enemies.map(\.spawnID)).count==60 && b.p.valid)
+            b=Battle(saves.load(0)!,now:{time});g.b=b;b.save=saves.write
+            precondition(b.inSecret && b.p.piles[0].items[0].id==secret.id)
+            b.screen = .defeat;g.act(.again)
+            precondition(b.inSecret && b.ledges.isEmpty)
+            g.act(.warp)
+            precondition(!b.inSecret && b.x==hidden.x && !b.ledges.isEmpty && b.regularKills==13)
+            precondition(b.p.piles[0].items[0].id==ordinary.id)
+            let victim=b.enemies.first{$0.boss}!
+            precondition(victim.hp==resumed.hp && victim.revealed && victim.x==resumed.x)
+            let finish=strike(victim,2000000)
+            b.resolve(finish);b.resolve(finish)
+            precondition(b.bossDeadline==time+600 && b.killed==1 && b.waiting.isEmpty)
+            precondition(markers(g).isEmpty && b.bossSlain)
+            let dead=saves.load(0)!
+            b.load(map-1);time+=599.99
+            b=Battle(saves.load(0)!,now:{time});g.b=b;b.save=saves.write
+            b.load(map);b.advanceSpawns(600)
+            precondition(b.bossSlain && !b.enemies.contains{$0.boss})
+            for _ in 0..<25 {b.recordKill(Foe(0,1,0,0,0))}
+            precondition(b.objectiveMet)
+            time=b.bossDeadline!
+            b.advanceSpawns(0);b.advanceSpawns(0)
+            precondition(b.enemies.filter{$0.boss}.count==1 && b.bossDeadline==nil)
+            let fresh=b.enemies.first{$0.boss}!
+            precondition(fresh.home != spawn && fresh.hp==fresh.full && !fresh.revealed && markers(g).isEmpty)
+            let reloaded=Battle(saves.load(0)!,now:{time})
+            precondition(reloaded.enemies.first{$0.boss}!.home==fresh.home)
+            let offline=Battle(dead,now:{time+400})
+            precondition(offline.enemies.filter{$0.boss}.count==1 && offline.bossDeadline==nil)
+        }
+        print("PASS four bosses, hit vs MISS, markers, save/reload, 599.99/600 s, four hidden gates, flat respawns, return and separate gear piles")
+    }
+
+    static func targeting() {
+        for job in 0..<4 {
+            let b=Battle(hero(10,job))
+            b.p.autoOptions.skills=false;b.regularKills=b.stage.goal
+            let far=b.enemies.first{$0.boss}!
+            far.x=b.x+1200
+            let a=Foe(0,10,b.x-62,0,0),c=Foe(0,10,b.x+29,0,0)
+            a.spawnID=1;c.spawnID=2
+            b.enemies=[far,a,c]
+            b.toggleHunt();b.hunt(0.01);b.autoAttack()
+            precondition(b.hunter.target===c && b.face==1 && b.queue.first?.x==c.x)
+            c.hp=0;b.hunt(0.07)
+            precondition(b.hunter.target===a)
+            let fresh=Foe(0,10,b.x+24,0,0)
+            fresh.spawnID=2;b.enemies.append(fresh)
+            b.hunt(0.07)
+            precondition(b.hunter.target===fresh)
+            let above=Foe(0,10,b.x+10,150,0)
+            b.enemies=[above,a,far]
+            b.hunt(0.07)
+            precondition(b.hunter.target===a)
+            b.p.autoOptions.walk=false
+            b.enemies.append(fresh);b.hunt(0.07)
+            precondition(b.hunter.target===fresh && b.hunter.axis==0)
+        }
+        print("PASS AUTO nearest-first, respawned slots, elevation, all classes and manual walking")
+    }
+
+    static func separateMaps() throws {
+        var time=2000.0
+        let b=Battle(hero(40),now:{time})
+        for map in [10,20,30,40] {
+            b.load(map)
+            let f=b.enemies.first{$0.boss}!
+            b.resolve(strike(f,2000000))
+            time+=90
+        }
+        let data=try JSONEncoder().encode(b.p)
+        let restored=Battle(try JSONDecoder().decode(Profile.self,from:data),now:{time})
+        for map in [40,30,20,10] {
+            restored.load(map)
+            precondition(restored.bossDeadline==2600+Double(map/10-1)*90)
+        }
+        let other=Battle(hero(10,1),now:{time})
+        precondition(other.bossDeadline==nil)
+        restored.x=restored.secretEntrance!.foot.x;restored.warp()
+        time=2600;restored.advanceSpawns(0)
+        precondition(restored.inSecret && !restored.enemies.contains{$0.boss})
+        restored.warp()
+        let survivor=restored.enemies.first{$0.boss}!
+        survivor.hp=survivor.full/12;restored.tick(0.1)
+        let destination=survivor.flight!.destination
+        restored.load(20);precondition(restored.bossDeadline==2690)
+        restored.load(10)
+        let escaping=restored.enemies.first{$0.boss}!
+        precondition(escaping.flight?.destination==destination && escaping.x==survivor.x)
+        precondition(escaping.recoveryClock==survivor.recoveryClock && escaping.fleeWait==survivor.fleeWait)
+        let q=Quest.byID[5]!
+        precondition(restored.p.transact(q,at:q.giver))
+        restored.x=restored.secretEntrance!.foot.x;restored.warp()
+        precondition(restored.startRoute(q))
+        restored.followQuest(restored.route!)
+        precondition(!restored.inSecret && restored.route?.id==q.id)
+        print("PASS independent deadlines, flight resume, off-map respawn, quest navigation through the normal exit")
+    }
+
+    static func previews(_ g:Game) {
+        for id in 0..<29 {
+            var text=[String]()
+            g.draw={key,_,_,_,_,_,_ in
+                if case .label(let s,_,_,_)=key {text.append(s)}
+            }
+            g.fullCard(id)
+            let card=MonsterCard(id:id)
+            precondition(text.contains(card.name) && text.contains(card.boss ? "BOSS":"MONSTER"))
+            precondition(!text.contains{$0.hasPrefix("№") || $0.hasPrefix("MAP ") || ($0.contains("Lv.") && !$0.contains("Teleport")) ||
+                ["ยังไม่พบ","ใช้งานอยู่","สะสมแล้ว"].contains($0)})
+            text=[]
+            g.b.cardDrops=CardDrops();g.b.cardDrops.enqueue(id,true);g.dropShowcase()
+            precondition(text.contains("ได้การ์ดใหม่"))
+            g.draw=nil
+        }
+        print("PASS all 29 clean previews, preserved drop notices")
+    }
+
+    static func main() throws {
+        setbuf(stdout,nil)
+        let key="BossFieldTests."+UUID().uuidString,db=UserDefaults(suiteName:key)!
+        defer {db.removePersistentDomain(forName:key)}
+        let saves=Saves(db)
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        targeting()
+        encounters(game,saves)
+        try separateMaps()
+        previews(game)
+    }
+}

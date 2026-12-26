@@ -76,6 +76,52 @@ extension Game {
         } ?? "เริ่มผจญภัย  ›"
         pill(.start,text,mid+326,96,253,true,true,74)
     }
+    private func fieldStatus(_ st:Stage) {
+        let heading=b.camp==nil ? String(format:"%02d",st.id)+"   \(st.name)":tr("camp.name.\(st.zone)")
+        label(heading,mid,565,20,gold,false,273)
+        let progress=b.regularKills>=st.goal && st.boss != nil && !b.bossSlain ? "กำจัดบอสเพื่อเปิดวาร์ป":"กำจัด \(min(st.goal,b.regularKills)) / \(st.goal)"
+        let destination=b.gates.first{$0.to>st.id}
+        let hint=destination.map{($0.foot.x>b.x ? "→":"←")+($0.foot.y>0 ? " ด้านบน":" พื้นล่าง")} ?? ""
+        let mission:String
+        if b.camp != nil {mission=st.id==1 ? tr("camp.firstRoute"):tr("camp.route",st.id-1,st.id)}
+        else if b.inSecret {mission=tr("secret.name")}
+        else if let until=b.bossDeadline,b.objectiveMet {
+            let left=Int(ceil((until-b.now()).clamped(0,BossRecord.cooldown)))
+            mission=tr("boss.respawn",left/60,left%60)
+        }
+        else {mission=b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress}
+        #if DEBUG
+        if p.debugRates != nil {
+            label("TEST  •  "+mission,mid,538,16,gold,false,266)
+        } else {label(mission,mid,538,16,white,false,266)}
+        #else
+        label(mission,mid,538,16,white,false,266)
+        #endif
+    }
+    private func minimap(_ st:Stage,_ boss:Foe?) {
+        let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
+        box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)
+        for ledge in b.ledges {
+            let lx=mapX+ledge.x/worldWidth*250
+            fill(lx,468+ledge.y/ceiling*37,ledge.w/worldWidth*250,1.3,0x91accb,0.77)
+        }
+        fill(mid,467,252,1.4,0x9cb7d1)
+        if let rain=b.camp?.stoneRain {campStoneHUD(rain,mapX)}
+        for gate in b.gates {
+            symbol("diamond.fill",mapX+gate.foot.x/worldWidth*250,471+gate.foot.y/ceiling*37,10,(b.camp==nil ? gate.to>st.id:gate.to==st.id) ? 0x79f6ff:0xdba9ff)
+        }
+        if let f=boss,f.revealed {
+            symbol("crown.fill",mapX+f.x/worldWidth*250,483+f.y/ceiling*37,19,0xff768b)
+        }
+        let residents=b.camp?.people.map(\.foot) ?? (b.inSecret ? []:[b.traveler.foot])
+        for (i,npc) in residents.enumerated() {
+            let address=b.camp==nil ? QuestNPC(field:st.id):QuestNPC(st.zone,i)
+            let q=p.journal.interaction(address)
+            let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
+            symbol(q==nil ? "bubble.left.fill":"diamond.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,q==nil ? (b.camp==nil ? 14:10):15,color)
+        }
+        symbol("circle.fill",mapX+b.x/worldWidth*250,471+b.y/ceiling*37,10,gold)
+    }
     func hud() {
         let st=b.stage,x=inset+141
         box(x,539,290,94,24,0x253560,0x131735,0xb6c0da,0.95)
@@ -89,43 +135,32 @@ extension Game {
         button(.menu(.stats),x,541,286,94)
         if p.points>0 {box(x-129,502,35,32,15,0xffe673,0xffa22f);label("+",x-129,502,25,navy)}
         let boss=b.enemies.first{$0.boss}
+        let nearBoss=boss.map{b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900)} ?? false
         box(mid,552,294,71,20,0x222e50,0x111a37,0x9ba6c4,0.92)
-        let heading=b.camp==nil ? String(format:"%02d",st.id)+"   \(st.name)":tr("camp.name.\(st.zone)")
-        label(heading,mid,565,20,gold,false,273)
-        let progress=b.regularKills>=st.goal && st.boss != nil && !b.bossSlain ? "กำจัดบอสเพื่อเปิดวาร์ป":"กำจัด \(min(st.goal,b.regularKills)) / \(st.goal)"
-        let destination=b.gates.first{$0.to>st.id}
-        let hint=destination.map{($0.foot.x>b.x ? "→":"←")+($0.foot.y>0 ? " ด้านบน":" พื้นล่าง")} ?? ""
-        let mission:String
-        if b.camp != nil {mission=st.id==1 ? tr("camp.firstRoute"):tr("camp.route",st.id-1,st.id)}
-        else {mission=b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress}
-        #if DEBUG
-        if p.debugRates != nil {
-            label("TEST  •  "+mission,mid,538,16,gold,false,266)
-        } else {label(mission,mid,538,16,white,false,266)}
-        #else
-        label(mission,mid,538,16,white,false,266)
-        #endif
+        if let f=boss,nearBoss {
+            let state=f.flight != nil ? "   •   "+tr("boss.flight"):f.fury ? "   •   ATK SPD ×2":""
+            let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
+            label(f.info.name+state+recovery,mid,566,20,f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,273)
+            bar(f.hp/f.full,mid,538,265,21,0xe73261)
+            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,538,14,white,true,250)
+        } else {fieldStatus(st)}
         button(.menu(.atlas),mid,552,290,69)
         if let gate=b.nearGate {
             let locked=gate.to>p.highest
             let title:String
             if locked {title="วาร์ปยังล็อก"}
+            else if gate.passage == .entrance {title=tr("secret.enter")}
+            else if gate.passage == .exit {title=tr("secret.return",st.id)}
             else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}
             else if let first=gate.campMap {title=tr("camp.name.\(Stage(first).zone)")}
             else {title="วาร์ป  •  "+gate.name}
-            pill(.warp,title,mid,bottom+84,204,true,!locked,49)
+            let buttonY=gate.passage==nil ? bottom+84:max(53,bottom+25)
+            pill(.warp,title,mid,buttonY,204,true,!locked,49)
         }
-        let nearBoss=boss.map{abs($0.x-b.x)<=900 || b.bossInView($0)} ?? false
         let guideX=right-174,duelX=guideX-70
-        // Leave a gap between the boss meter and the leftmost menu orb on short screens.
         let bossWidth=min(407,2*(duelX-40-mid))
-        if let f=boss,nearBoss {
-            bar(f.hp/f.full,mid,473,bossWidth,21,0xe73261)
-            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,473,14,white,true,bossWidth-30)
-            let state=f.flight != nil ? "   •   "+tr("boss.flight"):f.fury ? "   •   ATK SPD ×2":""
-            let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
-            label(f.info.name+state+recovery,mid,496,21,f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,bossWidth)
-            if f.cast>0 {label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)}
+        if let f=boss,nearBoss,f.cast>0 {
+            label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)
         }
         let commands:[(Action,String)]=[(.menu(.pause),"pause.fill"),(.menu(.bag),"bag.fill"),(.menu(.atlas),"map.fill"),(.menu(.stats),"person.fill"),(.menu(.album),"book.closed.fill")]
         // Reserve the map title and the right safe inset, then fit the six shortcuts.
@@ -141,30 +176,7 @@ extension Game {
         orb(.menu(.bestiary),"book.fill",guideX,474,58,gold)
         orb(.duel(.open),"shield.fill",duelX,474,58,gold)
         if b.camp==nil {buffStrip()}
-        if !nearBoss {
-            let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
-            box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)
-            for ledge in b.ledges {
-                let lx=mapX+ledge.x/worldWidth*250
-                fill(lx,468+ledge.y/ceiling*37,ledge.w/worldWidth*250,1.3,0x91accb,0.77)
-            }
-            fill(mid,467,252,1.4,0x9cb7d1)
-            if let rain=b.camp?.stoneRain {campStoneHUD(rain,mapX)}
-            for gate in b.gates {
-                symbol("diamond.fill",mapX+gate.foot.x/worldWidth*250,471+gate.foot.y/ceiling*37,10,(b.camp==nil ? gate.to>st.id:gate.to==st.id) ? 0x79f6ff:0xdba9ff)
-            }
-            if let f=boss {
-                symbol("crown.fill",mapX+f.x/worldWidth*250,477+f.y/ceiling*37,20,0xff768b)
-            }
-            let residents=b.camp?.people.map(\.foot) ?? [b.traveler.foot]
-            for (i,npc) in residents.enumerated() {
-                let address=b.camp==nil ? QuestNPC(field:st.id):QuestNPC(st.zone,i)
-                let q=p.journal.interaction(address)
-                let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
-                symbol(q==nil ? "bubble.left.fill":"diamond.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,q==nil ? (b.camp==nil ? 14:10):15,color)
-            }
-            symbol("circle.fill",mapX+b.x/worldWidth*250,471+b.y/ceiling*37,10,gold)
-        }
+        minimap(st,boss)
         if let city=b.camp {campDialogue(city)}
         let questContact=b.nearbyQuestNPC.flatMap{p.journal.interaction($0,preferred:b.focusedHandIn)}
         questHUD(questContact)
@@ -174,7 +186,7 @@ extension Game {
         if b.window>0 && b.combo>=3 {
             label("\(b.combo)  COMBO",inset+102,412,25,gold,true)
         }
-        if questContact != nil {
+        if questContact != nil || b.nearGate?.passage != nil {
             if b.messageTime>0 && b.banner<=0 {label(b.message,mid,410,18,gold,true,401)}
         } else if b.messageTime>0 {
             label(b.message,mid,bottom+27,18,gold,true,401)
@@ -189,7 +201,7 @@ extension Game {
             label("กดโจมตีค้างเพื่อทำคอมโบ  •  ↑ กระโดด  •  ↓ ลงตรง ๆ",mid,bottom+28,18,white,true,432)
         }
         if b.banner>0 && b.cardDrops.current==nil {label(b.skillName,mid,411,30,p.hero.hue,true)}
-        if let f=boss,f.escaping || f.recovering || f.flight != nil,(f.x<b.cam+20 || f.x>b.cam+w-20) {
+        if let f=boss,f.revealed,f.escaping || f.recovering || f.flight != nil,(f.x<b.cam+20 || f.x>b.cam+w-20) {
             let dir=f.x<b.x
             let heading=(dir ? "◀   ":"")+f.info.name+(dir ? "":"   ▶")
             if f.recovering && !nearBoss {
@@ -201,7 +213,7 @@ extension Game {
                 box(mid,438,234,36,17,0x592442,0x271633,0xff8798)
                 label(heading,mid,438,18,0xffefc4)
             }
-        } else if let target=b.nearest(5000),target.x<b.cam+22 || target.x>b.cam+w-22 {
+        } else if let target=b.nearest(5000,visibleOnMap:true),target.x<b.cam+22 || target.x>b.cam+w-22 {
             let dir=target.x<b.x
             let nextToCombo=dir && b.window>0 && b.combo>=3
             label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(nextToCombo ? 258:58):right-53,dir ? 410:382,18,gold,true)

@@ -28,7 +28,8 @@ import CoreGraphics
             let map=(i+1)*10,lv=map*2,id=25+i
             var hero=Profile(job:0)
             hero.highest=map;hero.stage=map
-            let battle=Battle(hero,seed:137)
+            var now=1000.0
+            let battle=Battle(hero,seed:137,now:{now})
             let boss=battle.enemies.first{$0.boss}!
             let guide=GuideSelection(id,map).foe
             let normal=battle.enemies.first{!$0.boss && $0.level==lv}!
@@ -64,10 +65,10 @@ import CoreGraphics
             let impact=Strike(id:6,x:last.x,y:last.mid,direction:1,delay:0,factor:1,phase:0,targets:[last])
             duel.resolve(impact);duel.resolve(impact)
             precondition(duel.killed==1 && duel.bossSlain && duel.exp==reward.base && duel.jobExp==reward.job)
-            precondition(duel.waiting.count==1)
-            battle.advanceSpawns(59)
+            precondition(duel.waiting.isEmpty && duel.bossDeadline != nil)
+            now+=599;battle.advanceSpawns(599)
             precondition(!battle.enemies.contains{$0.boss})
-            battle.advanceSpawns(1)
+            now+=1;battle.advanceSpawns(1)
             precondition(battle.enemies.first{$0.boss}?.hp==boss.full)
             battle.load(map)
             precondition(battle.enemies.first{$0.boss}?.hp==boss.full)
@@ -76,7 +77,7 @@ import CoreGraphics
         evasive.level=100;evasive.raise(3,by:evasive.points)
         close(evasive.dodgeRate(level:20,boss:true),Double(evasive.avoid)/(165*4.5))
         close(evasive.dodgeRate(level:80,boss:true),Double(evasive.avoid)/(420*4.5))
-        print("Four boss stat and reward totals, unchanged movement, avoid and gold, field guide, map, same-level mobs, 60-second respawns and re-entry passed.")
+        print("Four boss stat and reward totals, unchanged movement, avoid and gold, field guide, map, same-level mobs, 10-minute respawns and re-entry passed.")
         for job in 0..<4 {
             let main=[0,2,1,3][job]
             var trained=Profile(job:job)

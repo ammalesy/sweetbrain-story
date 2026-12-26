@@ -240,7 +240,8 @@ import Foundation
             let stage=Stage(n)
             var p=trained(n%4,n*2)
             p.highest=n;p.stage=n
-            let b=Battle(p,seed:41)
+            var now=1000.0
+            let b=Battle(p,seed:41,now:{now})
             let original=stage.boss != nil ? 1770.0:1910+Double((n*73)%6)*88+Double(stage.zone)*50
             precondition(stage.width==3*original && Stage.ceiling==1496)
             let summit=b.ledges.max{$0.y<$1.y}!
@@ -254,7 +255,7 @@ import Foundation
             precondition(b.objectiveMet)
             b.advanceSpawns(3.6)
             precondition(b.enemies.count==60 && Set(b.enemies.map(\.spawnID)).count==60)
-            b.advanceSpawns(60)
+            now+=600;b.advanceSpawns(600)
             precondition(b.enemies.count==group.count)
             // Every landing can be reached with a single jump from the floor
             // or an overlapping section of the platform immediately below.

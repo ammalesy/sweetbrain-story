@@ -16,7 +16,7 @@ import CoreGraphics
             b.enemies=[f]
             let strike=Strike(id:2,x:400,y:50,direction:-f.face,delay:0,factor:100,phase:0,targets:[f])
             b.resolve(strike);b.resolve(strike)
-            precondition(b.killed==1 && b.enemies.isEmpty && b.defeats.count==1 && b.waiting.count==1)
+            precondition(b.killed==1 && b.enemies.isEmpty && b.defeats.count==1 && b.waiting.count==(f.boss ? 0:1))
             let d=b.defeats[0],coins=b.p.coins,seed=b.seed
             var poses=[CGRect]()
             for phase in [0.0,0.21,0.47,0.68,0.93,1.0] {
@@ -36,7 +36,7 @@ import CoreGraphics
             g.draw={key,_,_,_,_,_,_ in if case .flare(let name,_)=key {precondition(name=="haze")}}
             g.defeatedCreature(d,510,150);g.draw=nil
             b.age=d.duration;b.tick(1/120.0)
-            precondition(b.defeats.isEmpty && b.waiting.count==1 && b.enemies.isEmpty)
+            precondition(b.defeats.isEmpty && b.waiting.count==(f.boss ? 0:1) && b.enemies.isEmpty)
             b.defeats=[d];b.load(1);precondition(b.defeats.isEmpty)
         }
         print("All 29 death poses, independent motion, particle cleanup, hit deduplication, RNG, reduced effects and map reset passed")

@@ -3,6 +3,8 @@ import Foundation
 struct Gate {
     let to:Int, foot:Joint
     var campMap:Int?=nil
+    enum Passage {case entrance,exit}
+    var passage:Passage?=nil
     var name:String {String(format:"%02d",to)}
 }
 extension Stage {
@@ -72,11 +74,22 @@ struct Respawn {
 extension Battle {
     var objectiveMet:Bool {stage.id<p.highest || (stage.id==50 && p.finished)}
     var nearGate:Gate? {
-        gates.first {abs($0.foot.x-x)<92 && abs($0.foot.y-y)<68}
+        if let gate=gates.first(where:{abs($0.foot.x-x)<92 && abs($0.foot.y-y)<68}) {return gate}
+        guard grounded,y==0,let hidden=secretEntrance,abs(hidden.foot.x-x)<92 else {return nil}
+        return hidden
     }
     func warp() {
         guard screen == .field,let gate=nearGate,gate.to<=p.highest else {return}
-        if let first=gate.campMap {
+        if gate.passage == .entrance {
+            load(stage.id,secret:SecretVisit(map:stage.id,regularKills:min(regularKills,stage.goal),bossSlain:bossSlain))
+        } else if gate.passage == .exit,let visit=p.secretVisit {
+            load(visit.map)
+            regularKills=visit.regularKills;bossSlain=bossSlain || visit.bossSlain
+            if let back=secretEntrance {
+                x=back.foot.x;face=x<worldWidth/2 ? 1:-1
+                cam=FieldCamera.left(at:x,viewWidth:viewWidth,worldWidth:worldWidth)
+            }
+        } else if let first=gate.campMap {
             load(first,visit:CampVisit(origin:stage.id,viaGate:true))
         } else {
             // A U-turn in town uses the same field portal as a through trip.
@@ -88,33 +101,39 @@ extension Battle {
         play(.cast)
     }
     func spawn(_ slot:Int) {
-        if slot==stage.count {
-            guard let boss=stage.boss else{return}
-            let f=Foe(boss,stage.id*2,stage.width-290,0,stage.width)
-            f.spawnID=slot;f.timer=2.3;enemies.append(f);return
-        }
+        guard (0..<stage.count).contains(slot) else {return}
         // Evenly sample the full run and the elevated ledges, including the summit.
         let groundCount=max(22,stage.count-ledges.count)
         let high=slot>=groundCount
         let upperCount=stage.count-groundCount
         let peak=high ? (ledges.indices.max{ledges[$0].y<ledges[$1].y} ?? 0):0
         let row=high ? ((slot-groundCount)*ledges.count/upperCount+peak)%ledges.count:0
-        let ledge=ledges[row],i=slot%2
-        let space=stage.width-(stage.boss==nil ? 600:1030)
-        let px=high ? ledge.x:395+Double(slot)*space/Double(groundCount-1)
-        let f=Foe(stage.pair[i],stage.levels[i],px,high ? ledge.y:0,high ? ledge.w*0.37:210)
+        let ledge=high ? ledges[row]:nil,i=slot%2
+        let start=inSecret ? 610.0:395.0
+        let end=stage.width-(stage.boss==nil || inSecret ? 205:635)
+        let px=ledge?.x ?? start+Double(slot)*(end-start)/Double(groundCount-1)
+        let f=Foe(stage.pair[i],stage.levels[i],px,ledge?.y ?? 0,ledge.map{$0.w*0.37} ?? 210)
         f.spawnID=slot;f.timer+=Double(slot%6)*0.24
         enemies.append(f)
     }
     func advanceSpawns(_ dt:Double) {
+        if let deadline=bossDeadline,now()>=deadline {
+            enterBossField()
+            save?(p)
+        }
         for i in waiting.indices.reversed() {
             waiting[i].remaining-=dt
             if waiting[i].remaining<=0 {spawn(waiting.remove(at:i).slot)}
         }
     }
     func recordKill(_ f:Foe) {
-        if f.spawnID>=0 {waiting.append(Respawn(slot:f.spawnID,remaining:f.boss ? 60:3.5))}
-        if f.boss {bossSlain=true} else {regularKills+=1}
+        if f.boss {
+            defeatBoss(f);bossSlain=true
+        } else {
+            if f.spawnID>=0 {waiting.append(Respawn(slot:f.spawnID,remaining:3.5))}
+            if inSecret {return}
+            regularKills+=1
+        }
         if !objectiveMet && regularKills>=stage.goal && (stage.boss==nil || bossSlain) {
             if stage.id==50 {p.finished=true}
             p.highest=min(50,stage.id+1)

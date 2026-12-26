@@ -121,7 +121,7 @@ extension Game {
             case .potions:ready=b.hp<=p.maxHP*0.6 || b.mp<p.maxMP*0.25
             case .cards:ready=p.cardBook?.collected ?? 0 > 0
             case .journey:ready=b.objectiveMet && b.stage.id<50
-            case .boss:ready=b.stage.boss != nil && !b.bossSlain
+            case .boss:ready=b.enemies.contains{$0.boss}
             case .tools:ready=p.level>=5
             case .style:ready = !p.looks.owned.isEmpty
             }

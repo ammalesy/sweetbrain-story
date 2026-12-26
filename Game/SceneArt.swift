@@ -97,7 +97,7 @@ extension Game {
         }
         if let city=b.camp {
             for npc in city.people {drawName(npc.sprite,npc.foot,city.tint)}
-        } else {drawName(b.traveler.sprite,b.traveler.foot,b.traveler.tint)}
+        } else if !b.inSecret {drawName(b.traveler.sprite,b.traveler.foot,b.traveler.tint)}
     }
 
     // Only the player's name moves aside. Keep the title at its usual height.
@@ -112,7 +112,7 @@ extension Game {
             for npc in city.people {
                 if let x=beside(npc.sprite.nameplate(at:npc.foot)) {return x}
             }
-        } else if let x=beside(b.traveler.sprite.nameplate(at:b.traveler.foot)) {return x}
+        } else if !b.inSecret,let x=beside(b.traveler.sprite.nameplate(at:b.traveler.foot)) {return x}
         return b.x
     }
 
@@ -153,7 +153,7 @@ extension Game {
                     light("star",color,tx+sin(t*9)*35,ty-58+139*t,18,0.9)
                 }
             } else {symbol("lock.fill",tx,ty,29)}
-            label(gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
+            label(gate.passage == .exit ? tr("secret.exit"):gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
         }
         for event in b.invocations where event.skill.wormhole {
             astralCollapse(event,event.target+Joint(-scroll,base),1)
@@ -209,7 +209,10 @@ extension Game {
             campPeople(city,scroll,base)
             if let rain=city.stoneRain {campStones(rain,scroll,base)}
         }
-        else {traveler(scroll,base);groundGear(scroll,base)}
+        else {
+            if !b.inSecret {traveler(scroll,base)}
+            groundGear(scroll,base)
+        }
         let px=b.x-scroll,py=b.y+base
         light("haze",0x210a26,px,base+(b.grounded ? b.y:0),130,0.7,0,0.21,false,false)
         if b.inv>0 && b.age>1 && b.blink<=0 { light("ring",c,px,py+54,141,0.7) }

@@ -16,7 +16,7 @@ struct Job {
     ]
 }
 
-enum Pattern: Int, CaseIterable {
+enum Pattern: Int, CaseIterable, Codable {
     case leap, bolt, rush, quake, fan, mine, rain, wave, ring, triple
     var name:String { ["กระโดดทับ","ยิงพลัง","พุ่งชน","ทุบพื้น","ยิงกระจาย","ผนึกระเบิด","ฝนดาว","คลื่นพื้นดิน","วงแหวน","ศรต่อเนื่อง"][rawValue] }
 }

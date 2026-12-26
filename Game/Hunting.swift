@@ -4,7 +4,6 @@ struct Hunter {
     var enabled=false,fire=false
     var axis=0.0,thinkIn=0.0,skillWait=0.0
     var target:Foe?
-    var recent=[Int]()
     var landing:Double?
     var dropFrom:Double?
     var jumps=0
@@ -48,23 +47,10 @@ extension Battle {
         }
         return nil
     }
-    private func selectPrey()->Foe? {
-        func cost(_ foe:Foe)->Double {
-            let dx=abs(foe.x-x),dy=abs(foe.mid-y-50)
-            let seen=hunter.recent.contains(foe.spawnID) ? 980.0:0
-            let boss=foe.boss && !bossSlain && regularKills>=stage.goal ? -stage.width:0.0
-            return dx+dy*1.10+seen+boss
-        }
-        return enemies.filter{$0.hp>0}.min{cost($0)<cost($1)}
-    }
     func hunt(_ dt:Double) {
         hunter.thinkIn-=dt;hunter.skillWait-=dt
         if grounded {hunter.landing=nil;hunter.dropFrom=nil}
         if let old=hunter.target,old.hp<=0 || !enemies.contains(where:{$0===old}) {
-            if old.spawnID>=0 {
-                hunter.recent.append(old.spawnID)
-                if hunter.recent.count>9 {hunter.recent.removeFirst()}
-            }
             hunter.target=nil;hunter.thinkIn=0;hunter.fire=false
         }
         guard hunter.thinkIn<=0 else {return}
@@ -80,7 +66,9 @@ extension Battle {
             huntInPlace(options.skills)
             return
         }
-        if hunter.target==nil {hunter.target=selectPrey()}
+        // Re-evaluate from the hero's current position each steering step.
+        // Finish committed jumps before changing the intended landing.
+        if grounded || hunter.target==nil {hunter.target=nearest(.infinity)}
         guard let foe=hunter.target else {return}
         if let landing=hunter.landing,!grounded {
             // Brake gradually over the landing strip while airborne.
@@ -124,7 +112,7 @@ extension Battle {
         let nearby=enemies.lazy.filter{foe in
             foe.flight==nil && (leftLane.contains(foe) || rightLane.contains(foe))
         }
-        hunter.target=nearby.min{abs($0.x-x)<abs($1.x-x)}
+        hunter.target=nearby.min(by:closer)
         if let foe=hunter.target {
             hunter.fire=true
             if swing<=0 && !left && !right {face=foe.x>=x ? 1:-1}
@@ -140,7 +128,7 @@ extension Battle {
             let view=foe.x<west.origin.x ? west:east
             return foe.flight==nil && ((master && view.covers(foe,job)) || (supreme && view.supreme(foe,job)))
         }
-        if let foe=targets.min(by:{abs($0.x-x)<abs($1.x-x)}) {
+        if let foe=targets.min(by:closer) {
             _=autoSkill(foe,foe.x>=x ? 1:-1,close:false)
         }
     }

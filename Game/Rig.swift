@@ -2,7 +2,7 @@ import Foundation
 
 // A local pose is always Y-up. Distances are in hundredths of standing height.
 // Horizontal reflection happens once at the renderer boundary.
-struct Joint:Equatable {
+struct Joint:Equatable,Codable {
     let x,y:Double
     init(_ x:Double,_ y:Double){self.x=x;self.y=y}
     static let zero=Joint(0,0)

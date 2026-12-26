@@ -287,6 +287,8 @@ struct Profile: Codable {
     var titleID:String?
     var lessons:LessonRecord?
     var campVisit:CampVisit?
+    var bossFields:[Int:BossRecord]?
+    var secretVisit:SecretVisit?
     var quests:QuestLog?
     var eventItems:WalkBag?
     var cardBook:CardBook?
@@ -307,12 +309,15 @@ struct Profile: Codable {
     var worn:[Gear]=[]
     var bag:[Gear]=[]
     private var fieldLoot:[Int:[GearPile]]?
+    // Positive IDs are the original fields. Negative IDs isolate their secret floors.
+    private var lootMap:Int {secretVisit==nil ? stage : -stage}
     var piles:[GearPile] {
-        get {fieldLoot?[stage] ?? []}
+        get {fieldLoot?[lootMap] ?? []}
         set {
-            if newValue.isEmpty {fieldLoot?[stage]=nil;return}
+            let key=lootMap
+            if newValue.isEmpty {fieldLoot?[key]=nil;return}
             if fieldLoot==nil {fieldLoot=[:]}
-            fieldLoot?[stage]=newValue
+            fieldLoot?[key]=newValue
         }
     }
     var muted=false
@@ -372,9 +377,10 @@ struct Profile: Codable {
         guard bag.count<=Self.bagLimit,bag.allSatisfy(check),worn.allSatisfy(check),
               Set(worn.map(\.slot)).count==worn.count,worn.allSatisfy({$0.level<=level}) else {return false}
         for (map,piles) in fieldLoot ?? [:] {
-            guard (1...50).contains(map) else {return false}
-            let width=Stage(map).width
+            guard (1...50).contains(map) || ((-40 ... -10).contains(map) && Stage(-map).boss != nil) else {return false}
+            let width=Stage(abs(map)).width
             for pile in piles {
+                if map<0 && pile.y != 0 {return false}
                 guard (0...width).contains(pile.x),(0...Stage.ceiling).contains(pile.y),
                       !pile.items.isEmpty,pile.items.allSatisfy(check) else {return false}
             }
@@ -388,6 +394,8 @@ struct Profile: Codable {
         (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && (!mastery.slots.contains(Skill.teleport) || teleportRank>0) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
+        (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...Stage(stage).goal).contains($0.regularKills)} ?? true) &&
+        (bossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
         validEquipment && (stockStones?.valid ?? true) && (quests?.valid ?? true)

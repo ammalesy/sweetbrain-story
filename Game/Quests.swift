@@ -218,7 +218,7 @@ extension Profile {
 
 extension Battle {
     var nearbyQuestNPC:QuestNPC? {
-        guard hp>0,cleared<=0 else {return nil}
+        guard !inSecret,hp>0,cleared<=0 else {return nil}
         if let city=camp {
             return city.nearby(x,y).map{QuestNPC(city.zone,$0)}
         }

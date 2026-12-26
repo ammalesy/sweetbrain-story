@@ -382,7 +382,7 @@ final class Game {
             index=page*Self.gearPerPage;chosenSlot=nil;persist=false
         case .sound:b.p.muted.toggle()
         case .motion:b.p.reduced.toggle()
-        case .again:b.load(b.stage.id,visit:b.p.campVisit);last = .field
+        case .again:b.load(b.stage.id,visit:b.p.campVisit,secret:b.p.secretVisit);last = .field
         case .next:
             if b.stage.id<50 {b.load(b.stage.id+1)}
             else {location=50;zone=4;last = .clear;b.screen = .atlas}
