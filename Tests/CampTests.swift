@@ -328,6 +328,28 @@ import ImageIO
         print("40 residents and travellers, 2,560 walking and stationary poses with connected joints, 80 reduced-motion poses passed")
     }
 
+    static func checkNames(_ game:Game,_ sprite:TownSprite,_ foot:Joint) {
+        let b=game.b,npcName=game.tr(sprite.nameKey),playerName=game.p.displayName
+        b.cam=FieldCamera.left(at:foot.x,viewWidth:game.w,worldWidth:b.worldWidth)
+        b.camY=max(0,foot.y-71)
+        let x=foot.x-b.cam,y=foot.y+145-b.camY
+        for dx in [-152.0,-42,0,42,152] {
+            b.x=foot.x+dx;b.y=foot.y
+            var npc=[CGRect](),hero=[CGRect]()
+            game.draw={ink,_,r,_,alpha,_,_ in
+                guard case .label(let name,_,_,_)=ink,alpha>0 else {return}
+                if name==npcName {npc.append(r)}
+                if name==playerName {hero.append(r)}
+            }
+            game.world()
+            game.draw=nil
+            precondition(npc.count==1 && hero.count==1)
+            precondition(abs(npc[0].midX-x)<0.01 && abs(npc[0].midY-y+(sprite.role==7 ? 15:14))<0.01)
+            precondition(!npc[0].intersects(hero[0]) && abs(hero[0].midY-y+16)<0.01)
+            if abs(dx)==152 {precondition(abs(hero[0].midX-x-dx)<0.01)}
+        }
+    }
+
     static func main() {
         let suite="SBS.Camp."+UUID().uuidString,root=URL(fileURLWithPath:"Art",isDirectory:true)
         let db=UserDefaults(suiteName:suite)!
@@ -340,6 +362,11 @@ import ImageIO
         checkRoutes(game)
         for z in 0..<5 {
             let target=z*10+1
+            b.load(target)
+            checkNames(game,b.traveler.sprite,b.traveler.foot)
+            enter(b,target)
+            for npc in b.camp!.people {checkNames(game,npc.sprite,npc.foot)}
+            print("Zone \(z): all 8 names stay below feet and clear of the passing player")
             enter(b,target)
             checkTown(game,b.camp!)
             enter(b,target)

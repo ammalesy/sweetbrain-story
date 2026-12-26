@@ -335,21 +335,16 @@ extension Game {
         }
     }
 
-    // Draw last so even small animals keep their name when the hero passes
-    // directly in front. Reserve a separate line for quest markers.
-    func campNames(_ city:CityCamp,_ scroll:Double,_ base:Double) {
+    func campMarkers(_ city:CityCamp,_ scroll:Double,_ base:Double) {
         let near=city.nearby(b.x,b.y)
         for (i,npc) in city.people.enumerated() {
             let x=npc.foot.x-scroll,foot=npc.foot.y+base
-            let height=npc.sprite.height+(npc.sprite.performer ? 21:0)
-            let nameY=foot+height+15
-            guard x > -63,x<w+63,nameY > -65,nameY<620 else {continue}
-            box(x,nameY,86,25,11,0x262f49,0x131832,city.tint,0.95)
-            label(tr(npc.sprite.nameKey),x,nameY,15,city.tint,false,78)
+            let head=foot+npc.sprite.height+(npc.sprite.performer ? 21:0)
+            guard x > -63,x<w+63,head > -84,foot<h+28 else {continue}
             if let q=p.journal.interaction(QuestNPC(city.zone,i),preferred:b.focusedHandIn),city.speaking != i {
-                questMarker(q,x,nameY+39)
+                questMarker(q,x,head+30)
             } else if near==i && city.speaking==nil {
-                let y=nameY+32+(p.reduced ? 0:3*sin(b.age*2.1))
+                let y=head+21+(p.reduced ? 0:3*sin(b.age*2.1))
                 light("haze",0x12082e,x,y,45,1,0,1,false,false)
                 symbol("ellipsis.bubble.fill",x,y,27,city.tint)
             }

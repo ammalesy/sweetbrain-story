@@ -692,8 +692,6 @@
 "quest.close" = "Return to game";
 "quest.earned" = "Received";
 "quest.reward" = "Reward";
-"quest.intro" = "At acceptance";
-"quest.outro" = "At hand-in";
 "quest.submit" = "Hand in";
 "quest.offer" = "New quest";
 "quest.full" = "Make room first. Your quest will stay active.";

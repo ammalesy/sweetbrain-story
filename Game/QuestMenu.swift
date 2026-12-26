@@ -281,8 +281,7 @@ extension Game {
             let npc=end ? q.recipient:q.giver
             let center=300.0+(history ? (end ? -98:98):0)
             let key="quest.\(q.id)."+(end ? "end":"start")
-            let speaker=tr(npc.sprite.nameKey)+"   •   "+tr(end ? "quest.outro":"quest.intro")
-            label(speaker,mid,center+74,21,end ? 0x87ffdc:gold,false,503)
+            label(tr(npc.sprite.nameKey),mid,center+74,21,end ? 0x87ffdc:gold,false,503)
             box(mid,center-17,674,128,17,0xfffaed,0xffe9cc,0xedbd84)
             for (i,line) in tr(key).components(separatedBy:"\n").enumerated() {
                 label(line,mid,center+17-Double(i)*34,22,0x37243b,false,640)
@@ -304,12 +303,6 @@ extension Game {
         light("haze",hue,mid,316,453,0.47)
         light("sigil",hue,mid,317,218+open*42,0.49,t*0.34)
         for sign in [-1.0,1.0] {
-            for i in 0..<7 {
-                let a=Double(i)*0.17-0.56
-                let radius=184+17*open
-                let x=mid+sign*cos(a)*radius,y=319+sin(a)*radius*0.81
-                send(.panel(40,14,7,0xffefb0,0xb97a3a,-1),x,y,31,9,0.83,sign*(a+0.83))
-            }
             fill(mid+sign*202,480,110,2,gold,0.68)
             send(.panel(16,16,3,0xfff1bb,0xf0a83f,-1),mid+sign*262,480,12,12,1,.pi/4)
         }

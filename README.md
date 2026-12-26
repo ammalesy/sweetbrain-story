@@ -1,6 +1,6 @@
 # Astra World
 
-เกมแอ็กชัน RPG มุมมองด้านข้างสำหรับ iPhone บน iOS 16 ขึ้นไป รองรับจอแนวนอนทั้งสองด้าน รุ่นพัฒนา 0.24.10 (66) ใช้ Swift, SpriteKit, Core Graphics, Network และ AVFoundation เล่นโหมดผจญภัยและดวลบอทแบบออฟไลน์ได้
+เกมแอ็กชัน RPG มุมมองด้านข้างสำหรับ iPhone บน iOS 16 ขึ้นไป รองรับจอแนวนอนทั้งสองด้าน รุ่นพัฒนา 0.24.11 (67) ใช้ Swift, SpriteKit, Core Graphics, Network และ AVFoundation เล่นโหมดผจญภัยและดวลบอทแบบออฟไลน์ได้
 
 ## เควสต์แห่ง Astra World
 

@@ -1,5 +1,11 @@
 import Foundation
 
+extension TownSprite {
+    func nameplate(at foot:Joint)->CGRect {
+        role==7 ? rect(foot.x,foot.y-15,127,27):rect(foot.x,foot.y-14,86,25)
+    }
+}
+
 extension Game {
     // The scenery runs in world time and never touches the combat random stream.
     func sky(_ stage:Stage,_ offset:Double,_ title:Bool=false) {
@@ -80,6 +86,36 @@ extension Game {
             picture(pickup.gear,x,y,size,1-t*t*t)
         }
     }
+    // Street markers can reach a roof above. Draw all NPC names last, at
+    // the same point below their feet regardless of player proximity.
+    private func npcNames(_ scroll:Double,_ base:Double) {
+        func drawName(_ sprite:TownSprite,_ foot:Joint,_ tint:Int) {
+            let plate=sprite.nameplate(at:foot).offsetBy(dx:-scroll,dy:base)
+            guard plate.intersects(CGRect(x:0,y:0,width:w,height:h)) else {return}
+            box(plate.midX,plate.midY,plate.width,plate.height,11,0x262f49,0x131832,tint)
+            label(tr(sprite.nameKey),plate.midX,plate.midY,15,tint,false,plate.width-8)
+        }
+        if let city=b.camp {
+            for npc in city.people {drawName(npc.sprite,npc.foot,city.tint)}
+        } else {drawName(b.traveler.sprite,b.traveler.foot,b.traveler.tint)}
+    }
+
+    // Only the player's name moves aside. Keep the title at its usual height.
+    private func playerNameX(_ width:Double)->Double {
+        let player=rect(b.x,b.y-16,width,24)
+        func beside(_ npc:CGRect)->Double? {
+            guard player.intersects(npc.insetBy(dx:-4,dy:0)) else {return nil}
+            let spacing=width/2+4
+            return b.x<npc.midX ? npc.minX-spacing:npc.maxX+spacing
+        }
+        if let city=b.camp {
+            for npc in city.people {
+                if let x=beside(npc.sprite.nameplate(at:npc.foot)) {return x}
+            }
+        } else if let x=beside(b.traveler.sprite.nameplate(at:b.traveler.foot)) {return x}
+        return b.x
+    }
+
     func world() {
         let st=b.stage, c=p.hero.hue, now=b.age
         let shake = p.reduced ? 0:b.shake
@@ -187,17 +223,17 @@ extension Game {
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
         avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
+        if let city=b.camp {campMarkers(city,scroll,base)}
         if b.camp != nil || (!b.concealed && !p.veiled) {
             let name=p.displayName
             let width=min(184,Double(paint.fetch(.label(name,16,white,true)).width)*0.5+20)
             // Both plates follow the feet, even beneath the HUD controls.
-            let nameY=py-16
-            box(px,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
-            label(name,px,nameY,16,white,true,width-12)
+            let nameX=playerNameX(width)-scroll,nameY=py-16
+            box(nameX,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
+            label(name,nameX,nameY,16,white,true,width-12)
             titlePlate(p.equippedTitle,px,nameY-28,151,25)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
-        if let city=b.camp {campNames(city,scroll,base)}
         for shot in b.bullets where shot.delay<=0 {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)
             let sz=shot.r*3.8
@@ -208,6 +244,7 @@ extension Game {
         }
         for e in b.effects where e.age>=0 && e.kind != .seal {effect(e,scroll,base)}
         gearFlights(scroll,base)
+        npcNames(scroll,base)
         if b.blink>0.92 && !p.reduced {fill(mid,300,w,h,0xff3151,0.12)}
     }
     func effect(_ e:Effect,_ scroll:Double,_ base:Double) {
