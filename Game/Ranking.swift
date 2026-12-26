@@ -21,11 +21,34 @@ struct RankedStats:Decodable {
     let str,dex,int,luk,hp,mp,accuracy,avoid,low,high,ap,bonus:Int
     let atk,magic,defense,mdef,speed,crit,criticalDamage:Double
 }
+struct ClassRates:Decodable {
+    let job:Int,win:Double?,loss:Double?
+    var valid:Bool {
+        guard Job.all.indices.contains(job) else {return false}
+        if let win,let loss {return (0...100).contains(win) && (0...100).contains(loss) && win+loss<=100.11}
+        return win==nil && loss==nil
+    }
+}
+struct RankAppearance:Decodable {
+    let hair:Int,tone:Int,costume:[Int?]
+    var look:Appearance {Appearance(hair:hair,tone:tone)}
+    var outfit:Wardrobe {Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume)}
+    var valid:Bool {look.valid && costume.count==3 && outfit.valid}
+}
 struct RankedHero:Decodable {
-    let name:String,job:Int,level:Int,jobLevel:Int
+    let name:String,job:Int,level:Int,jobLevel:Int,maxLevel:Int
+    let appearance:RankAppearance,others:[ClassRates]
+    var model:Profile {
+        var hero=Profile(job:job)
+        hero.nickname=name;hero.level=level;hero.mastery.level=jobLevel
+        hero.worn=worn;hero.appearance=appearance.look;hero.looks=appearance.outfit
+        return hero
+    }
     let pvp:PvPRecord,stats:RankedStats,worn:[Gear]
     var valid:Bool {
         Job.all.indices.contains(job) && (1...100).contains(level) && (1...120).contains(jobLevel) &&
+        (level...100).contains(maxLevel) && appearance.valid && others.count<=3 &&
+        Set(others.map(\.job)+[job]).count==others.count+1 && others.allSatisfy(\.valid) &&
         pvp.valid && name.utf8.count<=128 && worn.count<=6 && Set(worn.map(\.slot)).count==worn.count &&
         worn.allSatisfy{Gear.colors.indices.contains($0.rarity) && (25...28).contains($0.bossID ?? 25) && $0.validUpgrade}
     }
@@ -88,7 +111,7 @@ extension Game {
         if let i=ranking.focus,let data=ranking.results,data.heroes.indices.contains(i) {
             rankDetail(data.heroes[i],i+1+ranking.page*RankPage.size);return
         }
-        frame("Ranking",th ? "อันดับตัวละคร  •  นับเฉพาะการดวลกับผู้เล่นจริง":"All heroes  •  Player duels only")
+        frame("Ranking",th ? "อันดับผู้เล่น  •  สถิติจากอาชีพที่มีอัตราชนะสูงสุด":"Player rankings  •  Best win rate per account")
         orb(.rank(.refresh),"arrow.clockwise",mid+346,519,47,blue,enabled:ranking.request==nil && fetchRanking != nil)
         pill(.rank(.sort(false)),th ? "เลเวลสูงสุด":"Highest level",mid-221,441,426,!ranking.wins,true,46)
         pill(.rank(.sort(true)),th ? "อัตราชนะสูงสุด":"Highest win rate",mid+221,441,426,ranking.wins,true,46)
@@ -104,18 +127,18 @@ extension Game {
             label(message,mid,247,24,pale,false,760)
             return
         }
-        let columns:[Double]=[-404,-290,-134,-14,111,239,358]
-        let headers=th ? ["อันดับ","ชื่อตัวละคร","Lv. / Job","แต้ม PvP","ชนะ / แพ้ / เสมอ","ชนะ %","แพ้ %"]:["Rank","Hero","Lv. / Job","PvP pts","W / L / D","Win %","Loss %"]
+        let columns:[Double]=[-403,-266,-94,26,159,288,367]
+        let headers=th ? ["อันดับ","ชื่อผู้เล่น","Lv. สูงสุด","แต้ม PvP","ชนะ / แพ้ / เสมอ","ชนะ %","แพ้ %"]:["Rank","Player","Max Lv.","PvP pts","W / L / D","Win %","Loss %"]
         for i in headers.indices {label(headers[i],mid+columns[i],392,16,i==(ranking.wins ? 5:2) ? gold:blue,false,135)}
         for (i,h) in data.heroes.enumerated() {
             let y=349-Double(i)*46,r=h.pvp,n=ranking.page*RankPage.size+i+1
             let medal=[gold,0xc5def4,0xffac7f]
             let tint=n<=3 ? medal[n-1]:pale
             box(mid,y,874,42,11,n==1 ? 0x524258:0x2c4165,0x192746,n<=3 ? tint:0x405680)
-            let values=["\(n)",h.name,"\(h.level) / \(h.jobLevel)",r.points.formatted(),"\(r.wins) / \(r.losses) / \(r.draws)",r.rate(r.wins),r.rate(r.losses)]
+            let values=["\(n)",h.name,"\(h.maxLevel)",r.points.formatted(),"\(r.wins) / \(r.losses) / \(r.draws)",r.rate(r.wins),r.rate(r.losses)]
             for j in columns.indices {
                 let color=j==0 ? tint:j==1 ? Job.all[h.job].hue:j==5 ? 0x8bf6cd:j==6 ? 0xffb5bd:white
-                label(values[j],mid+columns[j],y,j==1 ? 19:17,color,false,[54,154,117,107,134,94,90][j])
+                label(values[j],mid+columns[j],y,j==1 ? 19:17,color,false,[54,190,108,100,148,77,77][j])
             }
             symbol("chevron.right",mid+414,y,17,blue)
             button(.rank(.view(i)),mid,y,874,44)
@@ -127,26 +150,62 @@ extension Game {
         label("\(ranking.page+1) / \(pages)     •     "+hint,mid,71,17,pale,false,704)
     }
 
+    private func rankedAvatar(_ h:RankedHero,_ x:Double) {
+        let th=language == .th,color=Job.all[h.job].hue,t=p.reduced ? 0:b.clock
+        box(x,326,258,270,19,0x3b426a,0x161832,0x677fa7)
+        let caption=h.pvp.games==0 ? (th ? "เลเวลสูงสุด":"Highest level"):(th ? "อัตราชนะสูงสุด":"Best win rate")
+        label(caption,x,441,16,gold,false,224)
+        light("haze",color,x,345,220,0.4)
+        light("sigil",color,x,341,166,0.41,t*0.18)
+        light("ring",color,x,269,188,0.86,0,0.22)
+        var hero=h.model
+        hero.reduced=p.reduced
+        let blink=t.truncatingRemainder(dividingBy:4.1)
+        let motion=HeroMotion(idleTime:t,blinkEyes:blink>3.84 && blink<3.97)
+        let height=hero.looks.wearing[1]==nil ? 131.0:116.0
+        avatar(hero,x-(h.job==0 ? 11:0),269,height,1,1,motion)
+        label(h.title,x,237,21,white,true,238)
+        label("Lv. \(h.level)    •    Job \(h.jobLevel)",x,211,16,color,false,230)
+        let left=x-70,win=x+26,loss=x+91
+        box(x,115,258,132,15,0x273954,0x121d37,0x495e87)
+        label(th ? "อาชีพอื่น":"Other classes",left,162,15,gold,false,109)
+        label(th ? "ชนะ":"Win",win,162,15,0x8bf6cd)
+        label(th ? "แพ้":"Loss",loss,162,15,0xffb5bd)
+        func rate(_ n:Double?)->String {n.map{String(format:"%.1f%%",$0)} ?? "—"}
+        let jobs=Job.all.indices.filter{$0 != h.job}
+        for (index,job) in jobs.enumerated() {
+            let y=132-Double(index)*31
+            let other=h.others.first{$0.job==job}
+            fill(x,y+16,236,1,0x597399,0.43)
+            let title=th ? Job.all[job].title:["Blade","Mage","Archer","Assassin"][job]
+            label(title,left,y,15,Job.all[job].hue,false,104)
+            label(rate(other?.win),win,y,15,white,false,62)
+            label(rate(other?.loss),loss,y,15,white,false,62)
+        }
+    }
+
     private func rankDetail(_ h:RankedHero,_ rank:Int) {
-        let s=h.stats,th=language == .th,left=mid-230,right=mid+219
-        frame("#\(rank)   "+h.name,h.title+"   •   Lv. \(h.level)    /    Job \(h.jobLevel)")
-        label(th ? "อุปกรณ์สวมใส่":"Equipped gear",left,448,21,gold)
+        let s=h.stats,th=language == .th,left=mid-26,right=mid+286
+        let header=th ? "รายละเอียดผู้เล่น":"Player profile"
+        frame(header,"#\(rank)     \(h.name)")
+        rankedAvatar(h,mid-312)
+        label(th ? "อุปกรณ์สวมใส่":"Equipped gear",left,448,20,gold)
         for slot in 0..<6 {
             let y=400-Double(slot)*63
             let gear=h.worn.first{$0.slot==slot}
-            box(left,y,419,59,12,0x293c60,0x182442,gear?.frameColor ?? 0x465478)
+            box(left,y,292,59,12,0x293c60,0x182442,gear?.frameColor ?? 0x465478)
             let key=th ? Gear.slots[slot]:["Weapon","Head","Armor","Gloves","Boots","Ring"][slot]
             guard let g=gear else {label(key+"    —",left,y,17,pale);continue}
-            picture(g,left-173,y,45,job:h.job)
+            picture(g,left-115,y,41,job:h.job)
             let name=g.bossID.map{Species.all[$0].name} ?? Gear.sets[g.set]
             let text=(g.starred ? "★ ":"")+name+" • "+key+"  +\(g.plus)    Lv. \(g.level)"
-            label(text,left+28,y+16,16,g.color,false,342)
+            label(text,left+23,y+16,15,g.color,false,224)
             let base=g.detailRows.map{$0.name+" "+statText($0.total)}.joined(separator:"   ")
-            let options=g.options.map(\.caption).joined(separator:"   ")
-            label(base,left+28,y+(options.isEmpty ? -8:0),14,white,false,338)
-            if !options.isEmpty {label(options,left+28,y-17,13,0x96efdb,false,338)}
+            let options=g.options.map(\.caption).joined(separator:"  ")
+            label(base,left+23,y+(options.isEmpty ? -8:0),14,white,false,224)
+            if !options.isEmpty {label(options,left+23,y-17,13,0x96efdb,false,224)}
         }
-        pvpSummary(h.pvp,right,439,436)
+        pvpSummary(h.pvp,right,434,312)
         let values:[(String,String)]=[
             ("HP",s.hp.formatted()),("MP",s.mp.formatted()),
             ("STR","\(s.str)"),("DEX","\(s.dex)"),("INT","\(s.int)"),("LUK","\(s.luk)"),
@@ -155,11 +214,12 @@ extension Game {
             ("ACC","\(s.accuracy)"),("AVOID","\(s.avoid)"),("SPD",statText(s.speed)),("AP","\(s.ap) / \((h.level-1)*5)")
         ]
         for (i,row) in values.enumerated() {
-            let x=right+(i%2==0 ? -111:111),y=382-Double(i/2)*38
-            box(x,y,214,34,9,0x293d5e,0x192845)
-            label(row.0,x-60,y,15,blue,false,75)
-            label(row.1,x+39,y,17,white,false,123)
+            let x=right+(i%2==0 ? -80:80),y=382-Double(i/2)*37
+            box(x,y,151,33,9,0x293d5e,0x192845)
+            label(row.0,x-42,y,14,blue,false,60)
+            label(row.1,x+32,y,16,white,false,78)
         }
-        label(tr("stats.range")+"  \(s.low)–\(s.high)    •    "+tr("hunt.title")+"  +\(s.bonus)%",right,75,16,gold,false,432)
+        label(tr("stats.range")+"  \(s.low)–\(s.high)",right,86,16,gold,false,306)
+        label(tr("hunt.title")+"  +\(s.bonus)%",right,62,15,0x8bf6cd,false,306)
     }
 }

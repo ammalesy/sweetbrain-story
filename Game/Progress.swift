@@ -413,9 +413,34 @@ final class Saves {
     let accountID:String?
     var saved:(()->Void)?
     init(_ d:UserDefaults = .standard,accountID:String?=nil) {defaults=d;self.accountID=accountID}
+    // Each login (and the guest save) has its own UserDefaults domain.
+    // Resolve legacy names before changing lastHero. Never create absent slots.
+    static let nameKey="heroes.sharedName.v1"
+    private(set) lazy var sharedName:String? = {
+        let last=defaults.integer(forKey:"lastHero").clamped(0,3)
+        if let name=Self.checkedName(defaults.string(forKey:Self.nameKey)) {return name}
+        for job in [last]+(0...3).filter({$0 != last}) {
+            if let name=Self.checkedName(readSlot(job,scope:"")?.nickname) {
+                defaults.set(name,forKey:Self.nameKey)
+                return name
+            }
+        }
+        return nil
+    }()
+    static func checkedName(_ value:String?)->String? {
+        guard let value else {return nil}
+        return NameEntry(hero:0,creating:false,text:value).clean
+    }
+    func nameHeroes(_ value:String) {
+        guard let name=Self.checkedName(value),name != sharedName else {return}
+        defaults.set(name,forKey:Self.nameKey)
+        sharedName=name
+        saved?()
+    }
     func realHero(_ job:Int)->Profile? {
         guard let hero=readSlot(job,scope:"") else {return nil}
         var result=hero
+        result.nickname=sharedName
         if let shared {result.book=shared.book;result.albumRevision=shared.revision}
         return result
     }
@@ -477,6 +502,7 @@ final class Saves {
     }
     private func withAlbum(_ profile:Profile)->Profile {
         var p=profile
+        p.nickname=sharedName
         if secretUnlocked {p.secretPass=true}
         #if DEBUG
         if defaults.bool(forKey:"shop.secret.debug.v1") {p.testSecretPass=true}
@@ -504,6 +530,10 @@ final class Saves {
         guard profile.valid else {return}
         var p=profile
         let scope=namespace(p.job)
+        if sharedName==nil,scope.isEmpty,let name=Self.checkedName(p.nickname) {
+            sharedName=name;defaults.set(name,forKey:Self.nameKey)
+        }
+        p.nickname=sharedName
         var update:SharedAlbum?
         if scope.isEmpty {
             // A new hero or a stale menu snapshot must not reset another hero's book.

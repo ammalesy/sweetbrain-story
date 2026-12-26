@@ -44,7 +44,11 @@ extension Game {
         let starX=Double(paint.fetch(.label(Self.gameTitle,56,0xffefc4,true)).width)/4+30
         light("star",gold,mid-starX,543,35,1,b.clock*0.65)
         light("star",gold,mid+starX,543,35,1,-b.clock*0.65)
-        label("เลือกนักผจญภัย",mid,481,24,white,true)
+        let th=language == .th
+        let prompt=th ? "เลือกอาชีพ":"Choose a class"
+        let header=saves.sharedName.map{ $0+"   •   "+prompt }
+            ?? (th ? "เลือกอาชีพ แล้วตั้งชื่อร่วมสำหรับทุกอาชีพ":"Choose a class, then name your hero for all classes")
+        label(header,mid,481,23,white,true,765)
         let stride=min(239,(w-inset*2-20)/4),cw=stride-15
         for i in 0...3 {
             let isActive=selected==i,c=Job.all[i].hue,px=mid+(Double(i)-1.5)*stride,py=isActive ? 311.0:303
@@ -58,8 +62,9 @@ extension Game {
             let model=profiles[i] ?? Profile(job:i)
             let size=120.0
             avatar(model,px-(i==0 ? 17:0),py-41,size)
-            label(model.displayName,px,py-69,28,white,false,cw-20)
-            label(Job.all[i].title,px,py-104,19,c)
+            let title=th ? Job.all[i].title:["Blade","Mage","Archer","Assassin"][i]
+            label(title,px,py-71,24,white,false,cw-20)
+            label(model.classTitle,px,py-104,17,c,false,cw-20)
             if let prof=profiles[i] {
                 #if DEBUG
                 if prof.debugRates != nil {label("TEST",px+11,py+112,14,gold,true)}
@@ -73,12 +78,14 @@ extension Game {
         box(mid-138,96,628,90,21,0x21284a,0x101732,0x8e94ad,0.96)
         for n in 0...2 {art("skill\(selected*12+n)",mid-399+Double(n)*70,96,61)}
         label(hero.trait,mid-33,110,21,white,false,353)
-        label(Skill.classes[selected][profiles[selected]?.classIndex ?? 0],mid-33,79,17,accent,false,348)
+        let progress=profiles[selected].map{"Lv. \($0.level)   •   Job Lv. \($0.mastery.level)"} ?? (th ? "อาชีพใหม่":"New class")
+        label(progress,mid-33,79,17,accent,false,348)
         let text=profiles[selected].map{profile in
             if let first=profile.campVisit?.firstMap(saved:profile.stage) {return tr("camp.name.\(Stage(first).zone)")}
             return "เล่นต่อ  •  แมป \(profile.stage)"
         } ?? "เริ่มผจญภัย  ›"
-        pill(.start,text,mid+326,96,253,true,true,74)
+        let next=saves.sharedName==nil ? (th ? "ตั้งชื่อ  ›":"Set name  ›"):text
+        pill(.start,next,mid+326,96,253,true,true,74)
     }
     private func fieldStatus(_ st:Stage) {
         let heading=b.camp==nil ? String(format:"%02d",st.id)+"   \(st.name)":tr("camp.name.\(st.zone)")

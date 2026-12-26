@@ -55,6 +55,9 @@ struct CloudSave:Codable {
         let name=domain(id), d=saves.defaults
         var next=d.persistentDomain(forName:name) ?? [:]
         // Validate and encode every slot before replacing the account's domain in one operation.
+        let sharedName=Saves.checkedName(decoded.heroes[decoded.selected]?.nickname)
+            ?? decoded.heroes.compactMap{Saves.checkedName($0?.nickname)}.first ?? saves.sharedName
+        next[Saves.nameKey]=sharedName
         var keptLocal=false
         for (slot,item) in decoded.heroes.enumerated() {
             let key="slot.\(slot)"
@@ -63,6 +66,7 @@ struct CloudSave:Codable {
                 if current != nil {keptLocal=true}
                 continue
             }
+            p.nickname=sharedName
             if let local=current {
                 if let image=local.style?.photo {
                     var look=p.appearance;look.photo=image;p.appearance=look

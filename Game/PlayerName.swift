@@ -25,9 +25,15 @@ extension Profile {
 extension Game {
     func startSelected() {
         guard b.screen == .select,entry==nil else {return}
-        let model=saves.load(selected) ?? Profile(job:selected)
-        if model.nickname != nil {play(selected);return}
-        entry=NameEntry(hero:selected,creating:true,text:model.displayName)
+        if saves.sharedName != nil {
+            var model=saves.loadOrCreate(selected)
+            if model.lessons==nil {
+                model.lessons=LessonRecord()
+                saves.write(model)
+            }
+            play(selected);return
+        }
+        entry=NameEntry(hero:selected,creating:true,text:"")
         clear()
     }
     func renameHero() {
@@ -41,15 +47,17 @@ extension Game {
             guard let name=draft.clean else {return}
             if draft.creating {
                 guard b.screen == .select,selected==draft.hero else {return}
+                saves.nameHeroes(name)
                 var model=saves.loadOrCreate(draft.hero)
                 model.nickname=name
                 if model.lessons==nil {model.lessons=LessonRecord()}
                 saves.write(model)
-                profiles[draft.hero]=model
+                profiles=(0...3).map{saves.load($0)}
             } else {
                 guard b.screen == .stats,p.job==draft.hero else {return}
+                saves.nameHeroes(name)
                 b.p.nickname=name
-                saves.write(p);profiles[p.job]=p
+                saves.write(p);profiles=(0...3).map{saves.load($0)}
             }
         }
         entry=nil;keyboardEdge=0;clear()
@@ -71,7 +79,8 @@ extension Game {
         let target=nameRect
         let title=tr(draft.creating ? "name.first":"name.change")
         let valid=draft.clean != nil
-        let hint=tr(valid ? "name.hint":"name.invalid",NameEntry.limit)
+        let showHint=valid || draft.text.isEmpty
+        let hint=tr(showHint ? "name.hint":"name.invalid",NameEntry.limit)
         let caption=tr(draft.creating ? "name.begin":"name.save")
         let count="\(draft.text.trimmingCharacters(in:.whitespacesAndNewlines).count) / \(NameEntry.limit)"
         if keyboardEdge<=90 {
@@ -89,21 +98,23 @@ extension Game {
             avatar(model,x-(model.job==0 ? 27:8),218,169)
             label(model.classTitle,x,157,22,gold,true,277)
             label(title,y,436,33,white,true,462)
-            let visibility=language == .th ? "ผู้เล่นที่เข้าสู่ระบบจะเห็นชื่อนี้ใน Ranking":"Signed-in players can see this name in Ranking"
-            label(saves.accountID==nil ? tr("name.subtitle"):visibility,y,392,18,pale,false,460)
-            label(hint,y-34,257,17,valid ? blue:0xff9b96,false,385)
-            label(count,y+191,257,16,valid ? gold:0xff9b96,false,70)
+            label(tr("name.subtitle"),y,392,18,pale,false,460)
+            if saves.accountID != nil {
+                label(language == .th ? "ชื่อนี้จะแสดงใน Ranking":"This name appears in Ranking",y,226,15,blue,false,444)
+            }
+            label(hint,y-34,257,17,showHint ? blue:0xff9b96,false,385)
+            label(count,y+191,257,16,showHint ? gold:0xff9b96,false,70)
             pill(.closeName,tr("name.back"),y-145,170,150,false,true,60)
             pill(.saveName,caption,y+88,170,267,true,valid,60)
         } else {
             let gap=h-keyboardEdge,cy=target.midY
             box(mid,h-gap/2,895,gap-5,17,0x273958,0x0f1832,0x6c8fbc)
             label(title,mid,h-gap*0.16,20,gold,false,460)
-            label(hint+"   •   "+count,mid,h-gap*0.85,16,valid ? blue:0xff9b96,false,640)
+            label(hint+"   •   "+count,mid,h-gap*0.85,16,showHint ? blue:0xff9b96,false,640)
             pill(.closeName,tr("name.back"),mid-383,cy,99,false,true,51)
             pill(.saveName,caption,mid+310,cy,213,true,valid,56)
         }
-        box(target.midX,target.midY,target.width,target.height,17,0x111f3d,0x0e1832,valid ? gold:0xff9388)
+        box(target.midX,target.midY,target.width,target.height,17,0x111f3d,0x0e1832,showHint ? gold:0xff9388)
         symbol("pencil",target.minX+31,target.midY,25,gold)
         #if !os(iOS)
         label(draft.text,target.midX+15,target.midY,29,white,false,target.width-110)

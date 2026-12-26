@@ -134,10 +134,13 @@ extension Game {
             switch result.outcome {
             case .success:end = .success
             case .locked,.unchanged:end = .failure
-            case .infused,.repaired:end = .fusion
+            case .infused,.repaired:end = .fusionSuccess
             }
-            if p.reduced || end == .fusion {b.play(.event(end))}
-            else {w.pendingSound=end;b.play(.event(.forge))}
+            if p.reduced {b.play(.event(end))}
+            else {
+                w.pendingSound=end
+                b.play(.event(end == .fusionSuccess ? .fusion:.forge))
+            }
         } else {b.play(.tap)}
         workshop=w
     }

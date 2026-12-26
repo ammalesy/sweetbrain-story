@@ -82,8 +82,9 @@ import Foundation
         precondition(heard==[.event(.openPage),.event(.closePage)])
         let b=game.b
         b.p.xp=b.p.need-1;b.p.mastery.xp=b.p.mastery.need-1
+        let coins=b.p.coins
         b.reward(Foe(0,1,b.x+90,0,0))
-        precondition(heard.contains(.event(.gold)) && heard.contains(.event(.level)))
+        precondition(b.p.coins>coins && !heard.contains(.event(.gold)) && heard.contains(.event(.level)))
         precondition(b.promotion?.job==true && b.promotion?.base==true)
         b.cardDrops=CardDrops()
         b.grantCard(Foe(0,1,b.x,0,0),milestone:true)
@@ -110,7 +111,10 @@ import Foundation
         b.p.stones.add(1,option:stone)
         game.workshop=Workshop(mode:.review,target:b.p.worn[0].id,option:stone,snapshot:b.p.worn[0])
         game.act(.smith(.accept))
-        precondition(heard.contains(.event(.fusion)))
+        precondition(heard.contains(.event(.fusion)) && !heard.contains(.event(.fusionSuccess)))
+        game.simulate(0.76);precondition(!heard.contains(.event(.fusionSuccess)))
+        game.simulate(0.03);game.simulate(1.0)
+        precondition(heard.filter{$0 == .event(.fusionSuccess)}.count==1)
         print("PASS window pair, payouts, dual track, card, forge timing, fusion and voice limits")
     }
 

@@ -27,13 +27,13 @@ extension CombatSound {
 
 enum EventSound:String,CaseIterable {
     case openPage="open-page",closePage="close-page"
-    case forge="Forge-Charge",success="Forge-Success",failure="Forge-Failure",fusion="Fusion"
+    case forge="Forge-Charge",success="Forge-Success",failure="Forge-Failure",fusion="Fusion",fusionSuccess="Fusion-Success"
     case gold="Gold",card="Card-Reveal",level="Level-Up",job="Job-Up"
     var filename:String {"Events/"+rawValue+".wav"}
     var voice:Int {
         switch self {
         case .openPage,.closePage:return 0
-        case .forge,.success,.failure,.fusion:return 1
+        case .forge,.success,.failure,.fusion,.fusionSuccess:return 1
         case .gold:return 2
         case .card:return 3
         case .level,.job:return 4
@@ -42,7 +42,9 @@ enum EventSound:String,CaseIterable {
     func load(from art:URL) throws -> AVAudioPCMBuffer {
         let gain:Float
         switch self {
-        case .gold:gain=0.19
+        case .gold:gain=0.225
+        case .fusion:gain=0.22
+        case .success,.fusionSuccess:gain=0.29
         case .openPage,.closePage:gain=0.50
         case .card,.level,.job:gain=0.48
         default:gain=0.39

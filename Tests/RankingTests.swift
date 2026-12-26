@@ -35,12 +35,18 @@ import Foundation
         game.act(.menu(.ranking));game.act(.rank(.sort(true)))
         precondition(pending.count==2 && game.ranking.wins)
         let page=try JSONDecoder().decode(RankPage.self,from:Data("""
-        {"total":1,"heroes":[{"name":"Astra","level":84,"job":1,"jobLevel":94,
+        {"total":1,"heroes":[{"name":"Astra","level":84,"job":1,"jobLevel":94,"maxLevel":98,
+          "appearance":{"hair":18,"tone":6,"costume":[3,7,11]},
+          "others":[{"job":0,"win":50.0,"loss":50.0},{"job":2,"win":null,"loss":null}],
           "pvp":{"wins":7,"losses":2,"draws":1},"worn":[],
           "stats":{"hp":1000,"mp":201,"str":8,"dex":12,"int":31,"luk":22,"atk":213,"magic":250,
           "defense":98,"mdef":129,"speed":300,"crit":9,"criticalDamage":174,
           "accuracy":45,"avoid":22,"low":2,"high":12,"bonus":1,"ap":5}}]}
         """.utf8))
+        let projected=page.heroes[0]
+        precondition(page.valid && projected.model.appearance.hair==18 && projected.model.appearance.tone==6)
+        precondition(projected.model.looks.wearing==[3,7,11] && projected.model.appearance.photo==nil)
+        precondition(projected.level==84 && projected.maxLevel==98 && projected.others.count==2)
         pending[0](page)
         precondition(game.ranking.results==nil)
         pending[1](page)

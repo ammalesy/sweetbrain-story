@@ -16,8 +16,8 @@ import CoreGraphics
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         precondition(game.musicTrack==MapMusic.menuTrack)
         game.act(.job(1));game.act(.start)
-        precondition(game.entry != nil && game.musicTrack=="osaka100year")
-        game.act(.closeName);game.play(0)
+        precondition(game.entry==nil && game.p.job==1 && game.p.displayName=="Roux")
+        game.play(0)
         let b=game.b
         func point(_ x:Double=0,_ y:Double=0)->CGPoint {
             CGPoint(x:game.stickCenter.x+x,y:game.stickCenter.y+y)

@@ -539,7 +539,6 @@ final class Battle {
         let xp=reward.base
         jobExp+=reward.job
         p.coins+=money;gold+=money;exp+=xp
-        if money>0 {play(.event(.gold))}
         fx(.number,f.x,f.mid+6,0x8bffbd,20,1.1,0,56,0,"+\(xp) EXP  +\(reward.job) JOB")
         fx(.drop,f.x,f.mid,0xffce4f,34,0.62,(x-f.x)/0.62,(y+38-f.mid)/0.62)
         let priorClass=p.classIndex

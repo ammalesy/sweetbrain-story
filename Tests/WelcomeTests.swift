@@ -259,9 +259,10 @@ import CoreGraphics
         var legacy=Profile(job:2)
         legacy.level=44;legacy.coins=819;legacy.bag=before.bag
         saves.write(legacy)
-        game=Game(art,saves);tap(.job(2));tap(.start);game.entry?.text="Fern 9";tap(.saveName)
+        game=Game(art,saves);tap(.job(2));tap(.start)
+        precondition(game.entry==nil && game.p.displayName=="Light ๙")
         precondition(game.p.level==44 && game.p.coins==819 && game.p.bag==legacy.bag && saves.load(1)?.displayName=="Light ๙")
-        print("Legacy character naming retains progression, gear, currency and other character names")
+        print("Shared naming retains legacy progression, gear and currency")
         game.render()
         precondition(game.lesson?.topic == .basics)
         tap(.tutorial(.skip))

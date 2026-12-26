@@ -330,7 +330,7 @@
 
 "name.first" = "Name your hero";
 "name.change" = "Rename";
-"name.subtitle" = "Tap the name to edit it. Rename anytime in Stats.";
+"name.subtitle" = "All classes share this name. Rename it in Stats.";
 "name.begin" = "Start playing";
 "name.save" = "Save name";
 "name.back" = "Cancel";

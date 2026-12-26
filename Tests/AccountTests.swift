@@ -1,7 +1,44 @@
 import Foundation
 
 @main struct AccountTests {
+    static func sharedNames() throws {
+        let id=UUID().uuidString
+        let legacy=try CloudSave.open(id), other=try CloudSave.open(UUID().uuidString)
+        defer {CloudSave.erase(legacy);CloudSave.erase(other)}
+        var slots=[Profile?]()
+        for job in 0..<3 {
+            var hero=Profile(job:job)
+            hero.nickname=["Old","Latest","Third"][job]
+            hero.pvp=PvPRecord(wins:job)
+            hero.coins+=job
+            legacy.defaults.set(try JSONEncoder().encode(hero),forKey:"slot.\(job)")
+            slots.append(hero)
+        }
+        legacy.defaults.set(1,forKey:"lastHero")
+        let active=try CloudSave.open(id)
+        precondition(active.sharedName=="Latest" && active.load(0)?.nickname=="Latest")
+        precondition(active.loadOrCreate(3).nickname=="Latest" && active.load(3)==nil)
+        precondition(other.sharedName==nil)
+        let archive=try JSONSerialization.data(withJSONObject:[
+            "format":1,"selected":1,"heroes":try JSONSerialization.jsonObject(with:JSONEncoder().encode(slots+[nil]))
+        ])
+        let imported=try CloudSave.restore(String(decoding:archive,as:UTF8.self),to:other,revision:1)
+        precondition(imported.sharedName=="Latest" && imported.load(2)?.nickname=="Latest")
+        let stale=active.load(0)!
+        active.nameHeroes("ดาวเหนือ")
+        active.write(stale)
+        let reopened=try CloudSave.open(id)
+        precondition(reopened.sharedName=="ดาวเหนือ" && imported.sharedName=="Latest")
+        let restored=try CloudSave.restore(CloudSave(reopened).encode(),to:imported,revision:2)
+        for job in 0..<3 {
+            precondition(restored.realHero(job)?.nickname=="ดาวเหนือ")
+            precondition(restored.realHero(job)?.pvp?.wins==job && restored.realHero(job)?.coins==slots[job]?.coins)
+        }
+        precondition(restored.load(3)==nil && restored.loadOrCreate(3).nickname=="ดาวเหนือ")
+    }
+
     static func main() throws {
+        try sharedNames()
         let source=try CloudSave.open(UUID().uuidString)
         let target=try CloudSave.open(UUID().uuidString)
         let other=try CloudSave.open(UUID().uuidString)
