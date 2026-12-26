@@ -122,6 +122,9 @@ import ImageIO
         for fps in [30,60,120] {
             let b=Battle(character(0),seed:98),step=1.0/Double(fps)
             let f=b.enemies.first{$0.boss}!
+            // A random landing can put the boss in range. Keep the recovery
+            // clock running for all 47 s even when the dummy takes a hit.
+            b.inv=50
             b.enemies=[f];f.hp=f.full*0.09
             for _ in 0..<fps*2 {b.tick(step)}
             precondition(f.flight==nil && f.hp==140_400 && f.recovering)

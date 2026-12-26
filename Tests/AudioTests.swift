@@ -9,13 +9,16 @@ import Foundation
         }
         let combat=node(.combat(.impact),0)!
         precondition(node(.combat(.miss),0.1)==combat)
-        precondition(node(.combat(.skill("Meteor Storm")),0.2,1.33)==combat)
+        let spell=node(.combat(.skill("Meteor Storm")),0.2,1.96)!
+        let boss=node(.combat(.boss(25,.quake)),0.2)!
+        precondition(Set([combat,spell,boss]).count==3)
+        for t in [0.21,0.275,0.34] {precondition(node(.skillImpact,t)==combat)}
         precondition(node(.combat(.impact),0.2)==nil && node(.combat(.miss),0.35)==nil)
-        precondition(node(.combat(.skill("Vanish")),0.4,0.46)==combat)
+        precondition(node(.combat(.skill("Vanish")),0.4,0.46)==spell)
         precondition(node(.combat(.impact),0.85)==nil)
         precondition(node(.combat(.impact),0.87)==combat)
         let loot=node(.loot,1)!
-        precondition(loot != combat)
+        precondition(Set([combat,spell,boss,loot]).count==4)
         for _ in 0..<60 {
             let effect=node(.up,1)!
             precondition(effect != combat && effect != loot && node(.loot,1)==loot)
@@ -56,19 +59,112 @@ import Foundation
         precondition(heard.isEmpty)
     }
 
+    static func lifecycle() {
+        var focus=AudioFocus()
+        precondition(!focus.wantsPlayback)
+        focus.scene(active:true)
+        for _ in 0..<20 {
+            let old=focus.generation
+            precondition(focus.canRetry(old))
+            focus.scene(active:false)
+            focus.interruption(began:true)
+            precondition(!focus.wantsPlayback)
+            // Return with no interruption-ended notification.
+            focus.scene(active:true)
+            precondition(focus.wantsPlayback && !focus.canRetry(old))
+            focus.interruption(began:true)
+            precondition(!focus.wantsPlayback)
+            focus.interruption(began:false)
+            precondition(focus.wantsPlayback)
+            focus.scene(active:false)
+            focus.interruption(began:false)
+            precondition(!focus.wantsPlayback)
+            focus.scene(active:true)
+        }
+        print("PASS foreground, missing interruption end, stale retries and inactive interruption end")
+    }
+
+    static func hits() {
+        for (job,id,count) in [(1,6,3),(0,9,1),(1,9,3),(2,9,1),(3,9,4)] {
+            var profile=Profile(job:job)
+            profile.level=100;profile.mastery.level=120;profile.recommend()
+            profile.mastery.ranks[id]=1
+            for n in [0,1,10] {
+                let battle=Battle(profile,seed:44)
+                let targets=(0..<n).map{Foe(0,1,battle.x+86+Double($0),0,0)}
+                for f in targets {f.hp=1e8;f.stun=5}
+                battle.enemies=targets
+                var impacts=[Double]()
+                battle.audio={cue in
+                    if case .skillImpact=cue {impacts.append(battle.age)}
+                    precondition(cue != .combat(.impact) && cue != .combat(.miss))
+                }
+                battle.cast(id)
+                for _ in 0..<205 {battle.tick(1.0/120)}
+                precondition(impacts.count==(n==0 ? 0:count))
+                precondition(targets.allSatisfy{$0.hp<1e8})
+                if n>0 && id==6 {
+                    for (actual,expected) in zip(impacts,[0.6,0.8,1.0]) {
+                        precondition(abs(actual-expected)<0.009)
+                    }
+                }
+                battle.audio=nil
+            }
+        }
+        let missed=Battle(Profile(job:1),seed:44)
+        let target=Foe(0,100,missed.x+90,0,0)
+        var sounds=[Cue]()
+        missed.audio={sounds.append($0)}
+        missed.resolve(Strike(id:5,x:target.x,y:target.mid,direction:1,delay:0,factor:1,phase:0,targets:[target]))
+        precondition(target.hp==target.full && sounds.isEmpty)
+        print("PASS one contact per connected phase for 1 and 10 targets, no contact for empty or evaded skills")
+    }
+
+    static func bossCasts()->Set<CombatSound> {
+        var observed=Set<CombatSound>()
+        for (i,patterns) in Species.cycles.enumerated() {
+            let b=Battle(Profile(job:0),seed:710)
+            for pattern in patterns {
+                let boss=Foe(25+i,20+i*20,b.x+85,0,80)
+                b.inv=10;boss.target=b.x;boss.pattern=pattern;boss.cast=0.1
+                var heard=[Cue]()
+                b.audio={heard.append($0)}
+                b.think(boss,0.05)
+                precondition(heard.isEmpty)
+                b.think(boss,0.05)
+                if boss.duration>0 {b.think(boss,boss.duration)}
+                let sound=CombatSound.boss(25+i,pattern)
+                precondition(heard==[.combat(sound)])
+                observed.insert(sound)
+            }
+            let normal=Foe(0,1,b.x+85,0,0)
+            normal.cast=0.01
+            b.audio={_ in preconditionFailure("Ordinary enemy played a boss cue")}
+            b.think(normal,0.02)
+        }
+        precondition(observed.count==16)
+        print("PASS four boss rotations, one cue per release including fan, ring, quake and landing")
+        return observed
+    }
+
     static func combat(_ art:URL) throws {
-        exclusivePlayback()
+        exclusivePlayback();lifecycle();hits()
         precondition(CombatSound.impact.filename=="critical.wav")
-        precondition(CombatSound.miss.filename=="Astra-Sword-Thrust.wav")
+        precondition(CombatSound.miss.filename=="miss_slash.wav")
         let sounds=CombatSound.allCases
-        precondition(sounds.count==32 && Set(sounds.map{$0.filename}).count==32)
+        precondition(sounds.count==48 && Set(sounds.map{$0.filename}).count==48)
         var waveforms=Set<Data>()
         for sound in sounds {
             let pcm=try sound.load(from:art)
             precondition(pcm.format==AVAudioFormat(standardFormatWithSampleRate:44100,channels:1))
             let samples=UnsafeBufferPointer(start:pcm.floatChannelData![0],count:Int(pcm.frameLength))
             let peak=samples.map{abs($0)}.max()!
-            precondition((0.30...0.45).contains(peak))
+            switch sound {
+            case .impact:precondition(abs(peak/0.34-0.70)<0.001)
+            case .miss:precondition(abs(peak-0.417)<0.001)
+            case .skill:precondition(abs(peak-0.395)<0.001)
+            case .boss:precondition(abs(peak-0.30)<0.002)
+            }
             precondition(waveforms.insert(Data(buffer:samples)).inserted)
         }
         var observed=Set<CombatSound>()
@@ -100,8 +196,9 @@ import Foundation
                 observed.insert(sound)
             }
         }
-        precondition(observed==Set(sounds).subtracting([.miss,.impact]))
-        print("PASS 32 distinct WAVs, four classes, empty/evaded/connected attacks, flight, 30 skills, mute and priority")
+        precondition(observed.count==30)
+        precondition(observed.union(bossCasts())==Set(sounds).subtracting([.miss,.impact]))
+        print("PASS 48 distinct WAVs, four classes, empty/evaded/connected attacks, flight, 30 skills, mute and priority")
     }
     static func main() throws {
         let art=URL(fileURLWithPath:"Art",isDirectory:true)

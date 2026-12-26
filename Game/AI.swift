@@ -50,6 +50,8 @@ extension Battle {
             if f.cast<=1e-9 {
                 f.cast=0
                 f.strike=0.28; f.timer=f.boss ? 5.2:1.85+Double(f.species%5)*0.14
+                // One release per cast, including fans, ground echoes and landing waves.
+                if f.boss {play(.combat(.boss(f.species,f.pattern)))}
                 fire(f,f.pattern);f.seq+=1
             }
             return

@@ -5,8 +5,11 @@ extension CombatSound {
     var filename:String {
         switch self {
         case .impact:return "critical.wav"
-        case .miss:return "Astra-Sword-Thrust.wav"
+        case .miss:return "miss_slash.wav"
         case .skill(let name):return "Skills/"+name.replacingOccurrences(of:" ",with:"-")+".wav"
+        case .boss(let species,let pattern):
+            let name=Species.all[species].name.replacingOccurrences(of:" ",with:"-")
+            return "Boss/\(name)-\(String(describing:pattern).capitalized).wav"
         }
     }
 
@@ -27,9 +30,10 @@ extension CombatSound {
         clip.frameLength=source.frameLength
         let gain:Float
         switch self {
-        case .impact:gain=0.34
+        case .impact:gain=0.34 * 0.70
         case .miss:gain=0.55
         case .skill:gain=0.50
+        case .boss:gain=0.38
         }
         let left=channels[0],right=channels[Int(format.channelCount)-1]
         for i in 0..<Int(clip.frameLength) {samples[i]=(left[i]+right[i])*(gain*0.5)}
@@ -41,18 +45,24 @@ struct EffectVoices {
     private var effect=0
     private var skillUntil=0.0
     private static let generalCount=8
-    static let count=generalCount+2
+    static let contact=generalCount
+    static let count=generalCount+4
 
-    // One interruptible combat node. A new skill wins immediately, but a
-    // late projectile or AUTO basic must not truncate the current skill.
+    // Every strike replaces the previous contact. A spell can still be heard
+    // through its own hits, without letting a late basic mask the spell.
     mutating func next(for cue:Cue,at now:Double,duration:Double)->Int? {
         switch cue {
-        case .combat(let sound):
-            if case .skill=sound {skillUntil=now+duration}
-            else if now<skillUntil {return nil}
-            return Self.generalCount
-        case .loot:
+        case .combat(.skill):
+            skillUntil=now+duration
             return Self.generalCount+1
+        case .skillImpact:
+            return Self.contact
+        case .combat(.impact),.combat(.miss):
+            return now<skillUntil ? nil:Self.contact
+        case .combat(.boss):
+            return Self.generalCount+2
+        case .loot:
+            return Self.generalCount+3
         default:
             defer {effect=(effect+1)%Self.generalCount}
             return effect
@@ -136,13 +146,33 @@ extension Game {
     }
 }
 
+// A scene can return without receiving the matching interruption-end notification.
+// Every new foreground pass gets a fresh activation attempt. Ignore obsolete retries.
+struct AudioFocus {
+    private(set) var foreground=false
+    private(set) var interrupted=false
+    private(set) var generation=0
+    var wantsPlayback:Bool {foreground && !interrupted}
+
+    mutating func scene(active:Bool) {
+        foreground=active
+        interrupted=false
+        generation+=1
+    }
+    mutating func interruption(began:Bool) {
+        interrupted=began
+        generation+=1
+    }
+    func canRetry(_ token:Int)->Bool {wantsPlayback && generation==token}
+}
+
 // Login, hero selection and the field share a player so changing screens need not restart a track.
 final class MapMusic {
     static let menuTrack="osaka100year"
     private let root:URL
     private let queue=DispatchQueue(label:"world.astra.music",qos:.userInitiated)
     private let fade=0.65
-    private var active=true
+    private var active=false
     private var current:AVAudioPlayer?
     private var outgoing:AVAudioPlayer?
     private var requested:String?
@@ -165,16 +195,20 @@ final class MapMusic {
         }
         guard requested != track else {return}
         requested=track
+        load(track)
+    }
+    private func load(_ track:String?,retry:Bool=true,position:TimeInterval=0) {
         generation+=1
         let token=generation
-        guard let track else {replace(with:nil);return}
+        guard let track,active else {replace(with:nil);return}
         let url=root.appendingPathComponent(track).appendingPathExtension("mp3")
         queue.async { [weak self] in
             do {
                 let player=try MapMusic.prepare(url)
                 DispatchQueue.main.async { [weak self] in
                     guard let self,self.generation==token else {return}
-                    self.replace(with:player)
+                    if position>0 {player.currentTime=position}
+                    self.replace(with:player,retry:retry)
                 }
             } catch {
                 NSLog("Cannot load music %@ (%@)",track,error.localizedDescription)
@@ -185,7 +219,7 @@ final class MapMusic {
             }
         }
     }
-    private func replace(with player:AVAudioPlayer?) {
+    private func replace(with player:AVAudioPlayer?,retry:Bool=true) {
         outgoing?.stop()
         outgoing=current
         current=player
@@ -199,18 +233,32 @@ final class MapMusic {
                 }
             } else {previous.stop();outgoing=nil}
         }
-        if active {start()}
+        if active {start(retry:retry)}
     }
-    private func start() {
-        guard let current,!current.isPlaying else {return}
-        current.volume=0
-        if current.play() {current.setVolume(gain,fadeDuration:fade)}
+    private func start(retry:Bool) {
+        guard let current else {return}
+        if !current.isPlaying {
+            current.volume=0
+            guard current.play() else {
+                // A player from before suspension may no longer be usable.
+                if retry {load(requested,retry:false,position:current.currentTime)}
+                return
+            }
+        }
+        current.setVolume(gain,fadeDuration:fade)
+        #if DEBUG
+        print("[Audio] BGM playing: \(current.isPlaying), gain: \(gain)")
+        #endif
     }
     func pause() {
         active=false
         outgoing?.stop();outgoing=nil
         current?.pause()
     }
-    func resume() {active=true;start()}
+    func resume() {
+        active=true
+        if current==nil,requested != nil {load(requested)}
+        else {start(retry:true)}
+    }
     deinit {current?.stop();outgoing?.stop()}
 }

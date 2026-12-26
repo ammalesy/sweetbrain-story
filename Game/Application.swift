@@ -26,6 +26,7 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
         accounts.flush()
     }
     func sceneDidEnterBackground(_ scene:UIScene) {
+        accounts.mixer.enterBackground()
         (window?.rootViewController as? GameController)?.level.game.duel?.suspend()
     }
     func sceneDidBecomeActive(_ scene:UIScene) {
@@ -199,8 +200,8 @@ final class StoryScene:SKScene {
 final class Sounds {
     let engine=AVAudioEngine()
     let music=MapMusic(root:Bundle.main.resourceURL!.appendingPathComponent("Art"))
-    private var active=true
-    private var interrupted=false
+    private let session=AVAudioSession.sharedInstance()
+    private var focus=AudioFocus()
     private var observation:NSObjectProtocol?
     private var effectGain:Float=1
     // No player is selected at cold launch. Retain only the last audible setting,
@@ -211,13 +212,13 @@ final class Sounds {
     var nodes=[AVAudioPlayerNode](),clips=[Cue:AVAudioPCMBuffer]()
     private var voices=EffectVoices()
     init(){
-        try? AVAudioSession.sharedInstance().setCategory(.ambient,mode:.default,options:[.mixWithOthers])
         observation=NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,
-            object:AVAudioSession.sharedInstance(),queue:.main) { [weak self] note in
-            guard let self,let type=note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else {return}
-            self.interrupted=type==AVAudioSession.InterruptionType.began.rawValue
-            if self.interrupted {self.music.pause()}
-            else if self.active {self.music.resume()}
+            object:session,queue:.main) { [weak self] note in
+            guard let self,let raw=note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type=AVAudioSession.InterruptionType(rawValue:raw) else {return}
+            self.focus.interruption(began:type == .began)
+            if type == .began {self.pausePlayback()}
+            else if self.focus.wantsPlayback {self.activate()}
         }
         for _ in 0..<EffectVoices.count {
             let node=AVAudioPlayerNode()
@@ -252,18 +253,53 @@ final class Sounds {
                 print("Cannot load combat sound \(sound.filename): \(error)")
             }
         }
+        clips[.skillImpact]=clips[.combat(.impact)]
     }
     deinit {if let observation {NotificationCenter.default.removeObserver(observation)}}
-    func suspend() {
-        active=false
+    private func pausePlayback() {
         music.pause()
-        for node in nodes where node.isPlaying {node.stop()}
+        for node in nodes {node.stop()}
         voices=EffectVoices()
         engine.pause()
     }
+    func suspend() {
+        focus.scene(active:false)
+        pausePlayback()
+    }
+    func enterBackground() {
+        if focus.foreground {suspend()}
+        do {try session.setActive(false,options:.notifyOthersOnDeactivation)}
+        catch {NSLog("Audio deactivation: %@",error.localizedDescription)}
+    }
     func resume() {
-        active=true
-        if !interrupted {music.resume()}
+        focus.scene(active:true)
+        activate()
+    }
+    private func activate(attempt:Int=0) {
+        guard focus.wantsPlayback else {return}
+        do {
+            // Ambient already mixes with other apps and honors the silent switch.
+            if session.category != .ambient {try session.setCategory(.ambient,mode:.default)}
+            try session.setActive(true)
+            music.resume()
+            if !engine.isRunning {try engine.start()}
+            engine.mainMixerNode.outputVolume=effectGain
+            #if DEBUG
+            print("[Audio] Session active, engine running: \(engine.isRunning), WAVs: \(CombatSound.allCases.filter{clips[.combat($0)] != nil}.count)")
+            #endif
+        } catch {
+            // The system can still be handing back the route when the scene becomes active.
+            let token=focus.generation
+            let delays=[0.15,0.5,1.0,2.0]
+            guard attempt<delays.count else {
+                NSLog("Cannot resume game audio: %@",error.localizedDescription)
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline:.now()+delays[attempt]) { [weak self] in
+                guard let self,self.focus.canRetry(token) else {return}
+                self.activate(attempt:attempt+1)
+            }
+        }
     }
     func menu() {music.update(track:MapMusic.menuTrack,volume:menuVolume.gain)}
     func update(_ track:String,_ levels:SoundLevels) {
@@ -280,11 +316,12 @@ final class Sounds {
         engine.mainMixerNode.outputVolume=gain
     }
     func play(_ cue:Cue,gain:Float) {
-        guard active,!interrupted,gain>0,let clip=clips[cue] else {return}
+        guard focus.wantsPlayback,gain>0,let clip=clips[cue] else {return}
         effects(gain)
         if !engine.isRunning {do{try engine.start()}catch{return}}
         let duration=Double(clip.frameLength)/clip.format.sampleRate
         guard let index=voices.next(for:cue,at:ProcessInfo.processInfo.systemUptime,duration:duration) else {return}
+        if case .combat(.skill)=cue {nodes[EffectVoices.contact].stop()}
         let node=nodes[index]
         node.scheduleBuffer(clip,at:nil,options:.interrupts,completionHandler:nil)
         if !node.isPlaying {node.play()}

@@ -2,7 +2,7 @@ import Foundation
 
 enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests}
 enum CombatSound:Hashable,CaseIterable {
-    case miss,impact,skill(String)
+    case miss,impact,skill(String),boss(Int,Pattern)
 
     static let allCases:[CombatSound] = {
         var sounds:[CombatSound]=[.miss,.impact]
@@ -10,12 +10,15 @@ enum CombatSound:Hashable,CaseIterable {
             for id in names.indices where id>0 && Skill.active(id) {sounds.append(.skill(names[id]))}
         }
         for id in Skill.cardSkills {sounds.append(.skill(Skill(job:0,id:id,rank:1).name))}
+        for (index,cycle) in Species.cycles.enumerated() {
+            for pattern in cycle {sounds.append(.boss(25+index,pattern))}
+        }
         return sounds
     }()
 }
 enum Cue:Hashable {
     case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning
-    case combat(CombatSound)
+    case combat(CombatSound),skillImpact
 
     var heavy:Bool {
         if case .combat(.skill(let name))=self {return Skill.names.contains{$0[9]==name}}
@@ -432,9 +435,13 @@ final class Battle {
             return false
         }
         // Wait for contact, including projectile flight and accuracy rolls.
-        // Skills already played once on cast, regardless of targets or hit count.
-        if s.id == -1 {play(.combat(connected.isEmpty ? .miss:.impact))}
-        guard let first=connected.first else {return}
+        guard let first=connected.first else {
+            if s.id == -1 {play(.combat(.miss))}
+            return
+        }
+        // A Strike is one hit phase, even when it covers the whole screen.
+        // Play after accuracy checks, outside the per-target damage loop.
+        play(s.id == -1 ? .combat(.impact):.skillImpact)
         if !auto {
             contacts+=1
             for id in [8,11] where p.mastery.ranks[id]>0 && contacts%(id==8 ? 5:9)==0 {
