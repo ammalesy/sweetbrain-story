@@ -34,7 +34,9 @@ struct Supplies:Codable,Equatable {
     static let limit=9999
     init(counts:[Int]=[100,0,0,100,0,0],shortcuts:[Int]=[0,3]) {
         self.counts=counts.count==6 ? counts+[0,0]:counts
-        self.shortcuts=shortcuts.count==2 ? shortcuts+[Supply.attack,Supply.armor]:shortcuts
+        // Older builds let players bind a second HP/MP bottle here. Slots
+        // on the right stay user-selected, the two elixirs now equip themselves.
+        self.shortcuts=shortcuts.count==2 || shortcuts.count==4 ? Array(shortcuts.prefix(2))+[Supply.attack,Supply.armor]:shortcuts
     }
     init(from decoder:Decoder) throws {
         let data=try decoder.container(keyedBy:CodingKeys.self)
@@ -44,7 +46,7 @@ struct Supplies:Codable,Equatable {
     var valid:Bool {
         counts.count==8 && counts.allSatisfy{(0...Self.limit).contains($0)} &&
         shortcuts.count==4 && (0...2).contains(shortcuts[0]) && (3...5).contains(shortcuts[1]) &&
-        shortcuts.suffix(2).allSatisfy{counts.indices.contains($0)}
+        shortcuts.suffix(2)==[Supply.attack,Supply.armor]
     }
     mutating func add(_ id:Int) {
         guard counts.indices.contains(id),counts[id]<Self.limit else {return}
@@ -87,7 +89,6 @@ extension Battle {
             play(.loot);save?(p)
             return true
         }
-        // Extra shortcuts share HP/MP cooldowns with the original two.
         let group=id/3,health=group==0
         guard drinkWait[group]<=0 else {return false}
         guard p.supplies.counts[id]>0 else {toast(health ? "ยา HP หมดแล้ว":"ยา MP หมดแล้ว");return false}
@@ -108,6 +109,12 @@ extension Battle {
 extension Game {
     func quickPotion(_ row:Int,_ x:Double,_ y:Double,locked:Bool=false) {
         let id=p.supplies.available(row),quantity=p.supplies.counts[id]
+        if row>=2 && quantity==0 {
+            send(.panel(80,80,40,0x354568,0x101831,0x889ec6),x,y,62,62,0.78)
+            symbol("plus",x,y,26,0xc8dcfa)
+            if !locked {button(.menu(.shop),x,y,72,72)}
+            return
+        }
         let wait=id>=Supply.attack ? p.elixirTime(id):b.drinkWait[id/3]
         let hue=Supply.colour(id)
         send(.panel(80,80,40,0x354874,0x0c132c,hue),x,y,62,62,0.94)
@@ -134,8 +141,8 @@ extension Game {
             let x=left+(column==0 ? -89.0:89.0)
             let ids=(column*3..<column*3+3).filter{items.counts[$0]>0}
             for index in 0..<4 {
-                let y=386-Double(index)*73
-                guard index==3 || index<ids.count else {
+                let y=373-Double(index)*84
+                guard index==3 ? items.counts[6+column]>0:index<ids.count else {
                     box(x,y,170,68,12,0x1a294c,0x111932,0x3d5077)
                     symbol("diamond",x,y,15,0x3a4a67)
                     continue
@@ -148,16 +155,10 @@ extension Game {
                 label(title,x+28,y+12,17,tint,false,105)
                 label("×\(items.counts[id].formatted())",x+28,y-12,16,white,false,94)
                 if active {symbol("checkmark.circle.fill",x-32,y-18,17,gold)}
-                button(.bind(id),x,y,170,68)
+                if id<Supply.attack {button(.bind(id),x,y,170,68)}
             }
-            let row=column+2
-            box(x,109,170,42,11,extraPotion==row ? 0x896136:0x243857,0x131f37,extraPotion==row ? gold:0x547595)
-            art("potion\(items.shortcuts[row])",x-47,109,35)
-            label(tr("bag.slot",row+1),x+18,109,16,gold)
-            button(.potionSlot(row),x,109,170,45)
         }
-        label(tr("bag.pickExtra"),left,69,15,pale,false,352)
-
+        label(tr("bag.autoElixir"),left,69,15,pale,false,351)
         itemGrid(right)
         eventPrompt()
     }

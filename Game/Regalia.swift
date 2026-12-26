@@ -8,11 +8,12 @@ struct Regalia {
         job=player.job;costume=player.looks.wearing[2].map{$0/3}
         tier=costume==nil ? player.classIndex:0
     }
+    var starter:Bool {tier==0 && costume==nil}
     var torso:String {
         if let costume=costume {return "dress\(costume)_0"}
-        return tier==0 ? "unit\(job)_1":"regalia\(job)_\(tier)"
+        return starter ? "starter\(job)":"regalia\(job)_\(tier)"
     }
-    var height:Double {costume != nil ? 40:[34,36,39,42][tier]}
+    var height:Double {costume != nil ? 40:[36,36,39,42][tier]}
     var metal:Int {job==3 ? 0xddf3ff:0xffda78}
     var hue:Int {[0xff394c,0xb456ff,0x2ee49a,0x47eaff][job]}
     func limb(_ name:String)->Ink {

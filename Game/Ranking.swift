@@ -38,21 +38,23 @@ struct RankAppearance:Decodable {
 struct RankedHero:Decodable {
     let name:String,job:Int,level:Int,jobLevel:Int,maxLevel:Int
     let appearance:RankAppearance,others:[ClassRates]
+    let unlockedClass:Int?
+    private var tier:Int {unlockedClass ?? Skill.legacyClass(level)}
     var model:Profile {
         var hero=Profile(job:job)
-        hero.nickname=name;hero.level=level;hero.mastery.level=jobLevel
+        hero.nickname=name;hero.level=level;hero.unlockedClass=tier;hero.mastery.level=jobLevel
         hero.worn=worn;hero.appearance=appearance.look;hero.looks=appearance.outfit
         return hero
     }
     let pvp:PvPRecord,stats:RankedStats,worn:[Gear]
     var valid:Bool {
         Job.all.indices.contains(job) && (1...100).contains(level) && (1...120).contains(jobLevel) &&
-        (level...100).contains(maxLevel) && appearance.valid && others.count<=3 &&
+        (0...Skill.tierLimit(level)).contains(tier) && (level...100).contains(maxLevel) && appearance.valid && others.count<=3 &&
         Set(others.map(\.job)+[job]).count==others.count+1 && others.allSatisfy(\.valid) &&
         pvp.valid && name.utf8.count<=128 && worn.count<=6 && Set(worn.map(\.slot)).count==worn.count &&
         worn.allSatisfy{Gear.colors.indices.contains($0.rarity) && Species.bosses.contains($0.bossID ?? 25) && $0.validUpgrade}
     }
-    var title:String {Skill.classes[job][level>=100 ? 3:level>=70 ? 2:level>=30 ? 1:0]}
+    var title:String {Skill.classes[job][tier]}
 }
 struct RankPage:Decodable {
     static let size=6

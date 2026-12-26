@@ -148,7 +148,7 @@ import Foundation
     static func hits() {
         for (job,id,count) in [(1,6,3),(0,9,1),(1,9,3),(2,9,1),(3,9,4)] {
             var profile=Profile(job:job)
-            profile.level=100;profile.mastery.level=120;profile.recommend()
+            profile.level=100;profile.unlockedClass=3;profile.mastery.level=120;profile.recommend()
             profile.mastery.ranks[id]=1
             for n in [0,1,10] {
                 let battle=Battle(profile,seed:44)
@@ -232,7 +232,7 @@ import Foundation
         for job in 0...3 {
             basics(job)
             var p=Profile(job:job)
-            p.level=100;p.mastery.level=120;p.recommend()
+            p.level=100;p.unlockedClass=3;p.mastery.level=120;p.recommend()
             p.cardBook=CardBook()
             for card in [MonsterCard.daruma,MonsterCard.takomaru] {
                 p.cardBook?.collect(card,100);p.cardBook?.toggle(card)

@@ -6,6 +6,8 @@ struct DuelHero:Codable {
     var name:String,job:Int,level:Int,hair:Int,tone:Int
     var costume:[Int?],weapon:Int,rarity:Int,title:String
     // Appearance only. Old peers omit these fields.
+    var unlockedClass:Int?
+    var tier:Int {unlockedClass ?? Skill.legacyClass(level)}
     var weaponBoss:Int?,weaponStar:Bool?,weaponRank:Int?
     var health:Double,mana:Double,power:Double,armor:Double,magicArmor:Double
     var speed:Double,crit:Double,critFactor:Double,reduction:Double
@@ -16,7 +18,7 @@ struct DuelHero:Codable {
         // Campaign timers (including the Veil card) do not carry across modes.
         p.cardBook?.veilTime=0
         p.attackTime=nil;p.armorTime=nil
-        name=p.displayName;job=p.job;level=p.level
+        name=p.displayName;job=p.job;level=p.level;unlockedClass=p.classIndex
         hair=p.appearance.hair;tone=p.appearance.tone
         costume=p.looks.wearing;title=p.equippedTitle.rawValue
         let gear=p.worn.first{$0.slot==0}
@@ -29,7 +31,7 @@ struct DuelHero:Codable {
     }
     var maxHP:Double {health*10}
     var valid:Bool {
-        guard Job.all.indices.contains(job),(1...100).contains(level),
+        guard Job.all.indices.contains(job),(1...100).contains(level),(0...Skill.tierLimit(level)).contains(tier),
               NameEntry(hero:job,creating:false,text:name).clean==name,
               Appearance.styles.indices.contains(hair),Appearance.dyes.indices.contains(tone),
               (0...100).contains(weapon),Gear.colors.indices.contains(rarity),HeroTitle(rawValue:title) != nil,
@@ -38,16 +40,16 @@ struct DuelHero:Codable {
               (1...1e12).contains(health),(1...30000).contains(mana),(0...1e15).contains(power),
               (0...1999).contains(armor),(0...1999).contains(magicArmor),(1...4000).contains(speed),
               (0...100).contains(crit),(1...3).contains(critFactor),(0...3).contains(reduction),
-              ranks.count==Skill.seeker+1,ranks.allSatisfy({(0...10).contains($0)}),Skill.cardSkills.allSatisfy({ranks[$0]<=5}),
+              ranks.count==Skill.seeker+1,(0..<12).allSatisfy({$0/3<=tier || ranks[$0]==0}),ranks.allSatisfy({(0...10).contains($0)}),Skill.cardSkills.allSatisfy({ranks[$0]<=5}),
               slots.count==Mastery.slotCount,slots.contains(0) else {return false}
         let bound=slots.filter{$0 != -1}
         return Set(bound).count==bound.count && bound.allSatisfy{
-            Skill.active($0) && ranks[$0]>0 && (Skill.card($0) || level>=Skill.gates[$0/3])
+            Skill.active($0) && ranks[$0]>0 && (Skill.card($0) || $0/3<=tier)
         }
     }
     var model:Profile {
         var p=Profile(job:job)
-        p.nickname=name;p.level=level;p.appearance=Appearance(hair:hair,tone:tone)
+        p.nickname=name;p.level=level;p.unlockedClass=tier;p.appearance=Appearance(hair:hair,tone:tone)
         p.looks=Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume)
         p.worn=weapon==0 ? []:[Gear(slot:0,level:weapon,rarity:rarity,star:weaponStar,
                                    bossID:weaponBoss,upgrade:Upgrade(rank:weaponRank ?? 0))]
@@ -56,11 +58,11 @@ struct DuelHero:Codable {
     func skill(_ id:Int)->Skill {Skill(job:job,id:id,rank:max(1,ranks[id]),reduction:reduction)}
     static func bot(_ job:Int,against player:Self)->Self {
         var p=Profile(job:job)
-        p.level=player.level;p.recommend()
+        p.level=player.level;p.unlockedClass=player.tier;p.recommend()
         p.nickname=["Aster","Cleo","Vega","Orion","Iris","Pico","Rin","Mochi"].randomElement()!
         p.appearance=Appearance(hair:Int.random(in:4..<Appearance.styles.count),tone:Int.random(in:0..<Appearance.dyes.count))
         p.worn=[Gear(slot:0,level:player.level,rarity:Int.random(in:1...4))]
-        if p.level>=30 {
+        if p.classIndex>=1 {
             let set=Int.random(in:0...3)*3
             p.looks=Wardrobe(owned:[set,set+1,set+2],wearing:[set,set+1,set+2])
         }
@@ -71,9 +73,9 @@ struct DuelHero:Codable {
         bot.armor=player.armor;bot.magicArmor=player.magicArmor
         bot.mana=player.mana
         var skills=[1,2]
-        if p.level>=30 {skills.append(3)}
-        if p.level>=70 {skills.append(6)}
-        if p.level>=100 {skills.remove(at:0);skills.append(9)}
+        if p.classIndex>=1 {skills.append(3)}
+        if p.classIndex>=2 {skills.append(6)}
+        if p.classIndex>=3 {skills.remove(at:0);skills.append(9)}
         for (i,id) in skills.enumerated() {
             bot.slots[i+1]=id
             bot.ranks[id]=max(1,player.ranks[id])

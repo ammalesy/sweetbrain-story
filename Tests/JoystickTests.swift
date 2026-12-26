@@ -7,7 +7,7 @@ import CoreGraphics
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         var p=Profile(job:0)
-        p.level=100;p.mastery.level=100;p.highest=50;p.nickname="Roux"
+        p.level=100;p.unlockedClass=3;p.mastery.level=100;p.highest=50;p.nickname="Roux"
         p.lessons=LessonRecord(muted:true)
         for id in [2,3,6,9] {p.mastery.learn(id,base:p.level)}
         let q=Quest.all.first{$0.target != nil && p.journal.available($0)}!

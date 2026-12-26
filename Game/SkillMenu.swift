@@ -41,11 +41,11 @@ extension Game {
             spellPreview(skill,b.clock-start)
             return
         }
-        let gate=card ? 1:Skill.gates[selectedSkill/3],open=p.level>=gate
+        let gate=card ? 1:Skill.gates[selectedSkill/3],open=card || selectedSkill/3<=p.classIndex
         frame("ทักษะอาชีพ","\(p.classTitle)   •   Job \(progress.level)   •   \(progress.points) แต้ม")
         let l=mid-207,r=mid+254
         for row in 0..<4 {
-            let y=hasCard ? 431-Double(row)*73:414-Double(row)*88,ready=p.level>=Skill.gates[row]
+            let y=hasCard ? 431-Double(row)*73:414-Double(row)*88,ready=row<=p.classIndex
             let hue=ready ? [0xffb36a,0x69d9fa,0xd293ff,0xffcc70][row]:0x91a0bf
             box(l,y,482,hasCard ? 70:82,15,row==p.classIndex ? 0x33446a:0x263658,0x141e38,row==p.classIndex ? hue:0x35496b)
             label(Skill.classes[p.job][row],l-144,y+12,19,hue,false,174)
@@ -88,7 +88,7 @@ extension Game {
         fill(r,342,336,1,0x607490)
         label(card ? tr(prefix+".range"):skill.text,r,313,18,white,false,355)
         label(card ? tr("tele.cool",skill.cooldown):(rank==0 ? "ขั้น 1   ":"")+skill.detail,r,278,17,blue,false,351)
-        let btn = !open ? "ปลดล็อกที่ Lv. \(gate)":rank>=10 ? "อัปเต็มแล้ว":rank==0 ? "เรียนสกิล  •  1 แต้ม":"เพิ่มเป็นขั้น \(rank+1)  •  1 แต้ม"
+        let btn = !open ? tr("advance.lock",selectedSkill/3+1,gate):rank>=10 ? "อัปเต็มแล้ว":rank==0 ? "เรียนสกิล  •  1 แต้ม":"เพิ่มเป็นขั้น \(rank+1)  •  1 แต้ม"
         if card {
             box(r,226,335,51,14,0x17425b,0x132b45,0x5bcfca)
             label(tr(prefix+".stars"),r,226,17,0x86ffef,false,313)

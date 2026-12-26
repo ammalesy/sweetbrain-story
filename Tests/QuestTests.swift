@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import ImageIO
 
 @main struct QuestTests {
     static func rewards() {
@@ -36,7 +37,101 @@ import CoreGraphics
             precondition(hero.mastery.level==1 && hero.mastery.xp==0 && hero.valid)
         }
     }
+
+    static func capture(_ game:Game,_ name:String) {
+        let image=canvas(game.w,600,1.5) {ctx,_ in
+            game.draw={_,im,r,z,a,flip,plus in
+                ctx.saveGState();ctx.setAlpha(a);ctx.translateBy(x:r.midX,y:r.midY)
+                ctx.rotate(by:z);if flip {ctx.scaleBy(x:-1,y:1)}
+                if plus {ctx.setBlendMode(.plusLighter)}
+                ctx.draw(im,in:rect(0,0,r.width,r.height));ctx.restoreGState()
+            }
+            game.render()
+            game.draw=nil
+        }
+        let url=URL(fileURLWithPath:"Preview/\(name).png")
+        let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
+        CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
+    }
+
+    static func classTrials() throws {
+        let key="Astra.Trial."+UUID().uuidString,db=UserDefaults(suiteName:key)!
+        defer {db.removePersistentDomain(forName:key)}
+        let store=Saves(db)
+        // Old clients derived class from level, including at the old 70/100 gates.
+        for (n,tier) in [(29,0),(30,1),(60,1),(69,1),(70,2),(80,2),(99,2),(100,3)] {
+            var old=Profile(job:3)
+            old.level=n;old.unlockedClass=nil;old.mastery.level=120
+            old.mastery.learn(tier*3,base:n)
+            db.set(try JSONEncoder().encode(old),forKey:"slot.3")
+            let restored=store.load(3)!
+            precondition(restored.unlockedClass==tier && restored.mastery.ranks==old.mastery.ranks)
+            precondition(restored.classQuest?.id==([60,69].contains(n) ? 602:[80,99].contains(n) ? 603:nil))
+        }
+        var starter=Profile(job:0)
+        starter.lessons=LessonRecord(muted:true);starter.highest=50;starter.mastery.level=120
+        store.write(starter)
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
+        game.play(0)
+        let b=game.b,role=CityCamp.engineerIndex
+        for trial in ClassTrial.all {
+            let q=trial.quest,first=trial.zone*10+1,skill=trial.tier*3
+            game.words=(trial.tier==2 ? Language.en:Language.th).resources(game.paint.root)
+            b.p.level=trial.level-1
+            b.load(first,visit:CampVisit(origin:first,viaGate:true))
+            precondition(b.camp?.people.count==role && !b.p.transact(q,at:q.giver))
+            b.p.gain(b.p.need);b.tick(1.0/60)
+            precondition(b.camp?.people.count==role+1 && b.p.classIndex==trial.tier-1)
+            b.p.mastery.learn(skill,base:b.p.trainingLevel)
+            precondition(b.p.mastery.ranks[skill]==0 && b.p.classOffer?.id==q.id)
+            game.render()
+            precondition(game.buttons.contains{$0.action == .quest(.notice)})
+            game.act(.quest(.notice))
+            precondition(game.questView.selected==q.id && b.destination(q) == .person(q.giver))
+            capture(game,"TrialList\(trial.tier+1)")
+            game.act(.quest(.guide(q.id)))
+            precondition(b.route?.destination == .person(q.giver))
+            for _ in 0..<1200 where b.route != nil {b.tick(1.0/60)}
+            precondition(b.route==nil && b.nearbyQuestNPC==q.giver)
+            capture(game,"EngineerTown\(trial.tier+1)")
+            game.act(.speak(role))
+            precondition(game.questView.page == .contact)
+            capture(game,"TrialOffer\(trial.tier+1)")
+            game.act(.quest(.commit(q.id)))
+            precondition(b.p.classOffer==nil && b.p.journal.active==[q.id])
+            precondition(b.destination(q) == .monster(q.target!,map:trial.map))
+            b.p.quests?.record(q.target!,on:Stage(10))
+            b.p.quests?.record(Stage(10).boss!,on:Stage(trial.map))
+            precondition(b.p.journal.progress(q)==0 && !b.p.transact(q,at:q.giver))
+            for i in 1...trial.count {
+                b.p.quests?.record(q.target!,on:Stage(trial.map))
+                if i==2 {store.write(b.p);b.p=store.load(0)!}
+                precondition(b.p.journal.progress(q)==i)
+            }
+            precondition(b.destination(q) == .person(q.giver))
+            b.p.coins=trial.fee-1
+            game.act(.speak(role));game.act(.quest(.commit(q.id)))
+            precondition(b.p.classIndex==trial.tier-1 && b.p.coins==trial.fee-1)
+            capture(game,"TrialPay\(trial.tier+1)")
+            b.p.coins=trial.fee+12
+            game.act(.quest(.commit(q.id)));game.act(.quest(.commit(q.id)))
+            precondition(game.questView.page == .result && b.p.coins==12)
+            precondition(b.p.classIndex==trial.tier && store.load(0)?.classIndex==trial.tier)
+            precondition(b.p.journal.campCount(trial.zone)==0 && b.p.journal.finished.contains(q.id))
+            precondition(b.camp?.people.count==(trial.tier==3 ? role+1:role))
+            b.clock+=0.9;capture(game,"ClassResult\(trial.tier+1)")
+            game.act(.resume)
+            b.p.mastery.learn(skill,base:b.p.trainingLevel)
+            precondition(b.p.mastery.ranks[skill]==1 && b.p.valid)
+        }
+        b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        precondition(b.camp?.people.count==role)
+        b.load(21,visit:CampVisit(origin:21,viaGate:true))
+        precondition(b.camp?.people.count==role+1 && b.p.classQuest==nil)
+        print("PASS legacy skills, Engineer routes, 3 trials, fees, class gates, persistence and permanent NPC")
+    }
     static func main() throws {
+        try classTrials()
         rewards()
         let key="Astra.Quest."+UUID().uuidString,db=UserDefaults(suiteName:key)!
         defer {db.removePersistentDomain(forName:key)}
@@ -178,6 +273,7 @@ import CoreGraphics
             case .potion(let id,let n):expected.counts[id]+=n
             case .gold(let n):coins+=n
             case .box:boxes.append(q.id)
+            case .advance:preconditionFailure("Class trials must be separate from town quests")
             }
             precondition(b.p.coins==coins && b.p.supplies==expected && b.p.journal.unopened==boxes)
             precondition(b.p.level==100 && b.p.xp==0 && game.questView.earnedEXP==0)
@@ -257,7 +353,7 @@ import CoreGraphics
             precondition(field.promotion==nil)
             game.act(.resume)
             precondition(field.hp==game.p.maxHP && field.mp==game.p.maxMP)
-            precondition(field.promotion?.base==true && field.skillName==game.p.classTitle)
+            precondition(field.promotion?.base==true && game.p.classIndex==0 && game.p.classOffer?.id==601)
         }
     }
 }

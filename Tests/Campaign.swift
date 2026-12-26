@@ -34,10 +34,11 @@ import Foundation
         hero.mastery.gain(1_000_000)
         precondition(hero.mastery.level==120 && hero.mastery.xp==0)
         for n in 1...100 {
-            precondition(hero.level==n && hero.classIndex==Skill.gates.lastIndex(where:{$0<=n})!)
+            precondition(hero.level==n && hero.classIndex==0 && (hero.classOffer != nil)==(n>=30))
             if n==29 {hero.mastery.learn(3,base:n);precondition(hero.mastery.ranks[3]==0)}
             hero.gain(hero.need)
         }
+        hero.unlockedClass=3
         for id in 0...11 {
             for _ in 0...11 {hero.mastery.learn(id,base:100)}
             let slots=hero.mastery.slots
@@ -148,7 +149,7 @@ import Foundation
     }
     static func trained(_ job:Int,_ level:Int)->Profile {
         var hero=Profile(job:job)
-        hero.highest=50;hero.level=level
+        hero.highest=50;hero.level=level;hero.unlockedClass=Skill.tierLimit(level)
         hero.recommend()
         hero.mastery.level=min(120,level+level/5)
         hero.worn=(0...5).map{Gear.loot(level:level,slot:$0,starred:false,bossID:nil,draw:{$0/2})}

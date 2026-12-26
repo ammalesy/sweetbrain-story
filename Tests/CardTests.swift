@@ -5,7 +5,7 @@ import ImageIO
 @main struct CardTests {
     static func hero(_ job:Int)->Profile {
         var p=Profile(job:job)
-        p.level=100;p.mastery.level=60;p.highest=50;p.stage=35;p.recommend()
+        p.level=100;p.unlockedClass=3;p.mastery.level=60;p.highest=50;p.stage=35;p.recommend()
         for id in [3,9,6] {p.mastery.learn(id,base:p.level)}
         return p
     }

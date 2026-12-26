@@ -81,7 +81,7 @@ import CoreGraphics
         for job in 0..<4 {
             let main=[0,2,1,3][job]
             var trained=Profile(job:job)
-            trained.level=100;trained.mastery.level=120
+            trained.level=100;trained.unlockedClass=3;trained.mastery.level=120
             trained.worn=(0...5).map{Gear(slot:$0,level:100,rarity:0)}
             for _ in 0..<10 {trained.mastery.learn(4,base:100)}
             let initialHP=trained.maxHP

@@ -5,7 +5,8 @@ import Foundation
 struct QuestNPC:Hashable {
     let zone:Int,role:Int
     let map:Int?
-    var sprite:TownSprite {TownSprite(zone:zone,role:role)}
+    var engineer:Bool {map==nil && role==CityCamp.engineerIndex}
+    var sprite:TownSprite {TownSprite(zone:zone,role:engineer ? TownSprite.engineerRole:role)}
     init(_ zone:Int,_ role:Int) {self.zone=zone;self.role=role;map=nil}
     init(field:Int) {zone=Stage(field).zone;role=7;map=field}
 }
@@ -15,15 +16,36 @@ enum QuestBox:Hashable {
     var item:WalkPrize {self == .card ? .box:.gearBox}
 }
 
+// A class trial is separate from each camp's thirty local jobs. A veteran
+// can enter this sequence partway through without fabricating earlier quests.
+struct ClassTrial {
+    let tier:Int,zone:Int,map:Int,count:Int,fee:Int
+    var id:Int {600+tier}
+    var level:Int {Skill.gates[tier]}
+    var quest:Quest {
+        Quest(id:id,giver:QuestNPC(zone,CityCamp.engineerIndex),
+              objective:.hunt(species:Stage(map).boss!,count:count),prize:.advance(self))
+    }
+    static let all=[
+        ClassTrial(tier:1,zone:0,map:20,count:5,fee:100_000),
+        ClassTrial(tier:2,zone:2,map:30,count:10,fee:300_000),
+        ClassTrial(tier:3,zone:2,map:40,count:30,fee:1_000_000)
+    ]
+}
+
 struct Quest {
     enum Objective {
         case delivery(QuestNPC)
         case hunt(species:Int,count:Int)
     }
     enum Prize {
-        case potion(Int,Int),gold(Int),box(QuestBox)
+        case potion(Int,Int),gold(Int),box(QuestBox),advance(ClassTrial)
     }
     let id:Int,giver:QuestNPC,objective:Objective,prize:Prize
+    var trial:ClassTrial? {
+        if case .advance(let trial)=prize {return trial}
+        return nil
+    }
     var recipient:QuestNPC {
         if case .delivery(let npc)=objective {return npc}
         return giver
@@ -39,6 +61,7 @@ struct Quest {
     // Use the zone's level curve, never the player's level at hand-in.
     // Later chains have a higher floor even if they revisit an early field.
     var baseEXP:Int {
+        if trial != nil {return 0}
         let start=giver.zone*20
         let chainLevel=start+min(sequence*4,19)
         let reference:Int,percent:Int
@@ -127,7 +150,7 @@ struct Quest {
         }
         return list
     }
-    static let byID=Dictionary(uniqueKeysWithValues:all.map{($0.id,$0)})
+    static let byID=Dictionary(uniqueKeysWithValues:(all+ClassTrial.all.map(\.quest)).map{($0.id,$0)})
     static let byZone=Dictionary(grouping:all,by:{$0.giver.zone})
     static let chains=Dictionary(grouping:all,by:{$0.giver})
     static let returns=Dictionary(grouping:all,by:{$0.recipient})
@@ -166,7 +189,8 @@ struct QuestLog:Codable,Equatable {
     func progress(_ q:Quest)->Int {finished.contains(q.id) ? q.required:kills[q.id,default:0]}
     func ready(_ q:Quest)->Bool {active.contains(q.id) && progress(q)>=q.required}
     func available(_ q:Quest)->Bool {
-        !active.contains(q.id) && Quest.chains[q.giver]?.first(where:{!finished.contains($0.id)})?.id==q.id
+        if q.trial != nil {return !active.contains(q.id) && !finished.contains(q.id)}
+        return !active.contains(q.id) && Quest.chains[q.giver]?.first(where:{!finished.contains($0.id)})?.id==q.id
     }
     func interaction(_ npc:QuestNPC,preferred:Int?=nil)->Quest? {
         if let preferred,let q=Quest.byID[preferred],q.recipient==npc,ready(q) {return q}
@@ -178,7 +202,8 @@ struct QuestLog:Codable,Equatable {
     fileprivate mutating func accept(_ q:Quest) {active.append(q.id)}
     mutating func record(_ species:Int,on stage:Stage) {
         for id in active {
-            guard let q=Quest.byID[id],q.giver.zone==stage.zone,q.target==species,
+            guard let q=Quest.byID[id],q.target==species,
+                  q.trial.map({$0.map==stage.id}) ?? (q.giver.zone==stage.zone),
                   stage.boss==species || stage.pair.contains(species),kills[id,default:0]<q.required else {continue}
             kills[id,default:0]+=1
         }
@@ -189,23 +214,60 @@ struct QuestLog:Codable,Equatable {
         if q.box != nil {unopened.append(q.id)}
     }
     func count(_ box:QuestBox)->Int {unopened.filter{Quest.byID[$0]?.box==box}.count}
+    #if DEBUG
+    mutating func trimTrials(after tier:Int,level:Int) {
+        for trial in ClassTrial.all {
+            let id=trial.id
+            if trial.tier>tier {finished.removeAll{$0==id}}
+            if level<trial.level || tier+1 != trial.tier {
+                active.removeAll{$0==id};kills[id]=nil
+            }
+        }
+    }
+    #endif
     mutating func consume(_ index:Int) {unopened.remove(at:index)}
 }
 
 extension Profile {
     var journal:QuestLog {quests ?? QuestLog()}
+    var classQuest:Quest? {
+        guard ClassTrial.all.indices.contains(classIndex) else {return nil}
+        let trial=ClassTrial.all[classIndex]
+        return level>=trial.level ? Quest.byID[trial.id]:nil
+    }
+    var classOffer:Quest? {
+        guard let q=classQuest,journal.available(q) else {return nil}
+        return q
+    }
+    var validAdvancement:Bool {
+        guard let quests else {return true}
+        for trial in ClassTrial.all {
+            let id=trial.id
+            if quests.active.contains(id) && classQuest?.id != id {return false}
+            if quests.finished.contains(id) && classIndex<trial.tier {return false}
+        }
+        return true
+    }
+    func contact(_ npc:QuestNPC,preferred:Int?=nil)->Quest? {
+        if npc.engineer {
+            guard let q=classQuest,q.giver==npc,journal.available(q) || journal.ready(q) else {return nil}
+            return q
+        }
+        return journal.interaction(npc,preferred:preferred)
+    }
     func canReceive(_ q:Quest)->Bool {
         switch q.prize {
         case .potion(let id,let amount):return supplies.counts[id]<=Supplies.limit-amount
         case .gold(let amount):return coins<=Int.max-amount
+        case .advance(let trial):return classQuest?.id==q.id && coins>=trial.fee
         case .box:return true
         }
     }
     // A pending delivery itself represents the sealed parcel. It cannot
     // be sold or consumed and disappears with the turn-in, in the same save.
-    mutating func transact(_ q:Quest,at npc:QuestNPC)->Bool {
+    mutating func transact(_ proposal:Quest,at npc:QuestNPC)->Bool {
         var log=journal
-        guard log.interaction(npc,preferred:q.id)?.id==q.id else {return false}
+        guard let q=contact(npc,preferred:proposal.id),q.id==proposal.id else {return false}
         if log.available(q) {
             log.accept(q)
         } else {
@@ -213,9 +275,13 @@ extension Profile {
             switch q.prize {
             case .potion(let id,let amount):supplies.counts[id]+=amount
             case .gold(let amount):coins+=amount
+            case .advance(let trial):
+                guard log.ready(q) else {return false}
+                coins-=trial.fee
+                unlockedClass=trial.tier
             case .box:break
             }
-            gain(q.baseEXP)
+            if q.baseEXP>0 {gain(q.baseEXP)}
             log.finish(q)
         }
         quests=log

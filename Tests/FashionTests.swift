@@ -424,17 +424,17 @@ import ImageIO
         tap(.bulk(.open));tap(.bulk(.filter(2)));tap(.bulk(.all));tap(.bulk(.review));tap(.bulk(.confirm))
         precondition(b.p.bag.isEmpty && b.p.worn==worn)
         print("Sale filters, cross-page selection, exclusions, cancellation, duplicate confirm and exact value passed")
-        b.p.looks.owned=Set(0...11);b.p.level=70
+        b.p.looks.owned=Set(0...11);b.p.level=70;b.p.unlockedClass=2
         tap(.fashion);tap(.tryLook(2));tap(.wearLook(2));tap(.wearLook(2))
         precondition(game.fitting.display(b.p).looks.wearing[2]==nil && Regalia(b.p).tier==2)
         tap(.outfit(4));capture(game,"AxiomFashion")
         precondition(game.fitting.display(b.p).looks.wearing==[12,13,14])
         tap(.backToBag);tap(.resume)
-        let levels=[1,30,70,100]
+        let levels=Skill.gates
         for job in 0...3 {
             for (i,lv) in levels.enumerated() {
                 var p=Profile(job:job)
-                p.level=lv;p.looks.owned=Set(Wardrobe.names.indices)
+                p.level=lv;p.unlockedClass=i;p.looks.owned=Set(Wardrobe.names.indices)
                 let before=Regalia(p)
                 precondition(before.tier==i)
                 if i>0 {precondition(before.torso=="regalia\(job)_\(i)")}
@@ -467,7 +467,7 @@ import ImageIO
                 game.draw={key,im,r,a,o,f,z in paint(key,im,r.offsetBy(dx:0,dy:Double(3-i)*250),a,o,f,z)}
                 game.fill(640,125,1280,255,0x10132a)
                 for job in 0...3 {
-                    var p=Profile(job:job);p.level=levels[i];p.worn=[]
+                    var p=Profile(job:job);p.level=levels[i];p.unlockedClass=i;p.worn=[]
                     let x=Double(job)*320+160
                     game.box(x,125,308,241,20,0x333966,0x141830,0x655985)
                     game.light("haze",p.hero.hue,x,130,245,0.57)

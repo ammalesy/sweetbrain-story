@@ -27,6 +27,7 @@ final class QuestRoute {
 extension Battle {
     private var routePosition:Int {2*stage.id-(camp==nil ? 0:1)}
     func destination(_ q:Quest)->QuestDestination {
+        if q.trial != nil && p.journal.available(q) {return .person(q.giver)}
         if let species=q.target,!p.journal.ready(q) {
             // Unlocked maps form a contiguous prefix. Prefer the current
             // field if it contains the target, then the nearest open one.
@@ -36,8 +37,11 @@ extension Battle {
         }
         return .person(q.recipient)
     }
+    private func canGuide(_ q:Quest)->Bool {
+        p.journal.active.contains(q.id) || (p.classQuest?.id==q.id && p.journal.available(q))
+    }
     func startRoute(_ q:Quest)->Bool {
-        guard p.journal.active.contains(q.id),hp>0 else {return false}
+        guard canGuide(q),hp>0 else {return false}
         let goal=destination(q)
         guard goal.field<=p.highest else {return false}
         stopHunt();release();camp?.speaking=nil
@@ -48,7 +52,7 @@ extension Battle {
     func stopRoute() {route=nil;focusedHandIn=nil}
 
     func followQuest(_ path:QuestRoute) {
-        guard let job=Quest.byID[path.id],p.journal.active.contains(job.id) else {stopRoute();return}
+        guard let job=Quest.byID[path.id],canGuide(job) else {stopRoute();return}
         if case .monster=path.destination,p.journal.ready(job) {stopRoute();return}
         path.axis=0
         if inSecret || routePosition != path.destination.position {
@@ -68,6 +72,7 @@ extension Battle {
         }
         switch path.destination {
         case .person(let npc):
+            if let city=camp,!city.people.indices.contains(npc.role) {stopRoute();return}
             let foot=camp?.people[npc.role].foot ?? traveler.foot
             if grounded,nearbyQuestNPC==npc,abs(foot.x-x)<=104 {
                 vx=0;face=foot.x<x ? -1:1

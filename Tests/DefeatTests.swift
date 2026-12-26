@@ -43,7 +43,7 @@ import CoreGraphics
     }
     static func controls(_ g:Game) {
         var p=Profile(job:0)
-        p.level=100;p.mastery.level=100;p.lessons=LessonRecord(muted:true)
+        p.level=100;p.unlockedClass=3;p.mastery.level=100;p.lessons=LessonRecord(muted:true)
         for id in [1,2,3,6] {p.mastery.learn(id,base:100)}
         p.mastery.assign(6,slot:0)
         let b=Battle(p);g.b=b

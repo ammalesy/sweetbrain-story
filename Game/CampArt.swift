@@ -100,7 +100,7 @@ extension TownSprite {
             pair(34,59,86,89,88),pair(41,62,92,85,85),pair(40,60,88,88,86)
         ]
     ]
-    var legs:[ResidentLeg] {Self.limbs[zone][role]}
+    var legs:[ResidentLeg] {engineer ? Self.pair(15,51,88,79,79):Self.limbs[zone][role]}
     private static let collars=[
         [(62,44),(54,43),(46,46),(54,43),(57,50),(51,39),(56,46),(59,44)],
         [(58,45),(54,42),(50,46),(56,45),(55,48),(60,52),(56,48),(57,43)],
@@ -109,12 +109,14 @@ extension TownSprite {
         [(63,42),(62,49),(60,43),(56,44),(54,45),(64,49),(58,43),(58,44)]
     ]
     var collar:Joint {
+        if engineer {return Joint(0.51,0.39)}
         let (x,y)=Self.collars[zone][role]
         return Joint(Double(x)/100,Double(y)/100)
     }
     // Trace the underside of the face and hair. Stay clear of baskets,
     // raised collars, fans, tails and the griffin's outstretched wing.
     private var neckline:[(Int,Int)] {
+        if engineer {return [(0,36),(28,35),(48,38),(63,41),(77,40),(88,36),(100,36)]}
         switch (zone,role) {
         case (0,2):return [(0,0),(15,0),(15,39),(23,43),(32,53),(44,58),(48,57),(49,50),(57,54),(68,56),(78,58),(100,59)]
         case (0,3):return [(0,38),(31,40),(46,44),(50,41),(70,44),(100,44)]
@@ -341,7 +343,7 @@ extension Game {
             let x=npc.foot.x-scroll,foot=npc.foot.y+base
             let head=foot+npc.sprite.height+(npc.sprite.performer ? 21:0)
             guard x > -63,x<w+63,head > -84,foot<h+28 else {continue}
-            if let q=p.journal.interaction(QuestNPC(city.zone,i),preferred:b.focusedHandIn),city.speaking != i {
+            if let q=p.contact(QuestNPC(city.zone,i),preferred:b.focusedHandIn),city.speaking != i {
                 questMarker(q,x,head+30)
             } else if near==i && city.speaking==nil {
                 let y=head+21+(p.reduced ? 0:3*sin(b.age*2.1))
@@ -359,7 +361,8 @@ extension Game {
         let bx=x.clamped(inset+173,right-177)
         let clearance=max(npc.sprite.height,TownSprite.humanHeight)+(npc.sprite.performer ? 20:0)
         let by=(y+clearance+52).clamped(245,464)
-        let key=city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)"
+        let key=npc.sprite.engineer ? (p.classIndex==3 ? "advance.retired":"advance.progress"):
+            city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)"
         let border=0x583747
         send(.panel(16,16,2,0xffe8c9,0xffe8c9,border),x.clamped(bx-140,bx+140),by-29,16,16,1,.pi/4)
         box(bx,by,332,63,19,0xfffbec,0xffe8c9,border)

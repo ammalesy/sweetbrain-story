@@ -352,7 +352,7 @@ extension Game {
             let lift=[25.0,25.0,26.0,24.0][hat/3]-(hair==1 ? 6:0)
             return ("look\(hat)",Joint(hair==3 ? -3:1,lift),hair==1 ? 36:41)
         }
-        if model.job==1 && hair==1 && b.screen != .studio {return ("extra0",Joint(-5,16),41)}
+        if model.job==1 && hair==1 && model.classIndex>0 && b.screen != .studio {return ("extra0",Joint(-5,16),41)}
         return nil
     }
     private func headLayers(_ model:Profile,_ r:RigPainter,_ anchor:Joint,_ turn:Double,_ motion:HeroMotion,_ blink:Bool) {
@@ -386,13 +386,13 @@ extension Game {
             let family=clothes ?? base
             let flex=eased(bone.end.y,4.7,15.0)
             let sole=bone.lowerTurn.clamped(-0.72,0.25)*flex
-            r.part(base+"4",bone.start,20.8,bone.upperTurn,0.5,0.91)
-            r.layer(outfit.limb(family+"shin"),bone.end,21.8,bone.lowerTurn,0.46,0.12)
-            r.layer(outfit.limb(family+"foot"),bone.end,9.3,sole,0.35,0.49)
+            r.part(outfit.starter ? "starterLeg":base+"4",bone.start,20.8,bone.upperTurn,0.5,0.91)
+            r.layer(outfit.limb(outfit.starter ? "starterShin":family+"shin"),bone.end,21.8,bone.lowerTurn,0.46,0.12,1,false,outfit.starter ? 1.32:1)
+            r.layer(outfit.limb(outfit.starter ? "starterFoot":family+"foot"),bone.end,9.3,sole,0.35,0.49)
         }
         func glove(_ bone:Chain) {
-            let cuff=clothes.map{$0+"glove"} ?? base+"3"
-            r.layer(outfit.limb(cuff),bone.end,24.4,bone.lowerTurn,clothes==nil ? 0.55:0.6,0.165)
+            let cuff=outfit.starter ? "starterGlove":clothes.map{$0+"glove"} ?? base+"3"
+            r.layer(outfit.limb(cuff),bone.end,24.4,bone.lowerTurn,clothes==nil ? 0.55:0.6,0.165,1,false,outfit.starter ? 1.5:1)
         }
         func weaponHaze(_ item:Gear,_ center:Joint,_ turn:Double,_ size:Double) {
             guard !model.reduced,item.weaponGlow==nil,item.starred || item.royal else {return}
@@ -401,7 +401,7 @@ extension Game {
             light("haze",glow,spot.x,spot.y,h*size,opacity*(item.starred ? 0.48:0.25),dir*turn,0.39)
         }
         func arm(_ bone:Chain,_ near:Bool) {
-            let sleeve=clothes.map{$0+"sleeve"} ?? base+"2"
+            let sleeve=outfit.starter ? "starterSleeve":clothes.map{$0+"sleeve"} ?? base+"2"
             r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79)
             if let g=weapon,job != 2 && (near || job==3) {
                 let angle=pose.angle(near:near)
@@ -424,12 +424,12 @@ extension Game {
         }
         if let back=slots[1] {
             wings(back,r,pose,motion,model.reduced)
-        } else {
+        } else if !outfit.starter {
             if cloth==4 {
                 // A single folded thruster belongs to the suit when the back slot is empty.
                 r.part("look13",pose.back,39,pose.backTurn+1.46,0.91,0.16)
-            } else if outfit.tier==0 {
-                r.part(cloth.map{"dress\($0)_cape"} ?? "dress\(job)_3",pose.back,cloth==nil && job==3 ? 38:51,pose.backTurn+0.18,0.89,0.87)
+            } else if let cloth {
+                r.part("dress\(cloth)_cape",pose.back,51,pose.backTurn+0.18,0.89,0.87)
             } else {
                 let tier=Double(outfit.tier)
                 let height=(job==3 ? 39:45)+tier*4

@@ -7,7 +7,7 @@ import ImageIO
     static func sample(_ job:Int,_ stars:Int=1)->Profile {
         var p=Profile(job:job)
         p.nickname="Nui";p.lessons=LessonRecord(muted:true)
-        p.level=100;p.mastery.level=120
+        p.level=100;p.unlockedClass=3;p.mastery.level=120
         for id in [1,2,3,6,9] {p.mastery.learn(id,base:100)}
         for _ in 0..<15 {p.book.collect(tako,MonsterCard(id:tako).minimum)}
         for _ in 1..<stars {precondition(p.book.upgrade(tako))}

@@ -130,7 +130,7 @@ extension Game {
         let residents=b.camp?.people.map(\.foot) ?? (b.inSecret ? []:[b.traveler.foot])
         for (i,npc) in residents.enumerated() {
             let address=b.camp==nil ? QuestNPC(field:st.id):QuestNPC(st.zone,i)
-            let q=p.journal.interaction(address)
+            let q=p.contact(address)
             let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
             symbol(q==nil ? "bubble.left.fill":"diamond.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,q==nil ? (b.camp==nil ? 14:10):15,color)
         }
@@ -197,7 +197,7 @@ extension Game {
         buffStrip()
         minimap(st,boss)
         if let city=b.camp {campDialogue(city)}
-        let questContact=b.nearbyQuestNPC.flatMap{p.journal.interaction($0,preferred:b.focusedHandIn)}
+        let questContact=b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)}
         questHUD(questContact)
         combatPad()
         bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)

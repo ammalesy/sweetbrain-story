@@ -276,6 +276,9 @@ struct Profile: Codable {
         get {style?.resolved ?? Appearance(hair:job)}
         set {style=newValue.resolved}
     }
+    // Missing only in saves from the level-only system. Freeze the old class
+    // on load, before a new level can change what the hero is entitled to.
+    var unlockedClass:Int?
     var version=4
     var vitality:VitalGrowth?
     var job:Int
@@ -336,7 +339,7 @@ struct Profile: Codable {
     var soundLevels:SoundLevels?
     var reduced=false
     init(job:Int) {
-        self.job=job;stock=Supplies()
+        self.job=job;stock=Supplies();unlockedClass=0
         worn=[Gear(slot:0,level:1,rarity:0)]
     }
     var hero:Job { Job.all[job] }
@@ -349,6 +352,7 @@ struct Profile: Codable {
     }
     var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(bossRank(Species.axiom)>0 ? 2:1)*(veiled ? 2:1)}
     @discardableResult mutating func gain(_ amount:Int) -> Bool {
+        if unlockedClass==nil {unlockedClass=classIndex}
         let old=level
         xp+=amount
         while level<100 && xp>=need {
@@ -404,14 +408,14 @@ struct Profile: Codable {
         if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
-        (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...Stage(stage).goal).contains($0.regularKills)} ?? true) &&
         (bossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
-        validEquipment && (stockStones?.valid ?? true) && (quests?.valid ?? true)
+        validEquipment && (stockStones?.valid ?? true) && (quests?.valid ?? true) && validAdvancement
     }
 }
 
@@ -503,6 +507,7 @@ final class Saves {
                     p.vitality=VitalGrowth.historical[p.job][p.level]
                     p.version=4
                 }
+                if p.unlockedClass==nil {p.unlockedClass=p.classIndex}
                 let migrated=p.supplies;p.supplies=migrated
                 p.style=p.style?.resolved
                 return p

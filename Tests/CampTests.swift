@@ -361,7 +361,7 @@ import ImageIO
 
     static func checkControls(_ game:Game) {
         let b=game.b
-        b.p.level=100;b.p.mastery.level=120
+        b.p.level=100;b.p.unlockedClass=3;b.p.mastery.level=120
         for id in [1,3,6,9] {b.p.mastery.learn(id,base:100)}
         func bounds(_ action:Action)->CGRect {
             guard let button=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}

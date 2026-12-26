@@ -62,7 +62,7 @@ import ImageIO
         }
         precondition(saves.load(3)==nil)
         var mage=Profile(job:1)
-        mage.level=100;mage.mastery.level=120;mage.mastery.learn(6,base:100)
+        mage.level=100;mage.unlockedClass=3;mage.mastery.level=120;mage.mastery.learn(6,base:100)
         mage.bestiary=counts([0:24_999,1:999])
         #if DEBUG
         mage.debugRates=Array(repeating:0,count:LootKind.allCases.count)

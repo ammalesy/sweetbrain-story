@@ -148,7 +148,7 @@ import CoreGraphics
         precondition(knives.heroMotion.style == .farCut)
         for skill in -1...2 {
             let archer=Battle(Profile(job:2),seed:19)
-            archer.p.level=70;archer.p.mastery.level=4;archer.mp=archer.p.maxMP
+            archer.p.level=70;archer.p.unlockedClass=2;archer.p.mastery.level=4;archer.mp=archer.p.maxMP
             for id in [1,2,6] {archer.p.mastery.learn(id,base:70)}
             archer.use(skill)
             precondition(archer.heroMotion.style == .shoot)
@@ -201,7 +201,7 @@ import CoreGraphics
             }
         }
         game.play(2)
-        game.b.p.level=40;game.b.p.recommend();game.b.p.highest=20;game.b.load(20);game.b.regularKills=25
+        game.b.p.level=40;game.b.p.unlockedClass=1;game.b.p.recommend();game.b.p.highest=20;game.b.load(20);game.b.regularKills=25
         game.b.enemies.removeAll{!$0.boss}
         let queen=game.b.enemies.first!,spawnX=queen.x
         queen.hp=1
@@ -243,7 +243,7 @@ import CoreGraphics
         snapshot("Heroes")
         game.play(1)
         snapshot("Meadow")
-        game.b.p.highest=50;game.b.p.level=78
+        game.b.p.highest=50;game.b.p.level=78;game.b.p.unlockedClass=2
         game.b.load(40)
         game.b.cam=game.b.stage.width-game.w;game.b.x=game.b.stage.width-590
         game.b.enemies.removeAll{!$0.boss}
@@ -679,7 +679,7 @@ extension Checks {
                     p.looks.owned=Set(Wardrobe.names.indices)
                     p.looks.wearing=[set*3,set*3+1,set*3+2]
                 }
-                let glove=Ink.art(set<0 ? "unit\(job)_3":"dress\(set)_glove")
+                let glove=Ink.art(set<0 ? "starterGlove":"dress\(set)_glove")
                 verify(job:job,glove:glove) {t,dir in
                     var motion=t==0 ? HeroMotion():.running(t)
                     motion.airborne=t>0.75 ? sin((t-0.75)*4*Double.pi):0
@@ -857,7 +857,7 @@ extension Checks {
                             precondition(weapons.count==(job==3 ? 2:1))
                             if job<2 {
                                 let blade=layers.firstIndex{$0.key==weapons[0].key}!
-                                let gloves=layers.indices.filter{layers[$0].key == .art("unit\(job)_3")}
+                                let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove")}
                                 let braced=style == .slash && (0.10...0.775).contains(t)
                                 precondition(gloves.count==2 && gloves.filter{$0>blade}.count==(braced ? 2:1))
                                 for (i,layer) in gloves.enumerated() {

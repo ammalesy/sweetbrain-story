@@ -6,7 +6,7 @@ import ImageIO
     static let dt=1.0/120
     static func character(_ job:Int,_ stage:Int=40)->Profile {
         var p=Profile(job:job)
-        p.level=100;p.mastery.level=120;p.highest=50;p.stage=stage;p.recommend()
+        p.level=100;p.unlockedClass=3;p.mastery.level=120;p.highest=50;p.stage=stage;p.recommend()
         return p
     }
     static func clocks() {

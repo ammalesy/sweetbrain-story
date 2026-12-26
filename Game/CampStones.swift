@@ -16,12 +16,12 @@ struct CampStoneStock:Codable,Equatable {
 extension QuestLog {
     func campCount(_ zone:Int)->Int {
         finished.reduce(0) {n,id in
-            guard let giver=Quest.byID[id]?.giver,giver.map==nil,giver.zone==zone else {return n}
+            guard let giver=Quest.byID[id]?.giver,giver.map==nil,!giver.engineer,giver.zone==zone else {return n}
             return n+1
         }
     }
     func milestone(for q:Quest)->Int? {
-        guard q.giver.map==nil else {return nil}
+        guard q.giver.map==nil,!q.giver.engineer else {return nil}
         let count=campCount(q.giver.zone)
         return count>0 && count%CampStoneStock.interval==0 ? count:nil
     }

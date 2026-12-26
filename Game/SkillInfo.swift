@@ -44,7 +44,7 @@ extension Game {
         }
         for i in b.buffs.indices where b.buffs[i]>0 {badge(i,b.buffs[i])}
         if b.shield>0 {badge(12,b.shield)}
-        for id in Supply.attack...Supply.armor where p.elixirTime(id)>0 && !p.supplies.shortcuts.contains(id) {
+        for id in Supply.attack...Supply.armor where p.elixirTime(id)>0 && p.supplies.counts[id]==0 {
             art("potion\(id)",x,y,40)
             box(x+9,y-14,48,21,8,0x19223c,0x0c132b,Supply.colour(id))
             label(Supply.time(p.elixirTime(id)),x+9,y-14,14,gold,true,45)

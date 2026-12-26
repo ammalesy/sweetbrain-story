@@ -62,7 +62,7 @@ extension Game {
             } else {steps.append(.init("formulas",.formula(0)))}
             return steps
         case .skills:
-            let available=(0..<12).filter {Skill.gates[$0/3]<=p.level && p.mastery.ranks[$0]<10}
+            let available=(0..<12).filter {$0/3<=p.classIndex && p.mastery.ranks[$0]<10}
             let id=available.first(where:{p.mastery.ranks[$0]==0 && Skill.active($0)}) ?? available.first ?? 0
             var steps=[LessonStep("job",.menu(.skills),go:true),LessonStep("pickSkill",.pickSkill(id),go:true)]
             if p.mastery.points>0 && !available.isEmpty {steps.append(.init("upgrade",.upgrade))}
@@ -114,7 +114,7 @@ extension Game {
             switch topic {
             case .basics:ready=true
             case .attributes:ready=p.points>0
-            case .skills:ready=p.mastery.points>0 && (0..<12).contains{Skill.gates[$0/3]<=p.level && p.mastery.ranks[$0]<10}
+            case .skills:ready=p.mastery.points>0 && (0..<12).contains{$0/3<=p.classIndex && p.mastery.ranks[$0]<10}
             case .gear:ready = !p.bag.isEmpty
             case .forge:ready=p.stones.stones>0
             case .infuse:ready=p.stones.counts.contains{$0>0}

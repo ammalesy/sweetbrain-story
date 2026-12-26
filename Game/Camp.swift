@@ -19,8 +19,10 @@ struct TownSprite:Hashable {
     let zone:Int,role:Int
     // Rig height excludes the hair and headpiece. Compare full silhouettes.
     static let humanHeight=HeroPose.height+14
-    var asset:String {"resident\(zone)_\(role)"}
-    var nameKey:String {"camp.local.\(zone).\(role)"}
+    static let engineerRole=8 // Role 7 belongs to field travellers.
+    var engineer:Bool {role==Self.engineerRole}
+    var asset:String {engineer ? "engineer":"resident\(zone)_\(role)"}
+    var nameKey:String {engineer ? "advance.name":"camp.local.\(zone).\(role)"}
     var animal:Bool {role==5 || role==((zone==2 || zone==4) ? 1:2)}
     var large:Bool {animal && (zone==0 || (zone==1 && role==2))}
     var small:Bool {animal && !large}
@@ -169,6 +171,7 @@ struct CampStreet {
 }
 
 final class CityCamp {
+    static let engineerIndex=7
     static let width=3150.0
     static let top=580.0
     let zone:Int
@@ -197,6 +200,16 @@ final class CityCamp {
         self.street=street
         ledges=street.houses.flatMap(\.surfaces)
         people=street.spots.enumerated().map { Resident(z,$0.offset,$0.element.home,$0.element.radius) }
+    }
+    func refreshEngineer(_ p:Profile) {
+        let show=p.classIndex==3 ? zone==2:p.classQuest?.giver.zone==zone
+        if show && people.count==Self.engineerIndex {
+            // Leave a clear approach from both sides, away from the warp.
+            people.append(Resident(zone,TownSprite.engineerRole,Joint(zone==0 ? 424:1940,0),12))
+        } else if !show && people.last?.sprite.engineer==true {
+            if speaking==Self.engineerIndex {speaking=nil}
+            people.removeLast()
+        }
     }
     func nearby(_ x:Double,_ y:Double)->Int? {
         var nearest:Int?,distance=146.0

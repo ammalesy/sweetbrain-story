@@ -1,7 +1,7 @@
 import Foundation
 
 enum QuestAction:Equatable {
-    case meet(Int),commit(Int),tab(Bool),select(Int),read,back,guide(Int),stop
+    case notice,meet(Int),commit(Int),tab(Bool),select(Int),read,back,guide(Int),stop
 }
 struct QuestView {
     enum Page:Equatable {case list,contact,story,result}
@@ -18,15 +18,24 @@ struct QuestView {
 
 extension Game {
     private var questIDs:[Int] {
-        Array((questView.history ? p.journal.finished:p.journal.active).reversed())
+        if questView.history {return Array(p.journal.finished.reversed())}
+        var ids=Array(p.journal.active.reversed())
+        if let offer=p.classOffer {ids.insert(offer.id,at:0)}
+        return ids
     }
     func questAction(_ action:QuestAction) {
         guard duel==nil else {return}
+        if action == .notice {
+            guard b.screen == .field,let q=p.classOffer else {return}
+            act(.menu(.quests))
+            if b.screen == .quests {questView.selected=q.id}
+            return
+        }
         if action == .stop,b.screen == .field,b.route != nil {
             b.stopRoute();clear();b.play(.tap);return
         }
         if case .meet(let id)=action {
-            guard b.screen == .field,let npc=b.nearbyQuestNPC,p.journal.interaction(npc,preferred:b.focusedHandIn)?.id==id else {return}
+            guard b.screen == .field,let npc=b.nearbyQuestNPC,p.contact(npc,preferred:b.focusedHandIn)?.id==id else {return}
             b.stopRoute()
             questView=QuestView(selected:id,page:.contact)
             last = .field;b.screen = .quests;b.camp?.speaking=nil
@@ -34,7 +43,7 @@ extension Game {
         }
         guard b.screen == .quests else {return}
         switch action {
-        case .meet,.stop:return
+        case .meet,.stop,.notice:return
         case .guide(let id):
             guard questView.page == .list,!questView.history,questView.selected==id,
                   let q=Quest.byID[id],b.startRoute(q) else {return}
@@ -44,6 +53,7 @@ extension Game {
                   let npc=b.nearbyQuestNPC else {return}
             let sending=p.journal.ready(q),before=p
             guard b.p.transact(q,at:npc) else {return}
+            b.camp?.refreshEngineer(p)
             saves.write(p)
             if sending {
                 let remaining=Experience.base[before.level...].reduce(0,+)-before.xp
@@ -58,7 +68,7 @@ extension Game {
             clear();b.play(.tap);return
         case .tab(let history):
             guard questView.page == .list else {return}
-            questView.history=history;questView.selected=questIDs.first
+            questView.history=history;questView.selected=history ? questIDs.first:p.journal.latest?.id ?? questIDs.first
         case .select(let id):
             guard questView.page == .list,questIDs.contains(id) else {return}
             questView.selected=id
@@ -74,7 +84,7 @@ extension Game {
 
     private func questTitle(_ q:Quest)->String {tr("quest.\(q.id).title")}
     private func questKind(_ q:Quest)->String {
-        tr(q.target==nil ? "quest.delivery":q.giver.map==nil ? "quest.hunt":"quest.boss")
+        tr(q.trial != nil ? "advance.kind":q.target==nil ? "quest.delivery":q.giver.map==nil ? "quest.hunt":"quest.boss")
     }
     private func questPlace(_ npc:QuestNPC)->String {
         if let map=npc.map {return tr("quest.field",map)}
@@ -88,6 +98,7 @@ extension Game {
     }
     private func questPrize(_ q:Quest)->String {
         switch q.prize {
+        case .advance(let trial):return Skill.classes[p.job][trial.tier]
         case .potion(let id,let amount):return tr("quest.potion",id==2 ? "HP":"MP",amount)
         case .gold(let coins):return "\(coins.formatted()) G"
         case .box(let box):return questBoxName(box)
@@ -95,16 +106,22 @@ extension Game {
     }
     private func prizeLabels(_ q:Quest,_ x:Double,_ width:Double) {
         label(questPrize(q),x,213,20,gold,false,width)
-        label("+\(q.baseEXP.formatted()) EXP",x,187,18,QuestView.green,false,width)
+        if let trial=q.trial {
+            let paid=p.journal.finished.contains(q.id)
+            label(tr(paid ? "advance.paid":"advance.fee",trial.fee.formatted()),x,187,18,
+                  paid || p.coins>=trial.fee ? QuestView.green:0xffab98,false,width)
+        } else {label("+\(q.baseEXP.formatted()) EXP",x,187,18,QuestView.green,false,width)}
     }
     private func prizeArt(_ q:Quest,_ x:Double,_ y:Double,_ size:Double) {
         switch q.prize {
+        case .advance(let trial):art("skill\(p.skill(trial.tier*3).icon)",x,y,size)
         case .potion(let id,_):art("potion\(id)",x,y,size)
         case .gold:send(.walkIcon(4),x,y,size,size)
         case .box(let box):send(.walkIcon(box.item.icon),x,y,size,size)
         }
     }
     private func task(_ q:Quest,compact:Bool=false)->String {
+        if compact,p.classOffer?.id==q.id {return tr("advance.secret",advanceCamp(q))}
         let recipient=tr(q.recipient.sprite.nameKey)
         switch q.objective {
         case .delivery:
@@ -118,7 +135,12 @@ extension Game {
             return tr("quest.count",Species.all[id].name,p.journal.progress(q),count)
         }
     }
+    private func advanceCamp(_ q:Quest)->String {tr(q.giver.zone==0 ? "advance.thai":"advance.japan")}
     private func questHint(_ q:Quest)->String {
+        if p.classOffer?.id==q.id {return tr("advance.meet",advanceCamp(q),questPlace(q.giver))}
+        if let trial=q.trial,!p.journal.ready(q),!p.journal.finished.contains(q.id) {
+            return tr("advance.where",trial.map,advanceCamp(q))
+        }
         if let id=q.target,!p.journal.ready(q),!p.journal.finished.contains(q.id) {
             return tr("quest.maps",MonsterCard(id:id).maps)
         }
@@ -148,6 +170,14 @@ extension Game {
             label(tr("quest.menu"),x+6,y,16,gold,false,54)
         }
         button(.menu(.quests),x,y,wide,58)
+        if let offer=p.classOffer,let trial=offer.trial,b.route==nil {
+            let cx=inset+wide+103
+            box(cx,y,191,47,14,0x634873,0x292044,gold)
+            symbol("sparkles",cx-76,y,19,gold)
+            label(tr("advance.notice",trial.tier+1),cx+12,y+10,15,gold,false,149)
+            label(tr("advance.secret",advanceCamp(offer)),cx+12,y-10,14,white,false,153)
+            button(.quest(.notice),cx,y,191,52)
+        }
         if let route=b.route {
             let target=route.destination.field
             let caption=target==b.stage.id ? tr("quest.guiding"):tr("quest.field",target)
@@ -195,7 +225,7 @@ extension Game {
     private func questList(_ selection:Quest?) {
         let log=p.journal,ids=questIDs,history=questView.history
         frame(tr("quest.journal"),"")
-        pill(.quest(.tab(false)),tr("quest.active",log.active.count),mid-94,519,210,!history,true,47)
+        pill(.quest(.tab(false)),tr(p.classOffer==nil ? "quest.active":"advance.tab",log.active.count),mid-94,519,210,!history,true,47)
         pill(.quest(.tab(true)),tr("quest.done",log.finished.count),mid+139,519,220,history,true,47)
         guard let q=selection,let pos=ids.firstIndex(of:q.id) else {
             let z=b.stage.zone
@@ -215,7 +245,7 @@ extension Game {
             let y=420-Double(i-start)*86,chosen=job.id==q.id
             let ready=log.ready(job),tint=chosen ? gold:ready ? green:0x576e97
             box(l,y,337,76,15,chosen ? 0x5a4865:0x273c62,chosen ? 0x33243e:0x101b36,tint)
-            let icon=history ? "checkmark.seal.fill":job.target==nil ? "shippingbox.fill":job.giver.map==nil ? "scope":"crown.fill"
+            let icon=history ? "checkmark.seal.fill":job.trial != nil ? "sparkles":job.target==nil ? "shippingbox.fill":job.giver.map==nil ? "scope":"crown.fill"
             symbol(icon,l-136,y,30,history || ready ? green:chosen ? gold:blue)
             label(questTitle(job),l+14,y+13,20,chosen ? gold:white,false,229)
             label(history ? questPlace(job.giver):task(job,compact:true),l+14,y-14,16,ready ? green:pale,false,228)
@@ -244,7 +274,7 @@ extension Game {
             let target=b.destination(q)
             let unlocked=target.field<=p.highest
             let locked=tr("quest.locked",target.field)
-            let go=tr(log.ready(q) ? "quest.toNPC":"quest.toMonster")
+            let go=tr(log.ready(q) || p.classOffer?.id==q.id ? "quest.toNPC":"quest.toMonster")
             let text=b.route?.id==q.id ? tr("quest.guiding"):go
             pill(.quest(.guide(q.id)),unlocked ? text:locked,r-40,111,327,true,unlocked,53)
             if unlocked {symbol("location.fill",r-174,111,22,navy)}
@@ -252,6 +282,7 @@ extension Game {
     }
 
     private func questChapter(_ q:Quest)->String {
+        if let trial=q.trial {return advanceCamp(q)+"   •   Lv. \(trial.level)"}
         let count=Quest.chains[q.giver]?.count ?? 1
         return questPlace(q.giver)+(count>1 ? "   •   \(q.sequence) / \(count)":"")
     }
@@ -280,9 +311,13 @@ extension Game {
         label(tr("quest.reward"),r-141,200,18,pale,false,128)
         prizeLabels(q,r+84,311)
         let enabled = !end || p.canReceive(q)
-        if !enabled {label(tr("quest.full"),r,146,16,0xffa699,false,545)}
+        if !enabled {
+            let reason=q.trial.map{tr("advance.short",($0.fee-p.coins).formatted())} ?? tr("quest.full")
+            label(reason,r,146,16,0xffa699,false,545)
+        }
         pill(.resume,tr("quest.later"),r-142,100,248)
-        pill(.quest(.commit(q.id)),tr(end ? "quest.claim":"quest.accept"),r+142,100,248,true,enabled)
+        let confirm=end ? q.trial.map{tr("advance.pay",$0.fee.formatted())} ?? tr("quest.claim"):tr("quest.accept")
+        pill(.quest(.commit(q.id)),confirm,r+142,100,248,true,enabled)
     }
 
     private func questStory(_ q:Quest) {
@@ -306,6 +341,7 @@ extension Game {
     // Rewards were already saved by the hand-in. Redrawing this scene or
     // closing it never grants an item or plays the victory cue a second time.
     private func questResult(_ q:Quest) {
+        if let trial=q.trial {advanceResult(trial);return}
         let t=p.reduced ? 1.0:max(0,b.clock-questView.resultAt)
         let open=eased(t,0,0.32),pulse=p.reduced ? 0:sin(t*2.7)
         let hue=q.box==nil ? 0xffbf54:0x93cfff
@@ -339,5 +375,42 @@ extension Game {
             label(line,mid+14,164,19,0x9efaff,false,494)
         }
         pill(.resume,tr("quest.ok"),mid,questView.milestone==nil ? 128:111,241,true,true,53)
+    }
+}
+
+extension Game {
+    // Show the new job's uniform in the ceremony without changing saved cosmetics.
+    private func advanceResult(_ trial:ClassTrial) {
+        let t=p.reduced ? 1.0:max(0,b.clock-questView.resultAt)
+        let rise=eased(t,0,0.48),beat=p.reduced ? 0:sin(t*2.8)
+        let tint=[0,0x79e7ff,0xc4a3ff,0xffce70][trial.tier]
+        fill(mid,300,w,h,0x050922,0.81)
+        light("haze",tint,mid,313,870,0.42)
+        box(mid,303,690,506,34,0x493a65,0x0e122e,0xf6cf82)
+        box(mid,303,674,490,29,0x2e2a58,0x0d152f,0xa08259)
+        light("haze",tint,mid,328,474,0.67)
+        light("sigil",tint,mid,332,227+rise*42,0.61,t*0.24)
+        light("ring",gold,mid,251,235+beat*5,0.9,0,0.13)
+        for side in [-1.0,1] {
+            for i in 0...2 {
+                let x=mid+side*(155+Double(i)*22)
+                symbol(side<0 ? "chevron.right":"chevron.left",x,337,35-Double(i)*4,i==0 ? gold:tint)
+            }
+            fill(mid+side*225,497,119,2,gold,0.65)
+            symbol("sparkle",mid+side*287,497,19,gold)
+            for i in 0..<13 {
+                let phase=(Double(i)*0.381+t*0.27).truncatingRemainder(dividingBy:1)
+                let x=mid+side*(98+Double((i*53)%194))
+                light("star",i%2==0 ? gold:tint,x,221+phase*231,10+Double(i%3)*7,sin(phase * .pi)*0.9,t*0.53)
+            }
+        }
+        label(tr("advance.success"),mid,498,35,0xffe3a7,true,318)
+        label("CLASS \(trial.tier)    ›    CLASS \(trial.tier+1)",mid,458,19,tint,true)
+        var model=p
+        model.looks.wearing=[nil,nil,nil]
+        avatar(model,mid-(p.job==0 ? 13:0),250+beat*2,161*(0.74+0.26*rise))
+        label(p.classTitle,mid,209,31,gold,true,512)
+        label(tr("advance.unlocked",trial.tier+1),mid,170,18,white,false,550)
+        pill(.resume,tr("quest.ok"),mid,111,249,true,true,51)
     }
 }

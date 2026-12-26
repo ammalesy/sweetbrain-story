@@ -67,7 +67,11 @@ extension Profile {
         }
         debugRates=draft.rates.map{$0.clamped(0,10000)}
         if draft.level != level {
+            let earned=classIndex
             level=draft.level.clamped(1,100);xp=0;vitality=nil
+            let retained=min(earned,Skill.tierLimit(level))
+            unlockedClass=retained
+            quests?.trimTrials(after:retained,level:level)
             if points<0 {attributes=[0,0,0,0]}
             let locked=worn.filter{$0.level>level}
             if !locked.isEmpty {
@@ -80,7 +84,7 @@ extension Profile {
             mastery.level=draft.job.clamped(1,120);mastery.xp=0
         }
         var m=mastery
-        for id in m.ranks.indices where level<Skill.gates[id/3] {m.ranks[id]=0}
+        for id in m.ranks.indices where id/3>classIndex {m.ranks[id]=0}
         // Return overspent ranks starting with the highest class, retaining
         // the mandatory basic attack and any bindings that are still valid.
         for id in m.ranks.indices.reversed() where m.points<0 {

@@ -7,7 +7,7 @@ import Network
     static let dt=1.0/120
     static func hero(_ job:Int)->Profile {
         var p=Profile(job:job)
-        p.level=100;p.mastery.level=100;p.recommend()
+        p.level=100;p.unlockedClass=3;p.mastery.level=100;p.recommend()
         for id in [2,3,6,9] {p.mastery.learn(id,base:p.level)}
         p.worn=[Gear(slot:0,level:100,rarity:4)]
         return p

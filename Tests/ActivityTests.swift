@@ -281,7 +281,7 @@ import ImageIO
         bounds()
         for id in 0..<6 {
             let slot=game.buttons.first{$0.action == .bind(id)}
-            if id==2 || id==4 {precondition(slot?.bounds.midY==386)}
+            if id==2 || id==4 {precondition(slot?.bounds.midY==373)}
             else {precondition(slot==nil)}
         }
         precondition(game.stockedItems == [.option(39)])

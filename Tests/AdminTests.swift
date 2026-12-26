@@ -10,7 +10,7 @@ import ImageIO
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         var player=Profile(job:0)
-        player.level=70;player.mastery.level=82;player.xp=21;player.mastery.xp=13;player.coins=762
+        player.level=70;player.unlockedClass=2;player.mastery.level=82;player.xp=21;player.mastery.xp=13;player.coins=762
         player.attributes=[30,25,10,1]
         player.worn=(0...5).map{Gear(slot:$0,level:65,rarity:0)}
         for n in 1...8 {player.mastery.learn(n,base:70)}
@@ -62,7 +62,7 @@ import ImageIO
         print("Debug menu, isolated trial, restore, all 17 drop categories, default rates and persistence passed")
         for job in 0...3 {
             var p=Profile(job:job)
-            p.level=100;p.mastery.level=120
+            p.level=100;p.unlockedClass=3;p.mastery.level=120
             for id in 0..<12 {for _ in 0..<10 {p.mastery.learn(id,base:100)}}
             p.mastery.assign(9,slot:0)
             for lv in [1,29,30,69,70,99,100] {

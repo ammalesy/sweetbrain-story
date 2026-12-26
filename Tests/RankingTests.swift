@@ -35,7 +35,7 @@ import Foundation
         game.act(.menu(.ranking));game.act(.rank(.sort(true)))
         precondition(pending.count==2 && game.ranking.wins)
         let page=try JSONDecoder().decode(RankPage.self,from:Data("""
-        {"total":1,"heroes":[{"name":"Astra","level":84,"job":1,"jobLevel":94,"maxLevel":98,
+        {"total":1,"heroes":[{"name":"Astra","level":84,"unlockedClass":1,"job":1,"jobLevel":94,"maxLevel":98,
           "appearance":{"hair":18,"tone":6,"costume":[3,7,11]},
           "others":[{"job":0,"win":50.0,"loss":50.0},{"job":2,"win":null,"loss":null}],
           "pvp":{"wins":7,"losses":2,"draws":1},"worn":[],
@@ -46,6 +46,7 @@ import Foundation
         let projected=page.heroes[0]
         precondition(page.valid && projected.model.appearance.hair==18 && projected.model.appearance.tone==6)
         precondition(projected.model.looks.wearing==[3,7,11] && projected.model.appearance.photo==nil)
+        precondition(projected.model.classIndex==1 && projected.title==Skill.classes[1][1])
         precondition(projected.level==84 && projected.maxLevel==98 && projected.others.count==2)
         pending[0](page)
         precondition(game.ranking.results==nil)

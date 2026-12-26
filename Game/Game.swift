@@ -19,7 +19,7 @@ enum Action:Equatable {
     case viewCard(Int),closeCard,skipDrop
     case albumTab(Int),cardPage(Int),pickCard(Int),toggleCard(Int),starCard(Int)
     case inspectBuff(Int)
-    case toggleHunt,drink(Int),category(Bool),quantity(Int),purchase(Int),bind(Int),potionSlot(Int)
+    case toggleHunt,drink(Int),category(Bool),quantity(Int),purchase(Int),bind(Int)
     case previewSpell,warp,detailsClose,pickSkill(Int),assignSkill(Int),upgrade,refund
     case hairGroup(Int),hair(Int),tint(Int),camera,album,removePhoto
     case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
@@ -63,7 +63,7 @@ final class Game {
     var sale:BatchSale?
     var language:Language
     var words:Bundle
-    var ordering:Int?,extraPotion:Int?
+    var ordering:Int?
     var gemMenu=DiamondMenu()
     var gemResult:DiamondResult?
     let gemStore=DiamondStore()
@@ -331,7 +331,7 @@ final class Game {
         case .jump:b.manualMovement();b.jump();return
         case .evade:b.manualMovement();b.evade();return
         case .drink(let row):b.drink(row);return
-        case .category(let tab):walking.resetPanel();itemPage=0;extraPotion=nil;consumables=tab;detailOpen=false;clear();persist=false
+        case .category(let tab):walking.resetPanel();itemPage=0;consumables=tab;detailOpen=false;clear();persist=false
         case .openOrder(let id):
             guard old == .shop,gemMenu.page == .potions,ordering==nil,p.supplies.counts.indices.contains(id) else {return}
             ordering=id;quantity=1;shopNotice="";clear();persist=false
@@ -343,15 +343,9 @@ final class Game {
             guard old == .shop,ordering==id,b.p.purchase(id,quantity) else {return}
             shopNotice=tr("potion.got",potionName(id),quantity)
             ordering=nil;quantity=1;clear()
-        case .potionSlot(let row):
-            guard old == .bag,consumables,(2...3).contains(row) else {return}
-            extraPotion=extraPotion==row ? nil:row;persist=false
         case .bind(let id):
-            guard old == .bag,consumables,p.supplies.counts.indices.contains(id),
-                  p.supplies.counts[id]>0 || id>=6 else {return}
-            let row=extraPotion ?? (id<6 ? id/3:id-4)
-            b.p.supplies.shortcuts[row]=id
-            extraPotion=nil
+            guard old == .bag,consumables,(0..<Supply.attack).contains(id),p.supplies.counts[id]>0 else {return}
+            b.p.supplies.shortcuts[id/3]=id
         case .skill(let n):b.use(n);return
         case .warp:b.warp();clear();return
         case .previewSpell:
@@ -361,7 +355,7 @@ final class Game {
             guard p.mastery.ranks.indices.contains(id) || (Skill.card(id) && p.skillRank(id)>0) else {return}
             selectedSkill=id;persist=false
         case .assignSkill(let slot):b.p.bindSkill(selectedSkill,to:slot)
-        case .upgrade:b.p.mastery.learn(selectedSkill,base:p.level)
+        case .upgrade:b.p.mastery.learn(selectedSkill,base:p.trainingLevel)
         case .refund:b.p.mastery.reset();b.buffs=Array(repeating:0,count:12);b.queue.removeAll{$0.id>=20}
         case .hairGroup(let index):hairGroup=index;persist=false
         case .hair(let hair):
@@ -405,7 +399,7 @@ final class Game {
             }
             if m == .quests {
                 guard old == .field else {return}
-                questView=QuestView(selected:p.journal.active.last)
+                questView=QuestView(selected:p.journal.active.last ?? p.classOffer?.id)
             }
             if m == .events {
                 guard old == .field else {return}
@@ -417,9 +411,9 @@ final class Game {
                 }
             }
             if m == .bestiary {guide=GuideSelection(b.stage.pair[0],b.stage.id)}
-            if m == .bag {extraPotion=nil;consumables=false;itemPage=0;walking.resetPanel()}
+            if m == .bag {consumables=false;itemPage=0;walking.resetPanel()}
             if m == .album {enlargedCard=nil;albumTab=0;albumPage=0;cardPick=0}
-            if m == .shop {extraPotion=nil;gemMenu=DiamondMenu();ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
+            if m == .shop {gemMenu=DiamondMenu();ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
             if m == .skills {selectedSkill=Skill.cardSkills.first{p.skillRank($0)>0 && !p.mastery.slots.contains($0)} ?? 0}
             if m == .studio {fitting=FittingRoom();hairGroup=p.appearance.group}
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
@@ -453,6 +447,9 @@ final class Game {
             b.load(location);last = .field
         case .speak(let i):
             guard old == .field,let city=b.camp,city.nearby(b.x,b.y)==i else {return}
+            if i==CityCamp.engineerIndex,let npc=b.nearbyQuestNPC,let q=p.contact(npc) {
+                questAction(.meet(q.id));return
+            }
             city.speak(i,b.age);b.play(.tap);return
         case .attribute,.recommend,.reset:
             let previous=p

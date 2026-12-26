@@ -5,7 +5,7 @@ import ImageIO
 @main struct HuntTests {
     static func hero(_ job:Int,_ stage:Int=1)->Profile {
         var hero=Profile(job:job)
-        hero.level=100;hero.recommend();hero.stage=stage;hero.highest=50;hero.mastery.level=30
+        hero.level=100;hero.unlockedClass=3;hero.recommend();hero.stage=stage;hero.highest=50;hero.mastery.level=30
         hero.mastery.learn(6,base:70)
         hero.mastery.assign(6,slot:0)
         return hero
@@ -93,11 +93,13 @@ import ImageIO
         field.timers(41)
         precondition(field.p.defense==base.defense && field.p.armorTime==nil)
         reload.act(.menu(.bag));reload.act(.category(true))
-        reload.act(.potionSlot(2));reload.act(.bind(0));reload.act(.resume)
-        precondition(field.p.supplies.shortcuts==[0,3,0,7])
-        field.hp=1
-        precondition(field.drink(2) && !field.drink(0))
-        print("PASS shop, separate active-time clocks, old stock, suspend/reload, PvP and custom slots")
+        reload.act(.bind(0));reload.act(.resume)
+        precondition(field.p.supplies.shortcuts==[0,3,6,7])
+        precondition(field.drink(2) && field.drink(3))
+        snapshot(reload,"EmptyElixirs")
+        precondition(!reload.buttons.contains{$0.action == .drink(2) || $0.action == .drink(3)})
+        precondition(reload.buttons.filter{$0.action == .menu(.shop)}.count==3)
+        print("PASS shop, active timers after last dose, old stock, suspend/reload, PvP and automatic slots")
     }
     static func main() {
         elixirs()

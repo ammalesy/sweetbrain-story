@@ -65,7 +65,9 @@ struct Skill {
     static let seekerHeight=74.0
     static let travelFraction=0.70
     static func teleportDelay(_ stars:Int)->Double {7-Double(stars.clamped(1,5)-1)*0.5}
-    static let gates=[1,30,70,100]
+    static let gates=[1,30,60,80]
+    static func legacyClass(_ level:Int)->Int {level>=100 ? 3:level>=70 ? 2:level>=30 ? 1:0}
+    static func tierLimit(_ level:Int)->Int {gates.lastIndex(where:{$0<=level}) ?? 0}
     static let classes=[
         ["Novice Blade","Advanced Blade","Master Blade","Supreme Blade"],
         ["Novice Staff","Magician Staff","Magician Master","Supreme Wizard"],
@@ -151,7 +153,8 @@ struct Skill {
 }
 
 extension Profile {
-    var classIndex:Int {level>=100 ? 3:level>=70 ? 2:level>=30 ? 1:0}
+    var classIndex:Int {unlockedClass ?? Skill.legacyClass(level)}
+    var trainingLevel:Int {Skill.gates[classIndex]}
     var classTitle:String {Skill.classes[job][classIndex]}
     var teleportRank:Int {cardBook?.rank(MonsterCard.takomaru) ?? 0}
     var seekerRank:Int {cardBook?.rank(MonsterCard.daruma) ?? 0}
