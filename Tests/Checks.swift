@@ -268,6 +268,17 @@ import CoreGraphics
             let dyed=Appearance(hair:hair,tone:7)
             let im=game.paint.fetch(.head(dyed))
             let data=im.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
+            if hair==0 {
+                func coverage(_ x:Int,_ y:Int)->UInt8 {pixels[y*im.bytesPerRow+x*4+3]}
+                // The scarf must show through under the ear, up to the jaw.
+                for (x,y) in [(106,188),(110,186),(114,191),(120,195),(126,199)] {
+                    precondition(coverage(x,y)==0)
+                }
+                // Keep the back lock, ear, cheek and point of the chin intact.
+                for (x,y) in [(94,189),(94,168),(121,188),(161,206)] {
+                    precondition(coverage(x,y)>220)
+                }
+            }
             for (x,y) in [(125,55),(118,46),(51,112),(135,70)] {
                 let i=y*im.bytesPerRow+x*4
                 let rgb=[pixels[i],pixels[i+1],pixels[i+2]]
@@ -669,7 +680,7 @@ extension Checks {
             let field=Battle(Profile(job:job))
             field.right=true
             for _ in 0..<60 {field.move(1.0/60)}
-            close(field.vx,field.p.speed*0.4)
+            close(field.vx,field.p.speed*0.56)
             var tips=[Joint](),wrists=[Joint](),second=[Joint]()
             for frame in 0...240 {
                 let phase=Double(frame)/240
@@ -729,7 +740,7 @@ extension Checks {
         }
         // Compare draw calls by layer, since the far limb can share a texture
         // with the near one and have a different, fixed size.
-        func verify(job:Int?=nil,glove:Ink?=nil,_ render:(Double,Double)->Void) {
+        func verify(job:Int?=nil,glove:Ink?=nil,costume:Int?=nil,_ render:(Double,Double)->Void) {
             let idle=measure {render(0,1)}
             precondition(!idle.isEmpty)
             for i in 1...120 {
@@ -743,7 +754,16 @@ extension Checks {
                     precondition(idle.filter{$0.key==glove}.count==(job==3 ? 2:1))
                     if job<2 && SwordGrip.support(t)>0.5 {
                         let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
-                        expected.insert(offhand,at:expected.count-1)
+                        expected.insert(offhand,at:costume==nil ? expected.count-1:expected.count)
+                    }
+                }
+                if let costume {
+                    let sleeves=right.indices.filter{right[$0].key == .art("dress\(costume)_sleeve")}
+                    let hands=right.indices.filter{right[$0].key == .art("dress\(costume)_glove") || right[$0].key == .art("dress\(costume)_palm")}
+                    precondition(sleeves.count==2 && hands.count==2)
+                    for side in 0..<2 {
+                        precondition(sleeves[side]<hands[side])
+                        precondition(right[sleeves[side]].flip == (costume==4))
                     }
                 }
                 for k in expected.indices {
@@ -767,7 +787,7 @@ extension Checks {
                     p.looks.wearing=[set*3,set*3+1,set*3+2]
                 }
                 let glove=Regalia(p).glove(palm:job != 3)
-                verify(job:job,glove:glove) {t,dir in
+                verify(job:job,glove:glove,costume:Regalia(p).costume) {t,dir in
                     var motion=t==0 ? HeroMotion():.running(t)
                     motion.airborne=t>0.75 ? sin((t-0.75)*4*Double.pi):0
                     if t>0 {motion.attack=t}
@@ -854,6 +874,18 @@ extension Checks {
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
             close(idle.weaponAngle*180/Double.pi,job==2 ? -90:-22)
+            // A relaxed hold keeps the fist ahead of the elbow without
+            // changing the arm lengths or popping at the start of a swing.
+            let arm=idle.frontArm
+            let bend=arm.lowerTurn-arm.upperTurn
+            precondition((0.60...0.80).contains(bend) && arm.end.x>arm.joint.x)
+            for style in styles[job] {
+                for t in [0.0,1.0] {
+                    let pose=HeroPose(job:job,motion:HeroMotion(attack:t,style:style))
+                    close((pose.frontArm.end-arm.end).length,0)
+                    close((pose.rearArm.end-idle.rearArm.end).length,0)
+                }
+            }
             let hand=idle.frontArm.end
             if job==2 {
                 precondition(idle.palm==hand && idle.palm.x<idle.rearArm.end.x-16 && hand.y<26)

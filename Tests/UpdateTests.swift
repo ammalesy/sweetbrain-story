@@ -271,7 +271,7 @@ import ImageIO
                 precondition(abs(free.x)<=15.001 && free.y < -22)
                 precondition(pose.palm.x<pose.rearArm.end.x && abs(pose.nock.x-pose.palm.x)<0.001)
                 if motion.gait.weight==0 && motion.airborne==0 {
-                    precondition((hand-Joint(3,-30)).length<0.001)
+                    precondition((hand-Joint(4.25,-29.1)).length<0.001)
                 }
             }
         }
@@ -348,8 +348,11 @@ import ImageIO
                         let chest=keys.firstIndex(of:.art(outfit.torso))!
                         let bow=keys.firstIndex(of:.bow(i+5))!
                         precondition(arms.count==2 && gloves.count==2 && strings.count==2)
-                        precondition(arms[0]<chest && strings[1]<bow && bow<gloves[1] && gloves[1]<arms[1])
-                        precondition(gloves[0]<arms[0] && arms[0]<chest)
+                        precondition(arms[0]<chest && gloves[0]<chest && strings[1]<bow && bow<gloves[1])
+                        precondition(chest<arms[1])
+                        for i in 0..<2 {
+                            precondition((arms[i]<gloves[i]) == (outfit.costume != nil))
+                        }
                         precondition(keys[gloves[0]]==palm && keys[gloves[1]]==cuff)
                         let head=keys.firstIndex(of:.head(archer.appearance))!
                         precondition(head<strings[0] && head<bow)

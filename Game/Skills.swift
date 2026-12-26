@@ -65,7 +65,8 @@ struct Skill {
     static let seekerHeight=74.0
     static let travelFraction=0.70
     static func teleportDelay(_ stars:Int)->Double {7-Double(stars.clamped(1,5)-1)*0.5}
-    static let gates=[1,30,60,80]
+    static let gates=[1,20,45,80]
+    // Only saves from before Engineer trials infer an earned class from level.
     static func legacyClass(_ level:Int)->Int {level>=100 ? 3:level>=70 ? 2:level>=30 ? 1:0}
     static func tierLimit(_ level:Int)->Int {gates.lastIndex(where:{$0<=level}) ?? 0}
     static let classes=[

@@ -34,8 +34,9 @@ import Foundation
         hero.mastery.gain(1_000_000)
         precondition(hero.mastery.level==120 && hero.mastery.xp==0)
         for n in 1...100 {
-            precondition(hero.level==n && hero.classIndex==0 && (hero.classOffer != nil)==(n>=30))
-            if n==29 {hero.mastery.learn(3,base:n);precondition(hero.mastery.ranks[3]==0)}
+            precondition(hero.level==n && hero.classIndex==0 && (hero.classOffer != nil)==(n>=20))
+            hero.mastery.learn(3,base:hero.trainingLevel)
+            precondition(hero.mastery.ranks[3]==0)
             hero.gain(hero.need)
         }
         hero.unlockedClass=3

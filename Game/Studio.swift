@@ -143,6 +143,19 @@ extension Paint {
         let style=look.hair,im=fetch(Appearance.asset(style))
         if look.tone==0 && look.photo==nil && style>=4 {return im}
         return canvas(Double(im.width),Double(im.height),1) {g,b in
+            if style==0 {
+                // The short cut includes a neck shadow below the jaw. Let the
+                // outfit show through here, including when a portrait is fitted.
+                func point(_ x:CGFloat,_ y:CGFloat)->CGPoint {CGPoint(x:x,y:b.height-y)}
+                g.addRect(b)
+                g.move(to:point(101.5,194))
+                g.addQuadCurve(to:point(108.5,181.8),control:point(103,186))
+                g.addQuadCurve(to:point(135,202.6),control:point(119,196))
+                g.addLine(to:point(153,210))
+                g.addLine(to:point(115,209))
+                g.closePath()
+                g.clip(using:.evenOdd)
+            }
             g.draw(im,in:b)
             if style<2 {blackHair(g,style)}
             else if look.tone>0 {dye(g,look)}

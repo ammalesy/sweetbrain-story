@@ -21,7 +21,7 @@ import Network
             let origin=walk.frame.players[0].x
             walk.input(0,.controls(1,false))
             for _ in 0..<120 {walk.tick(dt)}
-            precondition(player.speed==p.speed && abs(walk.frame.players[0].x-origin-p.speed*0.4)<0.001)
+            precondition(player.speed==p.speed && abs(walk.frame.players[0].x-origin-p.walkSpeed)<0.001)
             for (id,cost) in [(1,3.0),(2,6.0),(3,6.0)] {
                 var caster=player
                 caster.ranks[id]=1;caster.slots=[0,id,-1,-1,-1]

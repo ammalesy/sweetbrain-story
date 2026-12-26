@@ -189,7 +189,8 @@ struct HeroPose {
         let action=m.style.forJob(job)
         style=action
         // Keep the feet planted, rotating rigid head, arm and weapon joints.
-        let idle=(1-air)*(1-run)*(1-m.dash)*(1-m.hurt)*(m.attack==nil ? 1:0)
+        let atRest=(1-air)*(1-run)*(1-m.dash)*(1-m.hurt)
+        let idle=m.attack==nil ? atRest:0
         let breath=idle*sin(m.idleTime*2.20)
         let sway=idle*sin(m.idleTime*1.10)
         // The long sword and staff share the entire pose, including the
@@ -237,8 +238,10 @@ struct HeroPose {
         // Soften the carry with the elbow. The wrist absorbs most of the
         // vertical step while the free hand can still counterbalance it.
         let steady=Joint(0,0.70*bounce*run)
+        // Relax the elbow at rest by bringing the grip slightly forward.
+        // Blend from the same wrist target at both ends of an attack.
         let carried=Joint(-9.6,-29.6).toward(Joint(-8+1.2*pump,-26.5)+steady,run)
-            .toward(Joint(-11,-21),air)
+            .toward(Joint(-11,-21),air)+Joint(2.7,0.8)*atRest
         let balance=Joint(11-4*pump,-22+3*abs(pump))
         let grip=Joint(10-1.1*pump,-26)+steady
         let blade=Cut(t,carry,job==3)
@@ -257,7 +260,7 @@ struct HeroPose {
             weaponAngle=a
             // Lift in an arc from the original low wrist without folding
             // the elbow into the torso on the way to the shooting stance.
-            let low=Joint(3-1.1*pump,-30+3*run+4*air)+steady
+            let low=Joint(3-1.1*pump,-30+3*run+4*air)+steady+Joint(1.25,0.9)*atRest
             // Bend the elbow during the lift. Keep the wrist higher for
             // downward shots so the longest lower limb clears the floor.
             let high=Joint(29.6,0).rotated(aim)-Joint(0,Bow.arrowRest*(1-eased(-aim,0,0.24)))
@@ -270,7 +273,7 @@ struct HeroPose {
             let draw=eased(t,0.16,0.395)
             let tension=draw*(1-eased(t,0.405,AttackStyle.contact))
             nock=line-Joint(17*tension,0).rotated(a)
-            let free=Joint(11+4*pump,-29.4+4*run+5*air)
+            let free=Joint(11+4*pump,-29.4+4*run+5*air)+Joint(0.6,1.4)*atRest
             // Reach towards the fully raised string, then return along an
             // arc. Chasing a moving nock during the lift flips the elbow.
             let raised=Joint(extensionLength,0).rotated(high.angle)
@@ -425,8 +428,25 @@ extension Game {
             let glow=item.royal ? Wardrobe.colors[(item.bossID ?? 25)-25]:0x52dcff
             light("haze",glow,spot.x,spot.y,h*size,opacity*(item.starred ? 0.48:0.25),dir*turn,0.39)
         }
-        func arm(_ bone:Chain,_ near:Bool) {
+        func upperArm(_ bone:Chain,_ near:Bool) {
             let sleeve=outfit.starter ? "starterSleeve":clothes.map{$0+"sleeve"} ?? base+"2"
+            if near && outfit.starter {
+                // The vest opening is fixed in torso space. Rotate the puffed
+                // sleeve around the opening, aiming the cuff at the elbow.
+                let socket=pose.torso+Joint(-9.5,6.8).rotated(pose.lean)
+                let turn=(bone.joint-socket).angle+Double.pi/2
+                r.layer(outfit.limb(sleeve),socket,21.5,turn,0.5,0.65)
+            } else if near && cloth==4 {
+                // AXIOM's layered tips face back in the local rig, before the facing flip.
+                let socket=pose.torso+Joint(-8.0,8.6).rotated(pose.lean)
+                r.layer(outfit.limb(sleeve),socket,23,(bone.joint-socket).angle+Double.pi/2,0.47,0.69,1,true)
+            } else {
+                r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79,1,cloth==4)
+            }
+        }
+        func arm(_ bone:Chain,_ near:Bool) {
+            // Boss gauntlets overlap the pauldrons. Cloth cuffs cover the forearm.
+            if cloth != nil {upperArm(bone,near)}
             if let g=weapon,job != 2 && (near || job==3) {
                 let angle=pose.angle(near:near)
                 let center=bone.end+Joint(pose.mount.reach*0.57,0).rotated(angle)
@@ -440,19 +460,7 @@ extension Game {
             // Draw the bow hand over its grip and the sword support over the pommel.
             if near || !pose.braced {glove(bone,near)}
             if near && pose.braced {glove(pose.rearArm,false)}
-            // The cuff covers the top of the forearm, even at a bent elbow.
-            if near && outfit.starter {
-                // The vest opening is fixed in torso space. Rotate the puffed
-                // sleeve around the opening, aiming the cuff at the elbow.
-                let socket=pose.torso+Joint(-9.5,6.8).rotated(pose.lean)
-                let turn=(bone.joint-socket).angle+Double.pi/2
-                r.layer(outfit.limb(sleeve),socket,21.5,turn,0.5,0.65)
-            } else if near && cloth==4 {
-                let socket=pose.torso+Joint(-8.0,8.6).rotated(pose.lean)
-                r.layer(outfit.limb(sleeve),socket,23,(bone.joint-socket).angle+Double.pi/2,0.47,0.69)
-            } else {
-                r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79)
-            }
+            if cloth == nil {upperArm(bone,near)}
         }
         if let back=slots[1] {
             wings(back,r,pose,motion,model.reduced)

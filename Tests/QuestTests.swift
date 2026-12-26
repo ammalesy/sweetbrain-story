@@ -59,14 +59,15 @@ import ImageIO
         defer {db.removePersistentDomain(forName:key)}
         let store=Saves(db)
         // Old clients derived class from level, including at the old 70/100 gates.
-        for (n,tier) in [(29,0),(30,1),(60,1),(69,1),(70,2),(80,2),(99,2),(100,3)] {
+        for (n,tier,offer) in [(19,0,0),(20,0,601),(29,0,601),(30,1,0),(44,1,0),(45,1,602),
+                               (60,1,602),(69,1,602),(70,2,0),(80,2,603),(99,2,603),(100,3,0)] {
             var old=Profile(job:3)
             old.level=n;old.unlockedClass=nil;old.mastery.level=120
             old.mastery.learn(tier*3,base:n)
             db.set(try JSONEncoder().encode(old),forKey:"slot.3")
             let restored=store.load(3)!
             precondition(restored.unlockedClass==tier && restored.mastery.ranks==old.mastery.ranks)
-            precondition(restored.classQuest?.id==([60,69].contains(n) ? 602:[80,99].contains(n) ? 603:nil))
+            precondition((restored.classQuest?.id ?? 0)==offer)
         }
         var starter=Profile(job:0)
         starter.lessons=LessonRecord(muted:true);starter.highest=50;starter.mastery.level=120
@@ -74,12 +75,16 @@ import ImageIO
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
         game.play(0)
         let b=game.b,role=CityCamp.engineerIndex
+        precondition(ClassTrial.all.map(\.level)==[20,45,80])
         for trial in ClassTrial.all {
             let q=trial.quest,first=trial.zone*10+1,skill=trial.tier*3
             game.words=(trial.tier==2 ? Language.en:Language.th).resources(game.paint.root)
             b.p.level=trial.level-1
             b.load(first,visit:CampVisit(origin:first,viaGate:true))
-            precondition(b.camp?.people.count==role && !b.p.transact(q,at:q.giver))
+            precondition(b.camp?.people.count==role && b.p.classOffer==nil && !b.p.transact(q,at:q.giver))
+            var early=b.p
+            early.unlockedClass=trial.tier
+            precondition(!early.valid)
             b.p.gain(b.p.need);b.tick(1.0/60)
             precondition(b.camp?.people.count==role+1 && b.p.classIndex==trial.tier-1)
             b.p.mastery.learn(skill,base:b.p.trainingLevel)
@@ -117,6 +122,7 @@ import ImageIO
             game.act(.quest(.commit(q.id)));game.act(.quest(.commit(q.id)))
             precondition(game.questView.page == .result && b.p.coins==12)
             precondition(b.p.classIndex==trial.tier && store.load(0)?.classIndex==trial.tier)
+            precondition(b.p.level==trial.level && b.p.valid && DuelHero(b.p).valid)
             precondition(b.p.journal.campCount(trial.zone)==0 && b.p.journal.finished.contains(q.id))
             precondition(b.camp?.people.count==(trial.tier==3 ? role+1:role))
             b.clock+=0.9;capture(game,"ClassResult\(trial.tier+1)")
@@ -336,7 +342,7 @@ import ImageIO
         print("40 independent quest chains, latest tracking, separate saves and no story spoilers passed")
         // Turn in right at a class threshold and at the cap. Acknowledge the
         // result only after verifying that the level was already saved.
-        for (slot,level) in [(2,29),(3,99)] {
+        for (slot,level) in [(2,19),(3,99)] {
             var newcomer=Profile(job:slot)
             newcomer.level=level;newcomer.xp=newcomer.need-1
             newcomer.lessons=LessonRecord(muted:true)
