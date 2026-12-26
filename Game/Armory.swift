@@ -361,7 +361,7 @@ extension Game {
         label("\(p.powerLabel)    DEF \(statText(p.defense))",l,191,17,white,false,211)
         label("HP \(Int(p.maxHP))    เซต \(p.maxSet)/6",l,165,16,blue)
         label("2 ชิ้น ATK +8%   •   4 ชิ้น HP +12%   •   6 ชิ้น CRIT +10%",l,125,14,pale,false,394)
-        pill(.fashion,"แฟชั่น  \(p.looks.owned.count)/12",l-107,73,198,false,true,46)
+        pill(.fashion,"แฟชั่น  \(p.looks.owned.count)/\(Wardrobe.names.count)",l-107,73,198,false,true,46)
         pill(.menu(.studio),"ผมและใบหน้า",l+105,73,198,false,true,46)
         let lastPage=Self.lastGearPage,first=page*Self.gearPerPage
         orb(.page(page-1),"chevron.left",r-185,434,47,white,page>0 ? 0.87:0.35,enabled:page>0)

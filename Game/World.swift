@@ -17,8 +17,8 @@ struct Job {
 }
 
 enum Pattern: Int, CaseIterable, Codable {
-    case leap, bolt, rush, quake, fan, mine, rain, wave, ring, triple
-    var name:String { ["กระโดดทับ","ยิงพลัง","พุ่งชน","ทุบพื้น","ยิงกระจาย","ผนึกระเบิด","ฝนดาว","คลื่นพื้นดิน","วงแหวน","ศรต่อเนื่อง"][rawValue] }
+    case leap, bolt, rush, quake, fan, mine, rain, wave, ring, triple, beam
+    var name:String { ["กระโดดทับ","ยิงพลัง","พุ่งชน","ทุบพื้น","ยิงกระจาย","ผนึกระเบิด","ฝนดาว","คลื่นพื้นดิน","วงแหวน","ศรต่อเนื่อง","ลำแสงพิพากษา"][rawValue] }
 }
 struct Species {
     // Stable IDs are shared by saves, the album, drops and the server.
@@ -64,12 +64,12 @@ struct Species {
         Species("Garuda X","Plasma Plumes",.fan,0x21e5ff,215,81,true),
         Species("Oni Kagan","Fuji Eruption",.wave,0xff582f,228,68),
         Species("Rift Ryujin","Eclipse Storm",.rain,0xec50ff,238,93,true),
-        Species("AXIOM-Ω","Judgement Protocol",.triple,0xff3548,246,96)
+        Species("AXIOM-Ω","Judgement Protocol",.beam,0xff3548,338,96)
     ]
     static let cycles:[[Pattern]] = [
         [.quake,.rush,.fan,.leap], [.fan,.mine,.ring,.triple],
         [.wave,.quake,.triple,.rush], [.rain,.fan,.wave,.mine],
-        [.triple,.rush,.ring,.rain]
+        [.beam,.triple,.rush,.ring,.rain]
     ]
 }
 struct Ledge {

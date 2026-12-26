@@ -154,7 +154,9 @@ extension Game {
         if let f=boss,nearBoss {
             let state=f.flight != nil ? "   •   "+tr("boss.flight"):f.fury ? "   •   ATK SPD ×2":""
             let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
-            label(f.info.name+state+recovery,mid,566,20,f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,273)
+            let charging=f.species==Species.axiom && f.cast>0
+            let caption=charging ? f.info.name+" • "+tr("hunt.pattern.\(f.pattern.rawValue)"):f.info.name+state+recovery
+            label(caption,mid,566,20,charging ? gold:f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,273)
             bar(f.hp/f.full,mid,538,265,21,0xe73261)
             label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,538,14,white,true,250)
         } else {fieldStatus(st)}
@@ -175,7 +177,7 @@ extension Game {
         let diameter=min(58,pitch-9),start=right-pitch/2
         let guideX=start-2*pitch,duelX=start-3*pitch,rankX=start-4*pitch
         let bossWidth=min(407,2*(rankX-40-mid))
-        if let f=boss,nearBoss,f.cast>0 {
+        if let f=boss,nearBoss,f.cast>0,f.species != Species.axiom {
             label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)
         }
         let commands:[(Action,String)]=[(.menu(.pause),"pause.fill"),(.menu(.bag),"bag.fill"),(.menu(.atlas),"map.fill"),(.menu(.stats),"person.fill"),(.menu(.album),"book.closed.fill")]
@@ -246,6 +248,8 @@ extension Game {
         let firstSkillX=lastSkillX-3*spacing
         let skillY=low+105,potionY=skillY+85
         drawStick(fighter?.canDescend ?? b.canDescend)
+        quickPotion(2,firstSkillX,potionY,locked:fighter != nil)
+        quickPotion(3,firstSkillX+spacing,potionY,locked:fighter != nil)
         quickPotion(0,lastSkillX-spacing,potionY,locked:fighter != nil)
         quickPotion(1,lastSkillX,potionY,locked:fighter != nil)
         if fighter==nil && b.camp==nil {

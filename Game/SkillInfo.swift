@@ -44,6 +44,12 @@ extension Game {
         }
         for i in b.buffs.indices where b.buffs[i]>0 {badge(i,b.buffs[i])}
         if b.shield>0 {badge(12,b.shield)}
+        for id in Supply.attack...Supply.armor where p.elixirTime(id)>0 && !p.supplies.shortcuts.contains(id) {
+            art("potion\(id)",x,y,40)
+            box(x+9,y-14,48,21,8,0x19223c,0x0c132b,Supply.colour(id))
+            label(Supply.time(p.elixirTime(id)),x+9,y-14,14,gold,true,45)
+            x+=55
+        }
         guard b.camp==nil else {return} // Passive card effects pause in town.
         if p.bossRank(25)>0,let heal=p.book.healing {
             badge(25,heal.remaining>1e-9 ? heal.remaining:heal.wait)

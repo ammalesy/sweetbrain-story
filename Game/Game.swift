@@ -19,7 +19,7 @@ enum Action:Equatable {
     case viewCard(Int),closeCard,skipDrop
     case albumTab(Int),cardPage(Int),pickCard(Int),toggleCard(Int),starCard(Int)
     case inspectBuff(Int)
-    case toggleHunt,drink(Int),category(Bool),quantity(Int),purchase(Int),bind(Int)
+    case toggleHunt,drink(Int),category(Bool),quantity(Int),purchase(Int),bind(Int),potionSlot(Int)
     case previewSpell,warp,detailsClose,pickSkill(Int),assignSkill(Int),upgrade,refund
     case hairGroup(Int),hair(Int),tint(Int),camera,album,removePhoto
     case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
@@ -63,7 +63,7 @@ final class Game {
     var sale:BatchSale?
     var language:Language
     var words:Bundle
-    var ordering:Int?
+    var ordering:Int?,extraPotion:Int?
     var gemMenu=DiamondMenu()
     var gemResult:DiamondResult?
     let gemStore=DiamondStore()
@@ -331,9 +331,9 @@ final class Game {
         case .jump:b.manualMovement();b.jump();return
         case .evade:b.manualMovement();b.evade();return
         case .drink(let row):b.drink(row);return
-        case .category(let tab):walking.resetPanel();itemPage=0;consumables=tab;detailOpen=false;clear();persist=false
+        case .category(let tab):walking.resetPanel();itemPage=0;extraPotion=nil;consumables=tab;detailOpen=false;clear();persist=false
         case .openOrder(let id):
-            guard old == .shop,gemMenu.page == .potions,ordering==nil,(0...5).contains(id) else {return}
+            guard old == .shop,gemMenu.page == .potions,ordering==nil,p.supplies.counts.indices.contains(id) else {return}
             ordering=id;quantity=1;shopNotice="";clear();persist=false
         case .cancelOrder:ordering=nil;quantity=1;clear();persist=false
         case .quantity(let count):
@@ -343,9 +343,15 @@ final class Game {
             guard old == .shop,ordering==id,b.p.purchase(id,quantity) else {return}
             shopNotice=tr("potion.got",potionName(id),quantity)
             ordering=nil;quantity=1;clear()
+        case .potionSlot(let row):
+            guard old == .bag,consumables,(2...3).contains(row) else {return}
+            extraPotion=extraPotion==row ? nil:row;persist=false
         case .bind(let id):
-            guard old == .bag,(0..<6).contains(id),p.supplies.counts[id]>0 else {return}
-            b.p.supplies.shortcuts[id/3]=id
+            guard old == .bag,consumables,p.supplies.counts.indices.contains(id),
+                  p.supplies.counts[id]>0 || id>=6 else {return}
+            let row=extraPotion ?? (id<6 ? id/3:id-4)
+            b.p.supplies.shortcuts[row]=id
+            extraPotion=nil
         case .skill(let n):b.use(n);return
         case .warp:b.warp();clear();return
         case .previewSpell:
@@ -411,9 +417,9 @@ final class Game {
                 }
             }
             if m == .bestiary {guide=GuideSelection(b.stage.pair[0],b.stage.id)}
-            if m == .bag {consumables=false;itemPage=0;walking.resetPanel()}
+            if m == .bag {extraPotion=nil;consumables=false;itemPage=0;walking.resetPanel()}
             if m == .album {enlargedCard=nil;albumTab=0;albumPage=0;cardPick=0}
-            if m == .shop {gemMenu=DiamondMenu();ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
+            if m == .shop {extraPotion=nil;gemMenu=DiamondMenu();ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
             if m == .skills {selectedSkill=Skill.cardSkills.first{p.skillRank($0)>0 && !p.mastery.slots.contains($0)} ?? 0}
             if m == .studio {fitting=FittingRoom();hairGroup=p.appearance.group}
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
@@ -498,7 +504,12 @@ final class Game {
         b.play(.tap)
     }
     func send(_ ink:Ink,_ x:Double,_ y:Double,_ width:Double,_ height:Double,_ a:Double=1,_ turn:Double=0,_ flip:Bool=false,_ plus:Bool=false) {
-        if a<=0 || width<=0 || height<=0 || x+width<0 || x-width>w || y+height<0 || y-height>h {return}
+        if a<=0 || width<=0 || height<=0 {return}
+        if x+width<0 || x-width>w || y+height<0 || y-height>h {
+            // A rotated, narrow effect may still span the screen vertically.
+            let radius=(width+height)*0.5
+            if turn==0 || x+radius<0 || x-radius>w || y+radius<0 || y-radius>h {return}
+        }
         let opacity=min(1,a*groupOpacity)
         if let pose=cardPose {
             let point=pose.center(x,y)

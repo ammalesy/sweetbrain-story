@@ -467,10 +467,10 @@
 "potion.large" = "ยา %@ ใหญ่";
 "potion.value" = "ฟื้นฟู %d%%";
 "potion.have" = "มี %@ ขวด";
-"potion.price" = "ซื้อ   •   %d G / ขวด";
+"potion.price" = "ซื้อ   •   %@ G / ขวด";
 "potion.cap" = "ซื้อได้สูงสุด 9,999 ขวดต่อชนิด";
 "potion.qty" = "จำนวนที่ซื้อ  •  %@";
-"potion.unit" = "ขวดละ %d G     มีเงิน %@ G";
+"potion.unit" = "ขวดละ %@ G     มีเงิน %@ G";
 "potion.full" = "เก็บยาครบจำนวนแล้ว";
 "potion.funds" = "เงินไม่พอซื้อยาขวดนี้";
 "potion.total" = "รวม %@ G   •   คงเหลือ %@ G";
@@ -1318,3 +1318,8 @@
 "secret.name" = "แมพลับ  •  ทางออกฝั่งซ้าย";
 "boss.checkTime" = "รอตรวจเวลาเกิดบอสจากเซิร์ฟเวอร์";
 "boss.respawn" = "บอสเกิดใหม่ใน %02d:%02d";
+
+"hunt.pattern.10" = "ลำแสงพิพากษา";
+"potion.duration" = "เวลาเล่น 10 นาที";
+"bag.pickExtra" = "เลือกช่องแล้วแตะขวดยา";
+"bag.slot" = "ช่อง %d";

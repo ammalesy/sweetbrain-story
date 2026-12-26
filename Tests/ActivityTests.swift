@@ -276,12 +276,12 @@ import ImageIO
         precondition(!game.buttons.contains{$0.action == .smith(.pick(-1))})
         snapshot(game,"NewBag")
         let starter=b.p
-        b.p.supplies.counts=[0,0,3,0,5,0]
+        b.p.supplies.counts=[0,0,3,0,5,0,0,0]
         b.p.stones.add(1,option:Affix(2,10))
         bounds()
         for id in 0..<6 {
             let slot=game.buttons.first{$0.action == .bind(id)}
-            if id==2 || id==4 {precondition(slot?.bounds.midY==364)}
+            if id==2 || id==4 {precondition(slot?.bounds.midY==386)}
             else {precondition(slot==nil)}
         }
         precondition(game.stockedItems == [.option(39)])

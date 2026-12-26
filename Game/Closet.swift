@@ -72,7 +72,7 @@ extension Game {
         let tint=set.map{Wardrobe.colors[$0]} ?? gold
         let trial=model.looks.wearing != closet.wearing
         let status=trial ? "ลองสวม":"กำลังสวมใส่"
-        frame("ห้องแฟชั่น","\(status)   •   สะสม \(closet.owned.count) / 12   •   แตะบอสเพื่อลองทั้งเซต")
+        frame("ห้องแฟชั่น","\(status)   •   สะสม \(closet.owned.count) / \(Wardrobe.names.count)   •   แตะบอสเพื่อลองทั้งเซต")
         box(l,291,369,346,19,0x394677,0x151a3b,0x6379a6)
         light("haze",tint,l,310,337,0.33)
         light("sigil",tint,l,306,256,0.23,b.clock*0.13)
@@ -101,22 +101,22 @@ extension Game {
         pill(.backToBag,"‹  กระเป๋า",l-83,82,153,false,true,46)
         pill(.clearPreview,"เลิกลอง",l+83,82,153,false,fitting.items.contains{$0 != nil},46)
         label("บอสเจ้าของเซต",r-146,446,18,gold)
-        for k in 0...3 {
-            let y=387-Double(k)*80,hue=Wardrobe.colors[k]
-            box(r-148,y,185,72,14,previewSet==k ? 0x704e77:0x344269,0x141a36,previewSet==k ? gold:0x475b85)
-            art("foe\(25+k)_0",r-197,y,56)
+        for k in Wardrobe.colors.indices {
+            let y=394-Double(k)*63,hue=Wardrobe.colors[k]
+            box(r-148,y,185,58,14,previewSet==k ? 0x704e77:0x344269,0x141a36,previewSet==k ? gold:0x475b85)
+            art("foe\(25+k)_0",r-197,y,48)
             label("แมป \((k+1)*10)",r-114,y+12,17,hue)
             label(Species.all[25+k].name,r-114,y-13,14,white,false,109)
-            button(.outfit(k),r-148,y,185,72)
+            button(.outfit(k),r-148,y,185,58)
             for i in 0...2 {
                 let x=r+Double(i)*105+3,id=k*3+i
                 let on=closet.wearing[i]==id,has=closet.owned.contains(id)
                 let focus=fitting.items[i]==id
-                box(x,y,96,72,13,focus ? 0x855583:has ? 0x405385:0x273355,0x11172f,focus ? gold:on ? 0x7ffcca:has ? hue:0x485b83)
-                art("look\(id)",x,y,57,has || focus ? 1:0.58)
-                if on {symbol("checkmark.circle.fill",x+33,y+21,19,0x6cffb4)}
-                if !has {symbol("lock.fill",x+33,y-20,17,0xbccae8)}
-                button(.tryLook(id),x,y,96,72)
+                box(x,y,96,58,13,focus ? 0x855583:has ? 0x405385:0x273355,0x11172f,focus ? gold:on ? 0x7ffcca:has ? hue:0x485b83)
+                art("look\(id)",x,y,49,has || focus ? 1:0.58)
+                if on {symbol("checkmark.circle.fill",x+33,y+17,19,0x6cffb4)}
+                if !has {symbol("lock.fill",x+33,y-16,17,0xbccae8)}
+                button(.tryLook(id),x,y,96,58)
             }
         }
         if let id=previewLook {

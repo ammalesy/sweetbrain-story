@@ -203,7 +203,7 @@ import Foundation
             b.audio={_ in preconditionFailure("Ordinary enemy played a boss cue")}
             b.think(normal,0.02)
         }
-        precondition(observed.count==20)
+        precondition(observed.count==21)
         print("PASS five boss rotations, one cue per release including fan, ring, quake and landing")
         return observed
     }
@@ -213,7 +213,7 @@ import Foundation
         precondition(CombatSound.impact.filename=="critical.wav")
         precondition(CombatSound.miss.filename=="miss_slash.wav")
         let sounds=CombatSound.allCases
-        precondition(sounds.count==52 && Set(sounds.map{$0.filename}).count==52)
+        precondition(sounds.count==53 && Set(sounds.map{$0.filename}).count==53)
         var waveforms=Set<Data>()
         for sound in sounds {
             let pcm=try sound.load(from:art)

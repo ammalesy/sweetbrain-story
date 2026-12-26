@@ -335,7 +335,7 @@ extension Game {
     private func headgear(_ model:Profile)->(name:String,center:Joint,height:Double)? {
         let hair=model.appearance.hair
         if let hat=model.looks.wearing[0] {
-            let lift=[25.0,25.0,26.0,24.0][hat/3]-(hair==1 ? 6:0)
+            let lift=[25.0,25.0,26.0,24.0,24.0][hat/3]-(hair==1 ? 6:0)
             return ("look\(hat)",Joint(hair==3 ? -3:1,lift),hair==1 ? 36:41)
         }
         if model.job==1 && hair==1 && b.screen != .studio {return ("extra0",Joint(-5,16),41)}
@@ -411,7 +411,10 @@ extension Game {
         if let back=slots[1] {
             wings(back,r,pose,motion,model.reduced)
         } else {
-            if outfit.tier==0 {
+            if cloth==4 {
+                // A single folded thruster belongs to the suit when the back slot is empty.
+                r.part("look13",pose.back,39,pose.backTurn+1.46,0.91,0.16)
+            } else if outfit.tier==0 {
                 r.part(cloth.map{"dress\($0)_cape"} ?? "dress\(job)_3",pose.back,cloth==nil && job==3 ? 38:51,pose.backTurn+0.18,0.89,0.87)
             } else {
                 let tier=Double(outfit.tier)

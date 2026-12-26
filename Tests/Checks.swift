@@ -8,8 +8,8 @@ import CoreGraphics
         precondition(Set(stages.map{$0.name}).count==50)
         precondition(stages.flatMap{$0.levels}==Array(1...100))
         precondition(Set(stages.flatMap{$0.pair})==Set(0..<25))
-        precondition(stages.filter{$0.boss != nil}.map{$0.id} == [10,20,30,40])
-        precondition(stages.compactMap{$0.boss} == [25,26,27,28])
+        precondition(stages.filter{$0.boss != nil}.map{$0.id} == [10,20,30,40,50])
+        precondition(stages.compactMap{$0.boss} == [25,26,27,28,29])
         let suite="SweetBrainTests."+UUID().uuidString
         let d=UserDefaults(suiteName:suite)!
         defer {d.removePersistentDomain(forName:suite)}
@@ -65,7 +65,7 @@ import CoreGraphics
         precondition(trial.odds(.fashion)==200 && trial.dropLabel(.fashion)=="2%")
         trial.awardFashion(Foe(0,1,700,0,100),0)
         precondition(trial.p.looks.owned.isEmpty)
-        for n in 0...3 {
+        for n in Species.cycles.indices {
             let boss=Foe(25+n,20+n*20,700,0,100)
             let start=trial.p.coins
             let previous=trial.p.looks.owned
@@ -89,7 +89,7 @@ import CoreGraphics
             trial.reward(boss)
             precondition(trial.p.coins==start+boss.goldReward && trial.gold==oldGold+boss.goldReward)
         }
-        print("All 4 bosses: fashion 200/10,000 rolls, no repeats, no gold substitution, normal gold retained, no regular monster drops passed")
+        print("All 5 bosses: fashion 200/10,000 rolls, no repeats, no gold substitution, normal gold retained, no regular monster drops passed")
         let power=trial.p.atk
         for item in [0,4,11] {trial.p.looks.toggle(item)}
         precondition(trial.p.atk==power && trial.p.looks.wearing == [0,4,11])
@@ -168,7 +168,7 @@ import CoreGraphics
             foe.stun=1
             b.think(foe,1.0/120)
             precondition(foe.gait.phase==start)
-            for part in 0...3 {
+            for part in 0...(id==Species.axiom ? 6:3) {
                 precondition(FileManager.default.fileExists(atPath:"Art/foe\(id)_\(part).png"))
             }
         }
@@ -194,7 +194,7 @@ import CoreGraphics
             CGImageDestinationAddImage(out,image,nil)
             precondition(CGImageDestinationFinalize(out))
         }
-        for key in ["sword":10,"arms":15,"gear":25,"look":12] {
+        for key in ["sword":10,"arms":15,"gear":25,"look":Wardrobe.names.count] {
             for n in 0..<key.value {
                 let image=game.paint.fetch(.art(key.key+String(n)))
                 precondition(min(image.width,image.height)>80)
@@ -401,7 +401,7 @@ import CoreGraphics
         for page in 0...2 {
             snapshot("Stride\(page)") {
                 game.fill(game.mid,300,game.w,600,0x7190a6)
-                for i in 0...9 where page*10+i<29 {
+                for i in 0...9 where page*10+i<Species.all.count {
                     let id=page*10+i
                     let f=Foe(id,20,400,0,200)
                     for k in 0...3 {
@@ -519,7 +519,7 @@ import CoreGraphics
         }
         for job in 0...3 {
             for n in 0...23 {
-                for hat in [nil,0,3,6,9] {
+                for hat in [nil,0,3,6,9,12] {
                     for dir in [-1.0,1] {
                         var model=Profile(job:job)
                         model.appearance=Appearance(hair:n,tone:4)
@@ -558,9 +558,9 @@ import CoreGraphics
             }
         }
         game.draw=nil
-        print("48 distinct skill icons, 20 active effect keys, previews and 960 hair/job/hat/direction poses passed.")
+        print("48 distinct skill icons, 20 active effect keys, previews and 1152 hair/job/hat/direction poses passed.")
         print("Wardrobe, legacy save, boss loot, articulated rigs, left and right melee passed.")
-        print("50 maps, 4 heroes, 25 species, 4 bosses, 3000 gear rolls, saves and render checks passed.")
+        print("50 maps, 4 heroes, 25 species, 5 bosses, 3000 gear rolls, saves and render checks passed.")
     }
 }
 
@@ -620,10 +620,10 @@ extension Checks {
         let time=game.b.age
         defer {game.b.age=time}
         for job in 0..<4 {
-            for set in -1...3 {
+            for set in -1..<Wardrobe.colors.count {
                 var p=Profile(job:job)
                 if set>=0 {
-                    p.looks.owned=Set(0...11)
+                    p.looks.owned=Set(Wardrobe.names.indices)
                     p.looks.wearing=[set*3,set*3+1,set*3+2]
                 }
                 let glove=Ink.art(set<0 ? "unit\(job)_3":"dress\(set)_glove")
@@ -888,7 +888,7 @@ extension Checks {
         print("Two-handed sword cuts and one-handed lunges passed while standing, running, jumping and dashing.")
         print("Low guard, overhead cut, 10 gear tiers, mirrored grips and ranged release passed.")
         print("Thrust reach, alternating hands, bowstring tips, arrow nock, eye timing and VFX alignment passed.")
-        print("Rigid layers and mirrors passed for 4 jobs × 5 looks and 29 foes at 120 samples each.")
+        print("Rigid layers and mirrors passed for 4 jobs × 6 looks and 30 foes at 120 samples each.")
         print("Foot contact, segment lengths, weapon grips and left/right slash angles passed.")
     }
 }

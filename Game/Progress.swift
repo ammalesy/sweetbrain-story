@@ -228,7 +228,8 @@ struct Wardrobe: Codable, Equatable {
     // IDs in boss order. Each triplet contains head, back and costume.
     static let slots=["หมวก","หลัง","ชุด"]
     static let names=["มงกุฎคชสาร","ปีกงาช้างมรกต","ชุดพญาเศวต","รัดเกลาครุฑ","ปีกครุฑพลาสมา","เกราะครุฑจักรกล",
-                      "คาบูโตะเขาโอนิ","ปีกเพลิงฟูจิ","เกราะโอนิภูผา","เขามังกรคราส","ปีกมังกรมิติ","เกราะริวจิน"]
+                      "คาบูโตะเขาโอนิ","ปีกเพลิงฟูจิ","เกราะโอนิภูผา","เขามังกรคราส","ปีกมังกรมิติ","เกราะริวจิน",
+                      "มงกุฎแกนสุริยะ","ปีกกลจักรโอเมกา","เกราะพิพากษา AXIOM"]
     static let colors=[0x52ebb1,0x47edff,0xff7547,0xef71ff,0xff3047]
     var owned=Set<Int>()
     var wearing:[Int?]=[nil,nil,nil]
@@ -304,6 +305,9 @@ struct Profile: Codable {
     var albumRevision:UInt64?
     var bestiary:Bestiary?
     var potions:Int?
+    // Remaining active field seconds, independent of wall time or the boss clock.
+    var attackTime:Double?,armorTime:Double?
+    func elixirTime(_ id:Int)->Double {(id==Supply.attack ? attackTime:armorTime) ?? 0}
     private var stock:Supplies?
     var supplies:Supplies {
         get {
@@ -400,7 +404,7 @@ struct Profile: Codable {
         if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
-        (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...Stage(stage).goal).contains($0.regularKills)} ?? true) &&

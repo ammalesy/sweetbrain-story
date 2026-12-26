@@ -61,7 +61,46 @@ import ImageIO
         precondition(b.mp<mp && b.buffs[3]==120 && b.cooldowns[3]==60)
         print("12 buffs and Vanish at all ranks, pause, recast, cooldown card and AUTO renewal passed")
     }
+    static func elixirs() {
+        let legacy=Data(#"{"counts":[5,4,3,2,1,0],"shortcuts":[2,4]}"#.utf8)
+        let stock=try! JSONDecoder().decode(Supplies.self,from:legacy)
+        precondition(stock.valid && stock.counts==[5,4,3,2,1,0,0,0] && stock.shortcuts==[2,4,6,7])
+        let key="Elixirs."+UUID().uuidString,d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),Saves(d))
+        game.play(0)
+        let b=game.b
+        b.p.coins=400_000
+        precondition(!b.p.purchase(6,5) && b.p.buyLimit(6)==4)
+        precondition(b.p.purchase(6,2) && b.p.purchase(7,2) && b.p.coins==0 && !b.p.purchase(7,1))
+        let base=b.p,peer=DuelHero(base)
+        precondition(b.drink(2) && !b.drink(2) && b.p.atk==base.atk+300 && b.p.defense==base.defense)
+        b.timers(41)
+        precondition(b.drink(3) && !b.drink(3) && b.p.defense==base.defense+300)
+        precondition(b.p.supplies.counts.suffix(2)==[1,1])
+        precondition(DuelHero(b.p).power==peer.power && DuelHero(b.p).armor==peer.armor)
+        b.timers(85.5)
+        snapshot(game,"ElixirHUD")
+        game.suspend()
+        let reload=Game(URL(fileURLWithPath:"Art",isDirectory:true),Saves(d))
+        reload.play(0)
+        let field=reload.b
+        precondition(field.p.attackTime==473.5 && field.p.armorTime==514.5)
+        field.screen = .pause;field.tick(8000)
+        precondition(field.p.attackTime==473.5 && field.p.atk==base.atk+300)
+        field.screen = .field;field.timers(473.5)
+        precondition(field.p.attackTime==nil && field.p.atk==base.atk && field.p.armorTime==41)
+        field.timers(41)
+        precondition(field.p.defense==base.defense && field.p.armorTime==nil)
+        reload.act(.menu(.bag));reload.act(.category(true))
+        reload.act(.potionSlot(2));reload.act(.bind(0));reload.act(.resume)
+        precondition(field.p.supplies.shortcuts==[0,3,0,7])
+        field.hp=1
+        precondition(field.drink(2) && !field.drink(0))
+        print("PASS shop, separate active-time clocks, old stock, suspend/reload, PvP and custom slots")
+    }
     static func main() {
+        elixirs()
         setbuf(stdout,nil)
         buffTimings()
         for j in 0...3 {
@@ -142,10 +181,10 @@ import ImageIO
         json["stock"]=nil;json["potions"]=7
         d.set(try! JSONSerialization.data(withJSONObject:json),forKey:"slot.1")
         let back=saves.load(1)!
-        precondition(back.supplies.counts==[0,0,7,0,0,0] && back.coins==142)
+        precondition(back.supplies.counts==[0,0,7,0,0,0,0,0] && back.coins==142)
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         game.play(0)
-        precondition(game.p.supplies.counts==[100,0,0,100,0,0])
+        precondition(game.p.supplies.counts==[100,0,0,100,0,0,0,0])
         func tap(_ action:Action) {
             game.render()
             guard let pt=game.buttons.first(where:{$0.action==action})?.bounds else {
@@ -153,6 +192,12 @@ import ImageIO
             }
             game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
         }
+        game.b.p.coins=200_000
+        tap(.menu(.shop));tap(.openOrder(6));tap(.purchase(6));tap(.openOrder(7));tap(.purchase(7))
+        precondition(game.b.p.coins==0)
+        tap(.resume)
+        tap(.drink(2));tap(.drink(3))
+        precondition(game.p.attackTime==600 && game.p.armorTime==600)
         game.b.p.coins=2000
         tap(.menu(.bag));tap(.category(true));tap(.menu(.shop))
         for n in 0..<6 {
@@ -169,7 +214,7 @@ import ImageIO
         tap(.drink(0));tap(.drink(1));tap(.drink(0))
         precondition(game.b.hp==1+ceil(game.p.maxHP/2) && game.b.mp==ceil(game.p.maxMP*0.35))
         let saved=saves.load(0)!
-        precondition(saved.supplies.counts==[110,10,9,110,9,10] && saved.supplies.shortcuts==[2,4])
+        precondition(saved.supplies.counts==[110,10,9,110,9,10,0,0] && saved.supplies.shortcuts==[2,4,6,7])
         precondition((0..<10000).compactMap(Supply.drop).count==2400)
         let loot=Battle(Profile(job:0),seed:181)
         for _ in 0..<200 {loot.reward(Foe(0,1,300,0,2))}

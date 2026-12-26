@@ -52,10 +52,12 @@ private struct CreaturePose {
     let rig:RigPainter
     let rest:RestPose
     let prefix:String
+    let braced:Bool
     init(_ f:Foe,_ rig:RigPainter,_ now:Double,defeat t:Double=0) {
         collapse=eased(t,0.19,0.56)
         recoil=sin(.pi*min(1,t/0.38))
         id=f.species;gait=f.gait
+        braced=f.pattern == .beam && f.duration>0
         air=f.flight?.tuck ?? 0
         var skeleton=rig
         if let flight=f.flight {skeleton.bank+=air*(-0.21-0.19*cos(flight.t*Double.pi))*(1-eased(t,0,0.34))}
@@ -156,16 +158,46 @@ private struct CreaturePose {
         let hx=Double(id==25 ? -26:id==7 ? -24:-19)
         part(0,Joint(hx+reach,neck-1.1*sway+2*wind-3*hit),h,tilt*0.74)
     }
+    // Both fists have the same forward vector. Only RigPainter mirrors the skeleton.
+    func axiom() {
+        let brace=braced ? 1.0:wind
+        let drift=Joint(1.3*sway-1.6*hit+recoil*2,-collapse*6)+rest.chest
+        let chest=Joint(0,59)+drift
+        func arm(_ side:Double) {
+            let shoulder=chest+Joint(side*16.2,11.7)
+            let pitch=side*(0.10+0.25*brace-0.30*sway+rest.swing)+0.10*air
+            let elbow=shoulder+Joint(-0.6,-15.6).rotated(pitch)
+            let forearm=(-0.16+pitch*0.56-0.29*hit+0.09*brace).clamped(-0.65,0.24)
+            let alpha=side<0 ? 0.93:1.0
+            rig.part(prefix+"3",elbow,26,forearm,0.69,0.90,alpha,false,1.31)
+            rig.part(prefix+"2",shoulder,29,pitch,0.50,0.61,alpha,false,1.16)
+        }
+        func leg(_ side:Double) {
+            let step=gait.foot(side<0 ? 0.5:0,span,contact,9)*gait.weight
+            let sole=Joint(side*11.7-step.x,step.y+10*tuck)
+            let hip=Joint(side*9+drift.x*0.55,46+drift.y*0.65)
+            let ankle=sole+Joint(0,7)
+            let chain=Chain(hip,ankle,19,23,-1)
+            rig.part(prefix+"4",hip,25,chain.upperTurn,0.50,0.86,1,false,1.26)
+            rig.part(prefix+"5",chain.joint,30,chain.lowerTurn,0.53,0.87,1,false,1.26)
+            rig.part(prefix+"6",sole,12.2,0.13*tuck,0.63,0.018)
+        }
+        arm(-1)
+        leg(-1);leg(1)
+        rig.part(prefix+"1",chest,41,0.025*sway,0.5,0.5,1,false,1.06)
+        part(0,Joint(-4,85)+drift*0.50,29,0.035*sway-0.055*brace+0.076*hit)
+        arm(1)
+    }
     func biped() {
-        let robot=id==Species.axiom
-        let large=id==27 || robot,short=id==10 || id==15,up=id==10
+        if id==Species.axiom {axiom();return}
+        let large=id==27,short=id==10 || id==15,up=id==10
         let spread=large ? 13.0:11,leg=large ? 34.0:short ? 22.0:28
-        let center=Joint(reach*0.56,robot ? 48:large ? 44:short ? 33:39)
-        let hh=robot ? 39.0:large ? 51.0:short ? 57.0:52.0
-        let length=robot ? 51.0:large ? 49.0:short ? 31.0:36.0
+        let center=Joint(reach*0.56,large ? 44:short ? 33:39)
+        let hh=large ? 51.0:short ? 57.0:52.0
+        let length=large ? 49.0:short ? 31.0:36.0
         func arm(_ near:Bool) {
             let side=near ? 1.0:-1
-            let root=center+Joint(side*(robot ? 21:large ? 18:14),robot ? 15:large ? 12:8).rotated(tilt)
+            let root=center+Joint(side*(large ? 18:14),large ? 12:8).rotated(tilt)
             let pitch=up ? 0.08-0.47*sin(time*4)+0.42*hit:
                 -0.14+side*0.38*sway+(near ? 0.62:-0.31)*wind-(near ? 1.02:0.38)*hit+air*0.62
             part(2,root+rest.chest,length*(near ? 1:0.89),pitch+side*rest.swing,up ? 0.70:0.64,up ? 0.18:0.82)
@@ -173,7 +205,7 @@ private struct CreaturePose {
         arm(false)
         foot(3,-spread,0.5,leg,10,0.45)
         foot(3,spread,0,leg,10,0.45)
-        part(1,center,robot ? 51:large ? 46:short ? 39:38,tilt)
+        part(1,center,large ? 46:short ? 39:38,tilt)
         arm(true)
         part(0,Joint((large ? -6:-3)+reach,99-hh/2-2*hit),hh,tilt*0.72)
     }

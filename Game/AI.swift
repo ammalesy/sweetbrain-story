@@ -34,6 +34,10 @@ extension Battle {
         if f.duration>0 {
             f.moveAge+=f.boss ? attackStep:dt
             let t=min(1,f.moveAge/f.duration)
+            if f.pattern == .beam {
+                if t>=1 {f.duration=0}
+                return
+            }
             f.x=f.origin+(f.target-f.origin)*t
             f.y=f.takeoff+(f.pattern == .leap ? sin(t*Double.pi)*(f.boss ? 218:118):0)
             if abs(dx)<f.info.size*0.42+19 && abs(dy)<f.info.size*0.38+38 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss)}
@@ -70,7 +74,8 @@ extension Battle {
         if f.active {
             f.timer-=attackStep
             f.face=dx>0 ? 1:-1
-            let pattern=f.boss ? Species.cycles[f.species-25][f.seq%4]:f.info.style
+            let cycle=f.boss ? Species.cycles[f.species-25]:[]
+            let pattern=cycle.isEmpty ? f.info.style:cycle[f.seq%cycle.count]
             let melee = pattern == .leap || pattern == .rush || pattern == .quake
             let gap = melee ? (pattern == .quake ? 92.0:157.0):262.0
             if distance>gap { f.x=(f.x+f.face*f.pace*dt*(f.fury ? 1.48:1)).clamped(low,high) }
@@ -105,6 +110,13 @@ extension Battle {
         if boss {fx(.seal,f.x,f.mid,hue,322,0.47);shake=5}
         sparks(f.x,f.mid,hue,boss ? 24:7)
         switch pattern {
+        case .beam:
+            // One damage check at release. The residual light never hits twice.
+            f.duration=0.64;f.moveAge=0
+            let beam=CoreBeam(f,worldWidth)
+            if beam.hits(Joint(x,y+44)) {
+                hurt(f.projectile,f.x,sourceLevel:f.level,spell:f.spell,fromBoss:true)
+            }
         case .leap,.rush:
             f.origin=f.x;f.takeoff=f.y;f.duration=pattern == .leap ? 0.52:0.35;f.moveAge=0
         case .fan,.ring,.bolt,.triple:
@@ -206,5 +218,24 @@ extension Battle {
             fx(.burst,tx,landing+12,f.info.color,190,0.33)
         }
         return true
+    }
+}
+
+// The emitter sits on the ruby in the chest. Use the locked aim for both
+// the warning and the hit test, extending the ray to the map boundary.
+struct CoreBeam {
+    let start,axis:Joint
+    let length:Double
+    let radius=53.0
+    init(_ f:Foe,_ width:Double) {
+        start=Joint(f.x+f.face*f.info.size*0.047,f.y+f.info.size*0.65)
+        let vector=Joint(f.face*max(76,(f.target-start.x)*f.face),f.aimY-start.y)
+        axis=vector*(1/vector.length)
+        length=max(0,((f.face>0 ? width:0)-start.x)/axis.x)
+    }
+    func hits(_ target:Joint)->Bool {
+        let v=target-start
+        return (0...length).contains(v.x*axis.x+v.y*axis.y) && v.x*axis.x>=0 &&
+            abs(v.x*axis.y-v.y*axis.x)<=radius+18
     }
 }

@@ -15,13 +15,14 @@ import ImageIO
             let f=b.enemies.first{$0.boss}!
             b.enemies=[f];b.x=f.x-110
             func attackTicks(_ fraction:Double)->Int {
-                f.hp=f.full*fraction;f.timer=5.2;f.cast=0;f.seq=0
+                f.hp=f.full*fraction;f.timer=5.2;f.cast=0;f.seq=0;f.duration=0;b.inv=5
                 var n=0
                 while f.seq==0 && n<900 {n+=1;b.think(f,dt)}
                 return n
             }
             let normal=attackTicks(0.5001),rage=attackTicks(0.5)
             precondition(normal==780 && rage==390)
+            f.duration=0
             f.hp=f.full*0.10001
             f.cast=0.25;f.charge=1.3
             b.think(f,dt)
@@ -63,6 +64,9 @@ import ImageIO
             precondition(fighter.valid)
             let hunt=Battle(fighter,seed:341)
             let runner=hunt.enemies.first{$0.boss}!
+            // Hold the starting distance constant. Random map spawns can add
+            // several seconds of travel and extra recovery ticks to this test.
+            runner.x=hunt.worldWidth/2;runner.home=runner.x
             hunt.enemies=[runner];hunt.regularKills=25
             hunt.x=runner.x-215;runner.hp=1
             hunt.toggleHunt()
@@ -78,7 +82,7 @@ import ImageIO
     }
     static func screenEdges() {
         var cases=0
-        for i in 0..<4 {
+        for i in Species.cycles.indices {
             let p=character(0,(i+1)*10)
             for width in [1067.0,1300,1330] {
                 for end in [false,true] {
@@ -92,7 +96,7 @@ import ImageIO
                                 b.cam=(b.x-width*0.42).clamped(0,b.stage.width-width)
                                 f.x=b.cam+(dir>0 ? width-inset:inset);f.home=f.x
                                 b.inv=0;f.timer=timer
-                                let first=inset>0 ? 0:[2,0,2,1][i]
+                                let first=inset>0 ? 0:[2,0,2,1,0][i]
                                 f.seq=first
                                 b.tick(dt)
                                 precondition(f.active && f.face == -dir)
@@ -172,19 +176,19 @@ import ImageIO
                 precondition(b.contacts>0 && target.hp<target.full)
             }
             let b=Battle(character(job),seed:2)
-            b.enemies=[];b.p.supplies.counts=[4,0,2,0,3,0];b.p.supplies.shortcuts=[2,3]
+            b.enemies=[];b.p.supplies.counts=[4,0,2,0,3,0,0,0];b.p.supplies.shortcuts=[2,3,6,7]
             b.hp=b.p.maxHP*0.50;b.mp=b.p.maxMP*0.50
             b.tick(dt);precondition(b.drinkWait==[0,0])
             b.toggleHunt();b.tick(dt)
-            precondition(b.hp==b.p.maxHP && b.mp>b.p.maxMP*0.70 && b.p.supplies.counts==[4,0,1,0,2,0])
+            precondition(b.hp==b.p.maxHP && b.mp>b.p.maxMP*0.70 && b.p.supplies.counts==[4,0,1,0,2,0,0,0])
             b.hp=1;b.mp=1
             for _ in 0..<355 {b.tick(dt)}
             precondition(b.hp==1 && b.mp==1)
             for _ in 0..<20 {b.tick(dt)}
             precondition(b.hp==1 && b.mp>1)
             for _ in 0..<235 {b.tick(dt)}
-            precondition(b.hp>1 && b.p.supplies.counts==[4,0,0,0,1,0])
-            b.p.supplies.counts=Array(repeating:0,count:6)
+            precondition(b.hp>1 && b.p.supplies.counts==[4,0,0,0,1,0,0,0])
+            b.p.supplies.counts=Array(repeating:0,count:8)
             b.drinkWait=[0,0];b.hp=1;b.mp=0
             for _ in 0..<20 {b.tick(dt)}
             precondition(b.hp==1 && b.mp==0 && b.messageTime<=0)
@@ -267,7 +271,7 @@ import ImageIO
                 headMoves = headMoves || current[head] != first[head]
                 chestMoves = chestMoves || current[body] != first[body]
                 if Foe.strides[id] != nil {
-                    let feet=Ink.art("foe\(id)_3")
+                    let feet=Ink.art("foe\(id)_\(id==Species.axiom ? 6:3)")
                     precondition(first[feet] != nil && current[feet]==first[feet])
                 }
             }
@@ -286,7 +290,37 @@ import ImageIO
         }
         print("PASS idle head and chest motion, planted feet, reduced effects and transitions for all 30 creatures")
     }
+    static func coreTests() {
+        for dir in [-1.0,1] {
+            let b=Battle(character(0,50),seed:173)
+            let f=b.enemies.first{$0.boss}!
+            f.x=b.worldWidth/2;f.face=dir;f.timer=0
+            b.x=f.x+dir*460;b.cam=b.x-590;b.viewWidth=1200;b.inv=0
+            b.think(f,dt)
+            precondition(f.pattern == .beam && f.cast>0 && b.hp==b.p.maxHP)
+            let ray=CoreBeam(f,b.worldWidth)
+            precondition(ray.hits(Joint(b.x,44)) && !ray.hits(Joint(b.x,235)))
+            precondition(!ray.hits(ray.start-ray.axis*150))
+            precondition(!ray.hits(ray.start+ray.axis*(ray.length+1)))
+            precondition(abs((ray.start+ray.axis*ray.length).x-(dir>0 ? b.worldWidth:0))<0.001)
+            b.y=230
+            b.think(f,f.cast)
+            precondition(b.hp==b.p.maxHP && b.inv==0 && f.duration>0)
+            b.y=0
+            b.think(f,f.duration)
+            precondition(b.hp==b.p.maxHP && b.inv==0 && f.duration==0)
+            b.shield=1;b.fire(f,.beam)
+            precondition(b.hp==b.p.maxHP && b.inv==0)
+            b.shield=0;b.fire(f,.beam)
+            precondition(b.inv>0)
+            precondition(BasicLane(feet:Joint(f.x+dir*60,0),dir:-dir,reach:100).contains(f))
+            for _ in 0..<3 {b.awardFashion(f,0)}
+            precondition(b.p.looks.owned==[12,13,14] && f.unownedFashion(b.p.looks).isEmpty)
+        }
+        print("PASS AXIOM beam aim, bounds, dodge, single hit, shield, basic attacks and fashion")
+    }
     static func main() {
+        coreTests()
         preferences()
         setbuf(stdout,nil)
         let key="BossTests."+UUID().uuidString,d=UserDefaults(suiteName:key)!
@@ -330,8 +364,30 @@ import ImageIO
         b.load(50)
         let finalBoss=b.enemies.first{$0.boss}!
         b.cam=FieldCamera.left(at:finalBoss.x-200,viewWidth:game.w,worldWidth:b.worldWidth)
-        b.x=finalBoss.x-390;finalBoss.revealed=true;b.camY=0
+        b.x=finalBoss.x-390;finalBoss.revealed=true
         snapshot(game,"AxiomField")
+        finalBoss.x=b.worldWidth/2;b.x=finalBoss.x-390;b.cam=b.x-game.w*0.32
+        finalBoss.face = -1;finalBoss.target=b.x;finalBoss.aimY=44;finalBoss.pattern = .beam
+        finalBoss.cast=0.29;finalBoss.charge=1.30
+        snapshot(game,"AxiomWarning")
+        finalBoss.cast=0;b.fire(finalBoss,.beam)
+        snapshot(game,"AxiomBeam")
+        for dir in [-1.0,1] {
+            for distance in [80.0,390,1020] {
+                finalBoss.face=dir;finalBoss.target=finalBoss.x+distance*dir
+                b.cam=finalBoss.x-(dir>0 ? 200:game.w-200)
+                var beamVisible=false
+                game.draw={key,_,r,_,_,_,_ in
+                    if key == .panel(4,4,0,0xff1737,0xff1737,-1) && r.width>180 && r.height>=100 {beamVisible=true}
+                }
+                game.render();game.draw=nil
+                precondition(beamVisible)
+            }
+        }
+        finalBoss.face=1;finalBoss.duration=0
+        b.cam=finalBoss.x-game.mid
+        finalBoss.gait.phase=0.27;finalBoss.gait.weight=1
+        snapshot(game,"AxiomStride")
         screenEdges()
         recovery()
         automation()

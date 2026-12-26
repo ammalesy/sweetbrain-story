@@ -15,6 +15,7 @@ struct DuelHero:Codable {
         var p=hero
         // Campaign timers (including the Veil card) do not carry across modes.
         p.cardBook?.veilTime=0
+        p.attackTime=nil;p.armorTime=nil
         name=p.displayName;job=p.job;level=p.level
         hair=p.appearance.hair;tone=p.appearance.tone
         costume=p.looks.wearing;title=p.equippedTitle.rawValue

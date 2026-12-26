@@ -243,6 +243,16 @@ extension Battle {
         }
     }
     func timers(_ dt:Double) {
+        if p.attackTime != nil || p.armorTime != nil {
+            func remaining(_ time:Double?)->Double? {
+                guard let time,time>dt+1e-8 else {return nil}
+                return time-dt
+            }
+            let expired=(p.attackTime ?? .infinity)<=dt+1e-8 || (p.armorTime ?? .infinity)<=dt+1e-8
+            p.attackTime=remaining(p.attackTime);p.armorTime=remaining(p.armorTime)
+            elixirCheckpoint+=dt
+            if expired || elixirCheckpoint>=10 {elixirCheckpoint=0;save?(p)}
+        }
         cardTimers(dt)
         if p.job==0 && buffs[10]>0 {hp=min(p.maxHP,hp+min(dt,buffs[10])*p.maxHP*0.02)}
         if p.job==1 && buffs[3]>0 {mp=min(p.maxMP,mp+18.4*min(dt,buffs[3]))}

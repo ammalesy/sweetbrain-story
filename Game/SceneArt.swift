@@ -167,7 +167,8 @@ extension Game {
         }
         for f in b.enemies {
             let px=f.x-scroll,py=base+f.y,sz=f.info.size,col=f.info.color
-            if px < -230 || px>w+230 || py < -280 || py>660 {continue}
+            let firing=f.pattern == .beam && (f.cast>0 || f.duration>0)
+            if !firing && (px < -230 || px>w+230 || py < -max(280,sz) || py>660) {continue}
             let charge=f.cast>0 ? 1-f.cast/f.charge:0
             light("haze",0x1e0d28,px,base+f.base,sz*1.16,0.67,0,0.22,false,false)
             if let arc=f.flight {
@@ -181,6 +182,7 @@ extension Game {
                 light("sigil",col,px,py+sz*0.5,sz*1.52,0.95,-now*3)
                 let warning = 0xff354f,alpha=0.42+charge*0.43
                 switch f.pattern {
+                case .beam:break
                 case .mine,.leap:
                     let n=(f.boss && f.pattern == .mine) ? 1:0
                     for k in -n...n { light("ring",warning,tx+Double(k*172),ty,156,alpha,0,0.76,false,false) }
@@ -197,6 +199,7 @@ extension Game {
                 label("!",px,py+sz+39,31,0xff6256,true)
             }
             creature(f,px,py,sz)
+            if firing {coreBeam(f,scroll,base,charge)}
             if f.flash>0 {light("haze",0xffddb4,px,py+sz/2,sz*1.15,f.flash*(p.reduced ? 0.8:2.6),0,1,false,false)}
             if f.stun>0 {light("sigil",0x56ff8e,px,py+24,sz*1.74,0.9,now,0.42)}
             if !f.boss && (f.active || f.hp<f.full || abs(f.x-b.x)<233) {
@@ -509,5 +512,50 @@ extension Game {
                 glow("blade",at(side*91,8),158,0.81,side*(1.7+spin),0.44)
             }
         }
+    }
+}
+
+extension Game {
+    private func coreBeam(_ f:Foe,_ scroll:Double,_ base:Double,_ charge:Double) {
+        let ray=CoreBeam(f,b.worldWidth),angle=ray.axis.angle
+        let core=ray.start+Joint(-scroll,base)
+        // Keep the strip centred on the visible part of the ray. Long,
+        // steep shots can have an offscreen midpoint even while crossing the hero.
+        func extent(_ start:Double,_ direction:Double,_ edge:Double)->Double {
+            guard abs(direction)>1e-6 else {return .infinity}
+            return max(0,((direction>0 ? edge+96 : -96)-start)/direction)
+        }
+        let length=min(ray.length,extent(core.x,ray.axis.x,w),extent(core.y,ray.axis.y,h))
+        let center=core+ray.axis*(length/2)
+        let wind=f.cast>0,t=wind ? charge:f.moveAge/f.duration
+        let strength=wind ? 0.28+0.72*t:1-eased(t,0.52,1)
+        func strip(_ width:Double,_ color:Int,_ opacity:Double,_ offset:Double=0) {
+            let at=center+Joint(-ray.axis.y,ray.axis.x)*offset
+            send(.panel(4,4,0,color,color,-1),at.x,at.y,length,width,strength*opacity,angle)
+        }
+        if wind {
+            strip(ray.radius*2,0xff1b39,0.19)
+            for sign in [-1.0,1] {strip(2,0xff5046,0.96,ray.radius*sign)}
+            strip(3,0xffdaa0,0.98)
+        } else {
+            let radius=ray.radius*(1-0.66*eased(t,0.45,1))
+            strip(radius*2.5,0xff102c,0.21)
+            strip(radius*2,0xff1737,0.79)
+            strip(radius*1.55,0xff9229,0.94)
+            strip(radius*1.04,0xffef89,1)
+            strip(radius*0.77,0xffffff,1)
+            if !p.reduced {
+                for i in 0..<15 {
+                    let pos=(Double(i)*111.7+t*1640).truncatingRemainder(dividingBy:1600)
+                    guard pos<length else {continue}
+                    let point=core+Joint(pos,sin(Double(i)*47.1)*radius*1.16).rotated(angle)
+                    light("haze",0xffffcc,point.x,point.y,183,strength,angle,0.052)
+                }
+            }
+        }
+        let size=wind ? 62+55*t:154.0
+        light("haze",0xff142d,core.x,core.y,size*1.52,strength)
+        light("ring",0xffcf6b,core.x,core.y,size,strength,angle)
+        light("sun",0xffffc0,core.x,core.y,size*0.83,strength,p.reduced ? 0:t*3)
     }
 }

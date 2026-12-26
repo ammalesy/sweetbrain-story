@@ -221,12 +221,12 @@ extension Profile {
         let gear=worn.reduce(0.0){$0+$1.atk}
         let mod=job==0 ? 1:1+2*passive(job==2 ? 4:5)
         let power=((bonus(.attack)+max(1,gear))*(maxSet>=2 ? 1.08:1)*mod).rounded()
-        return min(1999,power*(1+Double(bestiary?.attackPercent ?? 0)/100))
+        return min(1999,power*(1+Double(bestiary?.attackPercent ?? 0)/100))+((attackTime ?? 0)>0 ? Supply.boost:0)
     }
     var magic:Double {min(1999,Double(int)+atk)}
     var defense:Double {
         let armor=bonus(.armor)+worn.reduce(0.0){$0+$1.def}
-        return min(1999,armor*(job==0 ? 1+2*passive(5):1))
+        return min(1999,armor*(job==0 ? 1+2*passive(5):1))+((armorTime ?? 0)>0 ? Supply.boost:0)
     }
     var mdef:Double {min(1999,defense+Double(int))}
     var accuracy:Int {

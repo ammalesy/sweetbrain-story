@@ -427,16 +427,18 @@ import ImageIO
         b.p.looks.owned=Set(0...11);b.p.level=70
         tap(.fashion);tap(.tryLook(2));tap(.wearLook(2));tap(.wearLook(2))
         precondition(game.fitting.display(b.p).looks.wearing[2]==nil && Regalia(b.p).tier==2)
+        tap(.outfit(4));capture(game,"AxiomFashion")
+        precondition(game.fitting.display(b.p).looks.wearing==[12,13,14])
         tap(.backToBag);tap(.resume)
         let levels=[1,30,70,100]
         for job in 0...3 {
             for (i,lv) in levels.enumerated() {
                 var p=Profile(job:job)
-                p.level=lv;p.looks.owned=Set(0...11)
+                p.level=lv;p.looks.owned=Set(Wardrobe.names.indices)
                 let before=Regalia(p)
                 precondition(before.tier==i)
                 if i>0 {precondition(before.torso=="regalia\(job)_\(i)")}
-                for k in 0...3 {
+                for k in Wardrobe.colors.indices {
                     p.looks.toggle(3*k+2)
                     precondition(Regalia(p).torso=="dress\(k)_0")
                     p.looks.toggle(3*k+2)

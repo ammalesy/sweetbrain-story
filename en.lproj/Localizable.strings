@@ -468,10 +468,10 @@
 "potion.large" = "Large %@ potion";
 "potion.value" = "Restores %d%%";
 "potion.have" = "Owned  %@";
-"potion.price" = "Buy  •  %d G each";
+"potion.price" = "Buy  •  %@ G each";
 "potion.cap" = "Carry up to 9,999 of each potion";
 "potion.qty" = "Quantity  •  %@";
-"potion.unit" = "%d G each     Balance  %@ G";
+"potion.unit" = "%@ G each     Balance  %@ G";
 "potion.full" = "Potion storage full";
 "potion.funds" = "Not enough gold";
 "potion.total" = "Total %@ G  •  Balance %@ G";
@@ -1318,3 +1318,8 @@
 "secret.name" = "Secret map  •  Exit on the left";
 "boss.checkTime" = "Checking boss time with server…";
 "boss.respawn" = "Boss returns in %02d:%02d";
+
+"hunt.pattern.10" = "Judgement Beam";
+"potion.duration" = "10 min of play";
+"bag.pickExtra" = "Tap a slot, then a bottle";
+"bag.slot" = "Slot %d";

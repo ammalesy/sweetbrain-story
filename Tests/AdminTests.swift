@@ -48,7 +48,7 @@ import ImageIO
         game.b.reward(Foe(28,80,250,0,0))
         precondition(game.p.bag.count==4 && game.p.bag.filter{$0.royal}.count==2 && game.p.bag.filter{$0.starred}.count==2)
         precondition(game.p.book.ranks[2]==1 && game.p.book.ranks[28]==1 && game.p.looks.owned.count==1)
-        precondition(game.p.supplies.counts==old.map{$0+2})
+        precondition(game.p.supplies.counts==old.prefix(6).map{$0+2}+[0,0])
         game.b.tick(0.05);game.render()
         let trial=game.p
         tap(.menu(.pause));cmd(.open);cmd(.switchSave)

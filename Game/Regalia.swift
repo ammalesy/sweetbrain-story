@@ -52,9 +52,9 @@ extension Game {
         let set=id/3,root=pose.back+Joint(4,-3).rotated(pose.lean)
         let alpha=reduced ? 0:sin(b.clock*2.5+Double(set)*0.25)*0.067
         let fan=reduced ? 0:sin((motion.attack ?? 0) * .pi)*0.13+motion.airborne*0.11
-        let open=[0.37,0.24,0.34,0.27][set]+alpha-fan
+        let open=[0.37,0.24,0.34,0.27,0.23][set]+alpha-fan
         let bank=pose.backTurn*0.11
-        let height=[78.0,79,75,79][set]*(r.scale<0.8 ? 0.63:1)
+        let height=[78.0,79,75,79,76][set]*(r.scale<0.8 ? 0.63:1)
         for side in [-1.0,1] {
             let angle=bank-open*side
             r.part("look\(id)",root,height,angle,0.91,0.19,1,side>0,1.18)

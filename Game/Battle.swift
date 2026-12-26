@@ -140,6 +140,7 @@ final class Battle {
     var swingDuration=0.30, swingID = -1
     var swingProgress:Double { (1-swing/swingDuration).clamped(0,1) }
     var shield=0.0,contactGrace=0.0,flinch=0.0
+    var elixirCheckpoint=0.0
     var drinkWait=[0.0,0.0]
     var hunter=Hunter()
     var route:QuestRoute?
@@ -190,7 +191,7 @@ final class Battle {
         p.secretVisit=p.hasSecretPass && camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
         ledges=inSecret ? []:camp?.ledges ?? stage.platforms
         gates=inSecret ? [Gate(to:stage.id,foot:Joint(380,0),passage:.exit)]:camp?.gates ?? stage.gates(on:ledges)
-        camY=0
+        camY=stage.boss==Species.axiom && !inSecret && camp==nil ? 28:0
         x=195;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
         platformMotion=PlatformMotion();dash=0;dodge=0;window=0;freeze=0;blink=0
         nextBlink=Double.random(in:1.6...4.2);eyesUntil=0
@@ -270,7 +271,9 @@ final class Battle {
         dashBlend=(dashBlend+(dash>0 ? 1:-1)*dt*14).clamped(0,1)
         let target=FieldCamera.left(at:x,velocity:vx,viewWidth:viewWidth,worldWidth:worldWidth)
         cam=FieldCamera.follow(cam,target,dt)
-        let vertical=(y-71+vy*0.065).clamped(0,Stage.ceiling-150)
+        // Reserve space below the minimap for the tall AXIOM helmet.
+        let tall=stage.boss==Species.axiom && !inSecret && camp==nil
+        let vertical=(y-71+vy*0.065).clamped(tall ? 28:0,Stage.ceiling-150)
         camY+=(vertical-camY)*(1-expDecay(10*dt))
         camY=camY.clamped(max(0,y-174),y+28)
     }
