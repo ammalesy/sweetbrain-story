@@ -116,13 +116,16 @@ extension Game {
             pill(.warp,title,mid,bottom+84,204,true,!locked,49)
         }
         let nearBoss=boss.map{abs($0.x-b.x)<=900 || b.bossInView($0)} ?? false
+        let guideX=right-174,duelX=guideX-70
+        // Leave a gap between the boss meter and the leftmost menu orb on short screens.
+        let bossWidth=min(407,2*(duelX-40-mid))
         if let f=boss,nearBoss {
-            bar(f.hp/f.full,mid,473,407,21,0xe73261)
-            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,473,14,white,true,377)
+            bar(f.hp/f.full,mid,473,bossWidth,21,0xe73261)
+            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,473,14,white,true,bossWidth-30)
             let state=f.flight != nil ? "   •   "+tr("boss.flight"):f.fury ? "   •   ATK SPD ×2":""
             let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
-            label(f.info.name+state+recovery,mid,496,21,f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,406)
-            if f.cast>0 {label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true)}
+            label(f.info.name+state+recovery,mid,496,21,f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,bossWidth)
+            if f.cast>0 {label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)}
         }
         let commands:[(Action,String)]=[(.menu(.pause),"pause.fill"),(.menu(.bag),"bag.fill"),(.menu(.atlas),"map.fill"),(.menu(.stats),"person.fill"),(.menu(.album),"book.closed.fill")]
         // Reserve the map title and the right safe inset, then fit the six shortcuts.
@@ -135,18 +138,9 @@ extension Game {
         orb(.menu(.skills),"sparkles",right-30,474,58,0x86fff2)
         if p.mastery.points>0 {label("+\(p.mastery.points)",right-58,453,17,gold,true)}
         orb(.menu(.shop),"cart.fill",right-104,474,58,gold)
-        orb(.menu(.bestiary),"book.fill",right-174,474,58,gold)
-        if b.camp==nil {
-            let auto=b.hunter.enabled
-            let autoWidth=(right-mid-426).clamped(88,117)
-            let axAuto=right-215-autoWidth/2
-            box(axAuto,474,autoWidth,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
-            symbol(auto ? "pause.fill":"play.fill",axAuto-autoWidth*0.28,474,16,auto ? navy:0x83ffe1)
-            label("AUTO",axAuto+12,474,18,auto ? navy:white,false,autoWidth-33)
-            button(.toggleHunt,axAuto,474,autoWidth,57)
-            buffStrip()
-        }
-        duelShortcut(inset+54,339)
+        orb(.menu(.bestiary),"book.fill",guideX,474,58,gold)
+        orb(.duel(.open),"shield.fill",duelX,474,58,gold)
+        if b.camp==nil {buffStrip()}
         if !nearBoss {
             let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
             box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)
@@ -195,9 +189,9 @@ extension Game {
             let heading=(dir ? "◀   ":"")+f.info.name+(dir ? "":"   ▶")
             if f.recovering && !nearBoss {
                 // Leave the map visible while the player follows a distant boss.
-                bar(f.hp/f.full,mid,439,406,30,0x148567)
+                bar(f.hp/f.full,mid,439,bossWidth,30,0x148567)
                 let health="\(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())"
-                label(heading+"    "+health+"    "+tr("boss.recovery"),mid,439,17,0x98ffda,true,388)
+                label(heading+"    "+health+"    "+tr("boss.recovery"),mid,439,17,0x98ffda,true,bossWidth-18)
             } else if f.cast<=0 {
                 box(mid,438,234,36,17,0x592442,0x271633,0xff8798)
                 label(heading,mid,438,18,0xffefc4)
@@ -212,6 +206,15 @@ extension Game {
         let low=bottom+68
         orb(.walk(-1),"chevron.left",inset+46,low,94,white,0.74)
         orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
+        if fighter==nil && b.camp==nil {
+            // Keep AUTO in the thumb row, between movement and the central warp prompt.
+            let start=inset+226,width=min(117,mid-114-start)
+            let x=start+width/2,auto=b.hunter.enabled
+            box(x,low,width,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
+            symbol(auto ? "pause.fill":"play.fill",x-width*0.28,low,16,auto ? navy:0x83ffe1)
+            label("AUTO",x+12,low,18,auto ? navy:white,false,width-33)
+            button(.toggleHunt,x,low,width,57)
+        }
         if fighter != nil || b.camp==nil {
             quickPotion(0,inset+46,low+102,locked:fighter != nil)
             quickPotion(1,inset+155,low+102,locked:fighter != nil)

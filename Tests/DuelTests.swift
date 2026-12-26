@@ -460,6 +460,25 @@ import Network
         func bounds()->[CGRect] {
             controls.map{ action in game.buttons.first{$0.action==action}!.bounds }
         }
+        func shortcut(_ action:Action)->CGRect {
+            let hits=game.buttons.filter{$0.action==action}
+            precondition(hits.count==1)
+            let target=hits[0].bounds
+            for button in game.buttons where button.action != action {
+                precondition(!target.intersects(button.bounds),"\(action) overlaps \(button.action)")
+            }
+            return target
+        }
+        for (width,inset,bottom) in [(1067.0,16.0,12.0),(1067,80,29),(1440,94,25),(1300,80,25)] {
+            game.w=width;game.inset=inset;game.bottom=bottom
+            game.render()
+            let pvp=shortcut(.duel(.open)),guide=shortcut(.menu(.bestiary))
+            precondition(pvp.size==guide.size && pvp.midY==guide.midY && (0...10).contains(guide.minX-pvp.maxX))
+            let auto=shortcut(.toggleHunt),walk=shortcut(.walk(1))
+            precondition(auto.midY==walk.midY && auto.minX>walk.maxX && auto.maxX<game.mid-102)
+        }
+        tap(.toggleHunt);precondition(field.hunter.enabled)
+        tap(.toggleHunt);precondition(!field.hunter.enabled)
         snapshot(game,"DuelMain")
         let normal=bounds()
         game.w=1067;game.inset=16;game.bottom=12
@@ -484,6 +503,7 @@ import Network
         precondition(m.frame.players[0].cooldown[2]==0)
         for _ in 0..<60 {game.simulate(dt)}
         snapshot(game,"DuelPlay")
+        precondition(!game.buttons.contains{$0.action == .toggleHunt || $0.action == .duel(.open)})
         precondition(bounds()==normal && !game.buttons.contains{$0.action == .drink(0) || $0.action == .drink(1)})
         tap(.jump);for _ in 0..<48 {game.simulate(dt)}
         tap(.jump);for _ in 0..<120 {game.simulate(dt)}

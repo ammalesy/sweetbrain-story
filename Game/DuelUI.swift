@@ -4,14 +4,6 @@ extension Game {
     private var ruby:Int {0xff7772}
     private var ice:Int {0x66e5ff}
 
-    func duelShortcut(_ x:Double,_ y:Double) {
-        box(x,y-2,108,49,18,0x341434,0x120f28)
-        box(x,y,108,49,18,0xb44459,0x501737,0xffce82)
-        art("sword0",x-26,y,40,1,0.71)
-        art("sword0",x-26,y,40,1,-0.71,true)
-        label("PvP",x+19,y,22,0xffedb5,true)
-        button(.duel(.open),x,y,108,51)
-    }
     private func duelSky(_ room:DuelRoom) {
         if room.page == .playing {
             let focus=room.position(room.side)

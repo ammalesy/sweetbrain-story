@@ -113,6 +113,12 @@ extension Game {
             art("foe0_0",x,y+size*0.13,size*0.74,a)
             return
         }
+        if id==13 {
+            art("sword6",x,y+size*0.06,size,a,0.78)
+            art("sword1",x,y+size*0.06,size,a,-0.78,true)
+            label("PvP",x,y-size*0.34,16,0xffedb5,true,size*0.84,a)
+            return
+        }
         let key=Ink.art("menu\(id)"),img=paint.fetch(key)
         let k=size/Double(max(img.width,img.height))
         send(key,x,y,k*Double(img.width),k*Double(img.height),a)
@@ -125,6 +131,7 @@ extension Game {
         case .menu(.stats),.heroes:return 3
         case .menu(.album):return 4
         case .menu(.bestiary):return 12
+        case .duel(.open):return 13
         case .menu(.skills):return 5
         case .menu(.shop):return 6
         case .menu(.studio):return 7
