@@ -353,6 +353,15 @@ extension Game {
         }
     }
 
+    func engineerDialogue(in zone:Int)->String {
+        guard let trial=p.nextTrial else {return tr("advance.retired")}
+        if p.level<trial.level {
+            return tr("advance.next",trial.tier+1,trial.level,advanceCamp(trial.zone))
+        }
+        if trial.zone != zone {return tr("advance.visit",advanceCamp(trial.zone))}
+        return tr("advance.progress")
+    }
+
     // Draw above the avatars but below menus. Keep the bubble inside the safe area
     // even when the camera reaches an edge or the speaker is on the highest roof.
     func campDialogue(_ city:CityCamp) {
@@ -361,12 +370,12 @@ extension Game {
         let bx=x.clamped(inset+173,right-177)
         let clearance=max(npc.sprite.height,TownSprite.humanHeight)+(npc.sprite.performer ? 20:0)
         let by=(y+clearance+52).clamped(245,464)
-        let key=npc.sprite.engineer ? (p.classIndex==3 ? "advance.retired":"advance.progress"):
-            city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)"
+        let text=npc.sprite.engineer ? engineerDialogue(in:city.zone):
+            tr(city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)")
         let border=0x583747
         send(.panel(16,16,2,0xffe8c9,0xffe8c9,border),x.clamped(bx-140,bx+140),by-29,16,16,1,.pi/4)
         box(bx,by,332,63,19,0xfffbec,0xffe8c9,border)
         label(tr(npc.sprite.nameKey),bx,by+13,15,0x95422e)
-        label(tr(key),bx,by-10,17,0x332343,false,308)
+        label(text,bx,by-10,17,0x332343,false,308)
     }
 }

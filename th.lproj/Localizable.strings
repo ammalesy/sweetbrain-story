@@ -1329,7 +1329,9 @@
 "advance.thai" = "แคมป์ไทย";
 "advance.japan" = "แคมป์ญี่ปุ่น";
 "advance.notice" = "เปลี่ยนคลาส %d";
-"advance.secret" = "NPC ลับ • %@";
+"advance.location" = "Engineer • %@";
+"advance.next" = "เปลี่ยนคลาส %d ได้ที่ Lv. %d • %@";
+"advance.visit" = "ไปเจอผมที่%@เพื่อเปลี่ยนคลาสนะ";
 "advance.meet" = "รับกับ Engineer ที่%@ • %@";
 "advance.where" = "ล่าบอสด่าน %d แล้วกลับไปหา Engineer ที่%@";
 "advance.fee" = "จ่าย %@ G ตอนส่งเควสต์";

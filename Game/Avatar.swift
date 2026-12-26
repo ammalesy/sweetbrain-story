@@ -220,12 +220,15 @@ struct HeroPose {
         func leg(_ sign:Double)->Chain {
             let foot=g.foot(sign>0 ? 0:0.5,100*Gait.heroStride,Gait.heroContact,5.4)
             let planted=Joint(sign*12,4.6)
-            let stride=Joint(sign*4+foot.x,4.6+foot.y)
+            // In side view both steps follow the near (right) foot's track.
+            // Blend the hip as well so the trailing ankle stays within reach.
+            let stride=Joint(foot.x-4,4.6+foot.y)
+            let socket=Joint(sign*5,0).toward(Joint(-5,0),run)
             let leap=sign>0 ? Joint(12,19):Joint(-19,11)
             var target=planted.toward(stride,g.weight).toward(leap,air)
             let spread=bow ? 4.5:sign>0 ? 7+9*drive:9
             target=target+Joint(sign*spread*stance,0)
-            return Chain(hips+Joint(sign*5,0),target,16.9,16.7,1)
+            return Chain(hips+socket,target,16.9,16.7,1)
         }
         frontLeg=leg(-1);rearLeg=leg(1)
         // Turn the near shoulder forward to present the bow. Leave room

@@ -81,7 +81,15 @@ import ImageIO
             game.words=(trial.tier==2 ? Language.en:Language.th).resources(game.paint.root)
             b.p.level=trial.level-1
             b.load(first,visit:CampVisit(origin:first,viaGate:true))
-            precondition(b.camp?.people.count==role && b.p.classOffer==nil && !b.p.transact(q,at:q.giver))
+            precondition(b.camp?.people.count==role+1 && b.p.classOffer==nil && !b.p.transact(q,at:q.giver))
+            let engineer=b.camp!.people[role]
+            precondition(engineer.sprite.engineer)
+            let entry=b.x
+            b.x=engineer.foot.x;game.act(.speak(role));game.render()
+            precondition(b.camp?.speaking==role && b.screen == .field && b.p.contact(q.giver)==nil)
+            precondition(!game.buttons.contains{$0.action == .quest(.notice)})
+            precondition(game.engineerDialogue(in:trial.zone).contains(String(trial.level)))
+            b.x=entry;b.tick(1.0/60)
             var early=b.p
             early.unlockedClass=trial.tier
             precondition(!early.valid)
@@ -89,6 +97,9 @@ import ImageIO
             precondition(b.camp?.people.count==role+1 && b.p.classIndex==trial.tier-1)
             b.p.mastery.learn(skill,base:b.p.trainingLevel)
             precondition(b.p.mastery.ranks[skill]==0 && b.p.classOffer?.id==q.id)
+            let other=QuestNPC(trial.zone==0 ? 2:0,role)
+            precondition(b.p.contact(other)==nil && !b.p.transact(q,at:other))
+            precondition(game.engineerDialogue(in:other.zone).contains(game.advanceCamp(trial.zone)))
             game.render()
             precondition(game.buttons.contains{$0.action == .quest(.notice)})
             game.act(.quest(.notice))
@@ -104,6 +115,9 @@ import ImageIO
             capture(game,"TrialOffer\(trial.tier+1)")
             game.act(.quest(.commit(q.id)))
             precondition(b.p.classOffer==nil && b.p.journal.active==[q.id])
+            game.act(.speak(role))
+            precondition(b.screen == .field && b.camp?.speaking==role && b.p.contact(q.giver)==nil)
+            precondition(game.engineerDialogue(in:trial.zone)==game.tr("advance.progress"))
             precondition(b.destination(q) == .monster(q.target!,map:trial.map))
             b.p.quests?.record(q.target!,on:Stage(10))
             b.p.quests?.record(Stage(10).boss!,on:Stage(trial.map))
@@ -119,21 +133,25 @@ import ImageIO
             precondition(b.p.classIndex==trial.tier-1 && b.p.coins==trial.fee-1)
             capture(game,"TrialPay\(trial.tier+1)")
             b.p.coins=trial.fee+12
+            precondition(!b.p.transact(q,at:other))
             game.act(.quest(.commit(q.id)));game.act(.quest(.commit(q.id)))
             precondition(game.questView.page == .result && b.p.coins==12)
             precondition(b.p.classIndex==trial.tier && store.load(0)?.classIndex==trial.tier)
             precondition(b.p.level==trial.level && b.p.valid && DuelHero(b.p).valid)
             precondition(b.p.journal.campCount(trial.zone)==0 && b.p.journal.finished.contains(q.id))
-            precondition(b.camp?.people.count==(trial.tier==3 ? role+1:role))
+            precondition(b.camp?.people.count==role+1 && b.camp?.people[role].sprite.engineer==true)
             b.clock+=0.9;capture(game,"ClassResult\(trial.tier+1)")
             game.act(.resume)
             b.p.mastery.learn(skill,base:b.p.trainingLevel)
             precondition(b.p.mastery.ranks[skill]==1 && b.p.valid)
         }
-        b.load(1,visit:CampVisit(origin:1,viaGate:true))
-        precondition(b.camp?.people.count==role)
-        b.load(21,visit:CampVisit(origin:21,viaGate:true))
-        precondition(b.camp?.people.count==role+1 && b.p.classQuest==nil)
+        for first in [1,21] {
+            b.load(first,visit:CampVisit(origin:first,viaGate:true))
+            precondition(b.camp?.people.count==role+1 && b.p.classQuest==nil)
+            b.x=b.camp!.people[role].foot.x;game.act(.speak(role))
+            precondition(b.camp?.speaking==role && b.screen == .field)
+            precondition(game.engineerDialogue(in:b.stage.zone)==game.tr("advance.retired"))
+        }
         print("PASS legacy skills, Engineer routes, 3 trials, fees, class gates, persistence and permanent NPC")
     }
     static func main() throws {

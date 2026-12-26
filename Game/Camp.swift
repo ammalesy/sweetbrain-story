@@ -200,15 +200,9 @@ final class CityCamp {
         self.street=street
         ledges=street.houses.flatMap(\.surfaces)
         people=street.spots.enumerated().map { Resident(z,$0.offset,$0.element.home,$0.element.radius) }
-    }
-    func refreshEngineer(_ p:Profile) {
-        let show=p.classIndex==3 ? zone==2:p.classQuest?.giver.zone==zone
-        if show && people.count==Self.engineerIndex {
-            // Leave a clear approach from both sides, away from the warp.
-            people.append(Resident(zone,TownSprite.engineerRole,Joint(zone==0 ? 424:1940,0),12))
-        } else if !show && people.last?.sprite.engineer==true {
-            if speaking==Self.engineerIndex {speaking=nil}
-            people.removeLast()
+        // Keep the seven local quest chains at their original indices.
+        if z==0 || z==2 {
+            people.append(Resident(z,TownSprite.engineerRole,Joint(z==0 ? 424:1940,0),12))
         }
     }
     func nearby(_ x:Double,_ y:Double)->Int? {

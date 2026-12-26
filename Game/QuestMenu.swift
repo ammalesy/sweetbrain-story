@@ -53,7 +53,6 @@ extension Game {
                   let npc=b.nearbyQuestNPC else {return}
             let sending=p.journal.ready(q),before=p
             guard b.p.transact(q,at:npc) else {return}
-            b.camp?.refreshEngineer(p)
             saves.write(p)
             if sending {
                 let remaining=Experience.base[before.level...].reduce(0,+)-before.xp
@@ -121,7 +120,7 @@ extension Game {
         }
     }
     private func task(_ q:Quest,compact:Bool=false)->String {
-        if compact,p.classOffer?.id==q.id {return tr("advance.secret",advanceCamp(q))}
+        if compact,p.classOffer?.id==q.id {return tr("advance.location",advanceCamp(q.giver.zone))}
         let recipient=tr(q.recipient.sprite.nameKey)
         switch q.objective {
         case .delivery:
@@ -135,11 +134,11 @@ extension Game {
             return tr("quest.count",Species.all[id].name,p.journal.progress(q),count)
         }
     }
-    private func advanceCamp(_ q:Quest)->String {tr(q.giver.zone==0 ? "advance.thai":"advance.japan")}
+    func advanceCamp(_ zone:Int)->String {tr(zone==0 ? "advance.thai":"advance.japan")}
     private func questHint(_ q:Quest)->String {
-        if p.classOffer?.id==q.id {return tr("advance.meet",advanceCamp(q),questPlace(q.giver))}
+        if p.classOffer?.id==q.id {return tr("advance.meet",advanceCamp(q.giver.zone),questPlace(q.giver))}
         if let trial=q.trial,!p.journal.ready(q),!p.journal.finished.contains(q.id) {
-            return tr("advance.where",trial.map,advanceCamp(q))
+            return tr("advance.where",trial.map,advanceCamp(q.giver.zone))
         }
         if let id=q.target,!p.journal.ready(q),!p.journal.finished.contains(q.id) {
             return tr("quest.maps",MonsterCard(id:id).maps)
@@ -175,7 +174,7 @@ extension Game {
             box(cx,y,191,47,14,0x634873,0x292044,gold)
             symbol("sparkles",cx-76,y,19,gold)
             label(tr("advance.notice",trial.tier+1),cx+12,y+10,15,gold,false,149)
-            label(tr("advance.secret",advanceCamp(offer)),cx+12,y-10,14,white,false,153)
+            label(tr("advance.location",advanceCamp(trial.zone)),cx+12,y-10,14,white,false,153)
             button(.quest(.notice),cx,y,191,52)
         }
         if let route=b.route {
@@ -282,7 +281,7 @@ extension Game {
     }
 
     private func questChapter(_ q:Quest)->String {
-        if let trial=q.trial {return advanceCamp(q)+"   •   Lv. \(trial.level)"}
+        if let trial=q.trial {return advanceCamp(q.giver.zone)+"   •   Lv. \(trial.level)"}
         let count=Quest.chains[q.giver]?.count ?? 1
         return questPlace(q.giver)+(count>1 ? "   •   \(q.sequence) / \(count)":"")
     }

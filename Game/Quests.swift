@@ -230,10 +230,13 @@ struct QuestLog:Codable,Equatable {
 
 extension Profile {
     var journal:QuestLog {quests ?? QuestLog()}
-    var classQuest:Quest? {
+    var nextTrial:ClassTrial? {
         guard ClassTrial.all.indices.contains(classIndex) else {return nil}
-        let trial=ClassTrial.all[classIndex]
-        return level>=trial.level ? Quest.byID[trial.id]:nil
+        return ClassTrial.all[classIndex]
+    }
+    var classQuest:Quest? {
+        guard let trial=nextTrial,level>=trial.level else {return nil}
+        return Quest.byID[trial.id]
     }
     var classOffer:Quest? {
         guard let q=classQuest,journal.available(q) else {return nil}

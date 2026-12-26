@@ -688,12 +688,16 @@ extension Checks {
                 tips.append(pose.weaponTip)
                 wrists.append(pose.palm)
                 if job==3 {second.append(pose.rearArm.end)}
-                for (leg,offset,base) in [(pose.frontLeg,0.5,-4.0),(pose.rearLeg,0.0,4.0)] {
+                let halfStep=HeroPose(job:job,motion:.running(phase+0.5))
+                close(pose.rearLeg.end.x,halfStep.frontLeg.end.x)
+                close(pose.rearLeg.end.y,halfStep.frontLeg.end.y)
+                close(pose.rearLeg.lowerTurn,halfStep.frontLeg.lowerTurn)
+                for (leg,offset) in [(pose.frontLeg,0.5),(pose.rearLeg,0.0)] {
                     let t=(phase+offset).truncatingRemainder(dividingBy:1)
                     precondition(leg.joint.y<pose.root.y-5 && leg.end.y<=10.001)
                     if t<=Gait.heroContact {
                         close(leg.end.y,4.6)
-                        close(leg.end.x,base+100*Gait.heroStride*(Gait.heroContact/2-t))
+                        close(leg.end.x,-4+100*Gait.heroStride*(Gait.heroContact/2-t))
                     }
                 }
             }
@@ -713,6 +717,15 @@ extension Checks {
                     let shins=layers.filter{$0.key == .art("starterShin")}
                     let boots=layers.filter{$0.key == .art("starterFoot")}
                     precondition(shins.count==2 && boots.count==2)
+                    if i>0 {
+                        let next=HeroMotion.running(Double(i)/60+0.5)
+                        let other=measure {game.avatar(model,x0,y0,100,dir,1,next)}.filter{$0.key == .art("starterFoot")}
+                        // Compare the rendered toe, including the boot pivot and tilt.
+                        func toe(_ foot:Part)->Joint {
+                            Joint(foot.frame.midX,foot.frame.midY)+Joint(dir*foot.frame.width/2,0).rotated(foot.angle)
+                        }
+                        close((toe(boots[0])-toe(other[1])).length,0)
+                    }
                     let sleeves=layers.indices.filter{layers[$0].key == .art("starterSleeve")}
                     let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove") || layers[$0].key == .art("starterPalm")}
                     precondition(gloves.count==2 && sleeves.count==2)

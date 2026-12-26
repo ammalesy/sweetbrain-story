@@ -1329,7 +1329,9 @@
 "advance.thai" = "Thailand Camp";
 "advance.japan" = "Japan Camp";
 "advance.notice" = "Unlock Class %d";
-"advance.secret" = "Secret NPC • %@";
+"advance.location" = "Engineer • %@";
+"advance.next" = "Class %d at Lv. %d • %@";
+"advance.visit" = "Meet me at %@ to change class.";
 "advance.meet" = "Meet Engineer at %@ • %@";
 "advance.where" = "Hunt the boss on Map %d, then meet Engineer at %@";
 "advance.fee" = "Pay %@ G at turn-in";

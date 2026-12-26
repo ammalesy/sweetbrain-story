@@ -194,7 +194,6 @@ final class Battle {
         stage=Stage(first ?? number);p.stage=stage.id
         p.campVisit=first==nil ? nil:visit
         camp=p.campVisit.map{CityCamp(stage,$0)}
-        camp?.refreshEngineer(p)
         p.secretVisit=p.hasSecretPass && camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
         ledges=inSecret ? []:camp?.ledges ?? stage.platforms
         gates=inSecret ? [Gate(to:stage.id,foot:Joint(380,0),passage:.exit)]:camp?.gates ?? stage.gates(on:ledges)
@@ -659,7 +658,6 @@ final class Battle {
         else if hunter.enabled {hunt(dt)}
         move(dt)
         if let city=camp {
-            city.refreshEngineer(p)
             city.tick(dt,age,Joint(x,y),p.reduced)
             updateCampStones(city)
         } else {

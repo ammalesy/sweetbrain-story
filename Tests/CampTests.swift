@@ -157,7 +157,9 @@ import ImageIO
         let upstairs=[[1,4],[1,4,5],[1,4],[2,4,5],[1,4,5]]
         precondition(city.people.filter{$0.home.y>0}.map(\.sprite.role)==upstairs[z])
         precondition(city.people.filter{$0.sprite.animal}.count==2)
-        precondition(city.people.count==7)
+        let hostsEngineer=z==0 || z==2
+        precondition(city.people.count==(hostsEngineer ? 8:7))
+        precondition(city.people.indices.filter{city.people[$0].sprite.engineer} == (hostsEngineer ? [CityCamp.engineerIndex]:[]))
         for npc in city.people {
             let sprite=npc.sprite
             let ratio=sprite.height/TownSprite.humanHeight
@@ -194,7 +196,7 @@ import ImageIO
             precondition(city.speaking==i && city.line==0)
             game.act(.speak(i));precondition(city.line==1)
         }
-        b.x=430;b.y=0;b.tick(0.02)
+        b.x=200;b.y=0;b.tick(0.02)
         precondition(city.speaking==nil)
         for l in city.ledges {
             let lower=city.ledges.filter{$0.y<l.y && abs($0.x-l.x)<(l.w+$0.w)*0.5}.max{$0.y<$1.y}
@@ -235,7 +237,7 @@ import ImageIO
                 let key=TownSprite(zone:z,role:role).nameKey
                 precondition(!game.tr(key).isEmpty && game.tr(key) != key)
             }
-            for key in ["camp.name.\(z)"]+city.people.indices.flatMap({["camp.chat.\(z).\($0)","camp.tip.\($0)"]}) {
+            for key in ["camp.name.\(z)"]+city.street.spots.indices.flatMap({["camp.chat.\(z).\($0)","camp.tip.\($0)"]}) {
                 precondition(game.tr(key) != key)
             }
             for width in [1067.0,1300,1440] {
@@ -415,7 +417,7 @@ import ImageIO
         precondition(b.x==b.worldWidth-38 && b.cam==b.worldWidth-game.w)
         b.timers(1)
         for id in Skill.cardSkills {precondition(b.remaining(id)==b.p.skill(id).cooldown-1)}
-        print("Camp pad matches field, 35 NPC switches, held attack cancellation, potions, buffs and card skills passed")
+        print("Camp pad matches field, 37 NPC switches, held attack cancellation, potions, buffs and card skills passed")
     }
 
     static func main() {
@@ -434,7 +436,7 @@ import ImageIO
             checkNames(game,b.traveler.sprite,b.traveler.foot)
             enter(b,target)
             for npc in b.camp!.people {checkNames(game,npc.sprite,npc.foot)}
-            print("Zone \(z): all 8 names stay below feet and clear of the passing player")
+            print("Zone \(z): all resident and traveller names stay below feet and clear of the passing player")
             enter(b,target)
             checkTown(game,b.camp!)
             enter(b,target)
