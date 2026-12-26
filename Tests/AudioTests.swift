@@ -1,0 +1,94 @@
+import AVFoundation
+import Foundation
+
+@main struct AudioTests {
+    static func main() throws {
+        let art=URL(fileURLWithPath:"Art",isDirectory:true)
+        let districts=[
+            ["bkk","market","mountain"],["bkk100year","market100year","mountain100year"],
+            ["tokyo","osaka","fuji"],["tokyo100year","osaka100year","fuji100year"],
+            ["Citi_Clouds","Citi_Clouds_thunder","Citi_Clouds_god"]]
+        let key="AudioTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
+        defer {defaults.removePersistentDomain(forName:key)}
+        let saves=Saves(defaults)
+        var hero=Profile(job:1)
+        hero.highest=50;hero.secretPass=true
+        saves.write(hero)
+        let game=Game(art,saves)
+        precondition(game.musicTrack==nil)
+        game.play(1)
+        for (zone,tracks) in districts.enumerated() {
+            let first=zone*10+1
+            game.b.load(first,visit:CampVisit(origin:first,viaGate:true))
+            precondition(game.b.camp != nil && game.musicTrack==tracks.first)
+            for n in 1...10 {
+                game.b.load(zone*10+n)
+                let expected=tracks[n<=3 ? 0:n<=6 ? 1:2]
+                precondition(game.musicTrack==expected)
+                game.b.screen = .pause
+                precondition(game.musicTrack==expected)
+            }
+            if zone<4 {
+                let boss=first+9
+                game.b.load(boss,secret:SecretVisit(map:boss,regularKills:0,bossSlain:false))
+                precondition(game.b.inSecret && game.musicTrack==tracks.last)
+            }
+        }
+        for name in districts.joined() {
+            let url=art.appendingPathComponent("BGM/"+name+".mp3")
+            let file=try AVAudioFile(forReading:url)
+            precondition(Double(file.length)>file.processingFormat.sampleRate*30)
+            let player=try MapMusic.prepare(url)
+            precondition(player.duration>30 && player.numberOfLoops == -1 && player.volume==0)
+        }
+        print("Opened all 15 MP3s in AVAudioPlayer with infinite looping. Verified 50 fields, 5 camps and 4 hidden floors.")
+        let original=Profile(job:0)
+        precondition(original.levels.music.value==65 && original.levels.effects.value==100)
+        var legacy=original
+        legacy.muted=true
+        let oldData=try JSONEncoder().encode(legacy)
+        precondition(!String(decoding:oldData,as:UTF8.self).contains("soundLevels"))
+        game.b.p=try JSONDecoder().decode(Profile.self,from:oldData)
+        precondition(game.p.levels.music.value==0 && game.p.levels.effects.value==0)
+        game.b.screen = .pause
+        var taps=0
+        game.cues={if $0 == .tap {taps+=1}}
+        func center(_ a:Action)->CGPoint {
+            let r=game.buttons.first(where:{$0.action==a})!.bounds
+            return CGPoint(x:r.midX,y:r.midY)
+        }
+        for lang in [Language.en,.th] {
+            game.language=lang;game.words=lang.resources(art)
+            for w in [1067.0,1300,1440] {
+                game.w=w
+                game.render()
+                for action in [Action.volume(.music),.volume(.effects),.toggleAudio(.music),.toggleAudio(.effects)] {
+                    let rect=game.buttons.first(where:{$0.action==action})!.bounds
+                    precondition(!game.buttons.contains{$0.action != action && $0.bounds.intersects(rect)})
+                }
+                let music=center(.volume(.music)),fx=center(.volume(.effects))
+                game.touch(1,music,true)
+                precondition(game.p.levels.music.value==50 && game.p.levels.effects.value==0)
+                game.touch(1,CGPoint(x:w,y:171))
+                precondition(game.p.levels.music.value==100)
+                game.touch(1,music);game.touch(1,nil)
+                game.touch(2,fx,true);game.touch(2,nil)
+                precondition(game.p.levels.effects.gain==0.25 && taps>0)
+                game.touch(3,center(.toggleAudio(.music)),true);game.touch(3,nil)
+                precondition(game.p.levels.music.value==0 && game.p.levels.effects.value==50)
+                game.touch(4,center(.toggleAudio(.music)),true);game.touch(4,nil)
+                game.touch(5,fx,true);game.touch(5,.zero);game.cancelTouch(5)
+                let count=taps
+                game.b.play(.tap)
+                precondition(game.p.levels.music.value==50 && game.p.levels.effects.value==0 && taps==count)
+                precondition(Saves(defaults).load(0)?.levels==game.p.levels && game.pressed.isEmpty)
+            }
+        }
+        let data=try JSONEncoder().encode(CloudSave(saves))
+        let restored=try JSONDecoder().decode(CloudSave.self,from:data)
+        precondition(restored.heroes[0]?.levels==game.p.levels)
+        game.act(.heroes)
+        precondition(game.musicTrack==nil)
+        print("TH/EN sliders, mute, effect preview, save/reload, cloud data and old muted saves passed.")
+    }
+}

@@ -129,6 +129,12 @@ struct Stage {
     var backdrop:String {"vista\(theme)"}
     var path:String {"path\(theme)"}
     var area:String {Self.areas[theme]}
+    var bgm:String {Self.music[theme]}
+    private static let music=["bkk","market","mountain",
+                              "bkk100year","market100year","mountain100year",
+                              "tokyo","osaka","fuji",
+                              "tokyo100year","osaka100year","fuji100year",
+                              "Citi_Clouds","Citi_Clouds_thunder","Citi_Clouds_god"]
     static let areas=["Bangkok","Floating Market","Thai Highlands",
                       "Bangkok 2126","Canals 2126","Highlands 2126",
                       "Tokyo","Osaka","Mount Fuji",

@@ -21,7 +21,10 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
         win.makeKeyAndVisible()
     }
     func sceneWillResignActive(_ scene:UIScene) {
-        (window?.rootViewController as? GameController)?.level.game.suspend()
+        if let level=(window?.rootViewController as? GameController)?.level {
+            level.mixer.suspend()
+            level.game.suspend()
+        }
         accounts.flush()
     }
     func sceneDidEnterBackground(_ scene:UIScene) {
@@ -30,6 +33,7 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene:UIScene) {
         if let scene=(window?.rootViewController as? GameController)?.level {
             scene.previous=0
+            scene.mixer.resume()
             if scene.game.b.screen == .events {scene.game.walking.refreshIfDue()}
         }
     }
@@ -88,7 +92,10 @@ final class StoryScene:SKScene {
             if !incoming.isEmpty {SKTexture.preload(incoming,withCompletionHandler:{})}
         }
         game.paint.evicted={ [weak self] key in self?.textures[key]=nil }
-        game.cues={ [weak self] cue in self?.mixer.play(cue) }
+        game.cues={ [weak self] cue in
+            guard let self else {return}
+            self.mixer.play(cue,gain:self.game.p.levels.effects.gain)
+        }
         game.draw={ [weak self] key,im,r,turn,a,flip,add in
             self?.place(key,im,r,turn,a,flip,add)
         }
@@ -147,6 +154,7 @@ final class StoryScene:SKScene {
         let animatedFitting=game.b.screen == .bag && ((game.workshop?.mode == .forge && !game.p.reduced) || (game.dressing && game.fitting.pose != .idle))
         sk.preferredFramesPerSecond = game.b.screen == .field || game.enlargedCard != nil || animatedFitting || game.previewStart != nil ? 60:30
         used=0
+        mixer.update(game.musicTrack,game.p.levels)
         game.render()
         if prior>used {
             for i in used..<prior {sprites[i].isHidden=true;sprites[i].texture=nil}
@@ -181,11 +189,23 @@ final class StoryScene:SKScene {
 }
 final class Sounds {
     let engine=AVAudioEngine()
+    let music=MapMusic(root:Bundle.main.resourceURL!.appendingPathComponent("Art"))
+    private var active=true
+    private var interrupted=false
+    private var observation:NSObjectProtocol?
+    private var effectGain:Float=1
     let format=AVAudioFormat(standardFormatWithSampleRate:44100,channels:1)!
     var nodes=[AVAudioPlayerNode](),clips=[AVAudioPCMBuffer]()
     var next=0
     init(){
         try? AVAudioSession.sharedInstance().setCategory(.ambient,mode:.default,options:[.mixWithOthers])
+        observation=NotificationCenter.default.addObserver(forName:AVAudioSession.interruptionNotification,
+            object:AVAudioSession.sharedInstance(),queue:.main) { [weak self] note in
+            guard let self,let type=note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else {return}
+            self.interrupted=type==AVAudioSession.InterruptionType.began.rawValue
+            if self.interrupted {self.music.pause()}
+            else if self.active {self.music.resume()}
+        }
         for _ in 0..<8 {
             let node=AVAudioPlayerNode()
             engine.attach(node)
@@ -213,7 +233,29 @@ final class Sounds {
             clips.append(pcm)
         }
     }
-    func play(_ cue:Cue) {
+    deinit {if let observation {NotificationCenter.default.removeObserver(observation)}}
+    func suspend() {
+        active=false
+        music.pause()
+        for node in nodes where node.isPlaying {node.stop()}
+        engine.pause()
+    }
+    func resume() {
+        active=true
+        if !interrupted {music.resume()}
+    }
+    func update(_ track:String?,_ levels:SoundLevels) {
+        music.update(track:track,volume:levels.music.gain)
+        effects(levels.effects.gain)
+    }
+    private func effects(_ gain:Float) {
+        guard gain != effectGain else {return}
+        effectGain=gain
+        engine.mainMixerNode.outputVolume=gain
+    }
+    func play(_ cue:Cue,gain:Float) {
+        guard active,!interrupted,gain>0 else {return}
+        effects(gain)
         if !engine.isRunning {do{try engine.start()}catch{return}}
         let node=nodes[next];next=(next+1)%nodes.count
         node.scheduleBuffer(clips[cue.rawValue],at:nil,options:.interrupts,completionHandler:nil)

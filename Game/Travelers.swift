@@ -138,7 +138,6 @@ extension Game {
         case .menu(.studio):return 7
         case .fashion:return 8
         case .bulk(.open):return 9
-        case .sound:return 10
         case .motion,.autoConfig(.open):return 11
         default:return nil
         }
@@ -156,10 +155,11 @@ extension Game {
         label(tr("mission"),mid-157,354,19,white,false,536)
         label(tr("controls"),mid-157,320,16,pale,false,536)
         pill(.autoConfig(.open),tr("auto.title"),mid+277,338,279,true,true,55)
-        pill(.sound,tr(p.muted ? "sound.on":"sound.off"),mid-200,251,343)
-        pill(.motion,tr(p.reduced ? "motion.full":"motion.low"),mid+200,251,343)
-        pill(.heroes,tr("heroes"),mid-200,175,343)
-        pill(.again,tr("again"),mid+200,175,343)
+        volumeControl(.music)
+        volumeControl(.effects)
+        pill(.motion,tr(p.reduced ? "motion.full":"motion.low"),mid-286,171,270)
+        pill(.heroes,tr("heroes"),mid,171,270)
+        pill(.again,tr("again"),mid+286,171,270)
         #if DEBUG
         pill(.admin(.open),tr(saves.inTrial(p.job) ? "admin.test":"admin.open"),mid-200,96,343)
         pill(.resume,tr("resume"),mid+200,96,343,true)

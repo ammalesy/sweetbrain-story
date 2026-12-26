@@ -52,6 +52,70 @@ struct AccountView:View {
         return UIImage(contentsOfFile:file.path)
     }()
     var body:some View {
+        Group {
+            if model.canResume && !model.inMenu {returningPlayer}
+            else {accountForm}
+        }
+        .background {
+            ZStack {
+                ink
+                if let image=Self.background { Image(uiImage:image).resizable().scaledToFill() }
+                LinearGradient(colors:[ink.opacity(0.1),ink.opacity(0.30),ink.opacity(0.85)],startPoint:.top,endPoint:.bottom)
+            }.ignoresSafeArea().ignoresSafeArea(.keyboard)
+        }
+        .foregroundStyle(.white).tint(gold).preferredColorScheme(.dark)
+        .alert(t("คัดลอกตัวละครเดิมไหม","Import guest heroes?"),isPresented:$model.importer){
+            SwiftUI.Button(t("คัดลอกเข้าเซฟออนไลน์","Copy to account")){model.choose(copyGuest:true)}
+            SwiftUI.Button(t("เริ่มใหม่","Start fresh")){model.choose()}
+            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
+        } message:{Text(t("บัญชีนี้ยังว่างอยู่ เซฟผู้เยี่ยมชมจะอยู่เหมือนเดิม รูปใบหน้า กระเป๋าเพชร ของกิจกรรม และก้าวจะไม่ถูกคัดลอก","Your account is empty. Your guest save stays intact. Photos, diamonds, event items and steps stay on this device."))}
+        .alert(t("พบสองเซฟ","Choose your save"),isPresented:$model.conflict){
+            SwiftUI.Button(t("ใช้เซฟออนไลน์","Use cloud save")){model.choose(cloud:true)}
+            SwiftUI.Button(t("ใช้เซฟในเครื่อง","Keep local save"),role:.destructive){model.choose()}
+            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
+        } message:{Text(t("มีการเล่นจากอีกเครื่อง เลือกเซฟที่จะใช้แทนอีกชุด","Progress changed on another device. The selected save will replace the other one."))}
+        .alert(t("ลบบัญชีถาวรหรือไม่","Permanently delete account?"),isPresented:$form.deleting) {
+            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){}
+            SwiftUI.Button(t("ลบบัญชีและเซฟ","Delete account and saves"),role:.destructive){model.deleteAccount()}
+        } message:{Text(t("ตัวละคร ไอเทม เพชร และความคืบหน้าของบัญชีนี้ในเครื่องและบนคลาวด์จะหายถาวร การลบนี้ย้อนกลับไม่ได้","The account, its cloud progress and its local heroes, items and diamonds will be deleted. This cannot be undone."))}
+    }
+    private var returningPlayer:some View {
+        VStack(spacing:14) {
+            HStack(spacing:12) {
+                Image(systemName:"sparkle").font(.title2)
+                Text("Astra World").font(.system(size:54,weight:.black,design:.rounded))
+                    .minimumScaleFactor(0.65).lineLimit(1)
+                Image(systemName:"sparkle").font(.title2)
+            }
+            .foregroundStyle(Color(red:1,green:0.94,blue:0.77)).shadow(color:ink,radius:4,y:3)
+            HStack {line;Image(systemName:"diamond.fill").font(.system(size:8));line}
+                .foregroundStyle(gold).frame(maxWidth:240)
+            VStack(spacing:12) {
+                if !model.notice.isEmpty {
+                    Text(model.notice).font(.subheadline).foregroundStyle(gold)
+                        .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                }
+                primary(t("เริ่มเกม","Start Game")){model.resume()}
+                    .accessibilityIdentifier("account.startGame")
+                    .overlay(alignment:.trailing) {
+                        if model.busy {ProgressView().tint(ink).padding(.trailing,16)}
+                    }
+                SwiftUI.Button {model.logoutSavedSession()} label:{
+                    Label(t("ออกจากระบบ","Logout"),systemImage:"rectangle.portrait.and.arrow.right")
+                        .font(.headline).foregroundStyle(frost).frame(maxWidth:.infinity,minHeight:46)
+                        .background(ink.opacity(0.78),in:RoundedRectangle(cornerRadius:13))
+                        .overlay(RoundedRectangle(cornerRadius:13).stroke(frost.opacity(0.6)))
+                }.accessibilityIdentifier("account.logout")
+            }
+            .padding(16).frame(maxWidth:332)
+            .background(ink.opacity(0.83),in:RoundedRectangle(cornerRadius:23))
+            .overlay(RoundedRectangle(cornerRadius:23).stroke(gold.opacity(0.8),lineWidth:1.5))
+            .shadow(color:.black.opacity(0.36),radius:10,y:5)
+        }
+        .padding(.horizontal,20).frame(maxWidth:.infinity,maxHeight:.infinity)
+        .disabled(model.busy)
+    }
+    private var accountForm:some View {
         GeometryReader { geo in
             let height=geo.size.height
             let width=min(370,geo.size.width*0.51)
@@ -128,28 +192,6 @@ struct AccountView:View {
             .padding(.horizontal,max(12,geo.size.width*0.035)).frame(width:geo.size.width,height:geo.size.height)
             .disabled(model.busy)
         }
-        .background {
-            ZStack {
-                ink
-                if let image=Self.background { Image(uiImage:image).resizable().scaledToFill() }
-                LinearGradient(colors:[ink.opacity(0.1),ink.opacity(0.30),ink.opacity(0.85)],startPoint:.top,endPoint:.bottom)
-            }.ignoresSafeArea().ignoresSafeArea(.keyboard)
-        }
-        .foregroundStyle(.white).tint(gold).preferredColorScheme(.dark)
-        .alert(t("คัดลอกตัวละครเดิมไหม","Import guest heroes?"),isPresented:$model.importer){
-            SwiftUI.Button(t("คัดลอกเข้าเซฟออนไลน์","Copy to account")){model.choose(copyGuest:true)}
-            SwiftUI.Button(t("เริ่มใหม่","Start fresh")){model.choose()}
-            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
-        } message:{Text(t("บัญชีนี้ยังว่างอยู่ เซฟผู้เยี่ยมชมจะอยู่เหมือนเดิม รูปใบหน้า กระเป๋าเพชร ของกิจกรรม และก้าวจะไม่ถูกคัดลอก","Your account is empty. Your guest save stays intact. Photos, diamonds, event items and steps stay on this device."))}
-        .alert(t("พบสองเซฟ","Choose your save"),isPresented:$model.conflict){
-            SwiftUI.Button(t("ใช้เซฟออนไลน์","Use cloud save")){model.choose(cloud:true)}
-            SwiftUI.Button(t("ใช้เซฟในเครื่อง","Keep local save"),role:.destructive){model.choose()}
-            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
-        } message:{Text(t("มีการเล่นจากอีกเครื่อง เลือกเซฟที่จะใช้แทนอีกชุด","Progress changed on another device. The selected save will replace the other one."))}
-        .alert(t("ลบบัญชีถาวรหรือไม่","Permanently delete account?"),isPresented:$form.deleting) {
-            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){}
-            SwiftUI.Button(t("ลบบัญชีและเซฟ","Delete account and saves"),role:.destructive){model.deleteAccount()}
-        } message:{Text(t("ตัวละคร ไอเทม เพชร และความคืบหน้าของบัญชีนี้ในเครื่องและบนคลาวด์จะหายถาวร การลบนี้ย้อนกลับไม่ได้","The account, its cloud progress and its local heroes, items and diamonds will be deleted. This cannot be undone."))}
     }
     private var line:some View {Rectangle().frame(height:1)}
     private func input<V:View>(_ icon:String,_ kind:Input,@ViewBuilder _ text:()->V)->some View {
@@ -173,10 +215,6 @@ struct AccountView:View {
             .id(form.signup).frame(maxWidth:.infinity).frame(height:46)
     }
     @ViewBuilder private var credentials:some View {
-        if model.canResume && !form.signup {
-            primary(t("เล่นต่อด้วยบัญชีล่าสุด","Continue last session")){model.resume()}
-            SwiftUI.Button(t("ลืมบัญชีบนเครื่องนี้","Forget this login")){model.forget()}.font(.footnote)
-        }
         input("person",.name){
             TextField(t("ชื่อผู้ใช้","Username"),text:$form.name)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)

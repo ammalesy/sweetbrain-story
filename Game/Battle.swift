@@ -187,7 +187,7 @@ final class Battle {
     }
     func release(){left=false;right=false;held=false;buffer=0}
     func toast(_ text:String) { message=text;messageTime=1.7 }
-    func play(_ cue:Cue) {if !p.muted {audio?(cue)}}
+    func play(_ cue:Cue) {if p.levels.effects.gain>0 {audio?(cue)}}
     func fx(_ kind:VFX,_ px:Double,_ py:Double,_ color:Int,_ size:Double,_ life:Double,
             _ dx:Double=0,_ dy:Double=0,_ angle:Double=0,_ name:String="",delay:Double=0) {
         effects.append(Effect(kind:kind,x:px,y:py,color:color,size:size,life:life,age:-delay,vx:dx,vy:dy,angle:angle,text:name))

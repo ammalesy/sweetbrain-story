@@ -324,7 +324,8 @@ struct Profile: Codable {
             fieldLoot?[key]=newValue
         }
     }
-    var muted=false
+    var muted=false // Legacy saves used one switch for both channels.
+    var soundLevels:SoundLevels?
     var reduced=false
     init(job:Int) {
         self.job=job;stock=Supplies()

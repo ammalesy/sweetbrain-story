@@ -35,6 +35,7 @@
 		CB0A1000B310005500720001 /* DiamondStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720001 /* DiamondStore.swift */; };
 		CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720002 /* DiamondMenu.swift */; };
 		CB0A1000B310005500160000 /* Walking.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160000 /* Walking.swift */; };
+		CB0A1000B310005500750001 /* GameAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500750001 /* GameAudio.swift */; };
 		CB0A1000B310005500740002 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740002 /* AccountView.swift */; };
 		CB0A1000B310005500740001 /* AccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740001 /* AccountService.swift */; };
 		CB0A1000B310005500740000 /* CloudSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740000 /* CloudSave.swift */; };
@@ -91,6 +92,7 @@
 		BB0A1000B310005500720001 /* DiamondStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondStore.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500720002 /* DiamondMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondMenu.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500160000 /* Walking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Walking.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500750001 /* GameAudio.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameAudio.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500740002 /* AccountView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500740001 /* AccountService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountService.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500740000 /* CloudSave.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CloudSave.swift; sourceTree = "<group>"; };
@@ -236,6 +238,7 @@
 				BB0A1000B310005500720001 /* DiamondStore.swift */,
 				BB0A1000B310005500720002 /* DiamondMenu.swift */,
 				BB0A1000B310005500160000 /* Walking.swift */,
+				BB0A1000B310005500750001 /* GameAudio.swift */,
 				BB0A1000B310005500740002 /* AccountView.swift */,
 				BB0A1000B310005500740001 /* AccountService.swift */,
 				BB0A1000B310005500740000 /* CloudSave.swift */,
@@ -387,6 +390,7 @@
 				CB0A1000B310005500720001 /* DiamondStore.swift in Sources */,
 				CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */,
 				CB0A1000B310005500160000 /* Walking.swift in Sources */,
+				CB0A1000B310005500750001 /* GameAudio.swift in Sources */,
 				CB0A1000B310005500740002 /* AccountView.swift in Sources */,
 				CB0A1000B310005500740001 /* AccountService.swift in Sources */,
 				CB0A1000B310005500740000 /* CloudSave.swift in Sources */,
@@ -444,7 +448,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 74;
+				CURRENT_PROJECT_VERSION = 75;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -470,7 +474,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 74;
+				CURRENT_PROJECT_VERSION = 75;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;

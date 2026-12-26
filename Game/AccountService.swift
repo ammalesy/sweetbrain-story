@@ -180,11 +180,14 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             try self.begin(data,apple:saved.apple,existing:saved)
         }
     }
-    func forget(){
-        run {
-            if let saved=LoginTicket.read() {_ = try? await AccountAPI.call("logout",token:saved.token)}
-            LoginTicket.clear();self.canResume=false
-        }
+    func logoutSavedSession(){
+        guard canResume,!busy,!inMenu,ticket==nil else {return}
+        let saved=LoginTicket.read()
+        // Leave the device signed out even if the network is currently unavailable.
+        LoginTicket.clear()
+        canResume=false
+        notice=""
+        if let saved {Task {_ = try? await AccountAPI.call("logout",token:saved.token)}}
     }
     func addPassword(_ name:String,_ pass:String){
         run {

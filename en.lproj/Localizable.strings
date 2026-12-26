@@ -2,8 +2,8 @@
 "language" = "Settings language";
 "mission" = "Defeat 25 monsters and any stage boss, then approach the portal.";
 "controls" = "Tap to cast, hold to inspect a skill, or tap a buff to see its effects.";
-"sound.on" = "Turn sound on";
-"sound.off" = "Mute sound";
+"audio.music" = "Music (BGM)";
+"audio.effects" = "Sound Effects";
 "motion.full" = "Full effects";
 "motion.low" = "Reduce flashes and shake";
 "heroes" = "Switch hero";

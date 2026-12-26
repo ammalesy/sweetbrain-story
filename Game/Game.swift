@@ -25,7 +25,7 @@ enum Action:Equatable {
     case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
     case previewPose(FittingRoom.Pose),turnPreview,clearPreview
     case job(Int),start,walk(Int),hit,jump,down,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,speak(Int),
-         attribute(Int,Int),recommend,best,sell,equip,gear(Int),page(Int),sound,motion,again,next,heroes,off(Int),reset
+         attribute(Int,Int),recommend,best,sell,equip,gear(Int),page(Int),volume(SoundChannel),toggleAudio(SoundChannel),motion,again,next,heroes,off(Int),reset
 }
 struct Button {
     let action:Action
@@ -151,6 +151,11 @@ final class Game {
             }
             return
         }
+        if case .volume(let channel)=pressed[id] {
+            if let pt {adjustVolume(channel,pt.x)}
+            else {finishVolume(id,channel,preview:true)}
+            return
+        }
         if touchCard(id,pt,began) {return}
         guard let pt=pt else {
             let pending=skillPress.removeValue(forKey:id)
@@ -170,6 +175,9 @@ final class Game {
         }
         if b.screen == .field && action != inspectID.map(Action.inspectBuff) {inspectID=nil}
         guard let a=action else {return}
+        if case .volume(let channel)=a {
+            pressed[id]=a;adjustVolume(channel,pt.x);return
+        }
         if b.screen == .field,let skill=pressedSkill(a) {
             // A touch that began on cooldown must not fire on release, even
             // if the timer expired while the finger was still down.
@@ -387,7 +395,8 @@ final class Game {
         case .page(let n):
             page=n.clamped(0,Self.lastGearPage)
             index=page*Self.gearPerPage;chosenSlot=nil;persist=false
-        case .sound:b.p.muted.toggle()
+        case .volume:return // Sliders use the finger position, not a discrete action.
+        case .toggleAudio(let channel):b.p.levels[channel].toggle(channel)
         case .motion:b.p.reduced.toggle()
         case .again:b.load(b.stage.id,visit:b.p.campVisit,secret:b.p.secretVisit);last = .field
         case .next:
