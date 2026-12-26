@@ -484,15 +484,19 @@ import Network
             let hit=shortcut(.hit),jump=shortcut(.jump),evade=shortcut(.evade)
             precondition(hit.size==jump.size && hit.midY==jump.midY && hit.width==110)
             precondition((0...16).contains(jump.minX-hit.maxX) && jump.maxX<=game.right)
-            precondition(hit.minY>=bottom && hit.minY<bottom+20 && evade.minY>jump.maxY)
+            precondition(hit.minY>=bottom && hit.minY<bottom+20)
+            precondition(jump.midX==game.right-62 && hit.midX==jump.midX-120)
+            precondition(evade.midY==hit.midY && evade.maxX<hit.minX && evade.minX>game.mid+104)
             let hp=shortcut(.drink(0)),mp=shortcut(.drink(1))
-            precondition(hp.minX>game.mid && hp.maxX<mp.minX && hp.midY==mp.midY)
-            precondition(hp.midX==shortcut(.skill(1)).midX && mp.midX==shortcut(.skill(2)).midX)
-            let originalOffsets=[57.0,141,222,222]
-            for i in 0..<4 {
-                let skill=shortcut(.skill(i))
-                precondition(skill.minX>game.mid+104 && skill.width==72 && skill.maxY<hp.minY)
-                precondition(skill.midY-hit.midY<originalOffsets[i])
+            let skills=(0..<4).map{shortcut(.skill($0))}
+            precondition(hp.maxX<mp.minX && hp.midY==mp.midY && mp.maxX<=game.right)
+            precondition(hp.midX==skills[2].midX && mp.midX==skills[3].midX && mp.midX>jump.midX)
+            precondition(skills[0].midX==evade.midX && skills[0].minY>hit.maxY && skills[0].maxY<hp.minY)
+            let spacing=skills[1].midX-skills[0].midX
+            precondition(spacing>skills[0].width)
+            for (i,skill) in skills.enumerated() {
+                precondition(skill.midY==skills[0].midY && skill.width==72 && skill.height==72)
+                precondition(skill.midX==skills[0].midX+Double(i)*spacing)
             }
         }
         tap(.toggleHunt);precondition(field.hunter.enabled)

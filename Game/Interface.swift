@@ -227,12 +227,15 @@ extension Game {
     func combatPad(_ fighter:DuelFighter?=nil) {
         let low=min(bottom+68,103)
         let primarySize=102.0,skillSize=66.0
-        let jumpX=right-62,attackX=jumpX-120,evadeX=right-45
+        let jumpX=right-62,attackX=jumpX-120
+        // Align the last skill with the edge of Jump. Dash and potions share the skill columns.
+        let lastSkillX=jumpX+(primarySize-skillSize)/2,spacing=81.0
+        let firstSkillX=lastSkillX-3*spacing
+        let skillY=low+105,potionY=skillY+85
         drawStick(fighter?.canDescend ?? b.canDescend)
         if fighter != nil || b.camp==nil {
-            // Keep the potions above the left side of the skill arc in both modes.
-            quickPotion(0,right-292,low+207,locked:fighter != nil)
-            quickPotion(1,right-207,low+207,locked:fighter != nil)
+            quickPotion(0,lastSkillX-spacing,potionY,locked:fighter != nil)
+            quickPotion(1,lastSkillX,potionY,locked:fighter != nil)
             if fighter==nil {
                 let x=inset+46,y=stickCenter.y+146,auto=b.hunter.enabled
                 box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
@@ -242,9 +245,9 @@ extension Game {
             }
         }
         orb(.jump,"arrow.up",jumpX,low,primarySize)
-        orb(.evade,"forward.fill",evadeX,low+108,68,0x95edff)
+        orb(.evade,"forward.fill",firstSkillX,low,68,0x95edff)
         let dodge=fighter?.dodge ?? b.dodge
-        if dodge>0 {label(String(format:"%.1f",dodge),evadeX,low+108,20,white,true)}
+        if dodge>0 {label(String(format:"%.1f",dodge),firstSkillX,low,20,white,true)}
         if fighter==nil,let city=b.camp {
             let person=city.nearby(b.x,b.y)
             if person != nil {light("haze",city.tint,attackX,low,147,0.64)}
@@ -252,11 +255,10 @@ extension Game {
             label(tr("camp.talk"),attackX,low-30,16,white,true,76)
             return
         }
-        let keys:[(Double,Double,Double)]=[
-            (attackX,low,primarySize),(right-292,low+20,skillSize),(right-292,low+104,skillSize),
-            (right-207,low+118,skillSize),(right-126,low+118,skillSize)]
-        for i in keys.indices {
-            let (px,py,diam)=keys[i],action:Action=i==0 ? .hit:.skill(i-1)
+        for i in 0...4 {
+            let px=i==0 ? attackX:firstSkillX+Double(i-1)*spacing
+            let py=i==0 ? low:skillY,diam=i==0 ? primarySize:skillSize
+            let action:Action=i==0 ? .hit:.skill(i-1)
             let size=diam*(pressed.values.contains(action) ? 0.92:1)
             let id=duel?.local.slots[i] ?? b.slotID(i)
             if id<0 {
