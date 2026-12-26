@@ -148,7 +148,9 @@ import ImageIO
         precondition(game.p.supplies.counts==[100,0,0,100,0,0])
         func tap(_ action:Action) {
             game.render()
-            let pt=game.buttons.first{$0.action==action}!.bounds
+            guard let pt=game.buttons.first(where:{$0.action==action})?.bounds else {
+                fatalError("Missing \(action) on \(game.b.screen)")
+            }
             game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
         }
         game.b.p.coins=2000
@@ -160,7 +162,9 @@ import ImageIO
         precondition(game.p.coins==300 && !game.b.p.purchase(5,10))
         snapshot(game,"Shop")
         tap(.resume);tap(.bind(2));tap(.bind(4));snapshot(game,"Supplies");tap(.resume)
-        precondition(game.b.screen == .field)
+        precondition(game.b.screen == .field && game.b.camp?.zone==0)
+        tap(.warp)
+        precondition(game.b.camp==nil && game.b.stage.id==1)
         game.b.hp=1;game.b.mp=0
         tap(.drink(0));tap(.drink(1));tap(.drink(0))
         precondition(game.b.hp==1+ceil(game.p.maxHP/2) && game.b.mp==ceil(game.p.maxMP*0.35))

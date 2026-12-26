@@ -175,8 +175,10 @@ extension Game {
             guard test.valid else {return}
             let baseUp=test.level>p.level,jobUp=test.mastery.level>p.mastery.level
             let changed=test.level != p.level || test.mastery.level != p.mastery.level
+            let gems=test.walkBag.diamonds-p.walkBag.diamonds
             saves.write(p);saves.beginTrial(test)
             b.p=test
+            receivedDiamonds(gems,job:test.job)
             b.celebrate(base:baseUp,job:jobUp)
             if changed {
                 b.queue=[];b.invocations=[];b.attack=0;b.swing=0;b.shield=0

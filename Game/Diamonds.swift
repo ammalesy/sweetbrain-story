@@ -155,9 +155,8 @@ extension Game {
         guard hero.valid else {return false}
         saves.write(hero,selectHero:false)
         guard saves.load(job)?.walkBag.wallet.transactions.contains(transaction)==true else {return false}
-        if active {
-            b.p=hero;shopNotice=tr("gems.credited",gems.formatted());b.play(.loot)
-        }
+        if active {b.p=hero;shopNotice=""}
+        receivedDiamonds(gems,job:job)
         if profiles.indices.contains(job) {profiles[job]=hero}
         return true
     }

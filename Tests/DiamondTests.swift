@@ -124,14 +124,33 @@ import ImageIO
         tap(.diamonds(.select(.item(.pass))))
         tap(.diamonds(.page(.packs)));bounds()
         if !practice {snapshot(g,"ShopPacks")}
+        var wins=0
+        g.cues={if $0 == .win {wins+=1}}
         for (i,pack) in DiamondPack.all.enumerated() {
             let before=g.p.walkBag.diamonds
             precondition(g.gemStore.price(pack)==pack.usd)
             tap(.diamonds(.select(.pack(i))))
-            if i==0 {tap(.diamonds(.cancel));precondition(g.p.walkBag.diamonds==before);continue}
+            if i==0 {
+                tap(.diamonds(.cancel))
+                precondition(g.gemResult==nil && g.p.walkBag.diamonds==before)
+                tap(.diamonds(.select(.pack(i))))
+            }
             tap(.diamonds(.confirm(.pack(i))))
             g.act(.diamonds(.confirm(.pack(i))))
-            precondition(g.p.walkBag.diamonds==before+pack.amount)
+            precondition(g.p.walkBag.diamonds==before+pack.amount && g.gemResult?.amount==pack.amount)
+            g.act(.resume);g.act(.diamonds(.page(.items)))
+            bounds()
+            precondition(g.buttons.map(\.action)==[.diamonds(.acknowledge)] && wins==i+1)
+            precondition(g.gemMenu.page == .packs && g.b.screen == .shop)
+            g.simulate(0.52)
+            if !practice && i==9 {
+                snapshot(g,"DiamondResult")
+                g.words=Language.en.resources(g.paint.root);g.b.p.reduced=true
+                g.w=1067;snapshot(g,"DiamondResultEN")
+                g.words=Language.th.resources(g.paint.root);g.b.p.reduced=false
+            }
+            tap(.diamonds(.acknowledge))
+            precondition(g.gemResult==nil && g.p.walkBag.diamonds==before+pack.amount)
         }
         let total=g.p.walkBag.diamonds
         tap(.diamonds(.page(.items)))
@@ -147,7 +166,7 @@ import ImageIO
             if !practice && item == .strength {snapshot(g,"GemOption")}
             tap(.diamonds(.confirm(.item(item))))
             g.act(.diamonds(.confirm(.item(item))))
-            precondition(g.p.walkBag.diamonds==before-item.price,"failed \(item)")
+            precondition(g.gemResult==nil && g.p.walkBag.diamonds==before-item.price,"failed \(item)")
         }
         precondition(g.p.walkBag.diamonds==total-574 && g.p.hasSecretPass && g.p.stones.stones==1)
         precondition(g.b.secretEntrance != nil && !d.bool(forKey:"shop.secret.v1"))
@@ -186,10 +205,25 @@ import ImageIO
         precondition(!g.creditPack(id,transaction:11,token:token,quantity:0))
         precondition(g.creditPack(id,transaction:11,token:token,quantity:2))
         precondition(s.load(0)!.walkBag.diamonds==770 && g.p.walkBag.diamonds==0 && d.integer(forKey:"lastHero")==1)
+        precondition(g.gemResult==nil)
         let next=Game(root,Saves(d))
         next.play(0)
+        precondition(next.gemResult?.amount==770)
+        let age=next.b.age
+        next.render();next.simulate(2)
+        precondition(next.b.age==age && next.buttons.map(\.action)==[.diamonds(.acknowledge)])
+        next.act(.diamonds(.acknowledge))
         precondition(next.creditPack(id,transaction:11,token:token,quantity:2) && next.p.walkBag.diamonds==770)
+        precondition(next.gemResult==nil)
+        next.act(.duel(.open))
         precondition(next.creditPack(id,transaction:12,token:token,quantity:1) && next.p.walkBag.diamonds==1155)
+        precondition(!next.showingDiamondResult)
+        next.act(.duel(.back))
+        precondition(next.showingDiamondResult && next.gemResult?.amount==385)
+        next.act(.diamonds(.acknowledge))
+        let restart=Game(root,Saves(d))
+        restart.play(0)
+        precondition(restart.gemResult==nil && restart.p.walkBag.diamonds==1155)
         var p=next.p
         precondition(p.buyWithDiamonds(.pass) && !p.buyWithDiamonds(.pass) && p.walkBag.diamonds==756)
         s.write(p)

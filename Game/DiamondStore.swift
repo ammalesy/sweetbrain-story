@@ -83,8 +83,8 @@ final class DiamondStore {
         game.saves.write(hero)
         guard game.saves.load(hero.job)?.walkBag==hero.walkBag else {note("gems.failed");return}
         game.b.p=hero
-        game.shopNotice=game.tr("gems.credited",pack.amount.formatted())
-        game.b.play(.loot)
+        game.shopNotice=""
+        game.receivedDiamonds(pack.amount,job:hero.job)
         #elseif os(iOS)
         guard let product=products[pack.productID],AppStore.canMakePayments,
               !game.saves.isPractice(game.p.job) else {note("gems.unavailable");return}

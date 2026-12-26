@@ -65,6 +65,7 @@ final class Game {
     var words:Bundle
     var ordering:Int?
     var gemMenu=DiamondMenu()
+    var gemResult:DiamondResult?
     let gemStore=DiamondStore()
     var enlargedCard:Int?
     var cardGesture=CardGesture()
@@ -105,7 +106,7 @@ final class Game {
     func play(_ hero:Int) {
         entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         var profile=saves.loadOrCreate(hero)
-        let previousGold=profile.coins
+        let previousGold=profile.coins,previousGems=profile.walkBag.diamonds
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger,owner:saves.accountID)}
         walking.resetPanel()
         let prizes=profile.migrateBestiary()
@@ -114,6 +115,8 @@ final class Game {
         b.save={ [weak self] value in self?.saves.write(value) }
         b.audio={ [weak self] value in self?.cues?(value) }
         saves.write(b.p);prepareSpells()
+        restoreDiamondResult()
+        receivedDiamonds(p.walkBag.diamonds-previousGems,job:hero)
         if previousGold<p.coins {b.play(.event(.gold))}
         if prizes.current != nil {b.play(.event(.card))} else {b.play(.tap)}
         if p.points>=5 {b.toast(tr("stats.new",p.points))}
@@ -138,6 +141,7 @@ final class Game {
     }
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
+        if showingDiamondResult {b.clock+=dt;return}
         if let duel {duel.tick(dt)} else {b.tick(dt)}
         if let bench=workshop,let sound=bench.pendingSound,b.clock-bench.started>=Workshop.chargeTime {
             workshop?.pendingSound=nil
@@ -148,11 +152,17 @@ final class Game {
         if let duel {
             duel.control(.controls(0,false));clear();return
         }
-        if lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
+        if !showingDiamondResult && lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
         if b.screen != .select {saves.write(p)}
         clear()
     }
     func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
+        if showingDiamondResult {
+            if began,let pt,buttons.contains(where:{$0.action == .diamonds(.acknowledge) && $0.bounds.contains(pt)}) {
+                act(.diamonds(.acknowledge))
+            }
+            return
+        }
         if stick?.finger==id {
             if let pt {moveStick(id,pt)}
             else {stick=nil;sync()}
@@ -212,6 +222,10 @@ final class Game {
         b.left=stick?.axis == -1;b.right=stick?.axis == 1;b.held=skillPress.values.contains{$0.immediate}
     }
     func act(_ a:Action) {
+        if showingDiamondResult {
+            if a == .diamonds(.acknowledge) {dismissDiamondResult()}
+            return
+        }
         if b.screen == .field && a != .skipDrop && (b.cleared>0 || b.cardDrops.requiresClose) {return}
         let old=b.screen,oldHP=p.maxHP
         let previous=b,depth=windowDepth,coins=p.coins,outer=b.pendingTap==nil
@@ -220,7 +234,7 @@ final class Game {
             if outer {
                 let tapped=previous.pendingTap==true
                 previous.pendingTap=nil
-                if b===previous {
+                if b===previous && !showingDiamondResult {
                     let next=windowDepth
                     if coins<p.coins {b.play(.event(.gold))}
                     if next != depth {b.play(.event(next>depth ? .openPage:.closePage))}
@@ -229,6 +243,7 @@ final class Game {
                 }
             }
         }
+        var eventGems=0
         var adjustedAP=false
         var persist=true
         switch a {
@@ -380,7 +395,11 @@ final class Game {
             if m == .events {
                 guard old == .field else {return}
                 walking.open();walking.animateAt=b.clock
-                if !saves.isPractice(p.job),let value=walking.ledger {b.p.receive(value,owner:saves.accountID)}
+                if !saves.isPractice(p.job),let value=walking.ledger {
+                    let before=p.walkBag.diamonds
+                    b.p.receive(value,owner:saves.accountID)
+                    eventGems=p.walkBag.diamonds-before
+                }
             }
             if m == .bestiary {guide=GuideSelection(b.stage.pair[0],b.stage.id)}
             if m == .bag {consumables=false;itemPage=0;walking.resetPanel()}
@@ -465,6 +484,7 @@ final class Game {
             }
             b.mp=min(b.mp,p.maxMP)
             saves.write(p)
+            receivedDiamonds(eventGems,job:p.job)
         }
         b.play(.tap)
     }
@@ -521,8 +541,11 @@ final class Game {
         if let entry {namePage(entry);return}
         if b.screen == .select {heroSelect();return}
         if lessonList {tutorialIndex();return}
-        offerLesson()
-        defer {if let lesson {spotlight(lesson)}}
+        if !showingDiamondResult {offerLesson()}
+        defer {
+            if let lesson {spotlight(lesson)}
+            if showingDiamondResult {diamondResultPanel()}
+        }
         if b.screen == .events {eventMenu();return}
         if b.screen == .stats,formulaPage != nil {stats();return}
         world()

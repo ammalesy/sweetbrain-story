@@ -3,7 +3,7 @@ import Foundation
 enum DiamondPage {case potions,items,packs}
 enum DiamondOrder:Equatable {case item(DiamondItem),pack(Int)}
 enum DiamondAction:Equatable {
-    case page(DiamondPage),select(DiamondOrder),cancel,confirm(DiamondOrder)
+    case page(DiamondPage),select(DiamondOrder),cancel,confirm(DiamondOrder),acknowledge
 }
 struct DiamondMenu {
     var page=DiamondPage.potions
@@ -31,6 +31,7 @@ extension Game {
                       gemStore.price(DiamondPack.all[i]) != nil else {return}
             }
             gemMenu.order=order;shopNotice=""
+        case .acknowledge:return // Handled above the shop and all other screens.
         case .cancel:gemMenu.order=nil
         case .confirm(let order):
             guard gemMenu.order==order else {return}
@@ -207,5 +208,92 @@ extension Game {
         label(price,mid,215,22,0x92efff,true,566)
         pill(.diamonds(.cancel),tr("walk.cancel"),mid-136,154,247,false,true,51)
         pill(.diamonds(action),confirm,mid+136,154,247,true,true,51)
+    }
+}
+
+// This is a receipt, not a currency grant. Only the wallet credits diamonds.
+// Pending amounts are local to the recipient's save, including practice mode.
+struct DiamondResult {
+    let amount:Int
+    var started:Double?
+}
+
+extension Game {
+    private func receiptKey(_ job:Int)->String {
+        let scope=saves.isPractice(job) ? "admin.":""
+        return scope+"shop.receipt.\(job)"
+    }
+
+    func receivedDiamonds(_ amount:Int,job:Int) {
+        guard amount>0,let saved=saves.load(job),saved.walkBag.diamonds>=amount else {return}
+        let key=receiptKey(job)
+        let pending=saves.defaults.integer(forKey:key)
+        let total=(0...saved.walkBag.diamonds-amount).contains(pending) ? pending+amount:amount
+        saves.defaults.set(total,forKey:key)
+        if b.screen != .select,p.job==job {
+            gemResult=DiamondResult(amount:total)
+            if showingDiamondResult {clear()}
+        }
+    }
+
+    func restoreDiamondResult() {
+        let key=receiptKey(p.job),amount=saves.defaults.integer(forKey:key)
+        gemResult=nil
+        guard amount>0 else {return}
+        guard amount<=p.walkBag.diamonds else {saves.defaults.removeObject(forKey:key);return}
+        gemResult=DiamondResult(amount:amount)
+    }
+
+    var showingDiamondResult:Bool {
+        gemResult != nil && b.screen != .select && duel==nil && entry==nil && lesson==nil && !lessonList
+    }
+
+    func dismissDiamondResult() {
+        guard showingDiamondResult else {return}
+        saves.defaults.removeObject(forKey:receiptKey(p.job))
+        gemResult=nil
+        clear();b.play(.event(.closePage))
+    }
+
+    func diamondResultPanel() {
+        guard let result=gemResult else {return}
+        if result.started==nil {
+            gemResult?.started=b.clock
+            clear();b.play(.win)
+        }
+        buttons.removeAll(keepingCapacity:true)
+        let quiet=p.reduced,t=quiet ? 0:max(0,b.clock-(result.started ?? b.clock))
+        let open=quiet ? 1:eased(t,0,0.32)
+        let aqua=0x89faff
+        fill(mid,300,w,h,0x060920,0.81)
+        light("haze",0x4863de,mid,312,838,0.38)
+        box(mid,297,574,464,30,0x090e2c,0x060a22,0x90764b)
+        box(mid,301,574,464,30,0x304b85,0x10142e,0xffd580)
+        box(mid,301,560,450,24,0x203762,0x0e1630,0x6885ad)
+        for sign in [-1.0,1] {
+            fill(mid+sign*203,475,88,2,gold,0.64)
+            send(.panel(14,14,3,0xffffd6,0xf8b64a,-1),mid+sign*248,475,11,11,1,.pi/4)
+        }
+        label(tr("gems.result"),mid,476,35,0xffe5a5,true,305)
+        let cy=366+sin(t*2.6)*3
+        light("haze",0x3cd5ff,mid,cy,298,0.48)
+        light("sigil",0x6fddff,mid,cy,145+open*39,0.39,t*0.26)
+        light("ring",0x60edff,mid,cy-51,165,0.66,0,0.16)
+        for i in 0..<14 {
+            let k=Double(i),side=i%2==0 ? 1.0 : -1.0
+            let x=mid+side*(84+Double(i*37%136))
+            let y=cy+Double(i*49%138)-69
+            let phase=k*1.81+t*2.6
+            light("star",i%3==0 ? gold:aqua,x,y,13+7*sin(phase),0.70+0.26*cos(phase),phase*0.4)
+        }
+        let size=127*(0.65+0.35*open+0.09*sin(open * .pi))
+        send(.walkIcon(5),mid,cy,size,size)
+        light("star",0xffffff,mid+33,cy+31,31+7*cos(t*3),0.86,t*0.5)
+        label("+\(result.amount.formatted())",mid,271,46,aqua,true,476)
+        box(mid,204,408,48,21,0x101e3c,0x192949,0x385783)
+        label(tr("gems.balance"),mid-92,204,19,pale,false,177)
+        send(.walkIcon(5),mid+20,204,32,32)
+        label(p.walkBag.diamonds.formatted(),mid+110,204,22,white,false,148)
+        pill(.diamonds(.acknowledge),tr("quest.ok"),mid,129,236,true,true,55)
     }
 }

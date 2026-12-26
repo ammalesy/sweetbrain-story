@@ -78,6 +78,7 @@ extension Game {
             walking.notice=nil;walking.prompt=item;b.play(.tap)
         case .confirm(let item):
             guard walking.prompt==item else {return}
+            let previousGems=p.walkBag.diamonds
             walking.resetPanel()
             if store {
                 guard !saves.isPractice(p.job),walking.redeem(item,hero:&b.p) else {
@@ -85,8 +86,10 @@ extension Game {
                         walking.balance<item.cost ? tr("walk.missing",(item.cost-walking.balance).formatted()):tr("walk.retry")
                     return
                 }
-                walking.notice=tr(item.storable ? "walk.bagged":"walk.paid",tr(item.nameKey))
-                if item != .gold {b.play(.loot)}
+                if item != .diamond {
+                    walking.notice=tr(item.storable ? "walk.bagged":"walk.paid",tr(item.nameKey))
+                    if item != .gold {b.play(.loot)}
+                }
             } else {
                 var next=p
                 guard let result=next.useReward(item),next.valid else {walking.notice=tr("walk.cannot");return}
@@ -104,6 +107,7 @@ extension Game {
                 }
             }
             saves.write(p)
+            receivedDiamonds(p.walkBag.diamonds-previousGems,job:p.job)
         }
     }
 

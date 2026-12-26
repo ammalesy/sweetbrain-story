@@ -175,7 +175,14 @@ import CoreGraphics
         }
         game.keyboardEdge=0;game.w=1300;snapshot(game,"NameHero")
         game.entry?.text="  น้องสมองหวาน  ";tap(.saveName)
-        precondition(game.b.camp==nil && game.b.stage.id==1)
+        check()
+        precondition(game.b.camp?.zone==0 && game.b.stage.id==1 && game.b.enemies.isEmpty)
+        precondition(game.lesson==nil && game.b.nearGate?.to==1 && saves.load(1)?.campVisit != nil)
+        snapshot(game,"FirstCamp")
+        game=Game(art,saves);tap(.start);check()
+        precondition(game.b.camp?.zone==0 && game.b.nearGate?.to==1 && game.lesson==nil)
+        tap(.warp)
+        precondition(game.b.camp==nil && game.b.stage.id==1 && saves.load(1)?.campVisit==nil)
         check();precondition(game.p.displayName=="น้องสมองหวาน" && game.lesson?.topic == .basics)
         snapshot(game,"GuideMovement")
         let battle=game.b,oldAge=battle.age
@@ -190,7 +197,7 @@ import CoreGraphics
         tap(.changeName);game.entry?.text="  Light ๙  ";tap(.saveName);tap(.resume)
         precondition(saves.load(1)?.displayName=="Light ๙")
         game=Game(art,saves);tap(.start);game.render()
-        precondition(game.entry==nil && game.lesson==nil && game.p.displayName=="Light ๙")
+        precondition(game.entry==nil && game.lesson==nil && game.p.displayName=="Light ๙" && game.b.camp==nil)
         precondition(saves.load(0)==nil)
         print("First entry, cancel, Unicode validation, Thai name, keyboard bounds, rename, restart and per-slot storage passed")
         let b=game.b
@@ -283,5 +290,12 @@ import CoreGraphics
         precondition(game.entry==nil && game.lesson==nil && game.p.lessons?.muted==true)
         precondition(saves.load(1)?.lessons?.muted==false)
         print("Continuous attacks defer lessons briefly, release controls, and keep Skip All isolated across relaunches")
+        for slot in [0,3] {
+            game=Game(art,saves);tap(.job(slot));tap(.start)
+            precondition(game.entry==nil && game.b.camp?.zone==0 && game.b.enemies.isEmpty)
+            precondition(game.p.displayName=="Light ๙" && game.b.nearGate?.to==1)
+            tap(.warp);precondition(game.b.camp==nil && game.b.stage.id==1)
+        }
+        print("First hero and new classes enter Thailand camp, resume at the gate, and start lessons in field 01")
     }
 }

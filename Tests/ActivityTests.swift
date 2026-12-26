@@ -308,6 +308,13 @@ import ImageIO
             if item == .box {snapshot(game,"WalkOrder")}
             tap(.activity(.confirm(item)))
             game.act(.activity(.confirm(item)))
+            if item == .diamond {
+                bounds()
+                precondition(game.gemResult?.amount==10 && game.buttons.map(\.action)==[.diamonds(.acknowledge)])
+                tap(.diamonds(.acknowledge))
+                precondition(game.b.screen == .events && game.walking.prompt==nil)
+            }
+            precondition(game.gemResult==nil)
             cost+=item.cost
             precondition(game.walking.balance==42500-cost && game.walking.today==42500)
         }
@@ -385,6 +392,8 @@ import ImageIO
         game.w=1300
         snapshot(game,"AdminRewards")
         admin(.apply);game.act(.admin(.apply))
+        precondition(game.gemResult?.amount==1)
+        tap(.diamonds(.acknowledge))
         precondition(game.walking.ledger==ledgerBefore && game.p.valid)
         for item in WalkPrize.allCases {
             precondition(game.p.rewardBalance(item)==initial.rewardBalance(item)+grants[item]!)

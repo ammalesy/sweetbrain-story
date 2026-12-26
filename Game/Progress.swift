@@ -520,7 +520,12 @@ final class Saves {
         readSlot(job,scope:namespace(job)).map(withAlbum)
     }
     func loadOrCreate(_ job:Int)->Profile {
-        load(job) ?? withAlbum(Profile(job:job))
+        if let existing=load(job) {return existing}
+        // Only an unplayed class starts in town. Even a level-one field save
+        // must resume outside after its first exit through the gate.
+        var hero=Profile(job:job)
+        hero.campVisit=CampVisit(origin:1,viaGate:true)
+        return withAlbum(hero)
     }
     private func namespace(_ job:Int)->String {
         #if DEBUG

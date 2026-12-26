@@ -493,7 +493,8 @@
 "gems.free" = "Free (DEBUG)";
 "gems.bonus" = "All packs above Starter include a 10% bonus.";
 "gems.inventory" = "Tap an item for details and confirmation.";
-"gems.credited" = "Received %@ diamonds";
+"gems.result" = "Diamonds received";
+"gems.balance" = "Diamond balance";
 "gems.received" = "Received %@";
 "gems.unlocked" = "Secret maps unlocked in all boss stages";
 "gems.amount" = "%@ diamonds";
