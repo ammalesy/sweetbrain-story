@@ -1,7 +1,24 @@
 import Foundation
 
 enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests}
-enum Cue:Int {case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning}
+enum CombatSound:String,CaseIterable {
+    case slash="Sword-Slash",thrust="Sword-Thrust",impact="Monster-Impact"
+    case bow="Bow-Shot",daggers="Dual-Daggers",staff="Crystal-Staff"
+}
+enum Cue:Hashable {
+    case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning
+    case combat(CombatSound)
+
+    static func attack(_ skill:Int,job:Int,style:AttackStyle)->Cue {
+        guard skill==0 else {return skill==9 ? .ultimate:.cast}
+        switch job {
+        case 1:return .combat(.staff)
+        case 2:return .combat(.bow)
+        case 3:return .combat(.daggers)
+        default:return .combat(style == .thrust ? .thrust:.slash)
+        }
+    }
+}
 enum VFX {case scan,portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star}
 struct Effect {
     var kind:VFX, x:Double, y:Double, color:Int, size:Double, life:Double
@@ -112,6 +129,7 @@ final class Battle {
     private var motionSeed:UInt64
     private var nextKnife=AttackStyle.nearCut
     private var strikeStyle=AttackStyle.slash
+    private var nextImpactSound=0.0
     private var aim=0.0
     var swingDuration=0.30, swingID = -1
     var swingProgress:Double { (1-swing/swingDuration).clamped(0,1) }
@@ -172,6 +190,7 @@ final class Battle {
         waiting=[];regularKills=0;bossSlain=false;jobExp=0;contacts=0
         buffs=Array(repeating:0.0,count:12)
         killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
+        nextImpactSound=0
         defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
         if let city=camp {
             arrive(from:city.visit.origin)
@@ -305,7 +324,7 @@ final class Battle {
         swingDuration=basic ? min(0.40,p.hero.delay-0.01):id==9 ? 0.36:0.34
         swing=swingDuration
         attack=basic ? p.hero.delay:max(attack,0.20)
-        play(basic ? .hit:(code==9 ? .ultimate:.cast))
+        play(.attack(code,job:j,style:strikeStyle))
         let color=p.hero.hue, contact=swingDuration*AttackStyle.contact
         if !basic {
             if code==6 {
@@ -412,6 +431,11 @@ final class Battle {
             return false
         }
         guard let first=connected.first else {return}
+        // Projectile launches and misses never reach this point. Group simultaneous AoE hits.
+        if age>=nextImpactSound {
+            play(.combat(.impact))
+            nextImpactSound=age+0.06
+        }
         if !auto {
             contacts+=1
             for id in [8,11] where p.mastery.ranks[id]>0 && contacts%(id==8 ? 5:9)==0 {

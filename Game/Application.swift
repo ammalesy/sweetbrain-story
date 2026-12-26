@@ -208,7 +208,7 @@ final class Sounds {
     private static let menuKey="audio.menu.music.v1"
     private var menuVolume=ChannelVolume(percent:UserDefaults.standard.object(forKey:Sounds.menuKey) as? Int ?? SoundChannel.music.initial)
     let format=AVAudioFormat(standardFormatWithSampleRate:44100,channels:1)!
-    var nodes=[AVAudioPlayerNode](),clips=[AVAudioPCMBuffer]()
+    var nodes=[AVAudioPlayerNode](),clips=[Cue:AVAudioPCMBuffer]()
     var next=0
     init(){
         try? AVAudioSession.sharedInstance().setCategory(.ambient,mode:.default,options:[.mixWithOthers])
@@ -225,11 +225,11 @@ final class Sounds {
             engine.connect(node,to:engine.mainMixerNode,format:format)
             nodes.append(node)
         }
-        let notes:[(Double,Double,Double,Double)]=[
-          (340,890,0.16,0),(310,74,0.14,0.62),(525,1240,0.29,0.05),(176,60,0.66,0.21),
-          (163,49,0.21,0.4),(900,1430,0.16,0),(523,1046,0.51,0),(392,988,0.94,0.025),
-          (510,620,0.064,0.02),(160,172,0.35,0.05)]
-        for (n,v) in notes.enumerated() {
+        let notes:[(Cue,(Double,Double,Double,Double))]=[
+          (.jump,(340,890,0.16,0)),(.hit,(310,74,0.14,0.62)),(.cast,(525,1240,0.29,0.05)),(.ultimate,(176,60,0.66,0.21)),
+          (.hurt,(163,49,0.21,0.4)),(.loot,(900,1430,0.16,0)),(.up,(523,1046,0.51,0)),(.win,(392,988,0.94,0.025)),
+          (.tap,(510,620,0.064,0.02)),(.warning,(160,172,0.35,0.05))]
+        for (cue,v) in notes {
             let count=AVAudioFrameCount(44100*v.2)
             let pcm=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:count)!
             pcm.frameLength=count
@@ -237,13 +237,21 @@ final class Sounds {
             for i in 0..<Int(count) {
                 let t=Double(i)/Double(count)
                 var f=v.0+(v.1-v.0)*t
-                if n==6 || n==7 {f=v.0 * [1.0,1.25,1.5,2.0][min(3,Int(t*4))]}
+                if cue == .up || cue == .win {f=v.0 * [1.0,1.25,1.5,2.0][min(3,Int(t*4))]}
                 phase+=f*2*Double.pi/44100
                 let envelope=min(1,t*46)*pow(1-t,1.6)
                 let sample=sin(phase)+0.24*sin(phase*2.01)+Double.random(in:-1...1)*v.3
                 pcm.floatChannelData![0][i]=Float(sample*envelope*0.22)
             }
-            clips.append(pcm)
+            clips[cue]=pcm
+        }
+        let art=Bundle.main.resourceURL!.appendingPathComponent("Art",isDirectory:true)
+        for sound in CombatSound.allCases {
+            do {clips[.combat(sound)]=try sound.load(from:art)}
+            catch {
+                print("Cannot load combat sound \(sound.filename): \(error)")
+                clips[.combat(sound)]=clips[.hit]
+            }
         }
     }
     deinit {if let observation {NotificationCenter.default.removeObserver(observation)}}
@@ -272,11 +280,11 @@ final class Sounds {
         engine.mainMixerNode.outputVolume=gain
     }
     func play(_ cue:Cue,gain:Float) {
-        guard active,!interrupted,gain>0 else {return}
+        guard active,!interrupted,gain>0,let clip=clips[cue] else {return}
         effects(gain)
         if !engine.isRunning {do{try engine.start()}catch{return}}
         let node=nodes[next];next=(next+1)%nodes.count
-        node.scheduleBuffer(clips[cue.rawValue],at:nil,options:.interrupts,completionHandler:nil)
+        node.scheduleBuffer(clip,at:nil,options:.interrupts,completionHandler:nil)
         if !node.isPlaying {node.play()}
         if cue == .ultimate || cue == .hurt {
             DispatchQueue.main.async { UIImpactFeedbackGenerator(style:cue == .ultimate ? .heavy:.light).impactOccurred() }

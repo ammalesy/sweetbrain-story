@@ -2,8 +2,52 @@ import AVFoundation
 import Foundation
 
 @main struct AudioTests {
+    static func combat(_ art:URL) throws {
+        let files=try FileManager.default.contentsOfDirectory(atPath:art.appendingPathComponent("SFX").path)
+        precondition(Set(files.filter{$0.hasSuffix(".wav")})==Set(CombatSound.allCases.map{$0.filename}))
+        for sound in CombatSound.allCases {
+            let pcm=try sound.load(from:art)
+            precondition(pcm.format==AVAudioFormat(standardFormatWithSampleRate:44100,channels:1))
+            let samples=UnsafeBufferPointer(start:pcm.floatChannelData![0],count:Int(pcm.frameLength))
+            let peak=samples.map{abs($0)}.max()!
+            precondition((0.1...0.4).contains(peak) && samples.first==0 && samples.last==0)
+        }
+        var blades=Set<Cue>()
+        for job in 0...3 {
+            let battle=Battle(Profile(job:job),seed:44)
+            var heard=[Cue]()
+            battle.audio={heard.append($0)}
+            battle.enemies=[]
+            for _ in 0..<(job==0 ? 12:1) {
+                battle.cast(0)
+                let expected:Cue=job==0
+                    ? .combat(battle.heroMotion.style == .slash ? .slash:.thrust)
+                    : [.combat(.staff),.combat(.bow),.combat(.daggers)][job-1]
+                if job==0 {blades.insert(expected)}
+                for _ in 0..<80 {battle.tick(1.0/120)}
+                precondition(heard==[expected],"Miss played unexpected cues: \(heard)")
+                heard=[]
+            }
+            battle.p.levels.effects.muted=true
+            battle.cast(0)
+            precondition(heard.isEmpty)
+        }
+        precondition(blades==[.combat(.slash),.combat(.thrust)])
+        let battle=Battle(Profile(job:1),seed:44)
+        var impacts=0
+        battle.audio={if $0 == .combat(.impact) {impacts+=1}}
+        let targets=(0..<3).map{Foe(0,1,battle.x+90+Double($0),0,0)}
+        battle.enemies=targets
+        battle.cast(0)
+        for _ in 0..<26 {battle.tick(1.0/120)}
+        precondition(impacts==0)
+        for _ in 0..<17 {battle.tick(1.0/120)}
+        precondition(impacts==1 && targets.allSatisfy{$0.hp<$0.full})
+        print("PASS six WAV effects, sword motion, weapon selection, mute, misses and single impact after projectile flight")
+    }
     static func main() throws {
         let art=URL(fileURLWithPath:"Art",isDirectory:true)
+        try combat(art)
         let districts=[
             ["bkk_new","market","mountain"],["bkk100year","market100year","mountain100year"],
             ["tokyo","osaka","fuji"],["tokyo100year","osaka100year","fuji100year"],

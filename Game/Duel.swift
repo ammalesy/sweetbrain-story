@@ -89,6 +89,10 @@ struct DuelFighter:Codable {
     var cooldown=Array(repeating:0.0,count:Skill.seeker+1),buff=Array(repeating:0.0,count:11)
     var swing=0.0,swingLength=0.34,attack=0.0,flinch=0.0,dodge=0.0,dash=0.0,shield=0.0,root=0.0
     var stride=0.0,walking=false,swings=0
+    func attackStyle(job:Int)->AttackStyle {
+        if job==3 {return swings%2==0 ? .nearCut:.farCut}
+        return swings%2==0 ? .slash:.thrust
+    }
     var motion=PlatformMotion()
     var scroll:Double?
     var viewLeft:Double {scroll ?? DuelMatch.viewLeft(at:x)}
@@ -270,7 +274,7 @@ final class DuelMatch {
             }
         }
         frame.players[side]=s
-        cue?(id==0 ? .hit:id==9 ? .ultimate:.cast)
+        cue?(.attack(id,job:hero.job,style:s.attackStyle(job:hero.job)))
     }
     private func resolve(_ hit:Impact) {
         let e=hit.cast,i=e.side,k=1-i,h=heroes[i],other=heroes[k]

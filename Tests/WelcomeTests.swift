@@ -19,8 +19,10 @@ import CoreGraphics
     }
     static func nameplatePositions(_ game:Game) {
         let b=game.b
-        let initial=(b.x,b.y,b.cam,b.camY,b.gates)
-        defer {(b.x,b.y,b.cam,b.camY,b.gates)=initial;game.draw=nil}
+        let initial=(b.x,b.y,b.cam,b.camY,b.gates,b.traveler)
+        defer {(b.x,b.y,b.cam,b.camY,b.gates,b.traveler)=initial;game.draw=nil}
+        // Isolate HUD placement from the intentional NPC name offset covered by CampTests.
+        b.traveler=Traveler(b.stage,at:Joint(b.stage.width-100,0))
         let title=game.tr("title."+game.p.equippedTitle.rawValue)
         b.cam=250
         b.gates=[Gate(to:2,foot:Joint(b.cam+game.mid,0))]

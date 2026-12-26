@@ -85,7 +85,14 @@ final class DuelRoom {
             let last=match.frame
             if last.time<0 && ceil(-last.time) != ceil(-frame.time) {cue?(frame.time>=0 ? .ultimate:.tap)}
             if zip(last.players,frame.players).contains(where:{$0.hp>$1.hp}) {cue?(.hurt)}
-            else if zip(last.players,frame.players).contains(where:{$0.swings != $1.swings}) {cue?(.hit)}
+            // Casts and damage may arrive in one snapshot, including both players attacking.
+            for i in frame.players.indices where frame.players[i].swings>last.players[i].swings {
+                let hero=match.heroes[i]
+                guard let cast=frame.effects.last(where:{
+                    $0.side==i && $0.id>=0 && !Skill.card($0.id) && !hero.skill($0.id).buff
+                }) else {continue}
+                cue?(.attack(cast.id,job:hero.job,style:frame.players[i].attackStyle(job:hero.job)))
+            }
             previous=last;interpolation=0
             match.frame=frame
             if frame.winner != nil {confirmExit=false}

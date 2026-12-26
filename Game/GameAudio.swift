@@ -1,6 +1,34 @@
 import Foundation
 import AVFoundation
 
+extension CombatSound {
+    var filename:String {"Astra-"+rawValue+".wav"}
+
+    // Decode once into the same mono format as the effect player nodes.
+    func load(from art:URL) throws -> AVAudioPCMBuffer {
+        let url=art.appendingPathComponent("SFX",isDirectory:true).appendingPathComponent(filename)
+        let file=try AVAudioFile(forReading:url)
+        let format=file.processingFormat
+        guard format.sampleRate==44100,format.channelCount==1,format.commonFormat == .pcmFormatFloat32,
+              file.length>0,file.length<=44100,
+              let clip=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:AVAudioFrameCount(file.length))
+        else {throw CocoaError(.fileReadCorruptFile)}
+        try file.read(into:clip)
+        guard clip.frameLength==file.length,let samples=clip.floatChannelData?[0]
+        else {throw CocoaError(.fileReadCorruptFile)}
+        // Leave headroom when weapon, contact and loot play together.
+        let gain:Float
+        switch self {
+        case .impact:gain=0.29
+        case .bow,.staff:gain=0.50
+        case .daggers:gain=0.34
+        default:gain=0.43
+        }
+        for i in 0..<Int(clip.frameLength) {samples[i]*=gain}
+        return clip
+    }
+}
+
 enum SoundChannel {
     case music, effects
     var initial:Int {self == .music ? 65:100}

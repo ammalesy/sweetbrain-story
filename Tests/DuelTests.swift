@@ -263,6 +263,9 @@ import Network
         var toHost=Data(),toGuest=Data()
         let host=DuelRoom(hero(0)){toGuest.append(try! DuelStream.encode($0))}
         let guest=DuelRoom(hero(2)){toHost.append(try! DuelStream.encode($0))}
+        var hostSounds=[CombatSound](),guestSounds=[CombatSound]()
+        host.cue={if case .combat(let sound)=$0 {hostSounds.append(sound)}}
+        guest.cue={if case .combat(let sound)=$0 {guestSounds.append(sound)}}
         var clientStream=DuelStream(),serverStream=DuelStream()
         func flush() throws {
             if !toHost.isEmpty {
@@ -313,6 +316,7 @@ import Network
         }
         guard let h=host.match,let g=guest.match else {fatalError("Disconnected during duel")}
         precondition(h.frame.winner==1 && g.frame.winner==1)
+        precondition(!hostSounds.isEmpty && hostSounds.allSatisfy{$0 == .bow} && guestSounds==hostSounds)
         for i in 0...1 {
             precondition(g.frame.players[i].hp==h.frame.players[i].hp && g.frame.players[i].x==h.frame.players[i].x)
         }

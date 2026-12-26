@@ -179,7 +179,7 @@ extension Game {
                                   airborne:s.motion.grounded ? 0:1,dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
             if s.swing>0 {
                 motion.attack=(1-s.swing/s.swingLength).clamped(0,1)
-                motion.style=hero.job==3 ? (s.swings%2==0 ? .nearCut:.farCut):s.swings%2==0 ? .slash:.thrust
+                motion.style=s.attackStyle(job:hero.job)
             }
             if s.motion.grounded {
                 light("haze",0x311734,px,py,163,0.77*opacity,0,0.17,false,false)
