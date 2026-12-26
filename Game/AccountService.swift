@@ -1,0 +1,360 @@
+#if os(iOS)
+import Foundation
+import AuthenticationServices
+import CryptoKit
+import Security
+import SwiftUI
+
+private struct AccountReply:Decodable {
+    var token:String?, id:String?, username:String?, linked:Bool?
+    var revision:Int?, save:String?, nonce:String?, error:String?, ok:Bool?
+}
+private struct AccountIssue:Error {
+    let code:String
+    init(_ code:String){self.code=code}
+}
+private struct LoginTicket:Codable {
+    let token:String
+    var apple:String?
+    private static var query:[String:Any] {
+        [kSecClass as String:kSecClassGenericPassword,
+         kSecAttrService as String:"com.nuizoro.sweetbrainstory.auth",
+         kSecAttrAccount as String:"v1"]
+    }
+    static func read()->Self? {
+        var q=query,result:CFTypeRef?
+        q[kSecReturnData as String]=true
+        guard SecItemCopyMatching(q as CFDictionary,&result)==errSecSuccess,let data=result as? Data else {return nil}
+        return try? JSONDecoder().decode(Self.self,from:data)
+    }
+    static func clear(){SecItemDelete(query as CFDictionary)}
+    func save()throws {
+        let values=[kSecValueData as String:try JSONEncoder().encode(self),
+                    kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly] as [String:Any]
+        var code=SecItemUpdate(Self.query as CFDictionary,values as CFDictionary)
+        if code==errSecItemNotFound {
+            code=SecItemAdd(Self.query.merging(values){_,v in v} as CFDictionary,nil)
+        }
+        guard code==errSecSuccess else {throw AccountIssue("keychain")}
+    }
+}
+
+private enum AccountAPI {
+    static let client:URLSession = {
+        let config=URLSessionConfiguration.ephemeral
+        config.urlCache=nil;config.httpShouldSetCookies=false
+        config.timeoutIntervalForRequest=20;config.timeoutIntervalForResource=30
+        return URLSession(configuration:config)
+    }()
+    static func call(_ action:String, _ body:[String:Any]=[:], token:String?=nil) async throws ->AccountReply {
+        var request=URLRequest(url:URL(string:"https://astra-world-api.vercel.app/api/account")!)
+        request.httpMethod="POST"
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        if let token {request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
+        request.httpBody=try JSONSerialization.data(withJSONObject:body.merging(["action":action]){_,v in v})
+        let (data,response)=try await client.data(for:request)
+        guard let http=response as? HTTPURLResponse,http.url==request.url,data.count<4_500_000,
+              let reply=try? JSONDecoder().decode(AccountReply.self,from:data) else {throw AccountIssue("network")}
+        guard http.statusCode==200 else {throw AccountIssue(reply.error ?? "network")}
+        return reply
+    }
+}
+
+@MainActor
+final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDelegate,ASAuthorizationControllerPresentationContextProviding {
+    @Published var busy=false
+    @Published var notice=""
+    @Published var linked=false
+    @Published var accountName=""
+    @Published var canResume=false
+    @Published var importer=false
+    @Published var conflict=false
+    @Published var inMenu=false
+    @Published var needsCredentials=false
+    @Published var addingCredentials=false
+    @Published var syncText=""
+    @Published var english=false
+    private var ticket:LoginTicket?
+    private var store:Saves?
+    private var pending:AccountReply?
+    private var uploading:Task<Void,Never>?
+    private var timer:Task<Void,Never>?
+    private var appleFlow:ASAuthorizationController?
+    private var nonce:String?
+    private var generation=0
+    private weak var window:UIWindow?
+    private weak var current:GameController?
+    var signedIn:Bool {store?.accountID != nil}
+    func t(_ th:String,_ en:String)->String {english ? en:th}
+
+    func start(in window:UIWindow) {
+        self.window=window
+        english=UserDefaults.standard.string(forKey:Language.preference)=="en"
+        canResume=LoginTicket.read() != nil
+        NotificationCenter.default.addObserver(self,selector:#selector(credentialRevoked),
+            name:ASAuthorizationAppleIDProvider.credentialRevokedNotification,object:nil)
+        show()
+    }
+    @objc private func credentialRevoked(){
+        guard ticket?.apple != nil || LoginTicket.read()?.apple != nil else {return}
+        exitSession()
+    }
+    private func show(){
+        let page=UIHostingController(rootView:AccountView(model:self))
+        page.view.backgroundColor = .black
+        window?.rootViewController=page
+    }
+    func guest(){
+        guard !busy else {return}
+        store=Saves();ticket=nil;needsCredentials=false
+        play()
+    }
+    private func play(){
+        guard let store else {return}
+        let controller=GameController()
+        controller.level.storage=store
+        controller.level.game.accountPanel={ [weak self] in self?.menu() }
+        current=controller
+        inMenu=false;notice=""
+        window?.rootViewController=controller
+        if signedIn {
+            store.saved={ [weak self,weak store] in
+                guard let self,let store,self.store === store else {return}
+                self.changed()
+            }
+            syncSoon()
+        }
+    }
+    private func menu(){
+        guard let current,current.presentedViewController==nil else {return}
+        english=current.level.game.language == .en
+        notice="";inMenu=true
+        let page=UIHostingController(rootView:AccountView(model:self))
+        page.modalPresentationStyle = .overFullScreen
+        current.present(page,animated:true)
+        if signedIn {flush()}
+    }
+    func back(){current?.dismiss(animated:true);inMenu=false;addingCredentials=false;notice=""}
+    private func run(_ block:@escaping @MainActor () async throws ->Void){
+        guard !busy else {return}
+        busy=true;notice=""
+        Task {
+            defer {busy=false}
+            do {try await block()}
+            catch {report(error)}
+        }
+    }
+    private func report(_ error:Error) {
+        switch (error as? AccountIssue)?.code {
+        case "session":
+            exitSession();notice=t("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่","Session expired. Please sign in again.")
+        case "denied":notice=t("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง","Incorrect username or password.")
+        case "credentials":notice=t("ใช้ชื่อ 4–24 ตัวและรหัสผ่าน 12–128 ตัว","Use a 4–24 character name and a 12–128 character password.")
+        case "taken":notice=t("ชื่อผู้ใช้นี้ถูกใช้แล้ว","Username already taken.")
+        case "limited":notice=t("ลองใหม่อีกครั้งใน 10 นาที","Try again in 10 minutes.")
+        case "linked":notice=t("Apple นี้เชื่อมกับบัญชีอื่นแล้ว","This Apple Account is linked to another player.")
+        case "apple":notice=t("ยืนยัน Apple ไม่สำเร็จ กรุณาลองอีกครั้ง","Apple verification failed. Please retry.")
+        case "recent":notice=t("เพื่อความปลอดภัย ให้ออกจากระบบแล้วเข้าสู่ระบบอีกครั้งก่อนทำรายการ","Sign out and sign in again to confirm this action.")
+        case "keychain":notice=t("บันทึกเซสชันไม่ได้ กรุณาปลดล็อกอุปกรณ์","Unlock your device to store the session.")
+        case "conflict": notice=t("เซฟต่างกัน กรุณาเข้าบัญชีใหม่เพื่อเลือกเซฟ","Save conflict. Sign in again to choose a save.")
+        default:
+            if error is CloudSave.Failure || error is DecodingError {
+                notice=t("ตรวจเซฟไม่ผ่าน เก็บเซฟเดิมไว้แล้ว","Save could not be verified. Local data preserved.")
+            } else {notice=t("เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง","Connection failed. Please try again.")}
+        }
+    }
+    func password(_ name:String,_ pass:String,register:Bool){
+        run {
+            let result=try await AccountAPI.call(register ? "register":"login",["username":name,"password":pass])
+            try self.begin(result,apple:nil)
+        }
+    }
+    func resume(){
+        run {
+            guard let saved=LoginTicket.read() else {throw AccountIssue("session")}
+            if let apple=saved.apple {
+                let status=try await ASAuthorizationAppleIDProvider().credentialState(forUserID:apple)
+                guard status == .authorized else {throw AccountIssue("session")}
+            }
+            let data=try await AccountAPI.call("me",token:saved.token)
+            try self.begin(data,apple:saved.apple,existing:saved)
+        }
+    }
+    func forget(){
+        run {
+            if let saved=LoginTicket.read() {_ = try? await AccountAPI.call("logout",token:saved.token)}
+            LoginTicket.clear();self.canResume=false
+        }
+    }
+    func addPassword(_ name:String,_ pass:String){
+        run {
+            guard let token=self.ticket?.token,self.needsCredentials else {return}
+            let result=try await AccountAPI.call("setPassword",["username":name,"password":pass],token:token)
+            guard result.id==self.store?.accountID,let username=result.username else {throw AccountIssue("invalid")}
+            self.accountName=username
+            self.needsCredentials=false;self.addingCredentials=false
+            self.notice=self.t("ใช้ได้ทั้งชื่อผู้ใช้และ Apple แล้ว","You can now use your password or Apple.")
+        }
+    }
+    func apple() {
+        guard !busy,appleFlow==nil,window != nil,pending==nil else {return}
+        busy=true;notice=""
+        Task {
+            do {
+                let v=try await AccountAPI.call("challenge")
+                guard let seed=v.nonce else {throw AccountIssue("apple")}
+                nonce=seed
+                let request=ASAuthorizationAppleIDProvider().createRequest()
+                request.nonce=SHA256.hash(data:Data(seed.utf8)).map{String(format:"%02x",$0)}.joined()
+                let controller=ASAuthorizationController(authorizationRequests:[request])
+                controller.delegate=self;controller.presentationContextProvider=self
+                appleFlow=controller
+                controller.performRequests()
+            } catch {busy=false;report(error)}
+        }
+    }
+    func presentationAnchor(for controller:ASAuthorizationController)->ASPresentationAnchor {window!}
+    func authorizationController(controller:ASAuthorizationController,didCompleteWithError error:Error){
+        busy=false;appleFlow=nil;nonce=nil
+        if (error as? ASAuthorizationError)?.code != .canceled {report(AccountIssue("apple"))}
+    }
+    func authorizationController(controller:ASAuthorizationController,didCompleteWithAuthorization authorization:ASAuthorization){
+        busy=false;appleFlow=nil
+        guard let challenge=nonce,let credential=authorization.credential as? ASAuthorizationAppleIDCredential,
+              let raw=credential.identityToken,let jwt=String(data:raw,encoding:.utf8) else {report(AccountIssue("apple"));return}
+        nonce=nil
+        run {
+            let link=self.signedIn
+            let result=try await AccountAPI.call(link ? "link":"apple",["nonce":challenge,"identityToken":jwt],token:link ? self.ticket?.token:nil)
+            if link {
+                guard result.id==self.store?.accountID,result.linked==true else {throw AccountIssue("apple")}
+                self.linked=true;self.ticket?.apple=credential.user
+                try self.ticket?.save()
+                self.notice=self.t("เชื่อม Apple สำเร็จแล้ว","Apple Account linked.")
+            } else {try self.begin(result,apple:credential.user)}
+        }
+    }
+
+    private func begin(_ reply:AccountReply,apple:String?,existing:LoginTicket?=nil)throws {
+        guard let id=reply.id,let token=reply.token ?? existing?.token,let rev=reply.revision else {throw AccountIssue("invalid")}
+        if let old=LoginTicket.read(),old.token != token {
+            Task {_ = try? await AccountAPI.call("logout",token:old.token)}
+        }
+        let target=try CloudSave.open(id)
+        let session=LoginTicket(token:token,apple:apple)
+        let d=target.defaults
+        let localRev=d.integer(forKey:CloudSave.revisionKey)
+        guard localRev<=rev else {throw CloudSave.Failure.conflict}
+        try session.save()
+        canResume=true;ticket=session;store=target;pending=reply
+        accountName=reply.username ?? "Apple";linked=reply.linked ?? false;needsCredentials=reply.username==nil
+        let local=CloudSave(target)
+        if rev>localRev && d.bool(forKey:CloudSave.dirtyKey) && !local.empty {
+            conflict=true;return
+        }
+        if rev==0 && local.empty && !CloudSave(Saves()).empty && !d.bool(forKey:"guest.declined") {
+            importer=true;return
+        }
+        do {try enter(useRemote:rev>localRev || (local.empty && rev>0))}
+        catch {cancelChoice();throw error}
+    }
+    private func enter(useRemote:Bool=false,copyGuest:Bool=false)throws {
+        guard let target=store,let rev=pending?.revision else {throw AccountIssue("invalid")}
+        if useRemote {
+            guard let save=pending?.save else {throw CloudSave.Failure.invalid}
+            store=try CloudSave.restore(save,to:target,revision:rev)
+        } else if copyGuest {
+            store=try CloudSave.restore(CloudSave(Saves()).encode(),to:target,revision:0)
+        } else {target.defaults.set(rev,forKey:CloudSave.revisionKey)}
+        target.defaults.set(true,forKey:"guest.declined")
+        pending=nil;importer=false;conflict=false
+        syncText=rev==0 ? t("รอเซฟแรก","Waiting for first save"):t("ซิงก์แล้ว","Synced")
+        play()
+        flush()
+    }
+    func choose(copyGuest:Bool=false,cloud:Bool=false){
+        do {try enter(useRemote:cloud,copyGuest:copyGuest)}
+        catch {exitSession();report(error)}
+    }
+    func cancelChoice(){
+        if let token=ticket?.token {Task {_ = try? await AccountAPI.call("logout",token:token)}}
+        exitSession()
+    }
+    private func changed(){
+        guard let store,signedIn else {return}
+        store.defaults.set(true,forKey:CloudSave.dirtyKey)
+        generation+=1
+        syncSoon()
+    }
+    private func syncSoon(){
+        guard timer==nil else {return}
+        timer=Task { [weak self] in
+            try? await Task.sleep(nanoseconds:15_000_000_000)
+            guard !Task.isCancelled else {return}
+            self?.timer=nil
+            self?.flush()
+        }
+    }
+    func flush(){
+        guard let target=store,let session=ticket,uploading==nil,pending==nil,
+              target.defaults.bool(forKey:CloudSave.dirtyKey) else {return}
+        let version=generation
+        let revision=target.defaults.integer(forKey:CloudSave.revisionKey)
+        uploading=Task {
+            defer {if self.store===target {self.uploading=nil}}
+            do {
+                let snap=CloudSave(target)
+                guard !snap.empty else {return}
+                syncText=t("กำลังซิงก์…","Syncing…")
+                let data=try snap.encode()
+                let result=try await AccountAPI.call("save",["revision":revision,"save":data],token:session.token)
+                guard store===target,let rev=result.revision else {return}
+                target.defaults.set(rev,forKey:CloudSave.revisionKey)
+                target.defaults.set(generation != version,forKey:CloudSave.dirtyKey)
+                syncText=t("ซิงก์แล้ว","Synced")
+                if version != generation {syncSoon()}
+            } catch {
+                guard store===target else {return}
+                let code=(error as? AccountIssue)?.code
+                if code=="conflict" || code=="session" {
+                    syncText=t("กรุณาเข้าสู่ระบบใหม่","Please sign in again")
+                    notice=t("เก็บเซฟในเครื่องแล้ว กรุณาเข้าสู่ระบบใหม่","Saved locally. Please sign in again.")
+                } else {
+                    syncText=t("เซฟในเครื่อง · รอซิงก์","Local save · Sync pending")
+                    syncSoon()
+                }
+            }
+        }
+    }
+    func signOut(){
+        run {
+            self.flush()
+            await self.uploading?.value
+            if let token=self.ticket?.token {_ = try? await AccountAPI.call("logout",token:token)}
+            self.exitSession()
+        }
+    }
+    func deleteAccount(){
+        run {
+            guard let store=self.store,let id=store.accountID,let session=self.ticket else {return}
+            let wasLinked=self.linked
+            await self.uploading?.value
+            let result=try await AccountAPI.call("delete",["confirm":id],token:session.token)
+            guard result.ok==true else {throw AccountIssue("invalid")}
+            store.saved=nil
+            CloudSave.erase(store)
+            self.exitSession()
+            self.notice=wasLinked ? self.t("ลบบัญชีแล้ว โปรดถอนสิทธิ์ Astra World ในการตั้งค่า Apple → ลงชื่อเข้าด้วย Apple","Deleted. Revoke Astra World under Sign in with Apple in Settings."):self.t("ลบบัญชีแล้ว","Account deleted.")
+        }
+    }
+    private func exitSession(){
+        store?.saved=nil
+        timer?.cancel();timer=nil;uploading?.cancel();uploading=nil
+        LoginTicket.clear()
+        store=nil;ticket=nil;pending=nil;canResume=false;inMenu=false;needsCredentials=false;addingCredentials=false;linked=false
+        importer=false;conflict=false;notice="";syncText=""
+        current?.dismiss(animated:false);current=nil
+        show()
+    }
+}
+#endif

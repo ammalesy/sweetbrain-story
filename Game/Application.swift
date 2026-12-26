@@ -12,15 +12,17 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 final class GameWindow:UIResponder,UIWindowSceneDelegate {
     var window:UIWindow?
+    let accounts=PlayerAccount()
     func scene(_ scene:UIScene,willConnectTo session:UISceneSession,options connectionOptions:UIScene.ConnectionOptions) {
         guard let ws=scene as? UIWindowScene else{return}
         let win=UIWindow(windowScene:ws)
-        win.rootViewController=GameController()
         self.window=win
+        accounts.start(in:win)
         win.makeKeyAndVisible()
     }
     func sceneWillResignActive(_ scene:UIScene) {
         (window?.rootViewController as? GameController)?.level.game.suspend()
+        accounts.flush()
     }
     func sceneDidEnterBackground(_ scene:UIScene) {
         (window?.rootViewController as? GameController)?.level.game.duel?.suspend()
@@ -60,7 +62,8 @@ final class GameController:UIViewController {
 }
 
 final class StoryScene:SKScene {
-    let game=Game(Bundle.main.resourceURL!.appendingPathComponent("Art"))
+    var storage=Saves()
+    lazy var game=Game(Bundle.main.resourceURL!.appendingPathComponent("Art"),storage)
     let mixer=Sounds()
     let astral=AstralShader()
     var nameField:NameField?

@@ -39,6 +39,16 @@ struct WalkLedger:Codable,Equatable {
     private(set) var latest:Day?
     private var legacyExcess:Int?=0
     private(set) var grants=Array(repeating:Array(repeating:0,count:WalkPrize.allCases.count),count:4)
+    // One device step budget. Claims from one login must never replay in another.
+    private var accountGrants:[String:[[Int]]]?
+    func credits(_ job:Int,owner:String?)->[Int] {
+        if let owner {return accountGrants?[owner]?[job] ?? Array(repeating:0,count:WalkPrize.allCases.count)}
+        var row=grants[job]
+        for matrix in accountGrants?.values ?? [:].values {
+            for i in row.indices {row[i]-=matrix[job][i]}
+        }
+        return row
+    }
     var balance:Int {earned-spent}
     static let upperBound=1_000_000_000_000
     var valid:Bool {
@@ -54,6 +64,17 @@ struct WalkLedger:Codable,Equatable {
             guard row.count==WalkPrize.allCases.count,row.allSatisfy({(0...Self.upperBound/500).contains($0)}) else {return false}
             for prize in WalkPrize.allCases {sum+=row[prize.rawValue]*prize.cost}
         }
+        var remaining=grants
+        for matrix in accountGrants?.values ?? [:].values {
+            guard matrix.count==4 else {return false}
+            for (job,row) in matrix.enumerated() {
+                guard row.count==remaining[job].count else {return false}
+                for i in row.indices {
+                    guard row[i]>=0,row[i]<=remaining[job][i] else {return false}
+                    remaining[job][i]-=row[i]
+                }
+            }
+        }
         return sum==spent
     }
     init(_ opened:Date,calendar:Calendar = .current) {start=calendar.startOfDay(for:opened)}
@@ -66,6 +87,7 @@ struct WalkLedger:Codable,Equatable {
         latest=try c.decodeIfPresent(Day.self,forKey:.latest)
         legacyExcess=try c.decodeIfPresent(Int.self,forKey:.legacyExcess)
         grants=try c.decode([[Int]].self,forKey:.grants)
+        accountGrants=try c.decodeIfPresent([String:[[Int]]].self,forKey:.accountGrants)
         // Build 46 had five prize columns. Append a zero without reordering past grants.
         if grants.allSatisfy({$0.count==5}) {grants=grants.map{$0+[0]}}
     }
@@ -97,10 +119,17 @@ struct WalkLedger:Codable,Equatable {
         latest=Day(start:today,steps:max(previous,min(last,Self.dailyLimit)))
         return true
     }
-    mutating func buy(_ prize:WalkPrize,hero:Int)->Bool {
+    mutating func buy(_ prize:WalkPrize,hero:Int,owner:String?=nil)->Bool {
         guard grants.indices.contains(hero),balance>=prize.cost else {return false}
         spent+=prize.cost
         grants[hero][prize.rawValue]+=1
+        if let owner {
+            var claims=accountGrants ?? [:]
+            var matrix=claims[owner] ?? grants.map{$0.map{_ in 0}}
+            matrix[hero][prize.rawValue]+=1
+            claims[owner]=matrix
+            accountGrants=claims
+        }
         return true
     }
 }
@@ -153,8 +182,8 @@ extension Profile {
     var walkBag:WalkBag {eventItems ?? WalkBag()}
     // A crash after committing the debit, or restoring a backup profile,
     // replays only undelivered grants. Delivery and use share the hero save.
-    @discardableResult mutating func receive(_ ledger:WalkLedger)->Bool {
-        let row=ledger.grants[job]
+    @discardableResult mutating func receive(_ ledger:WalkLedger,owner:String?=nil)->Bool {
+        let row=ledger.credits(job,owner:owner)
         var bag=walkBag
         guard row != bag.delivered,row.indices.allSatisfy({row[$0]>=bag.delivered[$0]}) else {return false}
         let key=WalkPrize.gold.rawValue
@@ -210,6 +239,7 @@ enum WalkReading {case days([Int]),empty,unavailable,error}
 typealias WalkReader=(WalkPeriod,Bool,@escaping (WalkReading)->Void)->Void
 
 final class Walking {
+    var owner:String?
     private let storage:WalkStorage
     private let reader:WalkReader
     private(set) var ledger:WalkLedger?
@@ -311,9 +341,9 @@ final class Walking {
         } catch {status="walk.storage";return false}
     }
     func redeem(_ prize:WalkPrize,hero:inout Profile)->Bool {
-        guard eligible,refreshLedger(),var value=ledger,value.buy(prize,hero:hero.job) else {return false}
+        guard eligible,refreshLedger(),var value=ledger,value.buy(prize,hero:hero.job,owner:owner) else {return false}
         var next=hero
-        guard next.receive(value),next.valid,commit(value) else {return false}
+        guard next.receive(value,owner:owner),next.valid,commit(value) else {return false}
         hero=next
         return true
     }
@@ -403,7 +433,9 @@ extension Saves {
     }
     func walking()->Walking {
         #if os(iOS)
-        return Walking(WalkKeychain(),StepReader().read)
+        let activity=Walking(WalkKeychain(),StepReader().read)
+        activity.owner=accountID
+        return activity
         #else
         return Walking(TestWalkStorage(defaults:defaults)){_,_,finish in finish(.unavailable)}
         #endif

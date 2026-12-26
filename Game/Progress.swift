@@ -408,7 +408,15 @@ struct Profile: Codable {
 
 final class Saves {
     let defaults:UserDefaults
-    init(_ d:UserDefaults = .standard) {defaults=d}
+    let accountID:String?
+    var saved:(()->Void)?
+    init(_ d:UserDefaults = .standard,accountID:String?=nil) {defaults=d;self.accountID=accountID}
+    func realHero(_ job:Int)->Profile? {
+        guard let hero=readSlot(job,scope:"") else {return nil}
+        var result=hero
+        if let shared {result.book=shared.book;result.albumRevision=shared.revision}
+        return result
+    }
     private struct SharedAlbum:Codable {
         static let key="cards.shared.v1"
         let revision:UInt64,job:Int,book:CardBook
@@ -526,5 +534,6 @@ final class Saves {
             if let bytes=try? JSONEncoder().encode(update) {defaults.set(bytes,forKey:SharedAlbum.key)}
         }
         if selectHero {defaults.set(p.job,forKey:"lastHero")}
+        if scope.isEmpty {saved?()}
     }
 }

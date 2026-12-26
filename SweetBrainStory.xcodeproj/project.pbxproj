@@ -35,6 +35,9 @@
 		CB0A1000B310005500720001 /* DiamondStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720001 /* DiamondStore.swift */; };
 		CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720002 /* DiamondMenu.swift */; };
 		CB0A1000B310005500160000 /* Walking.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160000 /* Walking.swift */; };
+		CB0A1000B310005500740002 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740002 /* AccountView.swift */; };
+		CB0A1000B310005500740001 /* AccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740001 /* AccountService.swift */; };
+		CB0A1000B310005500740000 /* CloudSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740000 /* CloudSave.swift */; };
 		C10C8FFDA14B559AD22C09A2 /* MasterArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */; };
 		C10C8FFDA14B559AD22C09A3 /* Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B3 /* Cards.swift */; };
 		C10C8FFDA14B559AD22C09A4 /* Album.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B4 /* Album.swift */; };
@@ -72,6 +75,7 @@
 		E048D0C2DAA85D1EA7A0D192 /* Art in Resources */ = {isa = PBXBuildFile; fileRef = E8C7D502A2AAB4B012FB92E1 /* Art */; };
 		E1AB5A6BDEEB890644246B8F /* Closet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6EDE4006F30090EBCAE098B /* Closet.swift */; };
 		E867CFE00178F3DD427E96AB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 84F9F92F181560F3FEE2EE64 /* Assets.xcassets */; };
+		BBC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FFC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy */; };
 		F5B53679D0ED43AF83A285E0 /* SceneArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 529239246ACEA7797A787467 /* SceneArt.swift */; };
 		FC084D0F6EC8C022BAB455BC /* AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E580F4CF64ABE28493F1DDC /* AI.swift */; };
 /* End PBXBuildFile section */
@@ -87,6 +91,9 @@
 		BB0A1000B310005500720001 /* DiamondStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondStore.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500720002 /* DiamondMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondMenu.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500160000 /* Walking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Walking.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500740002 /* AccountView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500740001 /* AccountService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountService.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500740000 /* CloudSave.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CloudSave.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MasterArt.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B3 /* Cards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Cards.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B4 /* Album.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Album.swift; sourceTree = "<group>"; };
@@ -139,6 +146,7 @@
 		A67000000000000000000006 /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		A6EDE4006F30090EBCAE098B /* Closet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Closet.swift; sourceTree = "<group>"; };
 		AD3D474FC0D16A8BC6E5B98F /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		FFC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AE014420B310005500140000 /* Bestiary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bestiary.swift; sourceTree = "<group>"; };
 		AE014420B310005500140001 /* BestiaryMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BestiaryMenu.swift; sourceTree = "<group>"; };
 		B167BD1B55DADE71B33F110A /* Progress.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Progress.swift; sourceTree = "<group>"; };
@@ -171,6 +179,7 @@
 				E8C7D502A2AAB4B012FB92E1 /* Art */,
 				84F9F92F181560F3FEE2EE64 /* Assets.xcassets */,
 				AD3D474FC0D16A8BC6E5B98F /* Info.plist */,
+				FFC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy */,
 			);
 			sourceTree = "<group>";
 		};
@@ -227,6 +236,9 @@
 				BB0A1000B310005500720001 /* DiamondStore.swift */,
 				BB0A1000B310005500720002 /* DiamondMenu.swift */,
 				BB0A1000B310005500160000 /* Walking.swift */,
+				BB0A1000B310005500740002 /* AccountView.swift */,
+				BB0A1000B310005500740001 /* AccountService.swift */,
+				BB0A1000B310005500740000 /* CloudSave.swift */,
 				010FEEEFA1742AAB8B9909B3 /* Cards.swift */,
 				010FEEEFA1742AAB8B9909B4 /* Album.swift */,
 				010FEEEFA1742AAB8B9909B5 /* SkillInfo.swift */,
@@ -330,6 +342,7 @@
 				D158D0C2DAA85D1EA7A0D193 /* Localizable.strings in Resources */,
 				E048D0C2DAA85D1EA7A0D192 /* Art in Resources */,
 				E867CFE00178F3DD427E96AB /* Assets.xcassets in Resources */,
+				BBC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -374,6 +387,9 @@
 				CB0A1000B310005500720001 /* DiamondStore.swift in Sources */,
 				CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */,
 				CB0A1000B310005500160000 /* Walking.swift in Sources */,
+				CB0A1000B310005500740002 /* AccountView.swift in Sources */,
+				CB0A1000B310005500740001 /* AccountService.swift in Sources */,
+				CB0A1000B310005500740000 /* CloudSave.swift in Sources */,
 				C10C8FFDA14B559AD22C09A3 /* Cards.swift in Sources */,
 				C10C8FFDA14B559AD22C09A4 /* Album.swift in Sources */,
 				C10C8FFDA14B559AD22C09A5 /* SkillInfo.swift in Sources */,
@@ -428,14 +444,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 72;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.24.16;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;
@@ -454,14 +470,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 72;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.24.16;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;

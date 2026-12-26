@@ -1,0 +1,240 @@
+#if os(iOS)
+import SwiftUI
+import AuthenticationServices
+
+private struct AppleAccountButton:UIViewRepresentable {
+    let signup:Bool
+    let action:()->Void
+    final class Coordinator:NSObject {
+        let action:()->Void
+        init(_ action:@escaping ()->Void){self.action=action}
+        @objc func tapped(){action()}
+    }
+    func makeCoordinator()->Coordinator {Coordinator(action)}
+    func makeUIView(context:Context)->ASAuthorizationAppleIDButton {
+        let button=ASAuthorizationAppleIDButton(type:signup ? .signUp:.signIn,style:.white)
+        button.cornerRadius=13
+        button.addTarget(context.coordinator,action:#selector(Coordinator.tapped),for:.touchUpInside)
+        return button
+    }
+    func sizeThatFits(_ proposal:ProposedViewSize,uiView:ASAuthorizationAppleIDButton,context:Context)->CGSize? {
+        guard let width=proposal.width,width.isFinite else {return nil}
+        return CGSize(width:width,height:46)
+    }
+    func updateUIView(_ uiView:ASAuthorizationAppleIDButton,context:Context){}
+}
+
+struct AccountView:View {
+    @ObservedObject var model:PlayerAccount
+    private final class FormState:ObservableObject {
+        @Published var signup=false
+        @Published var name=""
+        @Published var password=""
+        @Published var confirm=""
+        @Published var deleting=false
+        @Published var validation=""
+    }
+    @StateObject private var form=FormState()
+    @FocusState private var focus:Input?
+    private enum Input:Hashable {case name,password,confirm}
+    private let ink=Color(red:0.06,green:0.08,blue:0.20)
+    private let gold=Color(red:1,green:0.87,blue:0.57)
+    private let frost=Color(red:0.79,green:0.88,blue:1)
+    private func t(_ th:String,_ en:String)->String {model.t(th,en)}
+    private var account:Bool {model.inMenu && model.signedIn && !model.importer && !model.conflict}
+    private var title:String {
+        if model.addingCredentials {return t("ตั้งรหัสผ่าน","Set password")}
+        if account {return t("บัญชีของฉัน","My account")}
+        return form.signup ? t("สร้างบัญชี","Create account"):t("เข้าสู่ระบบ","Sign in")
+    }
+    private static let background:UIImage?={
+        guard let file=Bundle.main.url(forResource:"vista12",withExtension:"png",subdirectory:"Art") else {return nil}
+        return UIImage(contentsOfFile:file.path)
+    }()
+    var body:some View {
+        GeometryReader { geo in
+            let height=geo.size.height
+            let width=min(370,geo.size.width*0.51)
+            HStack(spacing:18){
+                VStack(spacing:9){
+                    Spacer(minLength:4)
+                    HStack(spacing:10) {
+                        Image(systemName:"sparkle").font(.title3)
+                        Text("Astra World").font(.system(size:52,weight:.black,design:.rounded))
+                            .minimumScaleFactor(0.44).lineLimit(1).layoutPriority(1)
+                        Image(systemName:"sparkle").font(.title3)
+                    }.foregroundStyle(Color(red:1,green:0.94,blue:0.77)).shadow(color:ink,radius:4,y:3)
+                    HStack {line;Image(systemName:"diamond.fill").font(.system(size:8));line}
+                        .foregroundStyle(gold).frame(maxWidth:220)
+                    if height>220 {
+                        Text(account ? model.accountName:t("เลือกเส้นทางของคุณ","Choose your path"))
+                            .font(.headline).lineLimit(1).minimumScaleFactor(0.75).shadow(radius:3)
+                    }
+                    Spacer(minLength:4)
+                    if !model.inMenu {
+                        SwiftUI.Button {focus=nil;model.guest()} label:{
+                            Label(t("เล่นแบบผู้เยี่ยมชม","Play as guest"),systemImage:"person.crop.circle")
+                                .font(.subheadline.bold()).padding(.horizontal,16).frame(minHeight:44)
+                                .background(ink.opacity(0.78),in:Capsule())
+                                .overlay(Capsule().stroke(frost.opacity(0.55)))
+                        }
+                    } else {
+                        SwiftUI.Button {model.back()} label:{
+                            Label(t("กลับไปเลือกตัวละคร","Back to heroes"),systemImage:"chevron.left")
+                                .font(.subheadline.bold()).padding(.horizontal,16).frame(minHeight:44)
+                                .background(ink.opacity(0.8),in:Capsule())
+                        }
+                    }
+                    HStack(spacing:12) {
+                        Link(t("ความเป็นส่วนตัว","Privacy"),destination:URL(string:"https://astra-world-api.vercel.app/")!)
+                        Text("✦").foregroundStyle(gold)
+                        Link(t("ช่วยเหลือ","Support"),destination:URL(string:"https://ammalesy.github.io/astra-world/")!)
+                    }.font(.footnote.weight(.medium)).shadow(color:.black,radius:2).frame(minHeight:32)
+                }
+                .frame(maxWidth:.infinity).contentShape(Rectangle()).onTapGesture {focus=nil}
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical,showsIndicators:false) {
+                        VStack(spacing:height>360 ? 10:7) {
+                            HStack {
+                                Text(title).font(.system(size:22,weight:.bold)).foregroundStyle(gold)
+                                Spacer()
+                                if model.busy {ProgressView().tint(.white)}
+                                else if model.addingCredentials {
+                                    SwiftUI.Button(t("ยกเลิก","Cancel")) {
+                                        model.addingCredentials=false;form.signup=false;form.validation=""
+                                        form.password="";form.confirm="";focus=nil
+                                    }
+                                } else if !account {
+                                    SwiftUI.Button(form.signup ? t("เข้าสู่ระบบ","Sign in"):t("สมัครสมาชิก","Sign up")){
+                                        form.signup.toggle();form.validation="";model.notice="";form.password="";form.confirm="";focus=nil
+                                    }.font(.subheadline.bold()).foregroundStyle(frost).frame(minHeight:34)
+                                }
+                            }
+                            if !form.validation.isEmpty || !model.notice.isEmpty {
+                                Text(form.validation.isEmpty ? model.notice:form.validation)
+                                    .font(.footnote.weight(.medium)).foregroundStyle(gold).fixedSize(horizontal:false,vertical:true)
+                            }
+                            if account && !model.addingCredentials {management} else {credentials}
+                        }.frame(maxWidth:.infinity).padding(.horizontal,16).padding(.vertical,12)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of:focus){input in if let input {withAnimation{proxy.scrollTo(input,anchor:.center)}}}
+                }
+                .frame(width:width,height:max(95,min(height-14,form.signup ? 437:account ? 356:392)))
+                .background(LinearGradient(colors:[Color(red:0.14,green:0.20,blue:0.39).opacity(0.98),ink.opacity(0.98)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:23))
+                .overlay(RoundedRectangle(cornerRadius:23).stroke(gold.opacity(0.8),lineWidth:1.5))
+                .shadow(color:.black.opacity(0.36),radius:10,y:5)
+            }
+            .padding(.horizontal,max(12,geo.size.width*0.035)).frame(width:geo.size.width,height:geo.size.height)
+            .disabled(model.busy)
+        }
+        .background {
+            ZStack {
+                ink
+                if let image=Self.background { Image(uiImage:image).resizable().scaledToFill() }
+                LinearGradient(colors:[ink.opacity(0.1),ink.opacity(0.30),ink.opacity(0.85)],startPoint:.top,endPoint:.bottom)
+            }.ignoresSafeArea().ignoresSafeArea(.keyboard)
+        }
+        .foregroundStyle(.white).tint(gold).preferredColorScheme(.dark)
+        .alert(t("คัดลอกตัวละครเดิมไหม","Import guest heroes?"),isPresented:$model.importer){
+            SwiftUI.Button(t("คัดลอกเข้าเซฟออนไลน์","Copy to account")){model.choose(copyGuest:true)}
+            SwiftUI.Button(t("เริ่มใหม่","Start fresh")){model.choose()}
+            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
+        } message:{Text(t("บัญชีนี้ยังว่างอยู่ เซฟผู้เยี่ยมชมจะอยู่เหมือนเดิม รูปใบหน้า กระเป๋าเพชร ของกิจกรรม และก้าวจะไม่ถูกคัดลอก","Your account is empty. Your guest save stays intact. Photos, diamonds, event items and steps stay on this device."))}
+        .alert(t("พบสองเซฟ","Choose your save"),isPresented:$model.conflict){
+            SwiftUI.Button(t("ใช้เซฟออนไลน์","Use cloud save")){model.choose(cloud:true)}
+            SwiftUI.Button(t("ใช้เซฟในเครื่อง","Keep local save"),role:.destructive){model.choose()}
+            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
+        } message:{Text(t("มีการเล่นจากอีกเครื่อง เลือกเซฟที่จะใช้แทนอีกชุด","Progress changed on another device. The selected save will replace the other one."))}
+        .alert(t("ลบบัญชีถาวรหรือไม่","Permanently delete account?"),isPresented:$form.deleting) {
+            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){}
+            SwiftUI.Button(t("ลบบัญชีและเซฟ","Delete account and saves"),role:.destructive){model.deleteAccount()}
+        } message:{Text(t("ตัวละคร ไอเทม เพชร และความคืบหน้าของบัญชีนี้ในเครื่องและบนคลาวด์จะหายถาวร การลบนี้ย้อนกลับไม่ได้","The account, its cloud progress and its local heroes, items and diamonds will be deleted. This cannot be undone."))}
+    }
+    private var line:some View {Rectangle().frame(height:1)}
+    private func input<V:View>(_ icon:String,_ kind:Input,@ViewBuilder _ text:()->V)->some View {
+        HStack(spacing:10) {
+            Image(systemName:icon).font(.system(size:15)).foregroundStyle(frost).frame(width:19)
+            text().focused($focus,equals:kind).font(.system(size:16))
+        }.padding(.horizontal,12).frame(height:44)
+            .background(ink.opacity(0.78),in:RoundedRectangle(cornerRadius:12))
+            .overlay(RoundedRectangle(cornerRadius:12).stroke(focus==kind ? gold:frost.opacity(0.27)))
+            .id(kind)
+    }
+    private func primary(_ label:String,_ callback:@escaping ()->Void)->some View {
+        SwiftUI.Button(action:callback) {
+            Text(label).font(.headline).foregroundStyle(ink)
+                .frame(maxWidth:.infinity,minHeight:46)
+                .background(LinearGradient(colors:[Color(red:1,green:0.93,blue:0.69),Color(red:1,green:0.71,blue:0.29)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:13))
+        }
+    }
+    private var appleButton:some View {
+        AppleAccountButton(signup:form.signup,action:{focus=nil;form.validation="";model.apple()})
+            .id(form.signup).frame(maxWidth:.infinity).frame(height:46)
+    }
+    @ViewBuilder private var credentials:some View {
+        if model.canResume && !form.signup {
+            primary(t("เล่นต่อด้วยบัญชีล่าสุด","Continue last session")){model.resume()}
+            SwiftUI.Button(t("ลืมบัญชีบนเครื่องนี้","Forget this login")){model.forget()}.font(.footnote)
+        }
+        input("person",.name){
+            TextField(t("ชื่อผู้ใช้","Username"),text:$form.name)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)
+                .textContentType(.username).submitLabel(.next).onSubmit{focus = .password}
+        }
+        input("lock",.password){
+            SecureField(t("รหัสผ่าน","Password"),text:$form.password)
+                .textContentType(form.signup ? .newPassword:.password)
+                .submitLabel(form.signup ? .next:.go).onSubmit{if form.signup {focus = .confirm}else{submit()}}
+        }
+        if form.signup {
+            input("checkmark.shield",.confirm) {
+                SecureField(t("ยืนยันรหัสผ่าน","Confirm password"),text:$form.confirm)
+                    .textContentType(.newPassword).submitLabel(.go).onSubmit{submit()}
+            }
+            Text(t("ชื่อ 4–24 ตัว (A–Z, 0–9, _) • รหัสผ่าน 12–128 ตัว","Username 4–24 (A–Z, 0–9, _) • Password 12–128"))
+                .font(.caption).foregroundStyle(frost)
+        }
+        primary(title,submit)
+        if !model.addingCredentials {
+        HStack {line;Text(t("หรือ","or")).font(.caption).fixedSize();line}.foregroundStyle(frost.opacity(0.72))
+        appleButton
+        Text(t("มีบัญชีเดิม? เข้าด้วยรหัสผ่านก่อน แล้วเชื่อม Apple ที่เมนูบัญชี","Already registered? Sign in with your password first, then link Apple under Account."))
+            .font(.caption).foregroundStyle(frost).fixedSize(horizontal:false,vertical:true)
+        }
+    }
+    private func submit(){
+        let user=form.name.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard user.range(of:"^[A-Za-z0-9_]{4,24}$",options:.regularExpression) != nil,
+              (12...128).contains(form.password.utf16.count),!form.password.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {
+            form.validation=t("ชื่อผู้ใช้ 4–24 ตัว (A–Z, 0–9, _) รหัสผ่าน 12–128 ตัว","Use 4–24 letters, numbers or _ and a 12–128 character password.");return
+        }
+        guard !form.signup || form.password==form.confirm else {form.validation=t("รหัสผ่านไม่ตรงกัน","Passwords do not match.");return}
+        form.validation="";focus=nil
+        if model.addingCredentials {model.addPassword(user,form.password)}
+        else {model.password(user,form.password,register:form.signup)}
+        form.password="";form.confirm=""
+    }
+    @ViewBuilder private var management:some View {
+        HStack {
+            Label(model.syncText,systemImage:"icloud")
+            Spacer()
+            SwiftUI.Button(t("ซิงก์ตอนนี้","Sync now")){model.flush()}.foregroundStyle(gold)
+        }.font(.footnote.bold()).frame(minHeight:36)
+        if model.needsCredentials {
+            SwiftUI.Button(t("เพิ่มชื่อผู้ใช้และรหัสผ่าน","Add username and password")){
+                form.signup=true;model.addingCredentials=true;model.notice="";form.validation=""
+            }.frame(minHeight:44).foregroundStyle(gold)
+        }
+        if model.linked {
+            Label(t("เชื่อม Apple แล้ว","Apple Account linked"),systemImage:"checkmark.seal.fill").foregroundStyle(frost).frame(height:44)
+        } else {
+            Text(t("เชื่อม Apple กับบัญชีนี้","Link Apple to this player")).font(.subheadline)
+            appleButton
+        }
+        primary(t("ออกจากระบบ","Sign out")){model.signOut()}
+        SwiftUI.Button(t("ลบบัญชี","Delete account"),role:.destructive){form.deleting=true}
+            .foregroundStyle(Color(red:1,green:0.63,blue:0.62)).frame(minHeight:44)
+    }
+}
+#endif

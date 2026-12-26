@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 
 enum Action:Equatable {
+    case account
     case quest(QuestAction)
     case duel(DuelCommand)
     #if DEBUG
@@ -32,6 +33,7 @@ struct Button {
 }
 final class Game {
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
+    var accountPanel:(()->Void)?
     var duel:DuelRoom?
     let saves:Saves
     var entry:NameEntry?
@@ -99,7 +101,7 @@ final class Game {
     func play(_ hero:Int) {
         entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         var profile=saves.loadOrCreate(hero)
-        if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger)}
+        if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger,owner:saves.accountID)}
         walking.resetPanel()
         let prizes=profile.migrateBestiary()
         b=Battle(profile)
@@ -190,6 +192,7 @@ final class Game {
         var adjustedAP=false
         var persist=true
         switch a {
+        case .account:if old == .select {clear();accountPanel?()};return
         case .quest(let action):questAction(action);return
         #if DEBUG
         case .admin(let command):adminAction(command);return
@@ -330,7 +333,7 @@ final class Game {
             if m == .events {
                 guard old == .field else {return}
                 walking.open();walking.animateAt=b.clock
-                if !saves.isPractice(p.job),let value=walking.ledger {b.p.receive(value)}
+                if !saves.isPractice(p.job),let value=walking.ledger {b.p.receive(value,owner:saves.accountID)}
             }
             if m == .bestiary {guide=GuideSelection(b.stage.pair[0],b.stage.id)}
             if m == .bag {consumables=false;itemPage=0;walking.resetPanel()}

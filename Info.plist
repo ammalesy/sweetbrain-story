@@ -10,7 +10,9 @@
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleDevelopmentRegion</key><string>th</string>
+<key>ITSAppUsesNonExemptEncryption</key><false/>
 <key>NSHealthShareUsageDescription</key><string>อ่านเฉพาะจำนวนก้าวจากแอปสุขภาพ เพื่อสะสมก้าวแลกรางวัลในกิจกรรมออกกำลังกาย ข้อมูลเก็บในเครื่องนี้เท่านั้น</string>
+<key>NSHealthUpdateUsageDescription</key><string>Astra World ใช้จำนวนก้าวเพื่อคำนวณรางวัลกิจกรรมออกกำลังกายเท่านั้น เกมไม่เพิ่มหรือแก้ไขข้อมูลในแอปสุขภาพ</string>
 <key>NSLocalNetworkUsageDescription</key><string>ค้นหาและเชื่อมต่อกับ iPhone ใกล้เคียงเพื่อดวล PvP แบบ 1 ต่อ 1</string>
 <key>NSBonjourServices</key><array><string>_sbs-duel4._tcp</string></array>
 <key>NSCameraUsageDescription</key><string>ถ่ายภาพเพื่อครอปใบหน้าสำหรับตัวละคร เก็บเฉพาะส่วนที่เลือกบนเครื่องของคุณ</string>
