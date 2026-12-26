@@ -58,6 +58,8 @@
 		C46340A6FDFF2CB078395199 /* Game.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A2C29BE33453C204213DDC /* Game.swift */; };
 		C56340A6FDFF2CB078395191 /* CampArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204213DD1 /* CampArt.swift */; };
 		C56340A6FDFF2CB078395190 /* Camp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204213DD0 /* Camp.swift */; };
+		C56340A6FDFF2CB078396500 /* Quests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204216500 /* Quests.swift */; };
+		C56340A6FDFF2CB078396510 /* QuestMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204216510 /* QuestMenu.swift */; };
 		CA35B9E276FBB4594A599014 /* Ink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2ED22B014F28CBD4F9F7EB5 /* Ink.swift */; };
 		CAD9783D891D5BCDEC3F7D5F /* Creature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 151B9907FCA16CE79EC982AF /* Creature.swift */; };
 		D158D0C2DAA85D1EA7A0D193 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F8C7D502A2AAB4B012FB92E2 /* Localizable.strings */; };
@@ -107,6 +109,8 @@
 		46A2C29BE33453C204213DDC /* Game.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
 		A562C29BE33453C204213DD1 /* CampArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampArt.swift; sourceTree = "<group>"; };
 		A562C29BE33453C204213DD0 /* Camp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camp.swift; sourceTree = "<group>"; };
+		A562C29BE33453C204216500 /* Quests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Quests.swift; sourceTree = "<group>"; };
+		A562C29BE33453C204216510 /* QuestMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuestMenu.swift; sourceTree = "<group>"; };
 		529239246ACEA7797A787467 /* SceneArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneArt.swift; sourceTree = "<group>"; };
 		67D448572790B0FC643F0871 /* Menus.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Menus.swift; sourceTree = "<group>"; };
 		6CA6FE66517DE9F36E5FE308 /* World.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = World.swift; sourceTree = "<group>"; };
@@ -190,6 +194,8 @@
 				46A2C29BE33453C204213DDC /* Game.swift */,
 				A562C29BE33453C204213DD1 /* CampArt.swift */,
 				A562C29BE33453C204213DD0 /* Camp.swift */,
+				A562C29BE33453C204216500 /* Quests.swift */,
+				A562C29BE33453C204216510 /* QuestMenu.swift */,
 				B2ED22B014F28CBD4F9F7EB5 /* Ink.swift */,
 				2C8EC9FF6340AD12A9A86CCF /* Interface.swift */,
 				67D448572790B0FC643F0871 /* Menus.swift */,
@@ -329,6 +335,8 @@
 				C46340A6FDFF2CB078395199 /* Game.swift in Sources */,
 				C56340A6FDFF2CB078395191 /* CampArt.swift in Sources */,
 				C56340A6FDFF2CB078395190 /* Camp.swift in Sources */,
+				C56340A6FDFF2CB078396500 /* Quests.swift in Sources */,
+				C56340A6FDFF2CB078396510 /* QuestMenu.swift in Sources */,
 				CA35B9E276FBB4594A599014 /* Ink.swift in Sources */,
 				B1C9DA55C43FD8845E0CE407 /* Interface.swift in Sources */,
 				41C19FC53D066E20E9E32E3B /* Menus.swift in Sources */,
@@ -396,14 +404,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 64;
+				CURRENT_PROJECT_VERSION = 65;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.24.8;
+				MARKETING_VERSION = 0.24.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;
@@ -422,14 +430,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 64;
+				CURRENT_PROJECT_VERSION = 65;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.24.8;
+				MARKETING_VERSION = 0.24.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;

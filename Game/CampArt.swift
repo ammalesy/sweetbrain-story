@@ -337,7 +337,9 @@ extension Game {
                 box(x,nameY,92,23,10,0x262f49,0x131832,city.tint,0.94)
                 label("NPC  "+tr(npc.sprite.nameKey),x,nameY,14,city.tint,false,83)
             }
-            if near==i && city.speaking==nil {
+            if let q=p.journal.interaction(QuestNPC(city.zone,i)),city.speaking != i {
+                questMarker(q,x,foot+height+(npc.sprite.performer ? 23:0)+26)
+            } else if near==i && city.speaking==nil {
                 let y=foot+height+20+(npc.sprite.performer ? 23:0)+3*sin(phase*2.1)
                 light("haze",0x12082e,x,y,45,1,0,1,false,false)
                 symbol("ellipsis.bubble.fill",x,y,27,city.tint)

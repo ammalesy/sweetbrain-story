@@ -96,6 +96,10 @@ extension Game {
         let name=tr(npc.sprite.nameKey)
         box(x,ground-15,127,27,12,0x313456,0x131832,hue)
         label("NPC  •  "+name,x,ground-15,15,hue,false,118)
+        if let q=p.journal.interaction(QuestNPC(field:b.stage.id)) {
+            questMarker(q,x,ground+npc.sprite.height+26)
+            return
+        }
         let time=10-(npc.next-b.age)
         guard time<6.5,x>10,x<w-10 else {return}
         let bx=(x-54).clamped(154,w-154),by=ground+npc.sprite.height+39

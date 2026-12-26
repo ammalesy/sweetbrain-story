@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 
 enum Action:Equatable {
+    case quest(QuestAction)
     case duel(DuelCommand)
     #if DEBUG
     case admin(AdminCommand)
@@ -54,6 +55,7 @@ final class Game {
     var showingTitles=false
     var apFeedback:String?
     var guide=GuideSelection()
+    var questView=QuestView()
     var sale:BatchSale?
     var language:Language
     var words:Bundle
@@ -185,6 +187,7 @@ final class Game {
         var adjustedAP=false
         var persist=true
         switch a {
+        case .quest(let action):questAction(action);return
         #if DEBUG
         case .admin(let command):adminAction(command);return
         #endif
@@ -316,6 +319,10 @@ final class Game {
             dressing=false;persist=false;clear()
         case .menu(let m):
             dressing=false;detailOpen=false;portraitError=""
+            if m == .quests {
+                guard old == .field else {return}
+                questView=QuestView(selected:p.journal.active.last)
+            }
             if m == .events {
                 guard old == .field else {return}
                 walking.open();walking.animateAt=b.clock
@@ -330,7 +337,7 @@ final class Game {
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
             b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil
         case .resume:
-            if walking.prompt != nil || walking.resultCard != nil || walking.resultGear != nil {
+            if walking.prompt != nil || walking.questBox != nil || walking.resultCard != nil || walking.resultGear != nil {
                 walking.resetPanel();clear();return
             }
             if old == .stats,showingTitles {showingTitles=false;clear();b.play(.tap);return}
@@ -471,6 +478,7 @@ final class Game {
             album()
             if let id=enlargedCard {fullCard(id)}
         case .bestiary:bestiaryMenu()
+        case .quests:questMenu()
         case .atlas:atlas()
         case .defeat,.clear:summary()
         default:break

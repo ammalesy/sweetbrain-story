@@ -11,10 +11,11 @@ enum WalkPrize:Int,CaseIterable {
     // Use the same boss levels as the bestiary, including when a Lv.100 hero opens the box.
     private static let gearBosses=(25...28).map { (id:$0,level:MonsterCard(id:$0).minimum) }
     static let gearBossLevels=gearBosses.map{String($0.level)}.joined(separator:" / ")
-    static func gear(level:Int,draw:(Int)->Int)->Gear {
+    static func gear(level:Int,zoneLocked:Bool=false,draw:(Int)->Int)->Gear {
         let roll=draw(100),slot=draw(Gear.slots.count)
-        let boss=roll>=92 ? gearBosses[draw(gearBosses.count)]:nil
-        return Gear.loot(level:boss?.level ?? level,slot:slot,starred:roll<92 || roll>=97,
+        let pool=zoneLocked ? gearBosses.filter{$0.level==level}:gearBosses
+        let boss=roll>=92 && !pool.isEmpty ? pool[draw(pool.count)]:nil
+        return Gear.loot(level:boss?.level ?? level,slot:slot,starred:boss==nil || roll>=97,
                          bossID:boss?.id,draw:draw)
     }
     static let denominator=2_000
@@ -127,6 +128,12 @@ extension Profile {
             && (item != .gearBox || bag.count<Self.bagLimit)
     }
     enum WalkEffect:Equatable {case exp(Int,Int),card(Int),gear(Gear)}
+    mutating func drawCardPrize(_ draw:(Int)->Int)->Int? {
+        let id=WalkPrize.card(draw(WalkPrize.denominator),draw)
+        guard book.copies[id]<CardBook.copyLimit else {return nil}
+        book.collect(id,MonsterCard(id:id).minimum)
+        return id
+    }
     mutating func useReward(_ item:WalkPrize,draw:(Int)->Int = {Int.random(in:0..<$0)})->WalkEffect? {
         guard canUse(item) else {return nil}
         let result:WalkEffect
@@ -136,9 +143,7 @@ extension Profile {
         case .job:
             let old=mastery.level;mastery.gain(item.amount);result = .exp(old,mastery.level)
         case .box:
-            let id=WalkPrize.card(draw(WalkPrize.denominator),draw)
-            guard book.copies[id]<CardBook.copyLimit else {return nil}
-            book.collect(id,MonsterCard(id:id).minimum)
+            guard let id=drawCardPrize(draw) else {return nil}
             result = .card(id)
         case .gearBox:
             let gear=WalkPrize.gear(level:level,draw:draw)
@@ -171,6 +176,7 @@ final class Walking {
     private var lastStart=Date.distantPast
     var notice:String?
     var prompt:WalkPrize?
+    var questBox:QuestBox?
     var resultCard:Int?
     var resultGear:Gear?
     var animateAt=0.0

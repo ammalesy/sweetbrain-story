@@ -1,6 +1,6 @@
 import Foundation
 
-enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio}
+enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests}
 enum Cue:Int {case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning}
 enum VFX {case portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star}
 struct Effect {
@@ -514,6 +514,7 @@ final class Battle {
         awardCard(f,random(10000))
         stoneLoot(f)
         creditHunt(f)
+        if camp==nil {p.quests?.record(f.species,on:stage)}
         recordKill(f)
         if persist {save?(p)}
     }

@@ -5,9 +5,10 @@ enum EventAction:Equatable {
     case mainSave(WalkPrize)
     #endif
     case sync,select(WalkPrize),confirm(WalkPrize),cancel
+    case selectQuest(QuestBox),openQuest(QuestBox)
 }
 extension Walking {
-    func resetPanel() {notice=nil;prompt=nil;resultCard=nil;resultGear=nil}
+    func resetPanel() {notice=nil;prompt=nil;questBox=nil;resultCard=nil;resultGear=nil}
 }
 
 extension Game {
@@ -58,8 +59,22 @@ extension Game {
             walking.sync(request:true);b.play(.tap)
         case .cancel:
             walking.resetPanel();b.play(.tap)
+        case .selectQuest(let box):
+            guard !store,walking.prompt==nil,walking.questBox==nil,p.journal.count(box)>0 else {return}
+            walking.notice=nil;walking.questBox=box;b.play(.tap)
+        case .openQuest(let box):
+            guard !store,walking.questBox==box else {return}
+            walking.resetPanel()
+            var next=p
+            guard let result=next.openQuestBox(box),next.valid else {walking.notice=tr("walk.cannot");return}
+            b.p=next;saves.write(p);b.play(.loot)
+            switch result {
+            case .card(let id):walking.resultCard=id
+            case .gear(let gear):walking.resultGear=gear
+            case .exp:break
+            }
         case .select(let item):
-            guard walking.prompt==nil,store || (item.storable && p.walkBag.count(item)>0) else {return}
+            guard walking.prompt==nil,walking.questBox==nil,store || (item.storable && p.walkBag.count(item)>0) else {return}
             walking.notice=nil;walking.prompt=item;b.play(.tap)
         case .confirm(let item):
             guard walking.prompt==item else {return}
@@ -167,20 +182,23 @@ extension Game {
             pill(.activity(.cancel),tr("walk.done"),mid,134,263,true)
             return
         }
-        guard let item=walking.prompt else {return}
+        let quest=walking.questBox
+        guard let item=walking.prompt ?? quest?.item else {return}
         buttons.removeAll(keepingCapacity:true)
         let store=b.screen == .events,trial=saves.isPractice(p.job)
-        let ready=store ? (!trial && walking.eligible && walking.balance>=item.cost):p.canUse(item)
+        let ready:Bool
+        if let quest {ready=p.journal.count(quest)>0 && (item != .gearBox || p.bag.count<Profile.bagLimit)}
+        else {ready=store ? (!trial && walking.eligible && walking.balance>=item.cost):p.canUse(item)}
         fill(mid,300,w,h,0x040920,0.82)
         box(mid,300,587,442,26,0x274975,0x101530,0xffd373)
         label(tr(store ? "walk.redeem":"walk.use"),mid,482,23,gold)
         light("haze",0x429fff,mid,407,187,0.5)
         light("sigil",0xacdeff,mid,407,143,0.43,p.reduced ? 0:b.clock*0.55)
         send(.walkIcon(item.icon),mid,409,105,105)
-        label(tr(item.nameKey),mid,332,26,white,true,508)
-        let detail=item == .gearBox ? tr("walk.gearOdds"):item == .box ? tr("walk.odds"):tr(item.storable ? "walk.storeInfo":"walk.payInfo",p.displayName)
+        label(quest.map{questBoxName($0)} ?? tr(item.nameKey),mid,332,26,white,true,508)
+        let detail=item == .gearBox ? tr(quest == .gear(100) ? "quest.skyOdds":"walk.gearOdds"):item == .box ? tr("walk.odds"):tr(item.storable ? "walk.storeInfo":"walk.payInfo",p.displayName)
         label(detail,mid,291,18,blue,false,535)
-        let cap=item == .base ? 100:120,amt=p.walkBag.count(item)
+        let cap=item == .base ? 100:120,amt=quest.map(p.journal.count) ?? p.walkBag.count(item)
         let change=store ? tr("walk.exchange",item.cost.formatted(),walking.balance.formatted(),max(0,walking.balance-item.cost).formatted()):
             tr("walk.useInfo",amt.formatted(),max(0,amt-1).formatted())
         label(change,mid,248,20,white,false,537)
@@ -189,6 +207,8 @@ extension Game {
             if !store {hint=item == .gearBox ? tr("walk.gearFull"):tr("walk.maximum",cap)}
             else if trial || !walking.eligible {hint=tr(trial ? "walk.trial":"walk.storage")}
             else {hint=tr("walk.missing",(item.cost-walking.balance).formatted())}
+        } else if case .gear(let level)=quest {
+            hint=tr("quest.fixed",level)
         } else if item == .gearBox {
             hint=store ? tr("walk.gearBag",WalkPrize.gearBossLevels)
                        : tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
@@ -203,16 +223,21 @@ extension Game {
             return
         }
         #endif
-        pill(.activity(.confirm(item)),tr(store ? "walk.accept":"walk.take"),mid+126,137,233,true,ready,54)
+        let confirm=quest.map(EventAction.openQuest) ?? .confirm(item)
+        pill(.activity(confirm),tr(store ? "walk.accept":"walk.take"),mid+126,137,233,true,ready,54)
     }
 
     // Compact before paging. A disappearing stack must not leave an empty page or an invisible tap target.
     enum BagSlot:Equatable {
-        case reward(WalkPrize),ore,option(Int)
+        case reward(WalkPrize),quest(QuestBox),ore,option(Int)
         static let perPage=16
     }
     var stockedItems:[BagSlot] {
         var slots=WalkPrize.allCases.filter{p.walkBag.count($0)>0}.map(BagSlot.reward)
+        var seen=Set<QuestBox>()
+        for id in p.journal.unopened {
+            if let box=Quest.byID[id]?.box,seen.insert(box).inserted {slots.append(.quest(box))}
+        }
         if p.stones.stones>0 {slots.append(.ore)}
         slots.append(contentsOf:p.stones.available.map(BagSlot.option))
         return slots
@@ -237,6 +262,11 @@ extension Game {
             }
             let icon:Ink,name:String,tint:Int,count:Int,action:Action,bg:Int
             switch slots[k] {
+            case .quest(let box):
+                icon = .walkIcon(box.item.icon)
+                name=questBoxName(box,short:true)
+                tint=gold;count=p.journal.count(box)
+                action = .activity(.selectQuest(box));bg=0x554064
             case .reward(let item):
                 icon = .walkIcon(item.icon)
                 name=tr(item == .gearBox ? "walk.shortGear":["walk.shortExp","walk.shortJob","walk.shortBox"][item.rawValue])

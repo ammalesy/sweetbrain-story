@@ -156,19 +156,26 @@ extension Game {
                 symbol("crown.fill",mapX+f.x/worldWidth*250,477+f.y/ceiling*37,20,0xff768b)
             }
             let residents=b.camp?.people.map(\.foot) ?? [b.traveler.foot]
-            for npc in residents {
-                symbol("bubble.left.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,b.camp==nil ? 14:10,0x87ffac)
+            for (i,npc) in residents.enumerated() {
+                let address=b.camp==nil ? QuestNPC(field:st.id):QuestNPC(st.zone,i)
+                let q=p.journal.interaction(address)
+                let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
+                symbol(q==nil ? "bubble.left.fill":"diamond.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,q==nil ? (b.camp==nil ? 14:10):15,color)
             }
             symbol("circle.fill",mapX+b.x/worldWidth*250,471+b.y/ceiling*37,10,gold)
         }
         if let city=b.camp {campDialogue(city)}
+        let questContact=b.nearbyQuestNPC.flatMap(p.journal.interaction)
+        questHUD(questContact)
         combatPad()
         bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
         if b.window>0 && b.combo>=3 {
             label("\(b.combo)  COMBO",inset+102,412,25,gold,true)
         }
-        if b.messageTime>0 {
+        if questContact != nil {
+            if b.messageTime>0 && b.banner<=0 {label(b.message,mid,410,18,gold,true,401)}
+        } else if b.messageTime>0 {
             label(b.message,mid,bottom+27,18,gold,true,401)
         } else if let city=b.camp {
             if b.age<8 && city.speaking==nil {
@@ -195,7 +202,8 @@ extension Game {
             }
         } else if let target=b.nearest(5000),target.x<b.cam+22 || target.x>b.cam+w-22 {
             let dir=target.x<b.x
-            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+58:right-53,382,18,gold,true)
+            let nextToCombo=dir && b.window>0 && b.combo>=3
+            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(nextToCombo ? 258:58):right-53,dir ? 410:382,18,gold,true)
         }
     }
     // Both modes share the same safe-area offsets, art and touch bounds.

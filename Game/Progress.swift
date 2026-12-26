@@ -287,6 +287,7 @@ struct Profile: Codable {
     var titleID:String?
     var lessons:LessonRecord?
     var campVisit:CampVisit?
+    var quests:QuestLog?
     var eventItems:WalkBag?
     var cardBook:CardBook?
     // Absent in independent hero saves. Stamped copies are snapshots, never loot.
@@ -389,7 +390,7 @@ struct Profile: Codable {
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
-        validEquipment && (stockStones?.valid ?? true)
+        validEquipment && (stockStones?.valid ?? true) && (quests?.valid ?? true)
     }
 }
 
