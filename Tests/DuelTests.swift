@@ -471,11 +471,16 @@ import Network
         }
         for (width,inset,bottom) in [(1067.0,16.0,12.0),(1067,80,29),(1440,94,25),(1300,80,25)] {
             game.w=width;game.inset=inset;game.bottom=bottom
+            game.draw={ink,_,_,_,_,_,_ in
+                if case .label(let text,_,_,_)=ink {precondition(text.lowercased() != "pvp")}
+            }
             game.render()
+            game.draw=nil
             let pvp=shortcut(.duel(.open)),guide=shortcut(.menu(.bestiary))
             precondition(pvp.size==guide.size && pvp.midY==guide.midY && (0...10).contains(guide.minX-pvp.maxX))
-            let auto=shortcut(.toggleHunt),walk=shortcut(.walk(1))
-            precondition(auto.midY==walk.midY && auto.minX>walk.maxX && auto.maxX<game.mid-102)
+            let auto=shortcut(.toggleHunt),potion=shortcut(.drink(0))
+            precondition(auto.midX==potion.midX && (10...20).contains(auto.minY-potion.maxY))
+            precondition(auto.minX>=game.inset && auto.maxY<350)
         }
         tap(.toggleHunt);precondition(field.hunter.enabled)
         tap(.toggleHunt);precondition(!field.hunter.enabled)

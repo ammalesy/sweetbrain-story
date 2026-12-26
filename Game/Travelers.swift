@@ -114,9 +114,8 @@ extension Game {
             return
         }
         if id==13 {
-            art("sword6",x,y+size*0.06,size,a,0.78)
-            art("sword1",x,y+size*0.06,size,a,-0.78,true)
-            label("PvP",x,y-size*0.34,16,0xffedb5,true,size*0.84,a)
+            art("sword6",x,y,size,a,0.78)
+            art("sword1",x,y,size,a,-0.78,true)
             return
         }
         let key=Ink.art("menu\(id)"),img=paint.fetch(key)

@@ -206,18 +206,17 @@ extension Game {
         let low=bottom+68
         orb(.walk(-1),"chevron.left",inset+46,low,94,white,0.74)
         orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
-        if fighter==nil && b.camp==nil {
-            // Keep AUTO in the thumb row, between movement and the central warp prompt.
-            let start=inset+226,width=min(117,mid-114-start)
-            let x=start+width/2,auto=b.hunter.enabled
-            box(x,low,width,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
-            symbol(auto ? "pause.fill":"play.fill",x-width*0.28,low,16,auto ? navy:0x83ffe1)
-            label("AUTO",x+12,low,18,auto ? navy:white,false,width-33)
-            button(.toggleHunt,x,low,width,57)
-        }
         if fighter != nil || b.camp==nil {
-            quickPotion(0,inset+46,low+102,locked:fighter != nil)
-            quickPotion(1,inset+155,low+102,locked:fighter != nil)
+            let hpX=inset+46,potionY=low+102
+            quickPotion(0,hpX,potionY,locked:fighter != nil)
+            quickPotion(1,inset+155,potionY,locked:fighter != nil)
+            if fighter==nil {
+                let y=potionY+86,auto=b.hunter.enabled
+                box(hpX,y,92,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
+                symbol(auto ? "pause.fill":"play.fill",hpX-27,y,16,auto ? navy:0x83ffe1)
+                label("AUTO",hpX+10,y,18,auto ? navy:white,false,58)
+                button(.toggleHunt,hpX,y,92,57)
+            }
         }
         let canDescend=fighter?.canDescend ?? b.canDescend
         orb(.down,"arrow.down",right-141,low+134,86,canDescend ? 0xbcfaff:0x7f91b3,canDescend ? 0.86:0.42)
