@@ -1,0 +1,162 @@
+import Foundation
+
+struct DiamondPack:Equatable {
+    let dollars:Int
+    static let all=[1,2,3,5,10,15,20,30,50,100].map{Self(dollars:$0)}
+    var base:Int {35*dollars}
+    var bonus:Int {dollars==1 ? 0:(base+9)/10}
+    var amount:Int {base+bonus}
+    var cents:Int {dollars*100-1}
+    var usd:String {"$\(dollars-1).99"}
+    var productID:String {"com.nuizoro.sweetbrainstory.diamonds.\(cents)"}
+}
+
+enum DiamondItem:Int,CaseIterable {
+    case cards,equipment,ore,strength,intellect,luck,dexterity,pass
+    var price:Int {
+        switch self {
+        case .cards,.equipment:return 15
+        case .ore:return 5
+        case .pass:return 399
+        default:return 35
+        }
+    }
+    var stat:Int? {
+        switch self {
+        case .strength:return 0
+        case .intellect:return 2
+        case .luck:return 3
+        case .dexterity:return 1
+        default:return nil
+        }
+    }
+}
+
+// Keep shop boxes separate from the cumulative Apple Health grants.
+// Consuming a box uses the same inventory and roll as an event box.
+struct DiamondWallet:Codable,Equatable {
+    var purchased=0,spent=0,cardBoxes=0,gearBoxes=0
+    var transactions=Set<UInt64>()
+    var valid:Bool {
+        [purchased,spent,cardBoxes,gearBoxes].allSatisfy{(0...WalkLedger.upperBound).contains($0)}
+    }
+    func boxes(_ item:WalkPrize)->Int {
+        item == .box ? cardBoxes:item == .gearBox ? gearBoxes:0
+    }
+}
+
+extension WalkBag {
+    var wallet:DiamondWallet {
+        get {shop ?? DiamondWallet()}
+        set {shop=newValue}
+    }
+    func received(_ item:WalkPrize)->Int {delivered[item.rawValue]+wallet.boxes(item)}
+    var earnedDiamonds:Int {delivered[WalkPrize.diamond.rawValue]*WalkPrize.diamond.amount+wallet.purchased}
+    mutating func debit(_ cost:Int) {
+        var due=cost
+        #if DEBUG
+        if let free=trialDiamonds {
+            let amount=min(free,due)
+            trialDiamonds=free-amount;due-=amount
+        }
+        #endif
+        wallet.spent+=due
+    }
+}
+
+extension Profile {
+    var hasSecretPass:Bool {
+        #if DEBUG
+        if testSecretPass==true {return true}
+        #endif
+        return secretPass==true
+    }
+    // Debit and delivery are validated and written in the same profile.
+    @discardableResult mutating func buyWithDiamonds(_ item:DiamondItem,roll:()->Int={Int.random(in:5...15)})->Bool {
+        guard walkBag.diamonds>=item.price else {return false}
+        var next=self,bag=walkBag
+        switch item {
+        case .cards:bag.wallet.cardBoxes+=1
+        case .equipment:bag.wallet.gearBoxes+=1
+        case .ore:
+            guard stones.stones<StonePouch.limit else {return false}
+            next.stones.add(1)
+        case .pass:
+            guard !hasSecretPass else {return false}
+            next.secretPass=true
+        default:
+            guard let index=item.stat else {return false}
+            let option=Affix(index,roll())
+            guard (5...15).contains(option.value),stones.counts[option.key]<StonePouch.limit else {return false}
+            next.stones.add(1,option:option)
+        }
+        bag.debit(item.price)
+        next.eventItems=bag
+        guard next.valid else {return false}
+        self=next
+        return true
+    }
+
+    #if DEBUG
+    mutating func simulatePack(_ pack:DiamondPack)->Bool {
+        guard DiamondPack.all.contains(pack) else {return false}
+        var bag=walkBag
+        let amount=(bag.trialDiamonds ?? 0)+pack.amount
+        guard amount<=WalkLedger.upperBound else {return false}
+        bag.trialDiamonds=amount;eventItems=bag
+        return true
+    }
+    #endif
+}
+
+extension Saves {
+    // The original buyer's save is also a recovery source if the app was
+    // interrupted between the profile write and publishing the device flag.
+    var sharedSecretPass:Bool {
+        if defaults.bool(forKey:"shop.secret.v1") {return true}
+        for job in 0...3 {
+            if let data=defaults.data(forKey:"slot.\(job)"),
+               let p=try? JSONDecoder().decode(Profile.self,from:data),p.job==job,p.secretPass==true,p.valid {
+                defaults.set(true,forKey:"shop.secret.v1")
+                return true
+            }
+        }
+        return false
+    }
+
+    func paymentToken(_ job:Int)->UUID {
+        let key="shop.recipient.\(job)"
+        if let text=defaults.string(forKey:key),let token=UUID(uuidString:text) {return token}
+        let token=UUID()
+        defaults.set(token.uuidString,forKey:key)
+        return token
+    }
+    func recipient(_ token:UUID)->Int? {
+        (0...3).first{defaults.string(forKey:"shop.recipient.\($0)")==token.uuidString}
+    }
+}
+
+extension Game {
+    // Called only with verified StoreKit deliveries. Approval may arrive
+    // after a relaunch or after the player has switched characters.
+    func creditPack(_ productID:String,transaction:UInt64,token:UUID,quantity:Int)->Bool {
+        guard let pack=DiamondPack.all.first(where:{$0.productID==productID}),
+              (1...10).contains(quantity),let job=saves.recipient(token),!saves.isPractice(job),
+              let saved=saves.load(job) else {return false}
+        let active=p.job==job && b.screen != .select
+        var hero=active ? p:saved
+        var bag=hero.walkBag
+        if saved.walkBag.wallet.transactions.contains(transaction) {return true}
+        guard bag.wallet.transactions.insert(transaction).inserted else {return false}
+        let gems=pack.amount*quantity
+        bag.wallet.purchased+=gems;hero.eventItems=bag
+        guard hero.valid else {return false}
+        saves.write(hero,selectHero:false)
+        guard saves.load(job)?.walkBag.wallet.transactions.contains(transaction)==true else {return false}
+        if active {
+            b.p=hero;shopNotice=tr("gems.credited",gems.formatted());b.play(.loot)
+        }
+        if profiles.indices.contains(job) {profiles[job]=hero}
+        return true
+    }
+}

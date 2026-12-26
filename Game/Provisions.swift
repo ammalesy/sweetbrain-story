@@ -124,22 +124,24 @@ extension Game {
         itemGrid(right)
         eventPrompt()
     }
+    func potionName(_ id:Int)->String {
+        tr(["potion.small","potion.medium","potion.large"][id%3],id<3 ? "HP":"MP")
+    }
     func shopMenu() {
-        frame("ร้านขายยา","")
-        label("เลือกขวดยาเพื่อระบุจำนวน",mid,518,19,pale)
-        currency(mid+281,517,185,true)
+        shopHeader()
+        if gemMenu.page != .potions {diamondMenu();return}
         for id in 0..<6 {
             let row=id/3,tier=id%3,x=mid+Double(tier-1)*295,y=row==0 ? 366.0:183.0
             let amount=p.supplies.counts[id],tint=Supply.colour(id)
             box(x,y,278,169,17,row==0 ? 0x4c304e:0x253e68,0x0c1429,row==0 ? 0x8e5572:0x486c99)
             light("haze",tint,x-78,y+20,128,0.25)
             art("potion\(id)",x-78,y+21,93+Double(tier)*5)
-            label(Supply.name(id),x+46,y+51,21,tint,false,149)
-            label("ฟื้นฟู \(Supply.percent[tier])%",x+46,y+21,18,white)
-            label("มี \(amount.formatted()) ขวด",x+46,y-4,15,pale)
-            pill(.openOrder(id),"ซื้อ   •   \(Supply.price[tier]) G / ขวด",x,y-49,239,true,true,42)
+            label(potionName(id),x+46,y+51,21,tint,false,149)
+            label(tr("potion.value",Supply.percent[tier]),x+46,y+21,18,white)
+            label(tr("potion.have",amount.formatted()),x+46,y-4,15,pale)
+            pill(.openOrder(id),tr("potion.price",Supply.price[tier]),x,y-49,239,true,true,42)
         }
-        label(shopNotice.isEmpty ? "ซื้อได้สูงสุด 9,999 ขวดต่อชนิด":shopNotice,mid,63,17,shopNotice.isEmpty ? pale:gold)
+        label(shopNotice.isEmpty ? tr("potion.cap"):shopNotice,mid,63,17,shopNotice.isEmpty ? pale:gold)
         if let id=ordering {orderSheet(id)}
     }
     private func orderSheet(_ id:Int) {
@@ -149,8 +151,8 @@ extension Game {
         box(mid,300,570,378,26,0x3a507c,0x10152b,0xffdc93)
         box(mid,300,555,363,21,0x23345b,0x141c38,0x556e99)
         art("potion\(id)",mid-198,413,89)
-        label("จำนวนที่ซื้อ  •  "+Supply.name(id),mid+42,436,26,Supply.colour(id))
-        label("ขวดละ \(Supply.price[id%3]) G     มีเงิน \(p.coins.formatted()) G",mid+42,398,18,pale)
+        label(tr("potion.qty",potionName(id)),mid+42,436,26,Supply.colour(id),false,418)
+        label(tr("potion.unit",Supply.price[id%3],p.coins.formatted()),mid+42,398,18,pale)
         fill(mid,364,486,1,0x6483ad)
         box(mid,311,108,57,12,0x090f26,0x1b2945,0x516a93)
         label(quantity.formatted(),mid,311,26,white)
@@ -159,10 +161,10 @@ extension Game {
             let next=(quantity+step).clamped(1,max(1,limit))
             pill(.quantity(next),(step>0 ? "+":"")+String(step),mid+dx,311,74,false,next != quantity,51)
         }
-        let message=limit==0 ? (p.supplies.counts[id]>=Supplies.limit ? "เก็บยาครบจำนวนแล้ว":"เงินไม่พอซื้อยาขวดนี้"):"รวม \(total.formatted()) G   •   คงเหลือ \((p.coins-total).formatted()) G"
+        let message=limit==0 ? tr(p.supplies.counts[id]>=Supplies.limit ? "potion.full":"potion.funds"):tr("potion.total",total.formatted(),(p.coins-total).formatted())
         label(message,mid-57,245,19,limit==0 ? 0xff91a6:gold,false,346)
-        pill(.quantity(limit),"สูงสุด",mid+178,246,106,false,limit>quantity,39)
-        pill(.cancelOrder,"ยกเลิก",mid-120,174,220,false,true,54)
-        pill(.purchase(id),"ยืนยันซื้อ ×\(quantity)",mid+120,174,220,true,p.canBuy(id,quantity),54)
+        pill(.quantity(limit),tr("potion.max"),mid+178,246,106,false,limit>quantity,39)
+        pill(.cancelOrder,tr("walk.cancel"),mid-120,174,220,false,true,54)
+        pill(.purchase(id),tr("potion.confirm",quantity),mid+120,174,220,true,p.canBuy(id,quantity),54)
     }
 }

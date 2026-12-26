@@ -2,7 +2,7 @@ import Foundation
 
 enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests}
 enum Cue:Int {case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning}
-enum VFX {case portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star}
+enum VFX {case scan,portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star}
 struct Effect {
     var kind:VFX, x:Double, y:Double, color:Int, size:Double, life:Double
     var age=0.0, vx=0.0, vy=0.0, angle=0.0, text=""
@@ -160,7 +160,7 @@ final class Battle {
         stage=Stage(first ?? number);p.stage=stage.id
         p.campVisit=first==nil ? nil:visit
         camp=p.campVisit.map{CityCamp(stage,$0)}
-        p.secretVisit=camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
+        p.secretVisit=p.hasSecretPass && camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
         ledges=inSecret ? []:camp?.ledges ?? stage.platforms
         gates=inSecret ? [Gate(to:stage.id,foot:Joint(380,0),passage:.exit)]:camp?.gates ?? stage.gates(on:ledges)
         camY=0
@@ -257,6 +257,16 @@ final class Battle {
     func use(_ key:Int) {activate(key+1)}
     func cast(_ code:Int) {
         guard camp==nil else {return}
+        if code==Skill.seeker {
+            guard screen == .field,hp>0,p.seekerRank>0,remaining(code)<=0 else {return}
+            let skill=p.skill(code)
+            p.cardBook?.seekerWait=skill.cooldown
+            fx(.seal,x,y+54,skill.color,145,0.4)
+            fx(.scan,x,y+54,skill.color,viewWidth,0.48,0,0,face)
+            skillName="Seeker  Lv. \(skill.rank)";banner=0.6
+            play(.cast);save?(p)
+            return
+        }
         if code==Skill.teleport {teleport();return}
         guard screen == .field,(0..<12).contains(code),p.mastery.ranks[code]>0,
               Skill.active(code),cooldowns[code]<=0 else {return}

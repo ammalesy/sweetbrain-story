@@ -1,7 +1,20 @@
 import Foundation
 
 extension Game {
+    func cardHint(_ id:Int,_ rank:Int)->String? {
+        switch id {
+        case MonsterCard.takomaru:return tr("tele.short",Skill.teleportDelay(rank))
+        case MonsterCard.daruma:return tr("seek.short",Skill.seekerDelay(rank))
+        default:return nil
+        }
+    }
     func skillIcon(_ skill:Skill,_ x:Double,_ y:Double,_ size:Double,_ alpha:Double=1) {
+        if skill.id==Skill.seeker {
+            send(.panel(92,92,46,0xa5384a,0x281235,skill.color),x,y,size,size,alpha)
+            send(.flare("sigil",0xff8748),x,y,size*0.93,size*0.93,alpha*0.75,0,false,true)
+            send(.glyph("eye.fill",0xfff3bd),x,y,size*0.65,size*0.65,alpha)
+            return
+        }
         if skill.id==Skill.teleport {
             send(.panel(92,92,46,0x4831a1,0x14173d,0x67f7fb),x,y,size,size,alpha)
             send(.flare("ring",0x64fff4),x,y,size*0.97,size*0.78,alpha,0.52,false,true)
@@ -18,15 +31,17 @@ extension Game {
         }
     }
     func skillMenu() {
-        let progress=p.mastery,hasCard=p.teleportRank>0
-        if selectedSkill==Skill.teleport && !hasCard {selectedSkill=0}
-        let tele=selectedSkill==Skill.teleport,skill=p.skill(selectedSkill)
-        let rank=tele ? p.teleportRank:progress.ranks[selectedSkill]
+        let progress=p.mastery,cards=Skill.cardSkills.filter{p.skillRank($0)>0}
+        let hasCard = !cards.isEmpty
+        if Skill.card(selectedSkill) && !cards.contains(selectedSkill) {selectedSkill=0}
+        let card=Skill.card(selectedSkill),skill=p.skill(selectedSkill)
+        let prefix=selectedSkill==Skill.seeker ? "seek":"tele"
+        let rank=p.skillRank(selectedSkill)
         if let start=previewStart,skill.spell != nil {
             spellPreview(skill,b.clock-start)
             return
         }
-        let gate=tele ? 1:Skill.gates[selectedSkill/3],open=p.level>=gate
+        let gate=card ? 1:Skill.gates[selectedSkill/3],open=p.level>=gate
         frame("ทักษะอาชีพ","\(p.classTitle)   •   Job \(progress.level)   •   \(progress.points) แต้ม")
         let l=mid-207,r=mid+254
         for row in 0..<4 {
@@ -45,16 +60,22 @@ extension Game {
                 button(.pickSkill(id),x,y,86,hasCard ? 71:78)
             }
         }
-        if hasCard {
-            let y=140.0,cyan=0x79ffe6
-            box(l,y,482,65,14,tele ? 0x275166:0x253e62,0x121633,tele ? cyan:0x447d98)
-            cardPortrait(MonsterCard.takomaru,l-204,y,48)
-            label("Takomaru",l-112,y+11,18,white)
-            stars(p.teleportRank,l-112,y-12,18)
-            skillIcon(p.skill(Skill.teleport),l-2,y,49)
-            label("Teleport  Lv. \(p.teleportRank)",l+119,y+11,20,cyan)
-            label(tr("tele.cool",p.skill(Skill.teleport).cooldown),l+119,y-12,15,pale,false,182)
-            button(.pickSkill(Skill.teleport),l,y,482,65)
+        for (i,id) in cards.enumerated() {
+            let narrow=cards.count>1,width=narrow ? 237.0:482.0
+            let x=narrow ? l+(i==0 ? -122.5:122.5):l,y=140.0
+            let item=p.skill(id),pick=id==selectedSkill
+            let source=MonsterCard(id:id==Skill.seeker ? MonsterCard.daruma:MonsterCard.takomaru)
+            box(x,y,width,65,14,pick ? 0x275166:0x253e62,0x121633,pick ? item.color:0x447d98)
+            if !narrow {
+                cardPortrait(source.id,x-204,y,48)
+                label(source.name,x-112,y+11,18,white)
+                stars(item.rank,x-112,y-12,18)
+            }
+            let center=x+(narrow ? 29:119)
+            skillIcon(item,x-(narrow ? 85:2),y,49)
+            label("\(item.name)  Lv. \(item.rank)",center,y+11,20,item.color,false,159)
+            label(tr("tele.cool",item.cooldown),center,y-12,15,pale,false,159)
+            button(.pickSkill(id),x,y,width,65)
         }
         pill(.refund,"คืนแต้มสกิล",l-152,83,166,false,progress.ranks.reduce(0,+)>1,44)
         label("อัป 1 ขั้น ใช้ 1 แต้มจาก Job",l+84,82,17,pale)
@@ -62,15 +83,15 @@ extension Game {
         light("haze",skill.color,r-126,403,136,0.39)
         skillIcon(skill,r-127,401,77)
         label(skill.name,r+41,425,23,white,false,237)
-        label(tele ? tr("tele.type"):skill.type,r+41,396,17,skill.color)
-        label(tele ? "Lv. \(rank) / 5":"Lv. \(rank) / 10",r+41,369,16,gold)
+        label(card ? tr(prefix+".type"):skill.type,r+41,396,17,skill.color)
+        label(card ? "Lv. \(rank) / 5":"Lv. \(rank) / 10",r+41,369,16,gold)
         fill(r,342,336,1,0x607490)
-        label(tele ? tr("tele.range"):skill.text,r,313,18,white,false,355)
-        label(tele ? tr("tele.cool",skill.cooldown):(rank==0 ? "ขั้น 1   ":"")+skill.detail,r,278,17,blue,false,351)
+        label(card ? tr(prefix+".range"):skill.text,r,313,18,white,false,355)
+        label(card ? tr("tele.cool",skill.cooldown):(rank==0 ? "ขั้น 1   ":"")+skill.detail,r,278,17,blue,false,351)
         let btn = !open ? "ปลดล็อกที่ Lv. \(gate)":rank>=10 ? "อัปเต็มแล้ว":rank==0 ? "เรียนสกิล  •  1 แต้ม":"เพิ่มเป็นขั้น \(rank+1)  •  1 แต้ม"
-        if tele {
+        if card {
             box(r,226,335,51,14,0x17425b,0x132b45,0x5bcfca)
-            label(tr("tele.stars"),r,226,17,0x86ffef,false,313)
+            label(tr(prefix+".stars"),r,226,17,0x86ffef,false,313)
         } else {pill(.upgrade,btn,r,226,324,true,open && rank<10 && progress.points>0,52)}
         if skill.spell != nil {
             pill(.previewSpell,"▶  ดูเอฟเฟกต์",r-100,172,150,false,true,39)
@@ -88,7 +109,7 @@ extension Game {
             if id>=0 {skillIcon(p.skill(id),x,106,47)}
             else {symbol("plus",x,107,22,pale)}
             label(basic ? tr("slots.basic"):i==0 ? tr("slots.main"):"\(i+1)",x,66,14,basic ? gold:white,false,65)
-            if progress.canAssign(selectedSkill,slot:i,teleportRank:p.teleportRank) {
+            if progress.canAssign(selectedSkill,slot:i,teleportRank:p.teleportRank,seekerRank:p.seekerRank) {
                 button(.assignSkill(i),x,95,76,89)
             } else if open && rank>0 && skill.active && basic {
                 symbol("lock.fill",x+24,122,17,gold)

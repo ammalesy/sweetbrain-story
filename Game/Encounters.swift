@@ -145,11 +145,11 @@ extension Battle {
     func slotID(_ slot:Int)->Int {
         guard p.mastery.slots.indices.contains(slot) else {return -1}
         let id=p.mastery.slots[slot]
-        if id==Skill.teleport && p.teleportRank==0 {return -1}
+        if Skill.card(id) && p.skillRank(id)==0 {return -1}
         return id
     }
     func remaining(_ id:Int)->Double {
-        id==Skill.teleport ? (p.cardBook?.teleportWait ?? 0):cooldowns[id]
+        id==Skill.seeker ? (p.cardBook?.seekerWait ?? 0):id==Skill.teleport ? (p.cardBook?.teleportWait ?? 0):cooldowns[id]
     }
     func teleport() {
         guard screen == .field,hp>0,p.teleportRank>0,remaining(Skill.teleport)<=0 else {return}

@@ -264,7 +264,7 @@ extension Game {
             let skill=p.skill(id),cd=fighter?.cooldown[id] ?? b.remaining(id)
             let ready=cd<=0 && (fighter?.mp ?? b.mp)>=Double(skill.mp)
             if ready {light("haze",p.hero.hue,px,py,size*1.47,0.58)}
-            send(.panel(120,120,60,0x251835,0x0d1029,ready ? (id==0 ? gold:id==Skill.teleport ? 0x6bfff7:white):0x9ca5ba),px,py,size,size)
+            send(.panel(120,120,60,0x251835,0x0d1029,ready ? (id==0 ? gold:Skill.card(id) ? skill.color:white):0x9ca5ba),px,py,size,size)
             skillIcon(skill,px,py,size-8,ready ? 1:0.41)
             if !ready {
                 let time=cd>0 ? String(format:"%.1f",ceil(cd*10)/10):"MP"

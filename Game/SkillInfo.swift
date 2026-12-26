@@ -78,19 +78,20 @@ extension Game {
             info=String(format:"เหลือ %.1f วิ",b.shield);accent=blue;icon=6
         } else {
             let skill=p.skill(code)
-            if fromBuff && b.buffs[code]<=0 {inspectID=nil;return}
+            if fromBuff && (!b.buffs.indices.contains(code) || b.buffs[code]<=0) {inspectID=nil;return}
             name=skill.name+"   Lv. \(skill.rank)"
-            description=code==Skill.teleport ? tr("tele.range"):skill.text;detail=code==Skill.teleport ? tr("tele.cool",skill.cooldown):skill.detail;icon=skill.icon
+            let prefix=code==Skill.seeker ? "seek":"tele"
+            description=Skill.card(code) ? tr(prefix+".range"):skill.text;detail=Skill.card(code) ? tr("tele.cool",skill.cooldown):skill.detail;icon=skill.icon
             accent=skill.color
             let cd=duel.flatMap { $0.match?.frame.players[$0.side].cooldown[code] } ?? b.remaining(code)
             if fromBuff {info=String(format:"บัฟเหลือ %.1f วิ",b.buffs[code])}
             else if cd>0 {info=String(format:"รออีก %.1f วิ",cd)}
-            else {info=code==Skill.teleport ? tr("tele.type"):skill.type}
+            else {info=Skill.card(code) ? tr(prefix+".type"):skill.type}
         }
         let x=fromBuff ? inset+248:mid,y=fromBuff ? 352.0:389.0
         box(x,y-3,491,146,21,0x090b21,0x090b21,-1,0.8)
         box(x,y,491,146,21,0x293d65,0x0b122b,accent,0.99)
-        if code==25 || code==28 {cardPortrait(code,x-197,y,68)} else if !fromBuff && code==Skill.teleport {skillIcon(p.skill(code),x-197,y,70)} else {art("skill\(icon)",x-197,y,70)}
+        if code==25 || code==28 {cardPortrait(code,x-197,y,68)} else if !fromBuff && Skill.card(code) {skillIcon(p.skill(code),x-197,y,70)} else {art("skill\(icon)",x-197,y,70)}
         let r=x+39
         label(name,r,y+47,22,white,false,370)
         label(info,r,y+15,17,accent)

@@ -296,6 +296,10 @@ extension Game {
         let hero=match.heroes[e.side],skill=hero.skill(e.id),color=Job.all[hero.job].hue
         let origin=Joint(offset+e.x*scale,floor+e.y+61),target=Joint(offset+e.targetX*scale,floor+e.targetY+61)
         let melee=hero.job==0 || hero.job==3
+        if e.id==Skill.seeker {
+            if e.age<0.48 {seekerPulse(origin.x,origin.y,e.dir,e.age/0.48)}
+            return
+        }
         if melee && e.id==0 {return} // Basic swings already come from the shared avatar rig.
         if skill.spell != nil {
             let castLeft=offset+e.viewLeft*scale

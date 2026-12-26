@@ -107,12 +107,12 @@ extension Game {
         if rank==5 {
             let count=book.extra(id)
             let text=tr("card.permanent",count.formatted())+"  •  "+card.bonusValue(count)
-            let note=id==MonsterCard.takomaru ? tr("tele.short",Skill.teleportDelay(rank)):id==25 ? MonsterCard.healTrigger:id==28 ? "คริติคอล 100%  •  ความเร็วเดิน ×2":
-                card.boss ? "STR / DEX / INT / LUK":"ใช้ใบซ้ำ 1 ใบในสมุดเพื่อเพิ่ม Max HP 100"
+            let note=cardHint(id,rank) ?? (id==25 ? MonsterCard.healTrigger:id==28 ? "คริติคอล 100%  •  ความเร็วเดิน ×2":
+                card.boss ? "STR / DEX / INT / LUK":"ใช้ใบซ้ำ 1 ใบในสมุดเพื่อเพิ่ม Max HP 100")
             label(note,x,76,15,pale,false,325)
             label(text,x,56,16,0x7affdf,false,326)
-        } else if id==MonsterCard.takomaru {
-            label(tr("tele.short",Skill.teleportDelay(rank)),x,76,16,pale,false,325)
+        } else if let hint=cardHint(id,rank) {
+            label(hint,x,76,16,pale,false,325)
             label(tr(book.active.contains(id) ? "tele.see":"tele.enable"),x,56,16,blue,false,325)
         } else if id==25 {
             label(MonsterCard.healTrigger,x,76,17,white,false,327)

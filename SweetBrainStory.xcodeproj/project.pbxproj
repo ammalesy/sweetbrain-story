@@ -31,6 +31,9 @@
 		CB0A1000B310005500170000 /* PlayerName.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170000 /* PlayerName.swift */; };
 		CB0A1000B310005500170001 /* Tutorial.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170001 /* Tutorial.swift */; };
 		CB0A1000B310005500160001 /* EventMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160001 /* EventMenu.swift */; };
+		CB0A1000B310005500720000 /* Diamonds.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720000 /* Diamonds.swift */; };
+		CB0A1000B310005500720001 /* DiamondStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720001 /* DiamondStore.swift */; };
+		CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720002 /* DiamondMenu.swift */; };
 		CB0A1000B310005500160000 /* Walking.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160000 /* Walking.swift */; };
 		C10C8FFDA14B559AD22C09A2 /* MasterArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */; };
 		C10C8FFDA14B559AD22C09A3 /* Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B3 /* Cards.swift */; };
@@ -80,6 +83,9 @@
 		BB0A1000B310005500170000 /* PlayerName.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlayerName.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500170001 /* Tutorial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tutorial.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500160001 /* EventMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EventMenu.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500720000 /* Diamonds.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Diamonds.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500720001 /* DiamondStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondStore.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500720002 /* DiamondMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondMenu.swift; sourceTree = "<group>"; };
 		BB0A1000B310005500160000 /* Walking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Walking.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MasterArt.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B3 /* Cards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Cards.swift; sourceTree = "<group>"; };
@@ -217,6 +223,9 @@
 				BB0A1000B310005500170000 /* PlayerName.swift */,
 				BB0A1000B310005500170001 /* Tutorial.swift */,
 				BB0A1000B310005500160001 /* EventMenu.swift */,
+				BB0A1000B310005500720000 /* Diamonds.swift */,
+				BB0A1000B310005500720001 /* DiamondStore.swift */,
+				BB0A1000B310005500720002 /* DiamondMenu.swift */,
 				BB0A1000B310005500160000 /* Walking.swift */,
 				010FEEEFA1742AAB8B9909B3 /* Cards.swift */,
 				010FEEEFA1742AAB8B9909B4 /* Album.swift */,
@@ -361,6 +370,9 @@
 				CB0A1000B310005500170000 /* PlayerName.swift in Sources */,
 				CB0A1000B310005500170001 /* Tutorial.swift in Sources */,
 				CB0A1000B310005500160001 /* EventMenu.swift in Sources */,
+				CB0A1000B310005500720000 /* Diamonds.swift in Sources */,
+				CB0A1000B310005500720001 /* DiamondStore.swift in Sources */,
+				CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */,
 				CB0A1000B310005500160000 /* Walking.swift in Sources */,
 				C10C8FFDA14B559AD22C09A3 /* Cards.swift in Sources */,
 				C10C8FFDA14B559AD22C09A4 /* Album.swift in Sources */,
@@ -416,14 +428,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 71;
+				CURRENT_PROJECT_VERSION = 72;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.24.15;
+				MARKETING_VERSION = 0.24.16;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;
@@ -442,14 +454,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 71;
+				CURRENT_PROJECT_VERSION = 72;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.24.15;
+				MARKETING_VERSION = 0.24.16;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;

@@ -289,6 +289,10 @@ struct Profile: Codable {
     var campVisit:CampVisit?
     var bossFields:[Int:BossRecord]?
     var secretVisit:SecretVisit?
+    var secretPass:Bool?
+    #if DEBUG
+    var testSecretPass:Bool?
+    #endif
     var quests:QuestLog?
     var eventItems:WalkBag?
     var cardBook:CardBook?
@@ -391,7 +395,7 @@ struct Profile: Codable {
         if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
-        (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && (!mastery.slots.contains(Skill.teleport) || teleportRank>0) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && supplies.valid && looks.valid && mastery.valid(level,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...Stage(stage).goal).contains($0.regularKills)} ?? true) &&
@@ -410,6 +414,7 @@ final class Saves {
         let revision:UInt64,job:Int,book:CardBook
     }
     private lazy var shared=restoreAlbum()
+    private(set) lazy var secretUnlocked=sharedSecretPass
     private func restoreAlbum()->SharedAlbum? {
         // Read at most one valid profile per job, always from the real slots.
         // A backup is an alternative to its primary, not a fifth collection.
@@ -461,9 +466,13 @@ final class Saves {
         return nil
     }
     private func withAlbum(_ profile:Profile)->Profile {
-        guard !isPractice(profile.job),let shared else {return profile}
         var p=profile
-        // The setter also unbinds Teleport when another hero removed Takomaru.
+        if secretUnlocked {p.secretPass=true}
+        #if DEBUG
+        if defaults.bool(forKey:"shop.secret.debug.v1") {p.testSecretPass=true}
+        #endif
+        guard !isPractice(profile.job),let shared else {return p}
+        // The setter also unbinds skills when another hero removed their cards.
         p.book=shared.book
         p.albumRevision=shared.revision
         return p
@@ -480,7 +489,8 @@ final class Saves {
         #endif
         return ""
     }
-    func write(_ profile:Profile) {
+    func write(_ profile:Profile) {write(profile,selectHero:true)}
+    func write(_ profile:Profile,selectHero:Bool) {
         guard profile.valid else {return}
         var p=profile
         let scope=namespace(p.job)
@@ -505,10 +515,16 @@ final class Saves {
             defaults.set(old,forKey:scope+"backup.\(p.job)")
         }
         defaults.set(data,forKey:key)
+        #if DEBUG
+        if p.testSecretPass==true {defaults.set(true,forKey:"shop.secret.debug.v1")}
+        #endif
+        if scope.isEmpty && p.secretPass==true && !secretUnlocked {
+            defaults.set(true,forKey:"shop.secret.v1");secretUnlocked=true
+        }
         if let update {
             shared=update
             if let bytes=try? JSONEncoder().encode(update) {defaults.set(bytes,forKey:SharedAlbum.key)}
         }
-        defaults.set(p.job,forKey:"lastHero")
+        if selectHero {defaults.set(p.job,forKey:"lastHero")}
     }
 }

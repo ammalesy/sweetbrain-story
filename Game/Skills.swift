@@ -31,7 +31,7 @@ struct Mastery:Codable {
         for id in ranks.indices where ranks[id]>0 && base<Skill.gates[id/3] {return false}
         let active=slots.filter{$0 != -1}
         return Set(active).count==active.count && active.allSatisfy {
-            $0==Skill.teleport || (ranks.indices.contains($0) && ranks[$0]>0 && Skill.active($0))
+            Skill.card($0) || (ranks.indices.contains($0) && ranks[$0]>0 && Skill.active($0))
         }
     }
     mutating func learn(_ id:Int,base:Int) {
@@ -41,13 +41,13 @@ struct Mastery:Codable {
     }
     // Drag-equivalent swap for bound skills. An unbound skill may displace
     // Basic only if there is a spare slot to keep Basic on the HUD.
-    func canAssign(_ id:Int,slot:Int,teleportRank:Int=0)->Bool {
+    func canAssign(_ id:Int,slot:Int,teleportRank:Int=0,seekerRank:Int=0)->Bool {
         guard slots.indices.contains(slot),Skill.active(id) else {return false}
-        guard id==Skill.teleport ? teleportRank>0:(ranks.indices.contains(id) && ranks[id]>0) else {return false}
+        guard id==Skill.seeker ? seekerRank>0:id==Skill.teleport ? teleportRank>0:(ranks.indices.contains(id) && ranks[id]>0) else {return false}
         return slots[slot] != 0 || slots.contains(id) || slots.contains(-1)
     }
-    mutating func assign(_ id:Int,slot:Int,teleportRank:Int=0) {
-        guard canAssign(id,slot:slot,teleportRank:teleportRank) else {return}
+    mutating func assign(_ id:Int,slot:Int,teleportRank:Int=0,seekerRank:Int=0) {
+        guard canAssign(id,slot:slot,teleportRank:teleportRank,seekerRank:seekerRank) else {return}
         if let old=slots.firstIndex(of:id) {slots.swapAt(old,slot)}
         else {
             if slots[slot]==0,let spare=slots.firstIndex(of:-1) {slots[spare]=0}
@@ -58,7 +58,11 @@ struct Mastery:Codable {
 }
 
 struct Skill {
-    static let teleport=12
+    static let teleport=12,seeker=13
+    static let cardSkills=[teleport,seeker]
+    static func card(_ id:Int)->Bool {id==teleport || id==seeker}
+    static func seekerDelay(_ stars:Int)->Double {Double(31-stars.clamped(1,5))}
+    static let seekerHeight=74.0
     static let travelFraction=0.70
     static func teleportDelay(_ stars:Int)->Double {7-Double(stars.clamped(1,5)-1)*0.5}
     static let gates=[1,30,70,100]
@@ -68,14 +72,14 @@ struct Skill {
         ["Novice Hunter","Advanced Hunter","Master Hunter","Supreme Hunter"],
         ["Novice Assassin","Advanced Assassin","Master Assassin","Supreme Assassin"]
     ]
-    static func active(_ id:Int)->Bool { (0...teleport).contains(id) && ![4,5,8,11].contains(id) }
+    static func active(_ id:Int)->Bool { (0...seeker).contains(id) && ![4,5,8,11].contains(id) }
     let job,id,rank:Int
     var active:Bool {Self.active(id)}
     private var vanish:Bool {job==3 && id==2}
     var buff:Bool {[3,7,10].contains(id) || vanish}
     var auto:Bool {id==8 || id==11}
-    var type:String {id==Self.teleport ? "Card • Movement":auto ? "Passive • Auto Spell":!active ? "Passive":buff ? "Active • Buff":"Active • ATK"}
-    var mp:Int {id==Self.teleport ? 0:[0,10,18,17,0,0,24,23,0,36,29,0][id]}
+    var type:String {id==Self.seeker ? "Card • Reveal":id==Self.teleport ? "Card • Movement":auto ? "Passive • Auto Spell":!active ? "Passive":buff ? "Active • Buff":"Active • ATK"}
+    var mp:Int {Self.card(id) ? 0:[0,10,18,17,0,0,24,23,0,36,29,0][id]}
     var reduction=0.0
     private var baseCooldown:Double {
         if buff {return vanish ? 15:60}
@@ -88,16 +92,16 @@ struct Skill {
         default:return 0
         }
     }
-    var cooldown:Double {max(0,baseCooldown-reduction)}
+    var cooldown:Double {id==Self.seeker ? Self.seekerDelay(rank):max(0,baseCooldown-reduction)}
     var duration:Double {
         guard buff else {return 0}
         // Rank one gets the full base duration. Each upgrade keeps its old increment.
         let upgrades=Double(max(0,rank-1))
         return vanish ? 10+0.15*upgrades:120+0.32*upgrades
     }
-    var name:String { id==Self.teleport ? "Teleport":Self.names[job][id] }
-    var color:Int { id==Self.teleport ? 0x68ffef:[0xffb36a,0x69d9fa,0xd293ff,0xffcc70][id/3] }
-    var icon:Int {id==Self.teleport ? 48:job*12+id}
+    var name:String { id==Self.seeker ? "Seeker":id==Self.teleport ? "Teleport":Self.names[job][id] }
+    var color:Int { id==Self.seeker ? 0xffbd64:id==Self.teleport ? 0x68ffef:[0xffb36a,0x69d9fa,0xd293ff,0xffcc70][id/3] }
+    var icon:Int {id==Self.seeker ? 49:id==Self.teleport ? 48:job*12+id}
     var spell:Int? {
         switch id {
         case 3:return job*5
@@ -115,13 +119,14 @@ struct Skill {
     var spellImpact:Double {meteor ? 0.60:0.32}
     var masterMultiplier:Double {[9.6,6.3,7.8,14.4][job]*(1+0.065*Double(rank-1))}
     var multiplier:Double {
-        if id==Self.teleport {return 0}
+        if Self.card(id) {return 0}
         if id==6 || id==9 {return masterMultiplier*(id==9 ? 2:1)}
         let factor=[1.0,2.25,3.2,0,0,0,0,0,0.54,0,0,0.86][id]
         return factor*(job==3 && active && id>0 ? 1.85:1)*(1+Double(rank-1)*(id==0 ? 0.024:0.065))
     }
-    var text:String {id==Self.teleport ? "วาร์ปไปข้างหน้า 70% ของความกว้างจอ":Self.notes[job][id]}
+    var text:String {id==Self.seeker ? "เปิดเผยศัตรูที่หายตัวด้านหน้าในแนวราบ":id==Self.teleport ? "วาร์ปไปข้างหน้า 70% ของความกว้างจอ":Self.notes[job][id]}
     var detail:String {
+        if id==Self.seeker {return String(format:"Daruma-Q  •  0 MP  •  รอ %g วิ",cooldown)}
         if id==Self.teleport {return String(format:"Takomaru  •  0 MP  •  รอ %g วิ",cooldown)}
         if id==6 || id==9 {
             return String(format:"%d HIT รวม %g%% ATK  •  %d MP  •  รอ %g วิ",impactCount,multiplier*100,mp,cooldown)
@@ -149,13 +154,18 @@ extension Profile {
     var classIndex:Int {level>=100 ? 3:level>=70 ? 2:level>=30 ? 1:0}
     var classTitle:String {Skill.classes[job][classIndex]}
     var teleportRank:Int {cardBook?.rank(MonsterCard.takomaru) ?? 0}
+    var seekerRank:Int {cardBook?.rank(MonsterCard.daruma) ?? 0}
+    func skillRank(_ id:Int)->Int {
+        if id==Skill.seeker {return seekerRank}
+        if id==Skill.teleport {return teleportRank}
+        return mastery.ranks.indices.contains(id) ? mastery.ranks[id]:0
+    }
     func skill(_ id:Int)->Skill {
-        Skill(job:job,id:id,rank:id==Skill.teleport ? teleportRank:max(1,mastery.ranks[id]),
+        Skill(job:job,id:id,rank:Skill.card(id) ? skillRank(id):max(1,skillRank(id)),
               reduction:MonsterCard.reduction(bossRank(27)))
     }
     mutating func bindSkill(_ id:Int,to slot:Int) {
-        let rank=teleportRank
-        mastery.assign(id,slot:slot,teleportRank:rank)
+        mastery.assign(id,slot:slot,teleportRank:teleportRank,seekerRank:seekerRank)
     }
     func passive(_ id:Int)->Double {Double(mastery.ranks[id])*0.01}
 }

@@ -253,6 +253,19 @@ extension Game {
         npcNames(scroll,base)
         if b.blink>0.92 && !p.reduced {fill(mid,300,w,h,0xff3151,0.12)}
     }
+    func seekerPulse(_ x:Double,_ y:Double,_ dir:Double,_ t:Double) {
+        let length=max(0,dir>0 ? w-x:x),alpha=(1-t*t)*(p.reduced ? 0.42:0.9)
+        guard length>0,alpha>0 else {return}
+        let center=x+dir*length*0.5
+        fill(center,y,length,2,0xffea9b,alpha)
+        for sign in [-1.0,1] {
+            fill(center,y+sign*Skill.seekerHeight*t,length,1.4,0xff9551,alpha*0.66)
+        }
+        if !p.reduced {
+            light("ring",0xffbd64,x+dir*length*t,y,151,alpha,.pi/2,0.28)
+            light("star",0xffeab4,x+dir*length*t,y,85,alpha)
+        }
+    }
     func effect(_ e:Effect,_ scroll:Double,_ base:Double) {
         let x=e.x-scroll,y=e.y+base,k=e.t,s=e.size,c=e.color,a=1-k,ang=e.angle
         if x < -s || x>w+s {return}
@@ -275,6 +288,7 @@ extension Game {
             for n in -2...2 {light("haze",c,x+Double(n)*s*k*0.26,y+k*12,s*0.53,a*0.64,0,0.36)}
         case .spark:
             light("star",c,x,y-k*k*62,s*(1.08-k),a*0.85,ang,0.52)
+        case .scan:seekerPulse(x,y,ang,k)
         case .wave:
             light("cut6",c,x,y,s,a*0.94,-ang*0.82,1,ang<0,false)
             light("cut6",c,x,y,s*0.84,a*0.43,-ang*0.96,1,ang<0)

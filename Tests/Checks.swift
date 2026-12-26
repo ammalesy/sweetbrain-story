@@ -223,6 +223,8 @@ import CoreGraphics
         let earned=game.b.foundLook!
         precondition((3...5).contains(earned) && store.load(2)?.looks.owned.contains(earned)==true)
         snapshot("BossDrop")
+        // A random boss card can appear alongside the outfit and block the bag.
+        while game.b.cardDrops.requiresClose {game.act(.skipDrop)}
         game.act(.menu(.bag))
         func tap(_ action:Action) {
             game.render()

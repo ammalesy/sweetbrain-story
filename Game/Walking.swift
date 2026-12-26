@@ -106,6 +106,7 @@ struct WalkLedger:Codable,Equatable {
 }
 
 struct WalkBag:Codable,Equatable {
+    var shop:DiamondWallet?
     var delivered=Array(repeating:0,count:WalkPrize.allCases.count)
     var used=Array(repeating:0,count:WalkPrize.allCases.count)
     #if DEBUG
@@ -115,6 +116,7 @@ struct WalkBag:Codable,Equatable {
     init() {}
     init(from decoder:Decoder) throws {
         let c=try decoder.container(keyedBy:CodingKeys.self)
+        shop=try c.decodeIfPresent(DiamondWallet.self,forKey:.shop)
         delivered=try c.decode([Int].self,forKey:.delivered)
         used=try c.decode([Int].self,forKey:.used)
         if delivered.count==5 && used.count==3 {
@@ -131,14 +133,14 @@ struct WalkBag:Codable,Equatable {
         #endif
         return delivered.count==WalkPrize.allCases.count && used.count==delivered.count &&
             delivered.allSatisfy{(0...WalkLedger.upperBound/500).contains($0)} &&
-            WalkPrize.allCases.allSatisfy{item in
+            wallet.valid && wallet.spent<=earnedDiamonds && WalkPrize.allCases.allSatisfy{item in
                 let i=item.rawValue
-                return item.storable ? (0...delivered[i]).contains(used[i]):used[i]==0
+                return item.storable ? (0...received(item)).contains(used[i]):used[i]==0
             }
     }
-    func count(_ item:WalkPrize)->Int {item.storable ? delivered[item.rawValue]-used[item.rawValue]:0}
+    func count(_ item:WalkPrize)->Int {item.storable ? received(item)-used[item.rawValue]:0}
     var diamonds:Int {
-        let earned=delivered[WalkPrize.diamond.rawValue]*WalkPrize.diamond.amount
+        let earned=earnedDiamonds-wallet.spent
         #if DEBUG
         return earned+(trialDiamonds ?? 0)
         #else

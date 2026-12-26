@@ -9,7 +9,7 @@ enum Action:Equatable {
     #endif
     case titles,equipTitle(HeroTitle)
     case changeName,saveName,closeName,tutorial(TutorialAction)
-    case activity(EventAction)
+    case activity(EventAction),diamonds(DiamondAction)
     case autoConfig(AutoCommand)
     case guide(GuideAction)
     case smith(SmithAction),formula(Int?)
@@ -60,6 +60,8 @@ final class Game {
     var language:Language
     var words:Bundle
     var ordering:Int?
+    var gemMenu=DiamondMenu()
+    let gemStore=DiamondStore()
     var enlargedCard:Int?
     var cardGesture=CardGesture()
     var cardPose:CardPose?
@@ -92,6 +94,7 @@ final class Game {
         profiles=(0...3).map{store.load($0)}
         b=Battle(profiles[selected] ?? Profile(job:selected))
         b.screen = .select
+        gemStore.attach(self)
     }
     func play(_ hero:Int) {
         entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
@@ -203,6 +206,7 @@ final class Game {
             guard b.screen == .stats else {return}
             formulaPage=tab;clear();b.play(.tap);return
         case .activity(let command):eventAction(command);return
+        case .diamonds(let command):diamondAction(command);return
         case .guide(let command):browse(command);return
         case .autoConfig(let command):editAuto(command);return
         case .bulk(let command):sellBatch(command);return
@@ -261,7 +265,7 @@ final class Game {
         case .drink(let row):b.drink(row);return
         case .category(let tab):walking.resetPanel();itemPage=0;consumables=tab;detailOpen=false;clear();persist=false
         case .openOrder(let id):
-            guard old == .shop,ordering==nil else {return}
+            guard old == .shop,gemMenu.page == .potions,ordering==nil,(0...5).contains(id) else {return}
             ordering=id;quantity=1;shopNotice="";clear();persist=false
         case .cancelOrder:ordering=nil;quantity=1;clear();persist=false
         case .quantity(let count):
@@ -269,7 +273,7 @@ final class Game {
             quantity=count.clamped(1,max(1,p.buyLimit(id)));persist=false
         case .purchase(let id):
             guard old == .shop,ordering==id,b.p.purchase(id,quantity) else {return}
-            shopNotice="ซื้อ "+Supply.name(id)+" ×"+String(quantity)+" แล้ว"
+            shopNotice=tr("potion.got",potionName(id),quantity)
             ordering=nil;quantity=1;clear()
         case .bind(let id):
             guard old == .bag,(0..<6).contains(id),p.supplies.counts[id]>0 else {return}
@@ -280,7 +284,7 @@ final class Game {
             previewStart=previewStart==nil ? b.clock:nil
             buttons.removeAll();persist=false
         case .pickSkill(let id):
-            guard p.mastery.ranks.indices.contains(id) || (id==Skill.teleport && p.teleportRank>0) else {return}
+            guard p.mastery.ranks.indices.contains(id) || (Skill.card(id) && p.skillRank(id)>0) else {return}
             selectedSkill=id;persist=false
         case .assignSkill(let slot):b.p.bindSkill(selectedSkill,to:slot)
         case .upgrade:b.p.mastery.learn(selectedSkill,base:p.level)
@@ -331,8 +335,8 @@ final class Game {
             if m == .bestiary {guide=GuideSelection(b.stage.pair[0],b.stage.id)}
             if m == .bag {consumables=false;itemPage=0;walking.resetPanel()}
             if m == .album {enlargedCard=nil;albumTab=0;albumPage=0;cardPick=0}
-            if m == .shop {ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
-            if m == .skills {selectedSkill=p.teleportRank>0 && !p.mastery.slots.contains(Skill.teleport) ? Skill.teleport:0}
+            if m == .shop {gemMenu=DiamondMenu();ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
+            if m == .skills {selectedSkill=Skill.cardSkills.first{p.skillRank($0)>0 && !p.mastery.slots.contains($0)} ?? 0}
             if m == .studio {fitting=FittingRoom();hairGroup=p.appearance.group}
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
             b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil

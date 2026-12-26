@@ -39,13 +39,13 @@ enum CardStat:String {
 }
 
 struct MonsterCard {
-    static let takomaru=12
+    static let takomaru=12,daruma=15
     let id:Int
     var boss:Bool {id>=25}
     var info:Species {Species.all[id]}
     var name:String {info.name}
     var region:Int {boss ? 5:id/5}
-    var stat:CardStat? {boss || id==Self.takomaru ? nil:CardStat.stats[id]}
+    var stat:CardStat? {boss || id==Self.takomaru || id==Self.daruma ? nil:CardStat.stats[id]}
     static let sources:[[(map:Int,level:Int)]] = Species.all.indices.map{ n in
         (1...50).compactMap { m -> (Int,Int)? in
             let stage=Stage(m)
@@ -76,6 +76,7 @@ struct MonsterCard {
             return stat.rawValue+" +"+String(format:"%g",value)+(stat == .critical ? "%":"")
         }
         switch id {
+        case Self.daruma:return "Seeker Lv. \(k)"
         case Self.takomaru:return "Teleport Lv. \(k)"
         case 25:return "ฟื้น HP \(Self.healPercent)%/วิ นาน \(Self.healDuration(k)) วิ"
         case 26:return "ดาเมจคริติคอล +\(k*10)%"
@@ -126,7 +127,7 @@ struct CardBook:Codable,Equatable {
     }
     var veilTime=0.0,veilWait=0.0
     var healing:CardHealing?
-    var teleportWait:Double?
+    var teleportWait:Double?,seekerWait:Double?
     var collected:Int {ranks.filter{$0>0}.count}
     // Only independent, pre-sharing saves enter this merge. The caller puts
     // the last hero first so their active cards have priority if all slots fill.
@@ -156,6 +157,7 @@ struct CardBook:Codable,Equatable {
                 result.veilTime=other.veilTime
             }
             if (other.healing?.wait ?? 0)>(result.healing?.wait ?? 0) {result.healing=other.healing}
+            if (other.seekerWait ?? 0)>(result.seekerWait ?? 0) {result.seekerWait=other.seekerWait}
             if (other.teleportWait ?? 0)>(result.teleportWait ?? 0) {result.teleportWait=other.teleportWait}
         }
         if !result.active.contains(28) {result.veilTime=0}
@@ -163,7 +165,7 @@ struct CardBook:Codable,Equatable {
         return result
     }
     var valid:Bool {
-        guard (0...7).contains(teleportWait ?? 0),ranks.count==29,levels.count==29,copies.count==29,(bonusSteps?.count ?? 29)==29,
+        guard (0...30).contains(seekerWait ?? 0),(0...7).contains(teleportWait ?? 0),ranks.count==29,levels.count==29,copies.count==29,(bonusSteps?.count ?? 29)==29,
               active.count<=Self.limit,Set(active).count==active.count,
               active.allSatisfy({ranks.indices.contains($0) && ranks[$0]>0}),
               (0...MonsterCard.veilCooldown).contains(veilWait),(0...40).contains(veilTime),veilTime<=veilWait,
@@ -223,7 +225,9 @@ extension Profile {
         get {cardBook ?? CardBook()}
         set {
             cardBook=newValue
-            if teleportRank==0,let index=mastery.slots.firstIndex(of:Skill.teleport) {mastery.slots[index] = -1}
+            for id in Skill.cardSkills where skillRank(id)==0 {
+                if let index=mastery.slots.firstIndex(of:id) {mastery.slots[index] = -1}
+            }
         }
     }
     func bonus(_ stat:CardStat)->Double {cardBook?.total(stat) ?? 0}
@@ -276,6 +280,9 @@ extension Battle {
     }
     func cardTimers(_ dt:Double) {
         guard p.cardBook != nil else {return}
+        if let remaining=p.cardBook?.seekerWait {
+            p.cardBook?.seekerWait=remaining-dt>1e-9 ? remaining-dt:nil
+        }
         if let remaining=p.cardBook?.teleportWait {
             p.cardBook?.teleportWait=remaining-dt>1e-9 ? remaining-dt:nil
         }

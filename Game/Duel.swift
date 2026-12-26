@@ -24,7 +24,7 @@ struct DuelHero:Codable {
         health=p.maxHP;mana=p.maxMP;power=p.strikePower
         armor=p.defense;magicArmor=p.mdef;speed=p.speed;crit=p.crit;critFactor=p.critFactor
         reduction=MonsterCard.reduction(p.bossRank(27))
-        ranks=p.mastery.ranks+[p.teleportRank];slots=p.mastery.slots
+        ranks=p.mastery.ranks+[p.teleportRank,p.seekerRank];slots=p.mastery.slots
     }
     var maxHP:Double {health*10}
     var valid:Bool {
@@ -37,11 +37,11 @@ struct DuelHero:Codable {
               (1...1e12).contains(health),(1...30000).contains(mana),(0...1e15).contains(power),
               (0...1999).contains(armor),(0...1999).contains(magicArmor),(1...1000).contains(speed),
               (0...100).contains(crit),(1...3).contains(critFactor),(0...3).contains(reduction),
-              ranks.count==13,ranks.allSatisfy({(0...10).contains($0)}),ranks[12]<=5,
+              ranks.count==Skill.seeker+1,ranks.allSatisfy({(0...10).contains($0)}),Skill.cardSkills.allSatisfy({ranks[$0]<=5}),
               slots.count==Mastery.slotCount,slots.contains(0) else {return false}
         let bound=slots.filter{$0 != -1}
         return Set(bound).count==bound.count && bound.allSatisfy{
-            Skill.active($0) && ranks[$0]>0 && ($0==Skill.teleport || level>=Skill.gates[$0/3])
+            Skill.active($0) && ranks[$0]>0 && (Skill.card($0) || level>=Skill.gates[$0/3])
         }
     }
     var model:Profile {
@@ -86,7 +86,7 @@ enum DuelMove:Codable,Equatable {
 }
 struct DuelFighter:Codable {
     var x:Double,y=0.0,vy=0.0,face:Double,hp:Double,mp:Double
-    var cooldown=Array(repeating:0.0,count:13),buff=Array(repeating:0.0,count:11)
+    var cooldown=Array(repeating:0.0,count:Skill.seeker+1),buff=Array(repeating:0.0,count:11)
     var swing=0.0,swingLength=0.34,attack=0.0,flinch=0.0,dodge=0.0,dash=0.0,shield=0.0,root=0.0
     var stride=0.0,walking=false,swings=0
     var motion=PlatformMotion()
@@ -101,7 +101,7 @@ struct DuelFighter:Codable {
         (0...1e13).contains(hp) && (0...30000).contains(mp) && abs(vy)<2800 &&
         (0...1).contains(motion.jumps) && (0...0.14).contains(motion.buffer) && (0...0.1).contains(motion.grace) &&
         (0...Stage.ceiling).contains(motion.descentFrom ?? 0) &&
-        cooldown.count==13 && buff.count==11 && (cooldown+buff).allSatisfy{(0...130).contains($0)}
+        cooldown.count==Skill.seeker+1 && buff.count==11 && (cooldown+buff).allSatisfy{(0...130).contains($0)}
         && (0.1...0.4).contains(swingLength) && [swing,attack,flinch,dodge,dash,shield,root,stride].allSatisfy{(0...4).contains($0)}
     }
 }
@@ -115,7 +115,7 @@ struct DuelEffect:Codable {
     var fieldLeft:Double?
     var viewLeft:Double {fieldLeft ?? DuelMatch.viewLeft(at:x)}
     var valid:Bool {
-        (0...1).contains(side) && (-1...12).contains(id) && abs(dir)==1 &&
+        (0...1).contains(side) && (-1...Skill.seeker).contains(id) && abs(dir)==1 &&
         (0...DuelMatch.width-DuelMatch.viewWidth).contains(viewLeft) &&
         (0...DuelMatch.width).contains(x) && (0...Stage.ceiling).contains(y) && (0...Stage.ceiling).contains(targetY) &&
         (-DuelMatch.viewWidth...DuelMatch.width+DuelMatch.viewWidth).contains(targetX) &&
@@ -229,19 +229,25 @@ final class DuelMatch {
         let hero=heroes[side],skill=hero.skill(id),foe=frame.players[1-side]
         var s=frame.players[side]
         guard s.cooldown[id]<=0,s.mp>=Double(skill.mp),id != Skill.teleport || s.root<=0,
-              skill.buff || id==Skill.teleport || (s.swing<=0.085 && (id != 0 || s.attack<=0)) else {return}
+              skill.buff || Skill.card(id) || (s.swing<=0.085 && (id != 0 || s.attack<=0)) else {return}
         if direction(side) != 0 {s.face=direction(side)}
-        else if !foe.hidden && id != Skill.teleport {s.face=foe.x>=s.x ? 1:-1}
+        else if !foe.hidden && !Skill.card(id) {s.face=foe.x>=s.x ? 1:-1}
         s.cooldown[id]=skill.cooldown;s.mp-=Double(skill.mp)
         let range=Job.all[hero.job].reach
-        let aimed = !foe.hidden && abs(foe.x-s.x)<=range+28 && (foe.x-s.x)*s.face>=0 &&
+        let aimed = !Skill.card(id) && !foe.hidden && abs(foe.x-s.x)<=range+28 && (foe.x-s.x)*s.face>=0 &&
             Self.inView(height:foe.y,from:s.y)
         let tx=aimed ? foe.x:(s.x+s.face*range)
         let ty=aimed && id != 0 ? foe.y:s.y
         let event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face,
                              fieldLeft:id==6 || id==9 ? s.viewLeft:nil)
         frame.effects.append(event)
-        if id==Skill.teleport {
+        if id==Skill.seeker {
+            // Follow the caster's facing across the entire lane, even offscreen.
+            // Only cancel Vanish. Neither its cooldown nor other protections end.
+            if foe.hidden,(foe.x-s.x)*s.face>=0,abs(foe.y-s.y)<=Skill.seekerHeight {
+                frame.players[1-side].buff[2]=0
+            }
+        } else if id==Skill.teleport {
             s.x=(s.x+s.face*Self.viewWidth*Skill.travelFraction).clamped(56,Self.width-56)
             s.scroll=Self.viewLeft(at:s.x)
             s.motion.descentFrom=nil

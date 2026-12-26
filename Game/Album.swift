@@ -107,7 +107,7 @@ extension Game {
             let steps=book.extra(id)
             let accent=card.boss ? gold:0x79fada
             let caption=card.boss ? "STR / DEX / INT / LUK อย่างละ +\(MonsterCard.extraAll)":"Max HP +\(MonsterCard.extraHP) ต่อใบซ้ำ"
-            let hint=id==MonsterCard.takomaru ? tr("tele.short",Skill.teleportDelay(rank)):id==25 ? MonsterCard.healTrigger:id==28 ? "คริติคอล 100% • ความเร็วเดิน ×2":caption
+            let hint=cardHint(id,rank) ?? (id==25 ? MonsterCard.healTrigger:id==28 ? "คริติคอล 100% • ความเร็วเดิน ×2":caption)
             label(hint,x,231,16,pale,false,293)
             box(x,192,285,48,12,0x223951,0x102039,card.boss ? 0xc79855:0x358679)
             label(tr("card.permanent",steps.formatted()),x,202,15,white,false,271)
@@ -115,8 +115,8 @@ extension Game {
             let title=tr("card.spend",card.bonusValue(1))
             pill(.starCard(id),title,x,136,283,copies>=cost,copies>=cost,45)
         } else {
-            if id==MonsterCard.takomaru {
-                label(tr("tele.short",Skill.teleportDelay(rank)),x,224,16,0x6dffdb,false,294)
+            if let hint=cardHint(id,rank) {
+                label(hint,x,224,16,0x6dffdb,false,294)
                 label(tr(active ? "tele.see":"tele.enable"),x,202,16,pale,false,294)
             } else if id==25 {
                 label(MonsterCard.healTrigger,x,224,17,white,false,293)

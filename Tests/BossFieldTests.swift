@@ -3,7 +3,7 @@ import Foundation
 @main struct BossFieldTests {
     static func hero(_ map:Int,_ job:Int=0)->Profile {
         var p=Profile(job:job)
-        p.stage=map;p.highest=map;p.level=100;p.recommend()
+        p.stage=map;p.highest=map;p.level=100;p.recommend();p.secretPass=true
         p.lessons=LessonRecord(muted:true)
         return p
     }
@@ -182,7 +182,7 @@ import Foundation
             g.fullCard(id)
             let card=MonsterCard(id:id)
             precondition(text.contains(card.name) && text.contains(card.boss ? "BOSS":"MONSTER"))
-            precondition(!text.contains{$0.hasPrefix("№") || $0.hasPrefix("MAP ") || ($0.contains("Lv.") && !$0.contains("Teleport")) ||
+            precondition(!text.contains{$0.hasPrefix("№") || $0.hasPrefix("MAP ") || ($0.contains("Lv.") && !$0.contains("Teleport") && !$0.contains("Seeker")) ||
                 ["ยังไม่พบ","ใช้งานอยู่","สะสมแล้ว"].contains($0)})
             text=[]
             g.b.cardDrops=CardDrops();g.b.cardDrops.enqueue(id,true);g.dropShowcase()
