@@ -183,6 +183,15 @@ import ImageIO
             if j==0 {
                 for _ in 0..<87 {b.tick(1.0/120)}
                 tap(.toggleHunt)
+                precondition(b.shield>0)
+                b.combo=16;b.window=1
+                var labels=[String]()
+                game.draw={ink,_,_,_,_,_,_ in
+                    if case .label(let text,_,_,_)=ink {labels.append(text)}
+                }
+                game.render();game.draw=nil
+                precondition(labels.contains{$0.contains("COMBO")} && !labels.contains{$0.hasPrefix("อมตะ")})
+                precondition(game.buttons.contains{$0.action == .inspectBuff(12)})
                 snapshot(game,"Shield")
             }
         }

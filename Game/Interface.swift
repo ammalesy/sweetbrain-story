@@ -165,9 +165,6 @@ extension Game {
         combatPad()
         bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
-        if b.shield>0 {
-            label(String(format:"อมตะ  %.1f",b.shield),inset+103,380,20,0x8affff,true)
-        }
         if b.window>0 && b.combo>=3 {
             label("\(b.combo)  COMBO",inset+102,412,25,gold,true)
         }
