@@ -152,6 +152,17 @@ final class Paint {
             guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {
                 fatalError("Missing game texture \(name)")
             }
+            if name=="starterLeg" || name=="starterShin" {
+                // The two pieces of the trousers were cut straight across.
+                // Round only the overlapping ends, once when caching the art.
+                let w=Double(im.width),h=Double(im.height),shin=name=="starterShin"
+                return canvas(w,h,1) {ctx,bounds in
+                    let end=CGRect(x:0,y:shin ? -h:0,width:w,height:2*h)
+                    ctx.addPath(CGPath(roundedRect:end,cornerWidth:w/2,cornerHeight:shin ? 26:19,transform:nil))
+                    ctx.clip()
+                    ctx.draw(im,in:bounds)
+                }
+            }
             if let staff=WeaponMount.Staff.design(name) {return staff.elongated(im)}
             return im
         case .bow(let asset):

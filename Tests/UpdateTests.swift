@@ -262,13 +262,17 @@ import ImageIO
             let phase=Double(i)/120
             for motion in [HeroMotion(idleTime:phase*6),.running(phase),HeroMotion(airborne:1)] {
                 let pose=HeroPose(job:2,motion:motion)
-                precondition(pose.weaponAngle==0 && pose.palm==pose.rearArm.end)
+                precondition(pose.weaponAngle==0 && pose.palm==pose.frontArm.end)
                 let shoulder=(pose.frontArm.start-pose.torso).rotated(-pose.lean)
                 precondition((shoulder-Joint(-9.6,7.9)).length<0.01)
-                let free=pose.frontArm.end-pose.frontArm.start
-                precondition(abs(free.x)<=10.001 && free.y < -22)
-                precondition(pose.palm.x-pose.frontArm.end.x>25 && pose.palm.y>=Bow.types[0].minimumGripY-0.001)
-                precondition(pose.palm.y<pose.rearArm.start.y-9)
+                let hand=pose.palm-pose.frontArm.start
+                let free=pose.rearArm.end-pose.rearArm.start
+                precondition(abs(hand.x)<=10.001 && hand.y < -22)
+                precondition(abs(free.x)<=15.001 && free.y < -22)
+                precondition(pose.palm.x<pose.rearArm.end.x && pose.bowCenter.y>=Bow.types[0].minimumGripY)
+                if motion.gait.weight==0 && motion.airborne==0 {
+                    precondition((hand-Joint(3,-30)).length<0.001)
+                }
             }
         }
         for angle in [-0.45,0,0.54] {
@@ -277,13 +281,13 @@ import ImageIO
                 for var motion in [HeroMotion(),HeroMotion.running(t),HeroMotion(airborne:1)] {
                     motion.attack=t;motion.aim=angle;motion.style = .shoot
                     let pose=HeroPose(job:2,motion:motion)
-                    precondition(pose.rearActive && pose.palm==pose.rearArm.end)
+                    precondition(!pose.rearActive && pose.palm==pose.frontArm.end)
                     if (0.16...0.405).contains(t) {
                         precondition((pose.palm-pose.nock).length>=Bow.depth)
-                        precondition((pose.nock-pose.frontArm.end).length<0.001,"draw at \(t) angle \(angle)")
+                        precondition((pose.nock-pose.rearArm.end).length<0.001,"draw at \(t) angle \(angle)")
                     }
                     if t==AttackStyle.contact {
-                        precondition((pose.nock-pose.frontArm.end).length>14 && pose.arrowAlpha==0)
+                        precondition((pose.nock-pose.rearArm.end).length>14 && pose.arrowAlpha==0)
                         precondition(abs(pose.weaponAngle-angle)<0.001)
                     }
                     count+=1
@@ -295,18 +299,27 @@ import ImageIO
             let gear=Gear(slot:0,level:1,rarity:0,bossID:i==Bow.types.count ? 28:nil)
             let im=g.paint.fetch(gear.texture("arms\(bow.asset)",bow.asset))
             let data=im.dataProvider!.data!,bytes=CFDataGetBytePtr(data)!
-            var low=Double.infinity
+            var rim=[Joint]()
             for x in 0..<im.width {
                 for y in (0..<im.height).reversed() where bytes[y*im.bytesPerRow+4*x+3]>96 {
                     let delta=Joint(Double(x)+0.5,Double(im.height-y)-0.5)-bow.grip
-                    low=min(low,Joint(-delta.x,delta.y).rotated(-bow.axis).y*Bow.height/164)
+                    rim.append(Joint(-delta.x,delta.y).rotated(-bow.axis)*(Bow.height/164))
                     break
                 }
             }
+            precondition(!rim.isEmpty)
             for step in 0...120 {
-                let gait=HeroMotion.running(Double(step)/120)
-                let p=HeroPose(job:2,motion:gait,tier:2*min(i,4),royal:gear.royal)
-                precondition(low.isFinite && low+p.palm.y>1,"Bow \(bow.asset) clearance \(low+p.palm.y)")
+                let t=Double(step)/120
+                for aim in [-0.45,-0.22,-0.15,0,0.54] {
+                    var motion=HeroMotion.running(t)
+                    motion.aim=aim
+                    for attack in [nil,t,AttackStyle.contact] {
+                        motion.attack=attack
+                        let p=HeroPose(job:2,motion:motion,tier:2*min(i,4),royal:gear.royal)
+                        let low=rim.map{$0.rotated(p.weaponAngle).y}.min()!+p.bowCenter.y
+                        precondition(low>0,"Bow \(bow.asset) clearance \(low) at \(t), \(aim)")
+                    }
+                }
             }
         }
         // Exercise the class-4 mantle and costume cuffs as well as the
@@ -333,11 +346,10 @@ import ImageIO
                         let bow=keys.firstIndex(of:.bow(i+5))!
                         precondition(arms.count==2 && gloves.count==2 && strings.count==2)
                         precondition(arms[0]<chest && strings[1]<bow && bow<arms[1] && arms[1]<gloves[1])
+                        precondition(arms[0]<gloves[0] && gloves[0]<chest)
                         if m.attack==0.40 {
                             let shaft=keys.firstIndex(of:.shaft)!
-                            precondition(bow<shaft && shaft<gloves[0] && gloves[0]<arms[1])
-                        } else {
-                            precondition(bow<gloves[0] && gloves[0]<arms[1])
+                            precondition(bow<shaft && shaft<arms[1])
                         }
                     }
                 }

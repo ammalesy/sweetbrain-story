@@ -635,6 +635,16 @@ extension Checks {
             draw();game.draw=nil
             return parts
         }
+        // The overlapped ends must keep their centre but lose the square
+        // corners that used to project past the bent knee.
+        for name in ["starterLeg","starterShin"] {
+            let piece=game.paint.fetch(.art(name))
+            let data=piece.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
+            let y=name=="starterShin" ? 2:piece.height-3
+            func alpha(_ x:Int)->UInt8 {pixels[y*piece.bytesPerRow+x*4+3]}
+            precondition(alpha(piece.width/2)>200)
+            precondition(alpha(5)==0 && alpha(piece.width-6)==0)
+        }
         // Match the lower-leg centre to the boot opening in screen space,
         // including when the planted sole and the shin have different angles.
         for job in 0..<4 {
@@ -784,12 +794,12 @@ extension Checks {
             close(idle.weaponAngle*180/Double.pi,job==2 ? 0:-22)
             let hand=idle.frontArm.end
             if job==2 {
-                precondition(idle.palm==idle.rearArm.end && idle.palm.x>hand.x+16)
+                precondition(idle.palm==hand && idle.palm.x<idle.rearArm.end.x-16 && hand.y<26)
             } else {
                 precondition(hand.x < -10 && (22...27).contains(hand.y))
             }
             precondition(idle.weaponTip.x>idle.palm.x)
-            if job==2 {close(idle.weaponTip.y,idle.palm.y)} else {precondition(idle.weaponTip.y<idle.palm.y)}
+            if job==2 {close(idle.weaponTip.y,idle.bowCenter.y)} else {precondition(idle.weaponTip.y<idle.palm.y)}
             for style in styles[job] {
                 var last=Double.infinity
                 for i in 0...120 {
@@ -847,9 +857,9 @@ extension Checks {
                 } else {
                     for a in [-0.45,0,0.54] {
                         let draw=HeroPose(job:job,motion:HeroMotion(attack:0.40,style:.shoot,aim:a))
-                        close((draw.nock-draw.frontArm.end).length,0)
-                        precondition(draw.palm==draw.rearArm.end && draw.palm.x>draw.frontArm.end.x)
-                        precondition(hit.palm==hit.rearArm.end && (hit.nock-hit.frontArm.end).length>14)
+                        close((draw.nock-draw.rearArm.end).length,0)
+                        precondition(draw.palm==draw.frontArm.end && draw.palm.x>draw.rearArm.end.x)
+                        precondition(hit.palm==hit.frontArm.end && (hit.nock-hit.rearArm.end).length>14)
                         close(draw.weaponAngle,a)
                         let pull=(draw.nock-draw.palm).rotated(-a)
                         close(pull.x,-35);close(pull.y,Bow.arrowRest)
@@ -886,8 +896,8 @@ extension Checks {
                             }
                             for (index,part) in weapons.enumerated() {
                                 let w=part.frame.width,h=part.frame.height
-                                let near=job != 2 && index==weapons.count-1
-                                let wrist=(near ? pose.frontArm:pose.rearArm).end
+                                let near=index==weapons.count-1
+                                let wrist=job==2 ? pose.bowCenter:(near ? pose.frontArm:pose.rearArm).end
                                 let grip:Joint
                                 if case .bow(let id)=part.key {
                                     precondition(id==5+tier/2 && part.flip==(dir>0))

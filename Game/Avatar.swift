@@ -60,6 +60,9 @@ struct Bow {
     let asset:Int,lower:Joint,upper:Joint
     // Clearance includes the decorative tips extending past the string.
     let minimumGripY:Double
+    // Rest the lower limb in the palm. Use a fixed grip through each stride
+    // so the riser bobs with the wrist instead of sliding along the glove.
+    var carryOffset:Joint {Joint(1,minimumGripY-23.5)}
     static let types=[
         Bow(asset:5,lower:Joint(53,19),upper:Joint(145,143),minimumGripY:39.5),
         Bow(asset:6,lower:Joint(53,18),upper:Joint(146,143),minimumGripY:40.3),
@@ -175,7 +178,9 @@ struct HeroPose {
     let nock:Joint,arrowAlpha,thrustLight:Double
     static let height=Gait.heroHeight
     let mount:WeaponMount
-    var rearActive:Bool {style == .farCut || style == .shoot}
+    var rearActive:Bool {style == .farCut}
+    private var carryOffset=Joint.zero
+    var bowCenter:Joint {palm+carryOffset}
     var palm:Joint {rearActive ? rearArm.end:frontArm.end}
     var weaponTip:Joint {
         if style == .shoot {return nock+Joint(Bow.arrow,0).rotated(weaponAngle)}
@@ -199,7 +204,7 @@ struct HeroPose {
         let cut=action.isCut,stab=action == .thrust,bow=action == .shoot
         let carry=bow ? 0:AttackStyle.rest+0.022*breath+run*(0.095+0.023*sin(step-0.5))+air*0.13
         let far=action == .farCut
-        let wind=eased(t,0,0.20)
+        let wind=eased(t,0,bow ? 0.16:0.20)
         let drive=cut ? eased(t,0.27,Cut.bottom):eased(t,0.23,AttackStyle.contact)
         let recover=eased(t,cut ? 0.72:0.61,1)
         let ready=wind-recover, pull=wind-drive, push=drive-recover
@@ -227,11 +232,11 @@ struct HeroPose {
             return Chain(hips+Joint(sign*5,0),target,16.9,16.7,1)
         }
         frontLeg=leg(-1);rearLeg=leg(1)
-        // As the near hand draws, lift its shoulder so the elbow can
-        // travel back past the cheek without folding through the wrist.
-        let frontOffset=bow ? Joint(-9.6,19.9+3.5*ready):Joint(-4.6,19.6)
+        // Turn the near shoulder forward to present the bow. Leave room
+        // between the string and the far shoulder for the drawing elbow.
+        let frontOffset=bow ? Joint(-9.6,19.9).toward(Joint(2,20),ready):Joint(-4.6,19.6)
         let front=hips+frontOffset.rotated(bodyLean)
-        let rearOffset=bow ? Joint(9,20.5).toward(Joint(6,19),ready):Joint(6,19)
+        let rearOffset=bow ? Joint(9,20.5).toward(Joint(2,13),ready):Joint(6,19)
         let rear=hips+rearOffset.rotated(bodyLean)
         let pump=cos(step+0.24)*run
         let carried=Joint(-9.6,-29.6).toward(Joint(-8+8*pump,-26.5+1.8*abs(pump)),run)
@@ -247,25 +252,37 @@ struct HeroPose {
         let supportWeight=longGrip && cut ? SwordGrip.support(t):0
         braced=supportWeight>0.5
         if bow {
-            // The far hand carries the bow upright, low by the hip. The longest
-            // limbs still clear the ground as the shoulders bob through a stride.
-            let floor=Bow.design(tier,royal).minimumGripY
-            let rest=Joint(rear.x+26.6+0.8*pump,max(floor,rear.y-15.5+3*run+4*air))
             let aim=m.aim.clamped(-0.45,0.54)
             let a=aim*ready
             weaponAngle=a
-            let press=rear+Joint(28.6,0).rotated(aim)-Joint(0,Bow.arrowRest)
-            let carrier=Chain(rear,rest.toward(press,ready),14.6,17,-1)
-            rearArm=carrier
-            let line=carrier.end+Joint(-Bow.depth,Bow.arrowRest*ready).rotated(a)
+            // Lift in an arc from the original low wrist without folding
+            // the elbow into the torso on the way to the shooting stance.
+            let low=Joint(3-7*pump,-30+3*run+4*air)
+            // Bend the elbow during the lift. Keep the wrist higher for
+            // downward shots so the longest lower limb clears the floor.
+            let high=Joint(29.6,0).rotated(aim)-Joint(0,Bow.arrowRest*(1-eased(-aim,0,0.24)))
+            let extensionLength=min(high.length,31.4)
+            let reach=low.length+(extensionLength-low.length)*ready-16*ready*(1-ready)
+            let lift=low.angle+(high.angle-low.angle)*ready
+            let carrier=Chain(front,front+Joint(reach,0).rotated(lift),14.6,17,-1)
+            frontArm=carrier
+            carryOffset=Bow.design(tier,royal).carryOffset.rotated(a)*(1-ready*ready)
+            let line=carrier.end+carryOffset+Joint(-Bow.depth,Bow.arrowRest*ready).rotated(a)
             let draw=eased(t,0.16,0.395)
             let tension=draw*(1-eased(t,0.405,AttackStyle.contact))
             nock=line-Joint(17*tension,0).rotated(a)
-            // The near hand swings at the side, reaches the string, then draws.
-            let free=front+Joint(3-7*pump,-30+3*run+4*air)
-            let fingers=line-Joint(17*draw,0).rotated(a)-Joint(2.6,1.3)*eased(t,0.425,0.50)
-            let reach=eased(t,0,0.16)*(1-eased(t,0.51,0.85))
-            frontArm=Chain(front,free.toward(fingers,reach),14.6,17,-1)
+            let free=Joint(11+4*pump,-29.4+4*run+5*air)
+            // Reach towards the fully raised string, then return along an
+            // arc. Chasing a moving nock during the lift flips the elbow.
+            let raised=Joint(extensionLength,0).rotated(high.angle)
+            let target=Joint(0,7).rotated(bodyLean)+raised
+                + Joint(-Bow.depth-17*draw,Bow.arrowRest).rotated(aim)
+                - Joint(2.6,1.3)*eased(t,0.425,0.50)
+            let follow=eased(t,0,0.16)*(1-eased(t,0.51,0.80))
+            let direction=target.angle < -Double.pi/2 ? target.angle+2*Double.pi:target.angle
+            let angle=free.angle+(direction-free.angle)*follow
+            let radius=free.length+(target.length-free.length)*follow
+            rearArm=Chain(rear,rear+Joint(radius,0).rotated(angle),14.6,17,-1)
         } else if stab {
             nock = .zero
             weaponAngle=carry*(1-ready)
@@ -425,7 +442,7 @@ extension Game {
             if near {
                 glove(bone)
                 if pose.braced {glove(pose.rearArm)}
-            } else if !pose.braced && job != 2 {
+            } else if !pose.braced {
                 glove(bone)
             }
         }
@@ -454,20 +471,20 @@ extension Game {
             let gem=r.point(pose.torso+Joint(6,0).rotated(pose.lean))
             light("star",outfit.tier==3 ? outfit.metal:outfit.hue,gem.x,gem.y,h*(outfit.tier==3 ? 0.27:0.16),opacity*0.72,b.clock*0.7)
         }
-        // The riser and its glow always follow the far wrist, so
-        // the far glove wraps the riser beneath the near drawing arm.
+        // String, limbs and glow use the same origin. The near glove
+        // covers the grip even when holding the bow by the lower limb.
         if job==2 {
             if let g=weapon {
                 let bow=Bow.design(g.set,g.royal)
                 for sign in [-1.0,1] {
-                    let end=pose.palm+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
+                    let end=pose.bowCenter+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
                     r.string(end,pose.nock)
                 }
-                weaponHaze(g,pose.palm,pose.weaponAngle + .pi/2,0.7)
+                weaponHaze(g,pose.bowCenter,pose.weaponAngle + .pi/2,0.7)
                 let k=g.texture("arms\(bow.asset)",bow.asset),im=paint.fetch(k)
                 let a=pose.weaponAngle
                 let height=Double(im.height)
-                r.layer(k,pose.palm,Bow.height*height/164,a-bow.axis,bow.grip.x/Double(im.width),
+                r.layer(k,pose.bowCenter,Bow.height*height/164,a-bow.axis,bow.grip.x/Double(im.width),
                         bow.grip.y/height,1,true,glow:g.weaponGlow,
                         glints:model.reduced ? nil:.edge(.pi/2-bow.axis))
                 if pose.arrowAlpha>0 {
@@ -478,7 +495,6 @@ extension Game {
                     light("star",accent,tip.x,tip.y,h*0.17,opacity*pose.arrowAlpha)
                 }
             }
-            glove(pose.rearArm)
             arm(pose.frontArm,true)
         }
         headLayers(model,r,pose.head,pose.headTurn,motion,pose.eyesClosed)
