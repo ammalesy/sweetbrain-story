@@ -96,6 +96,9 @@ extension Game {
         let mission:String
         if b.camp != nil {mission=st.id==1 ? tr("camp.firstRoute"):tr("camp.route",st.id-1,st.id)}
         else if b.inSecret {mission=tr("secret.name")}
+        else if b.waitingForBoss && (b.bossDeadline==nil || b.now()<=0 || (b.bossDeadline ?? 0)<=b.now()) {
+            mission=tr("boss.checkTime")
+        }
         else if let until=b.bossDeadline,b.objectiveMet {
             let left=Int(ceil((until-b.now()).clamped(0,BossRecord.cooldown)))
             mission=tr("boss.respawn",left/60,left%60)

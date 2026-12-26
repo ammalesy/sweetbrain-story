@@ -23,7 +23,7 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
     func sceneWillResignActive(_ scene:UIScene) {
         accounts.mixer.suspend()
         (window?.rootViewController as? GameController)?.level.game.suspend()
-        accounts.flush()
+        accounts.flush(priority:true)
     }
     func sceneDidEnterBackground(_ scene:UIScene) {
         accounts.mixer.enterBackground()
@@ -31,6 +31,7 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
     }
     func sceneDidBecomeActive(_ scene:UIScene) {
         accounts.mixer.resume()
+        accounts.refreshClock()
         if let scene=(window?.rootViewController as? GameController)?.level {
             scene.previous=0
             if scene.game.b.screen == .events {scene.game.walking.refreshIfDue()}

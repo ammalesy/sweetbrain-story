@@ -33,6 +33,9 @@ struct WalkLedger:Codable,Equatable {
         let start:Date
         let steps:Int
     }
+    // A random ledger ID distinguishes two devices without exporting HealthKit data.
+    private(set) var source:UUID?=UUID()
+    mutating func identify(){if source==nil {source=UUID()}}
     let start:Date
     var connected=false
     private(set) var earned=0,spent=0
@@ -80,6 +83,7 @@ struct WalkLedger:Codable,Equatable {
     init(_ opened:Date,calendar:Calendar = .current) {start=calendar.startOfDay(for:opened)}
     init(from decoder:Decoder) throws {
         let c=try decoder.container(keyedBy:CodingKeys.self)
+        source=try c.decodeIfPresent(UUID.self,forKey:.source)
         start=try c.decode(Date.self,forKey:.start)
         connected=try c.decode(Bool.self,forKey:.connected)
         earned=try c.decode(Int.self,forKey:.earned)
@@ -136,6 +140,7 @@ struct WalkLedger:Codable,Equatable {
 
 struct WalkBag:Codable,Equatable {
     var shop:DiamondWallet?
+    var claims:[String:[Int]]?
     var delivered=Array(repeating:0,count:WalkPrize.allCases.count)
     var used=Array(repeating:0,count:WalkPrize.allCases.count)
     #if DEBUG
@@ -145,6 +150,7 @@ struct WalkBag:Codable,Equatable {
     init() {}
     init(from decoder:Decoder) throws {
         let c=try decoder.container(keyedBy:CodingKeys.self)
+        claims=try c.decodeIfPresent([String:[Int]].self,forKey:.claims)
         shop=try c.decodeIfPresent(DiamondWallet.self,forKey:.shop)
         delivered=try c.decode([Int].self,forKey:.delivered)
         used=try c.decode([Int].self,forKey:.used)
@@ -160,7 +166,18 @@ struct WalkBag:Codable,Equatable {
         #if DEBUG
         guard (0...WalkLedger.upperBound).contains(trialDiamonds ?? 0) else {return false}
         #endif
-        return delivered.count==WalkPrize.allCases.count && used.count==delivered.count &&
+        guard delivered.count==WalkPrize.allCases.count,used.count==delivered.count else {return false}
+        if let claims {
+            var left=delivered
+            for (source,counts) in claims {
+                guard UUID(uuidString:source) != nil,counts.count==left.count else {return false}
+                for i in counts.indices {
+                    guard counts[i]>=0,counts[i]<=left[i] else {return false}
+                    left[i]-=counts[i]
+                }
+            }
+        }
+        return
             delivered.allSatisfy{(0...WalkLedger.upperBound/500).contains($0)} &&
             wallet.valid && wallet.spent<=earnedDiamonds && WalkPrize.allCases.allSatisfy{item in
                 let i=item.rawValue
@@ -185,11 +202,19 @@ extension Profile {
     @discardableResult mutating func receive(_ ledger:WalkLedger,owner:String?=nil)->Bool {
         let row=ledger.credits(job,owner:owner)
         var bag=walkBag
-        guard row != bag.delivered,row.indices.allSatisfy({row[$0]>=bag.delivered[$0]}) else {return false}
+        let source=owner==nil ? nil:ledger.source?.uuidString
+        var previous=bag.delivered
+        if let source,let claims=bag.claims {previous=claims[source] ?? row.map{_ in 0}}
+        guard row != previous,row.indices.allSatisfy({row[$0]>=previous[$0]}) else {return false}
+        for i in row.indices {bag.delivered[i]+=row[i]-previous[i]}
+        if let source {
+            if bag.claims==nil {bag.claims=[:]}
+            bag.claims?[source]=row
+        }
         let key=WalkPrize.gold.rawValue
-        let delta=(row[key]-bag.delivered[key])*WalkPrize.gold.amount
-        guard coins<=Int.max-delta else {return false}
-        coins+=delta;bag.delivered=row;eventItems=bag
+        let delta=(row[key]-previous[key])*WalkPrize.gold.amount
+        guard bag.valid,coins<=Int.max-delta else {return false}
+        coins+=delta;eventItems=bag
         return true
     }
     func canUse(_ item:WalkPrize)->Bool {
@@ -272,7 +297,14 @@ final class Walking {
         return value
     }
     private func reload() {
-        do {ledger=try load();status=ledger?.connected==true ? "walk.ready":"walk.intro"}
+        do {
+            ledger=try load()
+            if var old=ledger,old.source==nil {
+                old.identify()
+                guard commit(old) else {return}
+            }
+            status=ledger?.connected==true ? "walk.ready":"walk.intro"
+        }
         catch {status="walk.storage"}
     }
     @discardableResult private func commit(_ value:WalkLedger)->Bool {

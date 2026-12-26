@@ -7,6 +7,7 @@ import SwiftUI
 
 private struct AccountReply:Decodable {
     var ranking:RankPage?
+    var serverTime:Double?,bossTimes:[String:BossTime]?
     var token:String?, id:String?, username:String?, linked:Bool?
     var revision:Int?, save:String?, nonce:String?, error:String?, ok:Bool?
 }
@@ -81,6 +82,8 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     private var pending:AccountReply?
     private var uploading:Task<Void,Never>?
     private var timer:Task<Void,Never>?
+    private var clockTask:Task<Void,Never>?
+    private var priorityPending=false
     private var appleFlow:ASAuthorizationController?
     private var nonce:String?
     private var generation=0
@@ -114,6 +117,10 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     private func play(){
         guard let store else {return}
+        store.bossClock.request={ [weak self,weak store] in
+            guard let self,let store,self.store===store else {return}
+            self.refreshClock()
+        }
         let controller=GameController(store:store,mixer:mixer)
         controller.level.game.accountPanel={ [weak self] in self?.menu() }
         current=controller
@@ -137,7 +144,32 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 guard let self,let store,self.store === store else {return}
                 self.changed()
             }
+            store.prioritySave={ [weak self,weak store] in
+                guard let self,let store,self.store===store else {return}
+                self.flush(priority:true)
+            }
+            store.confirmDelivery={ [weak self,weak store] in
+                guard let self,let store,self.store===store else {return false}
+                return await self.drain(store)
+            }
             syncSoon()
+        } else {refreshClock()}
+    }
+    private func setClock(_ reply:AccountReply,_ store:Saves) {
+        guard let seconds=reply.serverTime else {return}
+        store.bossClock.accept(seconds,revision:reply.revision ?? 0,times:reply.bossTimes ?? [:])
+    }
+    func refreshClock() {
+        guard let target=store,pending==nil,clockTask==nil else {return}
+        let session=ticket
+        clockTask=Task {
+            defer {if self.store===target {self.clockTask=nil}}
+            guard let reply=try? await AccountAPI.call("clock",token:session?.token),self.store===target else {return}
+            if target.accountID != nil && reply.revision != target.defaults.integer(forKey:CloudSave.revisionKey) {
+                if self.uploading==nil {self.syncText=self.t("เซฟเปลี่ยน กรุณาเข้าบัญชีใหม่","Save changed. Sign in again.")}
+                return
+            }
+            self.setClock(reply,target)
         }
     }
     private func menu(){
@@ -282,9 +314,14 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             guard let save=pending?.save else {throw CloudSave.Failure.invalid}
             store=try CloudSave.restore(save,to:target,revision:rev)
         } else if copyGuest {
-            store=try CloudSave.restore(CloudSave(Saves()).encode(),to:target,revision:0)
+            store=try CloudSave.restore(CloudSave(Saves(),importGuest:true).encode(),to:target,revision:0)
         } else {target.defaults.set(rev,forKey:CloudSave.revisionKey)}
-        target.defaults.set(true,forKey:"guest.declined")
+        guard let actual=store,let reply=pending else {throw AccountIssue("invalid")}
+        if !useRemote && !copyGuest && rev>0 && actual.defaults.integer(forKey:CloudSave.formatKey)<2 {
+            actual.defaults.set(true,forKey:CloudSave.dirtyKey)
+        }
+        setClock(reply,actual)
+        actual.defaults.set(true,forKey:"guest.declined")
         pending=nil;importer=false;conflict=false
         syncText=rev==0 ? t("รอเซฟแรก","Waiting for first save"):t("ซิงก์แล้ว","Synced")
         play()
@@ -313,13 +350,31 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             self?.flush()
         }
     }
-    func flush(){
+    private func drain(_ target:Saves) async ->Bool {
+        for _ in 0..<3 where store===target && target.defaults.bool(forKey:CloudSave.dirtyKey) {
+            let revision=target.defaults.integer(forKey:CloudSave.revisionKey)
+            flush()
+            await uploading?.value
+            if revision==target.defaults.integer(forKey:CloudSave.revisionKey) {break}
+        }
+        return store===target && !target.defaults.bool(forKey:CloudSave.dirtyKey)
+    }
+    func flush(priority:Bool=false){
+        if uploading != nil && priority {priorityPending=true}
         guard let target=store,let session=ticket,uploading==nil,pending==nil,
               target.defaults.bool(forKey:CloudSave.dirtyKey) else {return}
         let version=generation
         let revision=target.defaults.integer(forKey:CloudSave.revisionKey)
         uploading=Task {
-            defer {if self.store===target {self.uploading=nil}}
+            defer {
+                if self.store===target {
+                    self.uploading=nil
+                    if self.priorityPending {
+                        self.priorityPending=false
+                        self.flush()
+                    }
+                }
+            }
             do {
                 let snap=CloudSave(target)
                 guard !snap.empty else {return}
@@ -328,6 +383,8 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 let result=try await AccountAPI.call("save",["revision":revision,"save":data],token:session.token)
                 guard store===target,let rev=result.revision else {return}
                 target.defaults.set(rev,forKey:CloudSave.revisionKey)
+                target.defaults.set(snap.format,forKey:CloudSave.formatKey)
+                setClock(result,target)
                 target.defaults.set(generation != version,forKey:CloudSave.dirtyKey)
                 syncText=t("ซิงก์แล้ว","Synced")
                 if version != generation {syncSoon()}
@@ -346,10 +403,11 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     func signOut(){
         run {
-            self.flush()
-            await self.uploading?.value
+            var saved=true
+            if let target=self.store,self.signedIn {saved=await self.drain(target)}
             if let token=self.ticket?.token {_ = try? await AccountAPI.call("logout",token:token)}
             self.exitSession()
+            if !saved {self.notice=self.t("ยังซิงก์ไม่สำเร็จ เซฟยังอยู่ในเครื่อง","Sync pending. Local progress retained.")}
         }
     }
     func deleteAccount(){
@@ -366,7 +424,8 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         }
     }
     private func exitSession(){
-        store?.saved=nil
+        store?.saved=nil;store?.prioritySave=nil;store?.confirmDelivery=nil
+        clockTask?.cancel();clockTask=nil;priorityPending=false
         timer?.cancel();timer=nil;uploading?.cancel();uploading=nil
         LoginTicket.clear()
         store=nil;ticket=nil;pending=nil;canResume=false;inMenu=false;needsCredentials=false;addingCredentials=false;linked=false

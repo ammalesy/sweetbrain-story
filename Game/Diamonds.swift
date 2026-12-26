@@ -129,10 +129,12 @@ extension Saves {
         if let text=defaults.string(forKey:key),let token=UUID(uuidString:text) {return token}
         let token=UUID()
         defaults.set(token.uuidString,forKey:key)
+        saved?();prioritySave?()
         return token
     }
     func recipient(_ token:UUID)->Int? {
-        (0...3).first{defaults.string(forKey:"shop.recipient.\($0)")==token.uuidString}
+        if let local=defaults.object(forKey:"shop.local.\(token.uuidString)") as? Int,(0...3).contains(local) {return local}
+        return (0...3).first{defaults.string(forKey:"shop.recipient.\($0)")==token.uuidString}
     }
 }
 

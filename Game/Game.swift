@@ -97,7 +97,7 @@ final class Game {
         paint=Paint(root);saves=store;walking=store.walking()
         selected=store.defaults.integer(forKey:"lastHero").clamped(0,3)
         profiles=(0...3).map{store.load($0)}
-        b=Battle(profiles[selected] ?? Profile(job:selected))
+        b=Battle(profiles[selected] ?? Profile(job:selected),server:store.bossClock)
         b.screen = .select
         b.audio={ [weak self] value in self?.cues?(value) }
         gemStore.attach(self)
@@ -109,7 +109,7 @@ final class Game {
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger,owner:saves.accountID)}
         walking.resetPanel()
         let prizes=profile.migrateBestiary()
-        b=Battle(profile)
+        b=Battle(profile,server:saves.bossClock)
         b.cardDrops=prizes
         b.save={ [weak self] value in self?.saves.write(value) }
         b.audio={ [weak self] value in self?.cues?(value) }
@@ -257,7 +257,7 @@ final class Game {
         case .language(let choice):
             guard old == .pause else {return}
             language=choice;words=choice.resources(paint.root)
-            saves.defaults.set(choice.rawValue,forKey:Language.preference)
+            saves.defaults.set(choice.rawValue,forKey:Language.preference);saves.saved?()
             clear();b.play(.tap);return
         case .job(let i):selected=i;persist=false
         case .start:startSelected();return

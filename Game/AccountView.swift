@@ -68,7 +68,7 @@ struct AccountView:View {
             SwiftUI.Button(t("คัดลอกเข้าเซฟออนไลน์","Copy to account")){model.choose(copyGuest:true)}
             SwiftUI.Button(t("เริ่มใหม่","Start fresh")){model.choose()}
             SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
-        } message:{Text(t("บัญชีนี้ยังว่างอยู่ เซฟผู้เยี่ยมชมจะอยู่เหมือนเดิม รูปใบหน้า กระเป๋าเพชร ของกิจกรรม และก้าวจะไม่ถูกคัดลอก","Your account is empty. Your guest save stays intact. Photos, diamonds, event items and steps stay on this device."))}
+        } message:{Text(t("บัญชีนี้ยังว่างอยู่ เซฟผู้เยี่ยมชมจะอยู่เหมือนเดิม รูปใบหน้า กระเป๋าเพชร ของกิจกรรม สิทธิ์แมพลับ และก้าวจะไม่ถูกคัดลอก","Your account is empty. Your guest save stays intact. Guest photos, diamonds, event items, secret access and steps are excluded."))}
         .alert(t("พบสองเซฟ","Choose your save"),isPresented:$model.conflict){
             SwiftUI.Button(t("ใช้เซฟออนไลน์","Use cloud save")){model.choose(cloud:true)}
             SwiftUI.Button(t("ใช้เซฟในเครื่อง","Keep local save"),role:.destructive){model.choose()}

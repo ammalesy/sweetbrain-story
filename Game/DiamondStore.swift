@@ -16,6 +16,11 @@ final class DiamondStore {
               transaction.productType == .consumable,let token=transaction.appAccountToken,
               let game,game.creditPack(transaction.productID,transaction:transaction.id,
                                        token:token,quantity:transaction.purchasedQuantity) else {return false}
+        // Keep an unfinished StoreKit transaction available for redelivery
+        // until the signed-in player's account revision has been committed.
+        if game.saves.accountID != nil {
+            guard let confirm=game.saves.confirmDelivery,await confirm() else {return false}
+        }
         await transaction.finish()
         return true
     }

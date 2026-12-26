@@ -1,17 +1,62 @@
 import Foundation
 
-// Only one encounter per boss map and per character. A time on the wall
-// clock keeps the cooldown running even when no battle is being simulated.
+struct BossTime:Codable,Equatable {
+    let until:TimeInterval
+    let id:UUID?
+}
+
+// A continuous clock animates the countdown between HTTPS replies, including
+// sleep. Only a server observation can authorize the next spawn.
+final class BossClock {
+    private let elapsed:()->Double
+    private var sample:Double?, anchor=0.0, nextRequest=0.0
+    private var times=[String:BossTime]()
+    private(set) var revision = -1
+    var request:(()->Void)?
+    let signedIn:Bool
+    init(signedIn:Bool,elapsed:(()->Double)?=nil) {
+        self.signedIn=signedIn
+        let start=ContinuousClock.now
+        self.elapsed=elapsed ?? {
+            let v=start.duration(to:ContinuousClock.now).components
+            return Double(v.seconds)+Double(v.attoseconds)/1e18
+        }
+    }
+    static func key(_ job:Int,_ map:Int)->String {"\(job):\(map)"}
+    var estimate:Double? {sample.map{$0+max(0,elapsed()-anchor)}}
+    func accept(_ seconds:Double,revision:Int=0,times:[String:BossTime]=[:]) {
+        guard seconds.isFinite,seconds>0,revision>=self.revision,
+              revision>self.revision || seconds >= (sample ?? 0) else {return}
+        sample=seconds;anchor=elapsed();self.revision=revision;self.times=times
+        nextRequest=anchor+1
+    }
+    func refresh(force:Bool=false) {
+        guard let request,force || elapsed()>=nextRequest else {return}
+        nextRequest=elapsed()+5
+        request()
+    }
+    func deadline(_ job:Int,_ map:Int,_ id:UUID?,_ local:Double)->Double? {
+        if !signedIn {return local>0 ? local:nil}
+        guard let value=times[Self.key(job,map)],value.id==id else {return nil}
+        return value.until
+    }
+    func confirmed(_ until:Double)->Bool {
+        if let sample,sample>=until {return true}
+        if (estimate ?? until)>=until || elapsed()-anchor>=60 {refresh()}
+        return false
+    }
+}
+
 enum BossRecord:Codable {
     static let cooldown:TimeInterval=10*60
     case alive(BossSnapshot)
-    case defeated(until:TimeInterval,previousHome:Double)
+    case defeated(until:TimeInterval,previousHome:Double,id:UUID? = nil)
 
     func valid(on map:Int)->Bool {
         guard (1...50).contains(map),let species=Stage(map).boss else {return false}
         let width=Stage(map).width
         switch self {
-        case .defeated(let until,let home):return until.isFinite && (0...width).contains(home)
+        case .defeated(let until,let home,_):return until.isFinite && (0...width).contains(home)
         case .alive(let state):
             let full=Foe.maxHealth(species:species,level:map*2)
             return state.hp>0 && state.hp<=Double(full) && (0...width).contains(state.x)
@@ -65,11 +110,22 @@ extension Battle {
     func defeatBoss(_ f:Foe) {
         guard !inSecret,stage.boss==f.species,f.spawnID==stage.count,
               case .alive=p.bossFields?[stage.id] else {return}
-        p.bossFields?[stage.id] = .defeated(until:now()+BossRecord.cooldown,previousHome:f.home)
+        let death=now()
+        p.bossFields?[stage.id] = .defeated(until:death>0 ? death+BossRecord.cooldown:0,previousHome:f.home,id:UUID())
     }
     var bossDeadline:TimeInterval? {
-        guard !inSecret,stage.boss != nil,case .defeated(let until,_)=p.bossFields?[stage.id] else {return nil}
-        return until
+        guard !inSecret,stage.boss != nil,case .defeated(let until,_,let id)=p.bossFields?[stage.id] else {return nil}
+        guard let server else {return until}
+        return server.deadline(p.job,stage.id,id,until)
+    }
+    var waitingForBoss:Bool {
+        guard camp==nil,!inSecret,stage.boss != nil,case .defeated=p.bossFields?[stage.id] else {return false}
+        return true
+    }
+    var readyToSpawn:Bool {
+        guard let deadline=bossDeadline else {server?.refresh();return false}
+        if let server {return server.confirmed(deadline)}
+        return now()>=deadline
     }
     func enterBossField() {
         guard let species=stage.boss,!inSecret,camp==nil,!enemies.contains(where:{$0.boss}) else {return}
@@ -79,9 +135,9 @@ extension Battle {
             let f=Foe(species,stage.id*2,saved.home,0,stage.width)
             saved.restore(f);f.spawnID=stage.count;enemies.append(f)
             return
-        case .defeated(let until,let home):
+        case .defeated(_,let home,_):
             bossSlain=true
-            guard now()>=until else {return}
+            guard readyToSpawn else {return}
             oldHome=home
         case nil:oldHome=nil
         }

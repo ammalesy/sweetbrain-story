@@ -411,7 +411,10 @@ struct Profile: Codable {
 final class Saves {
     let defaults:UserDefaults
     let accountID:String?
+    lazy var bossClock=BossClock(signedIn:accountID != nil)
     var saved:(()->Void)?
+    var prioritySave:(()->Void)?
+    var confirmDelivery:(() async ->Bool)?
     init(_ d:UserDefaults = .standard,accountID:String?=nil) {defaults=d;self.accountID=accountID}
     // Each login (and the guest save) has its own UserDefaults domain.
     // Resolve legacy names before changing lastHero. Never create absent slots.
@@ -551,7 +554,16 @@ final class Saves {
         }
         guard let data=try? JSONEncoder().encode(p) else {return}
         let key=scope+"slot.\(p.job)"
+        var priority=false
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
+            priority = p.eventItems != last.eventItems || p.secretPass != last.secretPass ||
+                p.bossFields?.contains(where:{ map,record in
+                    if case .defeated(_,_,let id)=record {
+                        if case .defeated(_,_,let previous)=last.bossFields?[map] {return previous != id}
+                        return true
+                    }
+                    return false
+                }) == true
             defaults.set(old,forKey:scope+"backup.\(p.job)")
         }
         defaults.set(data,forKey:key)
@@ -566,6 +578,6 @@ final class Saves {
             if let bytes=try? JSONEncoder().encode(update) {defaults.set(bytes,forKey:SharedAlbum.key)}
         }
         if selectHero {defaults.set(p.job,forKey:"lastHero")}
-        if scope.isEmpty {saved?()}
+        if scope.isEmpty {saved?();if priority {prioritySave?()}}
     }
 }

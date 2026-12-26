@@ -1,22 +1,43 @@
 import Foundation
 
-/// Gameplay only. Wallet, step ledger, portraits, purchase IDs and debug slots stay local.
+/// All real slots in one revision. No portrait, HealthKit ledger or admin state.
 struct CloudSave:Codable {
     let format:Int
     let selected:Int
+    let language:String?
+    // App-generated recipient IDs route unfinished StoreKit deliveries by job.
+    let recipients:[UUID?]?
     let heroes:[Profile?]
     enum Failure:Error {case invalid,conflict}
 
-    init(_ saves:Saves) {
-        format=1
+    init(_ saves:Saves,importGuest:Bool=false) {
+        format=2
+        language=saves.defaults.string(forKey:Language.preference).flatMap{Language(rawValue:$0)?.rawValue}
+        recipients=importGuest ? nil:(0...3).map {job in
+            saves.defaults.string(forKey:"shop.recipient.\(job)").flatMap(UUID.init(uuidString:))
+        }
         selected=saves.defaults.integer(forKey:"lastHero").clamped(0,3)
         heroes=(0...3).map { slot in
             guard var p=saves.realHero(slot) else {return nil}
             p.style?.photo=nil
-            p.eventItems=nil
-            p.secretPass=nil
-            p.secretVisit=nil
+            if importGuest {
+                // Copying a guest save must not duplicate paid or redeemed inventory.
+                p.eventItems=nil;p.secretPass=nil;p.secretVisit=nil
+            } else {
+                if saves.secretUnlocked {p.secretPass=true}
+                if p.secretPass != true {p.secretVisit=nil}
+                if p.eventItems != nil && p.eventItems?.claims==nil,let owner=saves.accountID {
+                    let row=p.walkBag.delivered
+                    var claims=[String:[Int]]()
+                    if row.contains(where:{$0>0}),let ledger=saves.walking().ledger,let source=ledger.source {
+                        let local=ledger.credits(slot,owner:owner)
+                        claims[source.uuidString]=zip(local,row).map{min($0,$1)}
+                    }
+                    p.eventItems?.claims=claims
+                }
+            }
             #if DEBUG
+            p.eventItems?.trialDiamonds=nil
             p.testSecretPass=nil;p.debugRates=nil;p.trialForge=nil;p.deferredEquipment=nil
             #endif
             return p
@@ -24,13 +45,19 @@ struct CloudSave:Codable {
     }
     var empty:Bool {heroes.allSatisfy{$0==nil}}
     var valid:Bool {
-        guard format==1,(0..<4).contains(selected),heroes.count==4,!empty else {return false}
+        guard (format==1 || format==2),language.map({Language(rawValue:$0) != nil}) ?? true,(0..<4).contains(selected),heroes.count==4,!empty else {return false}
+        if let recipients {
+            let ids=recipients.compactMap{$0}
+            guard recipients.count==4,Set(ids).count==ids.count else {return false}
+        }
         for (slot,item) in heroes.enumerated() {
             guard let p=item else {continue}
             guard p.job==slot,p.version==4,(1...100).contains(p.level),(1...50).contains(p.stage),
-                  p.eventItems==nil,p.style?.photo==nil,p.secretPass==nil,p.valid else {return false}
+                  p.style?.photo==nil,p.valid else {return false}
+            if format==1 && (p.eventItems != nil || p.secretPass != nil || p.secretVisit != nil) {return false}
+            if p.secretVisit != nil && p.secretPass != true {return false}
             #if DEBUG
-            guard p.debugRates==nil,p.testSecretPass==nil,p.trialForge==nil,p.deferredEquipment==nil else {return false}
+            guard p.eventItems?.trialDiamonds==nil,p.debugRates==nil,p.testSecretPass==nil,p.trialForge==nil,p.deferredEquipment==nil else {return false}
             #endif
         }
         return true
@@ -42,6 +69,7 @@ struct CloudSave:Codable {
         return String(decoding:data,as:UTF8.self)
     }
 
+    static let formatKey="account.format"
     static let revisionKey="account.revision",dirtyKey="account.pending"
     static func domain(_ id:String)->String {"com.nuizoro.sweetbrainstory.save."+id}
     static func open(_ id:String)throws->Saves {
@@ -58,10 +86,21 @@ struct CloudSave:Codable {
         let sharedName=Saves.checkedName(decoded.heroes[decoded.selected]?.nickname)
             ?? decoded.heroes.compactMap{Saves.checkedName($0?.nickname)}.first ?? saves.sharedName
         next[Saves.nameKey]=sharedName
+        if let language=decoded.language {next[Language.preference]=language}
+        let legacy=decoded.format==1
+        let upgrading=saves.defaults.integer(forKey:formatKey)<2
         var keptLocal=false
         for (slot,item) in decoded.heroes.enumerated() {
             let key="slot.\(slot)"
             let current=saves.realHero(slot)
+            if let recipient=decoded.recipients?[slot] {
+                let recipientKey="shop.recipient.\(slot)"
+                if let old=next[recipientKey] as? String,old != recipient.uuidString {
+                    // A pending purchase may still arrive on this device.
+                    next["shop.local.\(old)"]=slot
+                }
+                next[recipientKey]=recipient.uuidString
+            }
             guard var p=item else {
                 if current != nil {keptLocal=true}
                 continue
@@ -71,17 +110,32 @@ struct CloudSave:Codable {
                 if let image=local.style?.photo {
                     var look=p.appearance;look.photo=image;p.appearance=look
                 }
-                p.eventItems=local.eventItems
-                p.secretPass=local.secretPass
+                // Another device may have upgraded a format-1 save without the
+                // wallet that is still present only on this original device.
+                if legacy || (upgrading && p.eventItems==nil && local.eventItems != nil) {
+                    p.eventItems=local.eventItems
+                    keptLocal=true
+                }
+                if (legacy || upgrading) && saves.secretUnlocked && p.secretPass != true {
+                    p.secretPass=true;keptLocal=true
+                    if local.stage==p.stage && p.campVisit==nil {p.secretVisit=local.secretVisit}
+                }
+                #if DEBUG
+                if let trial=local.eventItems?.trialDiamonds {
+                    var bag=p.walkBag;bag.trialDiamonds=trial;p.eventItems=bag
+                }
+                #endif
             }
             guard p.valid else {throw Failure.invalid}
             next["backup.\(slot)"]=next[key]
             next[key]=try JSONEncoder().encode(p)
         }
         next.removeValue(forKey:"cards.shared.v1")
+        if decoded.heroes.contains(where:{$0?.secretPass==true}) {next["shop.secret.v1"]=true}
+        next[formatKey]=decoded.format
         next["lastHero"]=decoded.selected
         next[revisionKey]=revision
-        next[dirtyKey]=revision==0 || keptLocal
+        next[dirtyKey]=revision==0 || keptLocal || legacy
         d.setPersistentDomain(next,forName:name)
         return Saves(d,accountID:id)
     }

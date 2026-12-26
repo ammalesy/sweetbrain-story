@@ -192,7 +192,51 @@ import Foundation
         print("PASS all 29 clean previews, preserved drop notices")
     }
 
+    static func trustedTime() throws {
+        var tick=0.0,requests=0
+        let server=BossClock(signedIn:true,elapsed:{tick})
+        server.request={requests+=1}
+        server.accept(10_000,revision:1)
+        let b=Battle(hero(10),server:server)
+        let victim=b.enemies.first{$0.boss}!
+        b.resolve(strike(victim,2000000))
+        guard case .defeated(_,let home,let id)=b.p.bossFields?[10],let id else {preconditionFailure()}
+        // A forged client deadline and a local jump cannot skip server confirmation.
+        b.p.bossFields?[10] = .defeated(until:1,previousHome:home,id:id)
+        tick=5000
+        for _ in 0..<100 {b.advanceSpawns(10)}
+        precondition(requests==1 && b.bossDeadline==nil && !b.enemies.contains{$0.boss})
+        let times=["0:10":BossTime(until:10601,id:id)]
+        server.accept(10001,revision:2,times:times)
+        b.load(9);b.load(10)
+        tick+=6600
+        b.advanceSpawns(1)
+        precondition(b.bossDeadline==10601 && !b.enemies.contains{$0.boss})
+        server.accept(99999,revision:1,times:times)
+        server.accept(10600.99,revision:2,times:times)
+        b.advanceSpawns(1)
+        precondition(!b.enemies.contains{$0.boss})
+        let saved=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(b.p))
+        let again=Battle(saved,server:server)
+        precondition(!again.enemies.contains{$0.boss})
+        server.accept(10601,revision:2,times:times)
+        again.advanceSpawns(0);again.advanceSpawns(0)
+        precondition(again.enemies.filter{$0.boss}.count==1)
+        let guest=BossClock(signedIn:false,elapsed:{tick})
+        let offline=Battle(hero(20),server:guest)
+        offline.resolve(strike(offline.enemies.first{$0.boss}!,2000000))
+        offline.advanceSpawns(3600)
+        precondition(!offline.enemies.contains{$0.boss})
+        guest.accept(20000)
+        offline.advanceSpawns(0)
+        precondition(offline.bossDeadline==20600)
+        guest.accept(20600);offline.advanceSpawns(0)
+        precondition(offline.enemies.filter{$0.boss}.count==1)
+        print("PASS trusted boss times, local clock jump, stale response, offline, guest and reload")
+    }
+
     static func main() throws {
+        try trustedTime()
         setbuf(stdout,nil)
         let key="BossFieldTests."+UUID().uuidString,db=UserDefaults(suiteName:key)!
         defer {db.removePersistentDomain(forName:key)}

@@ -117,7 +117,12 @@ extension Battle {
         enemies.append(f)
     }
     func advanceSpawns(_ dt:Double) {
-        if let deadline=bossDeadline,now()>=deadline {
+        if waitingForBoss,let server,!server.signedIn,let t=server.estimate,
+           case .defeated(0,let home,let id)=p.bossFields?[stage.id] {
+            p.bossFields?[stage.id] = .defeated(until:t+BossRecord.cooldown,previousHome:home,id:id)
+            save?(p)
+        }
+        if waitingForBoss,readyToSpawn {
             enterBossField()
             save?(p)
         }

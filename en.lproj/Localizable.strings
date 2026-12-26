@@ -502,7 +502,7 @@
 "gems.buy" = "Confirm purchase";
 "gems.need" = "Need %@ more diamonds";
 "gems.cost" = "Spend %@ diamonds  •  Balance after purchase  %@";
-"gems.all" = "Unlock secret maps 10, 20, 30 and 40 for all heroes on this device";
+"gems.all" = "Unlock secret maps 10, 20, 30 and 40 for all heroes on this account";
 "gems.find" = "One-time unlock • Walk past a hidden entrance to reveal its portal";
 "gems.stock" = "In your bag  %@";
 "gems.chance" = "Random +5 to +15 • Each value has a 1 in 11 chance";
@@ -1311,4 +1311,5 @@
 "secret.exit" = "Exit";
 "secret.return" = "Return to Map %02d";
 "secret.name" = "Secret map  •  Exit on the left";
+"boss.checkTime" = "Checking boss time with server…";
 "boss.respawn" = "Boss returns in %02d:%02d";

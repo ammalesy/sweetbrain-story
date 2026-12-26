@@ -51,13 +51,13 @@ import Foundation
         source.write(hero)
         precondition(source.load(1)?.nickname=="Lumi")
         let snapshot=try CloudSave(source).encode()
-        precondition(!snapshot.contains("photo") && !snapshot.contains("eventItems") && !snapshot.contains("secretPass"))
+        precondition(!snapshot.contains("photo") && snapshot.contains("eventItems") && snapshot.contains("secretPass"))
         precondition(CloudSave(other).empty)
         let restored=try CloudSave.restore(snapshot,to:target,revision:7)
         precondition(restored.load(1)?.nickname=="Lumi")
         precondition(restored.load(1)?.style?.photo==nil)
         precondition(restored.defaults.integer(forKey:CloudSave.revisionKey)==7)
-        let testWallet=WalkBag(),portrait=UUID()
+        let testWallet=restored.load(1)!.walkBag,portrait=UUID()
         var local=restored.load(1)!
         local.eventItems=testWallet
         local.style?.photo=portrait
@@ -65,7 +65,7 @@ import Foundation
         let updated=try CloudSave.restore(snapshot,to:restored,revision:8)
         precondition(updated.load(1)?.eventItems==testWallet && updated.load(1)?.style?.photo==portrait)
         do {
-            _=try CloudSave.restore(snapshot.replacingOccurrences(of:"\"format\":1",with:"\"format\":99"),to:updated,revision:9)
+            _=try CloudSave.restore(snapshot.replacingOccurrences(of:"\"format\":2",with:"\"format\":99"),to:updated,revision:9)
             preconditionFailure("Unsupported schema accepted")
         } catch CloudSave.Failure.invalid {}
         precondition(updated.defaults.integer(forKey:CloudSave.revisionKey)==8 && updated.load(1)?.nickname=="Lumi")
@@ -82,6 +82,46 @@ import Foundation
         precondition(!second.receive(decoded,owner:target.accountID) && second.coins==initial)
         precondition(guest.receive(decoded) && guest.coins==initial && guest.walkBag.diamonds>0)
         precondition(first.walkBag.diamonds==0 && !first.receive(decoded,owner:source.accountID))
+        // Exchange counts come from distinct local ledgers. Only the six reward
+        // counters travel, never the step history or balance.
+        var another=WalkLedger(Date())
+        let start=another.start
+        precondition(another.sync([20000],through:WalkPeriod(start:start,today:start,end:start+8)))
+        precondition(another.buy(.gold,hero:0,owner:source.accountID))
+        precondition(first.receive(another,owner:source.accountID))
+        precondition(!first.receive(decoded,owner:source.accountID))
+        precondition(first.coins==initial+2*WalkPrize.gold.amount)
+        precondition(another.buy(.box,hero:0,owner:source.accountID))
+        precondition(first.receive(another,owner:source.accountID))
+        var bag=first.walkBag
+        bag.wallet.transactions=[UInt64.max-1];bag.wallet.purchased=975;bag.wallet.spent=45
+        #if DEBUG
+        bag.trialDiamonds=5000
+        #endif
+        first.eventItems=bag
+        first.stage=10;first.highest=10;first.secretPass=true
+        first.secretVisit=SecretVisit(map:10,regularKills:1,bossSlain:false)
+        first.bossFields=[10:.defeated(until:1234,previousHome:670,id:UUID())]
+        source.write(first)
+        source.defaults.set("en",forKey:Language.preference)
+        let recipient=source.paymentToken(0)
+        let exported=try CloudSave(source).encode()
+        for key in ["photo","steps","ledger","trialDiamonds","accountGrants",source.accountID!] {
+            precondition(!exported.contains(key))
+        }
+        let fresh=try CloudSave.restore(exported,to:other,revision:4)
+        precondition(fresh.recipient(recipient)==0)
+        let hero0=fresh.load(0)!
+        precondition(hero0.secretVisit?.map==10 && fresh.loadOrCreate(3).hasSecretPass)
+        precondition(hero0.walkBag.diamonds==930 && hero0.walkBag.count(.box)==1)
+        precondition(hero0.walkBag.wallet.transactions==[UInt64.max-1])
+        precondition(fresh.defaults.string(forKey:Language.preference)=="en")
+        precondition(!fresh.defaults.bool(forKey:CloudSave.dirtyKey))
+        let copied=CloudSave(source,importGuest:true)
+        precondition(copied.valid && copied.heroes[0]?.secretPass==nil && copied.heroes[0]?.eventItems==nil)
+        let old=try copied.encode().replacingOccurrences(of:"\"format\":2",with:"\"format\":1")
+        let migrated=try CloudSave.restore(old,to:fresh,revision:5)
+        precondition(migrated.load(0)?.walkBag.diamonds==930 && migrated.defaults.bool(forKey:CloudSave.dirtyKey))
         CloudSave.erase(updated)
         precondition(CloudSave(updated).empty && source.load(1)?.nickname=="Lumi")
         print("PASS: isolated accounts, cloud snapshot, wallet, portrait, schema, step grants, deletion")

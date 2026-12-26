@@ -111,6 +111,7 @@ struct Invocation {
 
 final class Battle {
     var p:Profile
+    let server:BossClock?
     let now:()->TimeInterval
     var inSecret:Bool {p.secretVisit != nil}
     var stage:Stage
@@ -166,8 +167,9 @@ final class Battle {
     var promotion:Promotion?
     var audio:((Cue)->Void)?
     init(_ profile:Profile,seed:UInt64 = .random(in:1...UInt64.max),
-         now:@escaping ()->TimeInterval={Date().timeIntervalSince1970}) {
-        self.now=now
+         now:(()->TimeInterval)?=nil,server:BossClock?=nil) {
+        self.server=server
+        self.now=now ?? {server?.estimate ?? 0}
         motionSeed=seed ^ 0x875eb412990cdea3
         p=profile;self.seed=seed;stage=Stage(profile.stage)
         load(profile.stage,visit:profile.campVisit,secret:profile.secretVisit)
