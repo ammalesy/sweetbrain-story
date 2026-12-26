@@ -5,7 +5,7 @@ import Foundation
     static func main() throws {
         let art=URL(fileURLWithPath:"Art",isDirectory:true)
         let districts=[
-            ["bkk","market","mountain"],["bkk100year","market100year","mountain100year"],
+            ["bkk_new","market","mountain"],["bkk100year","market100year","mountain100year"],
             ["tokyo","osaka","fuji"],["tokyo100year","osaka100year","fuji100year"],
             ["Citi_Clouds","Citi_Clouds_thunder","Citi_Clouds_god"]]
         let key="AudioTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
@@ -34,6 +34,8 @@ import Foundation
                 precondition(game.b.inSecret && game.musicTrack==tracks.last)
             }
         }
+        let files=try FileManager.default.contentsOfDirectory(atPath:art.appendingPathComponent("BGM").path)
+        precondition(Set(files.filter{$0.hasSuffix(".mp3")})==Set(districts.joined().map{$0+".mp3"}))
         for name in districts.joined() {
             let url=art.appendingPathComponent("BGM/"+name+".mp3")
             let file=try AVAudioFile(forReading:url)

@@ -204,10 +204,11 @@ import ImageIO
         game.b=Battle(hero(0,35),seed:4)
         func primaryIcons()->[String] {
             var icons=[String]()
-            let center=game.right-69
+            game.render()
+            let target=game.buttons.first{$0.action == .hit}!.bounds
             game.draw={ key,_,r,_,_,_,_ in
                 if case let .art(name)=key,name.hasPrefix("skill"),
-                   abs(r.midX-center)<1,abs(r.midY-game.bottom-68)<1 {icons.append(name)}
+                   abs(r.midX-target.midX)<1,abs(r.midY-target.midY)<1 {icons.append(name)}
             }
             game.render();game.draw=nil
             return icons

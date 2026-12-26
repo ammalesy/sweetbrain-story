@@ -481,12 +481,18 @@ import Network
             let auto=shortcut(.toggleHunt),stick=shortcut(.joystick)
             precondition(auto.minY>stick.maxY && auto.maxY<shortcut(.menu(.quests)).minY)
             precondition(auto.minX>=game.inset && stick.maxX<game.mid && stick.width==stick.height)
+            let hit=shortcut(.hit),jump=shortcut(.jump),evade=shortcut(.evade)
+            precondition(hit.size==jump.size && hit.midY==jump.midY && hit.width==110)
+            precondition((0...16).contains(jump.minX-hit.maxX) && jump.maxX<=game.right)
+            precondition(hit.minY>=bottom && hit.minY<bottom+20 && evade.minY>jump.maxY)
             let hp=shortcut(.drink(0)),mp=shortcut(.drink(1))
-            precondition(hp.minX>stick.maxX && hp.maxX<mp.minX && hp.midY==mp.midY)
-            precondition(mp.maxX<game.mid-104 && mp.maxY<stick.maxY && hp.minY>game.bottom+45)
+            precondition(hp.minX>game.mid && hp.maxX<mp.minX && hp.midY==mp.midY)
+            precondition(hp.midX==shortcut(.skill(1)).midX && mp.midX==shortcut(.skill(2)).midX)
+            let originalOffsets=[57.0,141,222,222]
             for i in 0..<4 {
                 let skill=shortcut(.skill(i))
-                precondition(skill.minX>game.mid && skill.width<shortcut(.jump).width && skill.width<shortcut(.hit).width)
+                precondition(skill.minX>game.mid+104 && skill.width==72 && skill.maxY<hp.minY)
+                precondition(skill.midY-hit.midY<originalOffsets[i])
             }
         }
         tap(.toggleHunt);precondition(field.hunter.enabled)

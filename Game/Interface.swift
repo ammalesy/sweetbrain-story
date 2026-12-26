@@ -226,19 +226,13 @@ extension Game {
     // Both modes share the same safe-area offsets, art and touch bounds.
     func combatPad(_ fighter:DuelFighter?=nil) {
         let low=min(bottom+68,103)
+        let primarySize=102.0,skillSize=66.0
+        let jumpX=right-62,attackX=jumpX-120,evadeX=right-45
         drawStick(fighter?.canDescend ?? b.canDescend)
         if fighter != nil || b.camp==nil {
-            // Reserve the central warp and NPC prompts even when they are hidden.
-            let edge=stickCenter.x+WalkStick.radius+3
-            let spacing=min(85,(mid-108-edge)/2)
-            for row in 0...1 {
-                let x=edge+(Double(row)+0.5)*spacing
-                if spacing>=68 {
-                    quickPotion(row,x,bottom+92,locked:fighter != nil,touchWidth:min(72,spacing-2))
-                } else {
-                    quickPotion(row,edge+37,bottom+78+Double(row)*82,locked:fighter != nil)
-                }
-            }
+            // Keep the potions above the left side of the skill arc in both modes.
+            quickPotion(0,right-292,low+207,locked:fighter != nil)
+            quickPotion(1,right-207,low+207,locked:fighter != nil)
             if fighter==nil {
                 let x=inset+46,y=stickCenter.y+146,auto=b.hunter.enabled
                 box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
@@ -247,27 +241,26 @@ extension Game {
                 button(.toggleHunt,x,y,88,60)
             }
         }
-        orb(.jump,"arrow.up",right-56,low+128,102)
-        orb(.evade,"forward.fill",right-183,low,68,0x95edff)
+        orb(.jump,"arrow.up",jumpX,low,primarySize)
+        orb(.evade,"forward.fill",evadeX,low+108,68,0x95edff)
         let dodge=fighter?.dodge ?? b.dodge
-        if dodge>0 {label(String(format:"%.1f",dodge),right-183,low,20,white,true)}
-        let ax=right-69
+        if dodge>0 {label(String(format:"%.1f",dodge),evadeX,low+108,20,white,true)}
         if fighter==nil,let city=b.camp {
             let person=city.nearby(b.x,b.y)
-            if person != nil {light("haze",city.tint,ax,low,147,0.64)}
-            orb(.speak(person ?? -1),"bubble.left.fill",ax,low,103,person==nil ? pale:city.tint,person==nil ? 0.43:0.93,enabled:person != nil)
-            label(tr("camp.talk"),ax,low-30,16,white,true,76)
+            if person != nil {light("haze",city.tint,attackX,low,147,0.64)}
+            orb(.speak(person ?? -1),"bubble.left.fill",attackX,low,primarySize,person==nil ? pale:city.tint,person==nil ? 0.43:0.93,enabled:person != nil)
+            label(tr("camp.talk"),attackX,low-30,16,white,true,76)
             return
         }
         let keys:[(Double,Double,Double)]=[
-            (ax,low,128),(right-263,low+57,66),(right-216,low+141,66),
-            (right-151,low+222,66),(right-56,low+222,66)]
+            (attackX,low,primarySize),(right-292,low+20,skillSize),(right-292,low+104,skillSize),
+            (right-207,low+118,skillSize),(right-126,low+118,skillSize)]
         for i in keys.indices {
             let (px,py,diam)=keys[i],action:Action=i==0 ? .hit:.skill(i-1)
-            let size=diam*(pressed.values.contains(action) ? 0.91:1)
+            let size=diam*(pressed.values.contains(action) ? 0.92:1)
             let id=duel?.local.slots[i] ?? b.slotID(i)
             if id<0 {
-                orb(.menu(.skills),"plus",px,py,size-8,pale,0.62,enabled:fighter==nil)
+                orb(.menu(.skills),"plus",px,py,diam,pale,0.62,enabled:fighter==nil)
                 continue
             }
             let skill=p.skill(id),cd=fighter?.cooldown[id] ?? b.remaining(id)
@@ -279,7 +272,8 @@ extension Game {
                 let time=cd>0 ? String(format:"%.1f",ceil(cd*10)/10):"MP"
                 label(time,px,py,i==0 ? 29:19,white,true)
             }
-            button(action,px,py,diam+6,diam+6)
+            let touchSize=diam+(i==0 ? 8:6)
+            button(action,px,py,touchSize,touchSize)
         }
     }
     func pause() {

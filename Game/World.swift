@@ -130,7 +130,7 @@ struct Stage {
     var path:String {"path\(theme)"}
     var area:String {Self.areas[theme]}
     var bgm:String {Self.music[theme]}
-    private static let music=["bkk","market","mountain",
+    private static let music=["bkk_new","market","mountain",
                               "bkk100year","market100year","mountain100year",
                               "tokyo","osaka","fuji",
                               "tokyo100year","osaka100year","fuji100year",
