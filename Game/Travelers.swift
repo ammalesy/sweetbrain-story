@@ -95,7 +95,7 @@ extension Game {
         residentArt(npc.sprite,x,ground+1,sign,b.age+Double(npc.zone))
         let name=tr(npc.sprite.nameKey)
         box(x,ground-15,127,27,12,0x313456,0x131832,hue)
-        label("NPC  •  "+name,x,ground-15,15,hue,false,118)
+        label(name,x,ground-15,15,hue,false,118)
         if let q=p.journal.interaction(QuestNPC(field:b.stage.id)) {
             questMarker(q,x,ground+npc.sprite.height+26)
             return

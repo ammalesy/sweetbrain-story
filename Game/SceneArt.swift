@@ -197,6 +197,7 @@ extension Game {
             titlePlate(p.equippedTitle,px,nameY-28,151,25)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
+        if let city=b.camp {campNames(city,scroll,base)}
         for shot in b.bullets where shot.delay<=0 {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)
             let sz=shot.r*3.8

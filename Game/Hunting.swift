@@ -14,6 +14,7 @@ extension Battle {
     var autoWalk:Bool {hunter.enabled && p.autoOptions.walk}
     func stopHunt() {hunter=Hunter()}
     func manualMovement() {
+        stopRoute()
         if autoWalk {stopHunt()}
     }
     func configureAuto(_ options:AutoOptions) {
@@ -24,6 +25,7 @@ extension Battle {
         buffer=0
     }
     func toggleHunt() {
+        stopRoute()
         guard camp==nil else {return}
         if hunter.enabled {stopHunt()}
         else {hunter=Hunter(enabled:true)}

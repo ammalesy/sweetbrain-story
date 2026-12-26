@@ -137,6 +137,7 @@ extension Battle {
         let destination=(x+face*viewWidth*Skill.travelFraction).clamped(38,stage.width-38)
         guard abs(destination-x)>0.001 else {return}
         let start=x,skill=p.skill(Skill.teleport)
+        stopRoute()
         p.cardBook?.teleportWait=skill.cooldown
         // Keep world height, including in midair. A gap on the far side must
         // lead to a fall, without granting a second jump or crossing a gate.

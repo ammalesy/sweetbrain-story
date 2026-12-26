@@ -115,6 +115,8 @@ final class Battle {
     var shield=0.0,contactGrace=0.0,flinch=0.0
     var drinkWait=[0.0,0.0]
     var hunter=Hunter()
+    var route:QuestRoute?
+    var focusedHandIn:Int?
     var traveler=Traveler(Stage(1),at:.zero)
     var lastTravelerSpot=[Int:Joint]()
     var cardDrops=CardDrops()
@@ -146,6 +148,7 @@ final class Battle {
     }
     func load(_ number:Int,visit:CampVisit?=nil) {
         guard number<=p.highest && number>=1 else {return}
+        stopRoute()
         gait=Gait();airBlend=0;dashBlend=0
         let first=visit.flatMap{$0.origin>=1 && $0.origin<=p.highest ? $0.firstMap(saved:number):nil}
         stage=Stage(first ?? number);p.stage=stage.id
@@ -184,9 +187,10 @@ final class Battle {
             fx(.spark,px,py,n%3==1 ? 0xfff5c6:color,Double(8+n%7*4),0.19+Double(n%6)*0.047,cos(angle)*v,sin(angle)*v,angle)
         }
     }
-    func descend() {
+    func descend(guided:Bool=false) {
+        if !guided {stopRoute()}
         guard canDescend,ledges.contains(where:{$0.y==y && $0.supports(x)}) else {return}
-        manualMovement()
+        if !guided {manualMovement()}
         // Ignore only the platform underfoot. Gravity and the usual collision
         // check find the first surface directly below, even at an overhang.
         platformMotion.drop(from:y,vy:&vy)
@@ -196,6 +200,7 @@ final class Battle {
     func cancelDescent() {platformMotion.descentFrom=nil}
     func jump() { if screen == .field {platformMotion.jump()} }
     func evade() {
+        stopRoute()
         guard dodge<=0 else{return}
         cancelDescent();dodge=1.8;inv=max(inv,0.29);dash=0.17;vy=max(0,vy);play(.jump)
     }
@@ -204,8 +209,8 @@ final class Battle {
         if platformMotion.descentFrom != nil {
             vx=0
         } else {
-            let axis=autoWalk ? hunter.axis:(right ? 1.0:0)-(left ? 1.0:0)
-            if axis != 0 && dash<=0 && swing<=0 {face=axis}
+            let axis=route?.axis ?? (autoWalk ? hunter.axis:(right ? 1.0:0)-(left ? 1.0:0))
+            if axis != 0 && dash<=0 && swing<=0 {face=axis>0 ? 1:-1}
             let desired=axis*p.speed*(buffs[7]>0 ? [1.0,1,1.25,1.30][p.job]:1)
             if flinch<=0 {vx+=(desired-vx).clamped(-dt*3050,dt*3050)}
             if dash>0 {
@@ -536,7 +541,7 @@ final class Battle {
         sparks(x,y+40,0xff5366,10)
         if hp<=0 {
             p.cardBook?.healing?.duration=0
-            screen = .defeat;release();save?(p)
+            stopRoute();screen = .defeat;release();save?(p)
         } else {beginHealingIfNeeded()}
     }
     func tick(_ dt:Double) {
@@ -572,7 +577,8 @@ final class Battle {
             if cleared<=0 {screen = .clear;release();play(.win)}
             return
         }
-        if hunter.enabled {hunt(dt)}
+        if let route {followQuest(route)}
+        else if hunter.enabled {hunt(dt)}
         move(dt)
         if let city=camp {
             city.tick(dt,age,Joint(x,y),p.reduced)

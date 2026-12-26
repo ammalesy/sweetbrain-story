@@ -165,7 +165,7 @@ extension Game {
             symbol("circle.fill",mapX+b.x/worldWidth*250,471+b.y/ceiling*37,10,gold)
         }
         if let city=b.camp {campDialogue(city)}
-        let questContact=b.nearbyQuestNPC.flatMap(p.journal.interaction)
+        let questContact=b.nearbyQuestNPC.flatMap{p.journal.interaction($0,preferred:b.focusedHandIn)}
         questHUD(questContact)
         combatPad()
         bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)

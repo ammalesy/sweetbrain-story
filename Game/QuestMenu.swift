@@ -1,13 +1,14 @@
 import Foundation
 
 enum QuestAction:Equatable {
-    case meet(Int),commit(Int),tab(Bool),select(Int),read(Bool),back
+    case meet(Int),commit(Int),tab(Bool),select(Int),read,back,guide(Int),stop
 }
 struct QuestView {
-    enum Page:Equatable {case list,contact,story(Bool)}
+    enum Page:Equatable {case list,contact,story,result}
     var selected:Int?
     var history=false
     var page=Page.list
+    var resultAt=0.0
     static let pageSize=4
 }
 
@@ -17,34 +18,45 @@ extension Game {
     }
     func questAction(_ action:QuestAction) {
         guard duel==nil else {return}
+        if action == .stop,b.screen == .field,b.route != nil {
+            b.stopRoute();clear();b.play(.tap);return
+        }
         if case .meet(let id)=action {
-            guard b.screen == .field,let npc=b.nearbyQuestNPC,p.journal.interaction(npc)?.id==id else {return}
+            guard b.screen == .field,let npc=b.nearbyQuestNPC,p.journal.interaction(npc,preferred:b.focusedHandIn)?.id==id else {return}
+            b.stopRoute()
             questView=QuestView(selected:id,page:.contact)
             last = .field;b.screen = .quests;b.camp?.speaking=nil
             clear();b.play(.tap);return
         }
         guard b.screen == .quests else {return}
         switch action {
-        case .meet:return
+        case .meet,.stop:return
+        case .guide(let id):
+            guard questView.page == .list,!questView.history,questView.selected==id,
+                  let q=Quest.byID[id],b.startRoute(q) else {return}
+            b.screen = .field;last = .field
         case .commit(let id):
             guard questView.page == .contact,questView.selected==id,let q=Quest.byID[id],
                   let npc=b.nearbyQuestNPC else {return}
             let sending=p.journal.ready(q)
             guard b.p.transact(q,at:npc) else {return}
             saves.write(p)
-            b.toast(sending ? tr("quest.paid",questPrize(q)):tr("quest.accepted",questTitle(q)))
+            if sending {
+                questView.page = .result;questView.resultAt=b.clock
+                b.messageTime=0;clear();b.play(.win);return
+            }
+            b.toast(tr("quest.accepted",questTitle(q)))
             b.screen = .field;last = .field
-            clear();b.play(sending ? .loot:.tap);return
+            clear();b.play(.tap);return
         case .tab(let history):
             guard questView.page == .list else {return}
             questView.history=history;questView.selected=questIDs.first
         case .select(let id):
             guard questView.page == .list,questIDs.contains(id) else {return}
             questView.selected=id
-        case .read(let end):
-            guard questView.page != .contact,let id=questView.selected,questIDs.contains(id),
-                  !end || questView.history else {return}
-            questView.page = .story(end)
+        case .read:
+            guard questView.page == .list,let id=questView.selected,questIDs.contains(id) else {return}
+            questView.page = .story
         case .back:
             guard case .story=questView.page else {return}
             questView.page = .list
@@ -123,6 +135,16 @@ extension Game {
             label(tr("quest.menu"),x+9,y,19,gold,false,65)
         }
         button(.menu(.quests),x,y,wide,58)
+        if let route=b.route {
+            let target=route.destination.field
+            let caption=target==b.stage.id ? tr("quest.guiding"):tr("quest.field",target)
+            let cx=inset+wide+71
+            box(cx,y,129,51,15,0x256a75,0x12273d,0x7dffde)
+            symbol("location.fill",cx-45,y,19,0x8bffdf)
+            label(caption,cx-6,y,16,white,false,64)
+            symbol("xmark.circle.fill",cx+45,y,25,gold)
+            button(.quest(.stop),cx,y,129,56)
+        }
         if let q=contact {
             let turnIn=p.journal.ready(q)
             let npc=turnIn ? q.recipient:q.giver
@@ -145,9 +167,13 @@ extension Game {
         let q=questView.selected.flatMap{Quest.byID[$0]}
         switch questView.page {
         case .contact:
-            if let q {questDialogue(q,end:p.journal.ready(q),replay:false)}
-        case .story(let end):
-            if let q {questDialogue(q,end:end,replay:true)}
+            if let q {questDialogue(q,end:p.journal.ready(q))}
+        case .story:
+            questList(q)
+            buttons.removeAll(keepingCapacity:true)
+            if let q {questStory(q)}
+        case .result:
+            if let q {questResult(q)}
         case .list:
             questList(q)
         }
@@ -192,7 +218,7 @@ extension Game {
         art(npc.sprite.asset,r-203,392,107)
         label(questTitle(q),r+45,424,26,gold,false,395)
         label(questKind(q)+"   •   "+tr(npc.sprite.nameKey),r+45,387,19,white,false,392)
-        label(questPlace(npc),r+45,355,17,pale,false,390)
+        label(questChapter(q),r+45,355,17,pale,false,390)
         fill(r,329,495,1,0x6385b3)
         label(task(q),r,299,22,white,false,505)
         label(questHint(q),r,266,18,log.ready(q) ? green:blue,false,504)
@@ -200,14 +226,27 @@ extension Game {
         prizeArt(q,r-204,200,58)
         label(tr(history ? "quest.earned":"quest.reward"),r-118,201,18,pale,false,106)
         label(questPrize(q),r+84,201,21,gold,false,274)
-        pill(.quest(.read(false)),tr("quest.read"),r,111,305,true,true,52)
+        orb(.quest(.read),"text.bubble.fill",history ? r:r+173,111,54,gold,1)
+        if !history {
+            let target=b.destination(q)
+            let unlocked=target.field<=p.highest
+            let locked=tr("quest.locked",target.field)
+            let go=tr(log.ready(q) ? "quest.toNPC":"quest.toMonster")
+            let text=b.route?.id==q.id ? tr("quest.guiding"):go
+            pill(.quest(.guide(q.id)),unlocked ? text:locked,r-40,111,327,true,unlocked,53)
+            if unlocked {symbol("location.fill",r-174,111,22,navy)}
+        }
     }
 
-    private func questDialogue(_ q:Quest,end:Bool,replay:Bool) {
+    private func questChapter(_ q:Quest)->String {
+        let count=Quest.chains[q.giver]?.count ?? 1
+        return questPlace(q.giver)+(count>1 ? "   •   \(q.sequence) / \(count)":"")
+    }
+    private func questDialogue(_ q:Quest,end:Bool) {
         let npc=end ? q.recipient:q.giver
         let tint=[0xffcc78,0x7fffea,0xffbdd7,0xeab3ff,0x90eaff][npc.zone]
         let l=mid-306,r=mid+154,t=p.reduced ? 0:b.clock
-        let heading=tr(replay ? (end ? "quest.outro":"quest.intro"):(end ? "quest.submit":"quest.offer"))
+        let heading=tr(end ? "quest.submit":"quest.offer")
         frame(heading,questKind(q)+"    •    "+questTitle(q))
         box(l,301,272,310,22,0x3e4068,0x1a1837,tint)
         light("haze",tint,l,308,273,0.4)
@@ -215,7 +254,7 @@ extension Game {
         light("ring",tint,l,205,209,0.86,0,0.17)
         art(npc.sprite.asset,l,313,222)
         label(tr(npc.sprite.nameKey),l,177,24,tint,true,230)
-        label(questPlace(npc),l,101,19,tint,false,268)
+        label(end ? questPlace(npc):questChapter(q),l,101,19,tint,false,268)
         box(r,389,584,134,19,0xfffbef,0xffe5bf,0xf5c687)
         let key="quest.\(q.id)."+(end ? "end":"start")
         for (i,line) in tr(key).components(separatedBy:"\n").enumerated() {
@@ -225,16 +264,67 @@ extension Game {
         label(questHint(q),r,258,18,blue,false,556)
         box(r,199,569,68,15,0x30375b,0x131a34,0x6178a1)
         prizeArt(q,r-237,200,56)
-        label(tr(replay && questView.history ? "quest.earned":"quest.reward"),r-141,200,18,pale,false,128)
+        label(tr("quest.reward"),r-141,200,18,pale,false,128)
         label(questPrize(q),r+84,200,21,gold,false,311)
-        if replay {
-            pill(.quest(.back),tr("quest.back"),questView.history ? r-142:r,102,248)
-            if questView.history {pill(.quest(.read(!end)),tr(end ? "quest.intro":"quest.outro"),r+142,102,248,true)}
-        } else {
-            let enabled = !end || p.canReceive(q)
-            if !enabled {label(tr("quest.full"),r,146,16,0xffa699,false,545)}
-            pill(.resume,tr("quest.later"),r-142,100,248)
-            pill(.quest(.commit(q.id)),tr(end ? "quest.claim":"quest.accept"),r+142,100,248,true,enabled)
+        let enabled = !end || p.canReceive(q)
+        if !enabled {label(tr("quest.full"),r,146,16,0xffa699,false,545)}
+        pill(.resume,tr("quest.later"),r-142,100,248)
+        pill(.quest(.commit(q.id)),tr(end ? "quest.claim":"quest.accept"),r+142,100,248,true,enabled)
+    }
+
+    private func questStory(_ q:Quest) {
+        let history=questView.history
+        let height=history ? 443.0:251.0
+        fill(mid,300,w,h,0x05081c,0.77)
+        box(mid,300,731,height,25,0x35476b,0x11162f,0xe9c780)
+        for end in history ? [false,true]:[false] {
+            let npc=end ? q.recipient:q.giver
+            let center=300.0+(history ? (end ? -98:98):0)
+            let key="quest.\(q.id)."+(end ? "end":"start")
+            let speaker=tr(npc.sprite.nameKey)+"   •   "+tr(end ? "quest.outro":"quest.intro")
+            label(speaker,mid,center+74,21,end ? 0x87ffdc:gold,false,503)
+            box(mid,center-17,674,128,17,0xfffaed,0xffe9cc,0xedbd84)
+            for (i,line) in tr(key).components(separatedBy:"\n").enumerated() {
+                label(line,mid,center+17-Double(i)*34,22,0x37243b,false,640)
+            }
         }
+        orb(.quest(.back),"xmark",mid+320,300+height/2-40,49)
+    }
+
+    // Rewards were already saved by the hand-in. Redrawing this scene or
+    // closing it never grants an item or plays the victory cue a second time.
+    private func questResult(_ q:Quest) {
+        let t=p.reduced ? 1.0:max(0,b.clock-questView.resultAt)
+        let open=eased(t,0,0.32),pulse=p.reduced ? 0:sin(t*2.7)
+        let hue=q.box==nil ? 0xffbf54:0x93cfff
+        fill(mid,300,w,h,0x080922,0.5)
+        light("haze",0x9451dd,mid,319,880,0.43)
+        box(mid,298,635,467,31,0x493a63,0x11152e,0xf3cb7a)
+        box(mid,298,621,453,26,0x322955,0x101634,0x93667a)
+        light("haze",hue,mid,316,453,0.47)
+        light("sigil",hue,mid,317,218+open*42,0.49,t*0.34)
+        for sign in [-1.0,1.0] {
+            for i in 0..<7 {
+                let a=Double(i)*0.17-0.56
+                let radius=184+17*open
+                let x=mid+sign*cos(a)*radius,y=319+sin(a)*radius*0.81
+                send(.panel(40,14,7,0xffefb0,0xb97a3a,-1),x,y,31,9,0.83,sign*(a+0.83))
+            }
+            fill(mid+sign*202,480,110,2,gold,0.68)
+            send(.panel(16,16,3,0xfff1bb,0xf0a83f,-1),mid+sign*262,480,12,12,1,.pi/4)
+        }
+        label(tr("quest.success"),mid,481,36,0xffe3a0,true,284)
+        label(questTitle(q),mid,439,22,white,true,468)
+        for i in 0..<20 {
+            let k=Double(i),a=k*2.4+t*0.16
+            let radius=106+Double(i%5)*31
+            let x=mid+cos(a)*radius,y=313+sin(a)*min(103,radius*0.68)
+            light("star",i%2==0 ? gold:0xc3ffff,x,y,13+8*sin(t*4+k),0.79,t*0.54)
+        }
+        let scale=0.6+open*0.4+(p.reduced ? 0:0.13*sin(open * .pi))
+        prizeArt(q,mid,323+pulse*3,149*scale)
+        box(mid,214,453,50,19,0x433354,0x211c38,0xb98f64)
+        label(tr("quest.paid",questPrize(q)),mid,215,23,0xffe89c,false,420)
+        pill(.resume,tr("quest.ok"),mid,128,241,true,true,53)
     }
 }

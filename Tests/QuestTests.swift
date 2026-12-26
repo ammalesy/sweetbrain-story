@@ -15,15 +15,24 @@ import CoreGraphics
         let b=game.b
         precondition(b.p.quests==nil && b.p.level==100)
         let jobs=Quest.all
-        precondition(jobs.count==29 && jobs.filter{$0.giver.map != nil}.count==4)
+        precondition(jobs.count==154 && jobs.filter{$0.giver.map != nil}.count==4)
         for z in 0..<5 {
             let local=jobs.filter{$0.giver.zone==z && $0.giver.map==nil}
-            precondition(local.count==5 && local.filter{$0.target==nil}.count==2)
-            precondition(local.allSatisfy{!$0.giver.sprite.animal})
+            let chains=Dictionary(grouping:local,by:{$0.giver})
+            precondition(local.count==30 && chains.count==7 && chains.values.allSatisfy{(4...5).contains($0.count)})
+            for chain in chains.values {
+                var fresh=Profile(job:0)
+                precondition(!fresh.transact(chain[1],at:chain[1].giver))
+                precondition(fresh.transact(chain[0],at:chain[0].giver))
+                precondition(!fresh.transact(chain[1],at:chain[1].giver))
+                precondition(!fresh.journal.available(chain[1]))
+            }
         }
         for lang in Language.allCases {
             game.words=lang.resources(game.paint.root)
+            var titles=Set<String>()
             for q in jobs {
+                precondition(titles.insert(game.tr("quest.\(q.id).title")).inserted)
                 for part in ["title","start","end"]+(q.target==nil ? ["item"]:[]) {
                     let key="quest.\(q.id)."+part,localized=game.tr(key)
                     precondition(localized != key && !localized.isEmpty)
@@ -75,7 +84,9 @@ import CoreGraphics
         precondition(b.screen == .field)
         visit(QuestNPC(field:1))
         precondition(b.p.journal.interaction(b.nearbyQuestNPC!)==nil)
-        for q in jobs {
+        var wins=0
+        game.cues={if $0 == .win {wins+=1}}
+        for (number,q) in jobs.enumerated() {
             visit(q.giver)
             if let map=q.giver.map {precondition(Stage(map).boss==q.target && q.required==1)}
             checkButtons()
@@ -88,6 +99,11 @@ import CoreGraphics
             game.act(.quest(.commit(q.id)))
             precondition(b.p.journal.latest?.id==q.id && b.p.journal.progress(q)==0)
             precondition(store.load(0)?.journal==b.p.journal)
+            if number==0 {
+                tap(.menu(.quests));tap(.quest(.guide(q.id)))
+                precondition(b.route?.id==q.id && b.screen == .field)
+                tap(.quest(.stop));precondition(b.route==nil)
+            }
             if let id=q.target {
                 let src=MonsterCard.sources[id].first!
                 b.load(src.map)
@@ -104,7 +120,7 @@ import CoreGraphics
             }
             if q.recipient.map != nil {
                 visit(QuestNPC(field:q.giver.zone*10+2))
-                precondition(b.p.journal.interaction(b.nearbyQuestNPC!)==nil)
+                precondition(b.p.journal.interaction(b.nearbyQuestNPC!)?.id != q.id)
             }
             visit(q.recipient)
             let snap=b.p
@@ -118,6 +134,10 @@ import CoreGraphics
                 b.p.supplies=snap.supplies
             }
             tap(.quest(.commit(q.id)));game.act(.quest(.commit(q.id)))
+            precondition(b.screen == .quests && game.questView.page == .result && wins==number+1)
+            game.render();game.render()
+            precondition(game.buttons.map(\.action)==[.resume] && wins==number+1)
+            tap(.resume)
             var expected=snap.supplies,coins=snap.coins,boxes=snap.journal.unopened
             switch q.prize {
             case .potion(let id,let n):expected.counts[id]+=n
@@ -128,15 +148,16 @@ import CoreGraphics
             precondition(!b.p.transact(q,at:q.giver) && !b.p.transact(q,at:q.recipient))
             precondition(store.load(0)?.journal==b.p.journal && b.p.valid)
         }
-        print("29 NPC routes, named kills, 4 field bounties, delivery addresses, full potions, cancel, duplicate taps, TH/EN and 4 HUD sizes passed")
+        print("154 NPC jobs, sequential unlocks, named kills, 4 field bounties, delivery addresses, full potions, duplicate taps, one victory sound per quest, TH/EN and 4 HUD sizes passed")
         let done=b.p.journal
-        precondition(done.active.isEmpty && done.finished==jobs.map(\.id) && done.unopened.count==14)
+        precondition(done.active.isEmpty && done.finished==jobs.map(\.id) && done.unopened==jobs.filter{$0.box != nil}.map(\.id))
         precondition(store.loadOrCreate(1).journal.finished.isEmpty)
         tap(.menu(.quests));tap(.quest(.tab(true)))
         for i in stride(from:4,to:jobs.count,by:4) {
             tap(.quest(.select(jobs[jobs.count-1-i].id)))
         }
-        tap(.quest(.read(false)));tap(.quest(.read(true)))
+        tap(.quest(.read));game.render()
+        precondition(game.buttons.map(\.action)==[.quest(.back)])
         game.act(.quest(.commit(jobs[0].id)))
         tap(.quest(.back));tap(.resume)
         precondition(b.p.journal==done)
@@ -151,7 +172,7 @@ import CoreGraphics
                 precondition(g.level==level && g.royal==(roll>=92 && level<100))
                 if let boss=g.bossID {precondition(MonsterCard(id:boss).minimum==level)}
                 precondition(g.starred==(level==100 || roll<92 || roll>=97))
-                precondition(p.openQuestBox(box)==nil && p.walkBag==b.p.walkBag)
+                precondition(p.journal.count(box)==done.count(box)-1 && p.walkBag==b.p.walkBag)
             }
         }
         tap(.menu(.bag));tap(.category(true))
@@ -164,18 +185,22 @@ import CoreGraphics
         tap(.activity(.selectQuest(.card)));tap(.activity(.openQuest(.card)))
         let card=game.walking.resultCard!
         tap(.closeCard);tap(.resume)
-        precondition(store.loadOrCreate(1).book.ranks[card]>0 && b.p.journal.count(.card)==8)
+        precondition(store.loadOrCreate(1).book.ranks[card]>0 && b.p.journal.count(.card)==done.count(.card)-1)
         precondition(store.load(0)?.journal==b.p.journal && b.p.walkBag==hero.walkBag)
-        print("All 8 history pages, replay, 500 level-locked gear rolls, full bag, quest stacks, shared card album and independent event inventory passed")
+        print("39 history pages, dialogue popup, 500 zone rolls, full bag, quest stacks, shared album and independent event inventory passed")
         game.play(1);game.b.p.highest=50
-        for job in jobs.reversed() {precondition(game.b.p.transact(job,at:job.giver))}
+        let first=jobs.filter{$0.sequence==1}
+        // Start other jobs before the deliveries that go to their givers.
+        let deliveries=first.filter{$0.target==nil}.sorted{$0.recipient.role>$1.recipient.role}
+        for job in first.filter({$0.target != nil})+deliveries {
+            precondition(game.b.p.transact(job,at:job.giver))
+        }
         let all=game.p.journal
-        precondition(all.latest?.id==0 && all.active.count==29)
-        tap(.menu(.quests));tap(.quest(.select(jobs[4].id)));tap(.quest(.read(false)))
-        game.act(.quest(.read(true)))
-        precondition(game.questView.page == .story(false))
+        precondition(all.latest?.id==deliveries.last?.id && all.active.count==39)
+        tap(.menu(.quests));tap(.quest(.select(all.active[all.active.count-2])));tap(.quest(.read))
+        precondition(game.questView.page == .story)
         tap(.quest(.back));tap(.resume)
-        precondition(game.p.journal.latest?.id==0 && store.load(1)?.journal==all)
-        print("29 simultaneous quests, latest tracking, independent saves and no story spoilers passed")
+        precondition(game.p.journal.latest?.id==deliveries.last?.id && store.load(1)?.journal==all)
+        print("39 independent quest chains, latest tracking, separate saves and no story spoilers passed")
     }
 }

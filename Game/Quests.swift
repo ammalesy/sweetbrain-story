@@ -2,7 +2,7 @@ import Foundation
 
 // Travellers share a portrait across ten maps. Their actual map is part of
 // the address so a parcel or bounty cannot be handed to the wrong traveller.
-struct QuestNPC:Equatable {
+struct QuestNPC:Hashable {
     let zone:Int,role:Int
     let map:Int?
     var sprite:TownSprite {TownSprite(zone:zone,role:role)}
@@ -41,8 +41,8 @@ struct Quest {
         return nil
     }
 
-    // IDs are save and localization keys. Keep the same decade for each
-    // chapter even when a chapter has no boss. Only the giver can start a job.
+    // The first five jobs and the field bounty keep their build 65 IDs.
+    // New IDs start at 100 and leave space between chapters for additions.
     static let all:[Quest]=(0..<5).flatMap { z -> [Quest] in
         let base=z*10,species=z*5,level=(z+1)*20
         let local=(z==2 || z==4) ? 2:1
@@ -58,6 +58,46 @@ struct Quest {
             Quest(id:base+4,giver:QuestNPC(z,6),objective:.hunt(species:species+4,count:50+10*z),
                   prize:.box(.gear(level)))
         ]
+        let pet=QuestNPC(z,local==1 ? 2:1),companion=QuestNPC(z,5)
+        let hosts=list.map(\.giver)+[pet,companion]
+        let hp=Prize.potion(2,100+25*z),mp=Prize.potion(5,100+25*z)
+        let money=Prize.gold(5000*(z+1)),gear=Prize.box(.gear(level)),card=Prize.box(.card)
+        func job(_ slot:Int,_ host:Int,_ objective:Objective,_ prize:Prize) {
+            list.append(Quest(id:100*(z+1)+slot,giver:hosts[host],objective:objective,prize:prize))
+        }
+        func hunt(_ type:Int,_ amount:Int)->Objective {
+            .hunt(species:species+type,count:amount+z*5)
+        }
+        // Slots 0–6 are the seven independent opening jobs. Each row
+        // advances only its own giver, including the two town animals.
+        job(5,5,.delivery(hosts[0]),mp)
+        job(6,6,hunt(0,12),hp)
+
+        job(7,0,hunt(0,20),money)
+        job(8,1,.delivery(hosts[3]),card)
+        job(9,2,hunt(1,25),hp)
+        job(10,3,.delivery(hosts[1]),mp)
+        job(11,4,hunt(2,35),money)
+        job(12,5,hunt(1,22),hp)
+        job(13,6,.delivery(hosts[4]),mp)
+
+        job(14,0,.delivery(QuestNPC(field:base+5)),card)
+        job(15,1,hunt(3,38),money)
+        job(16,2,.delivery(pet),mp)
+        job(17,3,hunt(4,45),gear)
+        job(18,4,.delivery(hosts[2]),hp)
+        job(19,5,.delivery(companion),money)
+        job(20,6,hunt(2,32),card)
+
+        job(21,0,hunt(3,50),gear)
+        job(22,1,.delivery(QuestNPC(field:base+7)),gear)
+        job(23,2,hunt(4,60),card)
+        job(24,3,.delivery(QuestNPC(field:base+8)),card)
+        job(25,4,hunt(3,55),money)
+        job(26,5,hunt(2,42),gear)
+        job(27,6,.delivery(pet),gear)
+        job(28,0,.delivery(hosts[4]),money)
+        job(29,4,hunt(0,75),gear)
         if let boss=Stage(base+10).boss {
             list.append(Quest(id:base+5,giver:QuestNPC(field:base+10),objective:.hunt(species:boss,count:1),
                               prize:.box(.card)))
@@ -66,6 +106,9 @@ struct Quest {
     }
     static let byID=Dictionary(uniqueKeysWithValues:all.map{($0.id,$0)})
     static let byZone=Dictionary(grouping:all,by:{$0.giver.zone})
+    static let chains=Dictionary(grouping:all,by:{$0.giver})
+    static let returns=Dictionary(grouping:all,by:{$0.recipient})
+    var sequence:Int { (Self.chains[giver]?.firstIndex{$0.id==id} ?? 0)+1 }
 }
 
 struct QuestLog:Codable,Equatable {
@@ -80,6 +123,12 @@ struct QuestLog:Codable,Equatable {
         guard Set(ids).count==ids.count,ids.allSatisfy({Quest.byID[$0] != nil}),
               Set(unopened).count==unopened.count,
               unopened.allSatisfy({finished.contains($0) && Quest.byID[$0]?.box != nil}) else {return false}
+        let completed=Set(finished)
+        for chain in Quest.chains.values {
+            for (previous,next) in zip(chain,chain.dropFirst()) where completed.contains(next.id) || active.contains(next.id) {
+                guard completed.contains(previous.id) else {return false}
+            }
+        }
         return kills.allSatisfy { id,n in
             active.contains(id) && n>0 && n <= (Quest.byID[id]?.required ?? 0)
         }
@@ -87,14 +136,17 @@ struct QuestLog:Codable,Equatable {
     var latest:Quest? {active.last.flatMap{Quest.byID[$0]}}
     func progress(_ q:Quest)->Int {finished.contains(q.id) ? q.required:kills[q.id,default:0]}
     func ready(_ q:Quest)->Bool {active.contains(q.id) && progress(q)>=q.required}
-    func available(_ q:Quest)->Bool {!active.contains(q.id) && !finished.contains(q.id)}
-    func interaction(_ npc:QuestNPC)->Quest? {
-        guard let zone=Quest.byZone[npc.zone] else {return nil}
-        // A parcel has priority if its recipient also has a new job.
-        return zone.first{$0.recipient==npc && ready($0)} ??
-               zone.first{$0.giver==npc && available($0)}
+    func available(_ q:Quest)->Bool {
+        !active.contains(q.id) && Quest.chains[q.giver]?.first(where:{!finished.contains($0.id)})?.id==q.id
     }
-    mutating func accept(_ q:Quest) {active.append(q.id)}
+    func interaction(_ npc:QuestNPC,preferred:Int?=nil)->Quest? {
+        if let preferred,let q=Quest.byID[preferred],q.recipient==npc,ready(q) {return q}
+        if let handIn=Quest.returns[npc]?.first(where:ready) {return handIn}
+        guard let next=Quest.chains[npc]?.first(where:{!finished.contains($0.id)}),
+              !active.contains(next.id) else {return nil}
+        return next
+    }
+    fileprivate mutating func accept(_ q:Quest) {active.append(q.id)}
     mutating func record(_ species:Int,on stage:Stage) {
         for id in active {
             guard let q=Quest.byID[id],q.giver.zone==stage.zone,q.target==species,
@@ -102,7 +154,7 @@ struct QuestLog:Codable,Equatable {
             kills[id,default:0]+=1
         }
     }
-    mutating func finish(_ q:Quest) {
+    fileprivate mutating func finish(_ q:Quest) {
         active.removeAll{$0==q.id}
         kills[q.id]=nil;finished.append(q.id)
         if q.box != nil {unopened.append(q.id)}
@@ -124,7 +176,7 @@ extension Profile {
     // be sold or consumed and disappears with the turn-in, in the same save.
     mutating func transact(_ q:Quest,at npc:QuestNPC)->Bool {
         var log=journal
-        guard log.interaction(npc)?.id==q.id else {return false}
+        guard log.interaction(npc,preferred:q.id)?.id==q.id else {return false}
         if log.available(q) {
             log.accept(q)
         } else {
