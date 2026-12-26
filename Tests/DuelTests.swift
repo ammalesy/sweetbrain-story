@@ -12,6 +12,27 @@ import Network
         p.worn=[Gear(slot:0,level:100,rarity:4)]
         return p
     }
+    static func cadence() {
+        let p=hero(0)
+        for width in [1067.0,1300,1440] {
+            let room=DuelRoom(p),m=DuelMatch(DuelHero(p),DuelHero(p))
+            room.page = .playing;room.match=m
+            room.tick(dt,width:width)
+            m.frame.time=0
+            m.input(0,.controls(1,false));m.input(1,.controls(-1,false))
+            for _ in 0..<120 {room.tick(dt,width:width)}
+            let distance=p.walkSpeed*width/DuelMatch.viewWidth
+            let cycles=distance/(DuelRoom.heroHeight*Gait.heroStride)
+            for gait in room.gaits {
+                precondition(abs(gait.phase-cycles.truncatingRemainder(dividingBy:1))<1e-6)
+            }
+            let phases=room.gaits.map(\.phase)
+            m.input(0,.dash);m.input(1,.jump)
+            for _ in 0..<6 {room.tick(dt,width:width)}
+            precondition(room.gaits.map(\.phase)==phases)
+        }
+        print("Duel footfalls track visible distance on three viewport widths and pause in jumps and dashes.")
+    }
     static func rules() {
         for job in 0...3 {
             let p=hero(job),player=DuelHero(p)
@@ -617,7 +638,7 @@ import Network
     static func main() throws {
         setbuf(stdout,nil)
         if CommandLine.arguments.contains("--network") {try network();return}
-        rules();arena();platforms();try wire();try ui()
+        cadence();rules();arena();platforms();try wire();try ui()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

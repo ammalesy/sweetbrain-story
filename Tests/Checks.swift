@@ -831,8 +831,45 @@ extension Checks {
                 game.creature(f,x0,y0,f.info.size)
             }
         }
+        // Count full steps, including wraps. Check both ankle targets so IK
+        // cannot silently shorten a stride when movement buffs stack.
+        for job in 0..<4 {
+            let speed=Profile(job:job).walkSpeed
+            for fps in [30,60,120] {
+                let dt=1/Double(fps)
+                for v in [speed,speed*2,speed*4] {
+                    var gait=Gait(phase:0,weight:1),cycles=0.0
+                    for _ in 0..<fps {
+                        let before=gait.phase
+                        gait.advanceHero(v*dt,dt)
+                        cycles+=gait.phase-before+(gait.phase<before ? 1:0)
+                        let pose=HeroPose(job:job,motion:HeroMotion(gait:gait))
+                        for (leg,offset) in [(pose.frontLeg,0.5),(pose.rearLeg,0.0)] {
+                            let goal=gait.heroFoot(offset)
+                            close(leg.end.x,goal.x-4);close(leg.end.y,goal.y+4.6)
+                            let t=(gait.phase+offset).truncatingRemainder(dividingBy:1)
+                            if t<=gait.contact {
+                                close(leg.end.y,4.6);close(leg.end.x+100*gait.cycle*t,12.5)
+                            }
+                        }
+                    }
+                    close(cycles,min(v/118.8,2.1))
+                    let stopped=gait.phase
+                    for _ in 0..<fps {gait.advanceHero(0,dt)}
+                    close(gait.phase,stopped);close(gait.weight,0)
+                }
+            }
+        }
+        var changing=Gait(phase:0.05,weight:1)
+        for dx in [4.0,1.5,-1.5,-4.0] {
+            let before=changing.heroFoot(0)
+            changing.advanceHero(dx,1.0/120)
+            close(changing.heroFoot(0).x+dx*100/108,before.x)
+            close(changing.heroFoot(0).y,0)
+        }
+        print("Hero cadence, boosted contact and planted feet passed at 30, 60 and 120 FPS.")
         // The local displacement during stance cancels world travel.
-        for (stride,contact) in [(Gait.heroStride,Gait.heroContact)]+Foe.strides.map({($0.value,Anatomy.all[$0.key] == .biped ? 0.51:0.55)}) {
+        for (stride,contact) in Foe.strides.map({($0.value,Anatomy.all[$0.key] == .biped ? 0.51:0.55)}) {
             var gait=Gait(phase:0,weight:1)
             let length=100*stride
             let plant=gait.foot(0,length,contact,10)

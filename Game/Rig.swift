@@ -40,7 +40,10 @@ struct Chain {
 
 struct Gait {
     var phase=0.0,weight=0.0
-    static let heroStride=0.78,heroContact=0.42
+    // One cycle covers a left and a right step, measured in standing heights.
+    static let heroStride=1.10,heroContact=0.30
+    static let maxCyclesPerSecond=2.1
+    private(set) var cycle=heroStride
     static let heroHeight=108.0
     // World distance per SPD point. Stats and network profiles stay in SPD.
     static let walkScale=0.56
@@ -51,6 +54,46 @@ struct Gait {
             phase-=floor(phase)
         }
         weight=(weight+(moving ? dt/0.085 : -dt/0.115)).clamped(0,1)
+    }
+    // At high SPD, cover the extra distance in flight rather than cycling
+    // the knees faster or stretching the leg beyond its reach.
+    static func heroCycle(_ distance:Double,_ height:Double,_ dt:Double)->Double {
+        guard dt>0 else {return heroStride}
+        return max(heroStride,abs(distance)/(height*dt*maxCyclesPerSecond))
+    }
+    mutating func advanceHero(_ distance:Double,_ dt:Double,height:Double=heroHeight) {
+        guard dt>0 else {return}
+        if abs(distance)>0.0001 {
+            let next=Self.heroCycle(distance,height,dt)
+            // Preserve the planted foot when a speed buff starts or ends.
+            if abs(next-cycle)>1e-6 {
+                let half=phase>=0.5 ? 0.5:0
+                let t=phase-half,oldContact=contact
+                cycle=next
+                phase=half+(t<oldContact ? t*contact/oldContact:
+                    contact+(t-oldContact)*(0.5-contact)/(0.5-oldContact))
+            }
+        }
+        advance(distance,height*cycle,dt)
+    }
+    var contact:Double {Self.heroContact*Self.heroStride/cycle}
+    func heroFoot(_ offset:Double)->Joint {
+        let t=phase+offset-floor(phase+offset)
+        let length=100*cycle,reach=50*Self.heroStride*Self.heroContact
+        if t<=contact {return Joint(reach-length*t,0)}
+        // Brake just beyond toe-off and reverse that path before landing.
+        // Position and velocity match at both ends of each arc.
+        let travel=(t-contact)*length,flight=length-2*reach
+        let turn=4.4,limit=reach+turn/2
+        let edge=min(travel,flight-travel)
+        let x:Double
+        if edge<turn {
+            x=(travel<flight/2 ? -1:1)*(reach+edge*(1-edge/(2*turn)))
+        } else {
+            x=limit*(2*eased(travel,turn,flight-turn)-1)
+        }
+        let lift=sin(.pi*travel/flight)
+        return Joint(x,5.4*lift*lift)
     }
     // During contact, local foot velocity cancels world travel. Explicit
     // endpoint derivatives avoid popping on lift-off and touch-down.

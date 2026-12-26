@@ -29,6 +29,9 @@ final class DuelRoom {
     private var silence=0.0,sendIn=0.0,pulse=0.0
     private var linked=false
     private var previous:DuelFrame?,interpolation=0.0
+    static let heroHeight=128.0
+    private(set) var gaits=[Gait(),Gait()]
+    private var lastX=[Double]()
     private let interval=1.0/30.0
     private let model:Profile
     private let send:(DuelPacket)->Void
@@ -57,6 +60,8 @@ final class DuelRoom {
         models=side==0 ? [model,opponent]:[opponent,model]
         match=side==0 ? DuelMatch(local,challenger,bot:bot):DuelMatch(challenger,local)
         match?.cue=cue;confirmExit=false;sendIn=0;previous=nil
+        gaits=[Gait(),Gait()]
+        lastX=match?.frame.players.map(\.x) ?? []
     }
     func command(_ command:DuelCommand) {
         switch command {
@@ -122,7 +127,22 @@ final class DuelRoom {
         guard side==1,let old=previous?.players[side],abs(s.x-old.x)<100 else {return s.viewLeft}
         return old.viewLeft+(s.viewLeft-old.viewLeft)*min(1,interpolation/interval)
     }
-    func tick(_ dt:Double) {
+    // The arena scales horizontally with each phone. Follow the same
+    // interpolated world positions as the renderer, before camera panning.
+    private func walk(_ dt:Double,_ width:Double) {
+        guard page == .playing,let match else {return}
+        if lastX.isEmpty {lastX=match.frame.players.map(\.x)}
+        for i in gaits.indices {
+            let fighter=match.frame.players[i],x=position(i).x
+            let dx=x-lastX[i]
+            lastX[i]=x
+            let walking=fighter.walking && fighter.motion.grounded && fighter.dash==0 && abs(dx)<100
+            let distance=walking ? dx*fighter.face*width/DuelMatch.viewWidth:0
+            gaits[i].advanceHero(distance,dt,height:Self.heroHeight)
+        }
+    }
+    func tick(_ dt:Double,width:Double=DuelMatch.viewWidth) {
+        defer {walk(dt,width)}
         clock+=dt;interpolation+=dt
         if linked || page == .connecting {
             silence+=dt;pulse+=dt

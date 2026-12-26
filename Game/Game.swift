@@ -142,7 +142,7 @@ final class Game {
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
         if showingDiamondResult {b.clock+=dt;return}
-        if let duel {duel.tick(dt)} else {
+        if let duel {duel.tick(dt,width:w)} else {
             b.tick(dt)
             // An attack held while approaching a resident must not turn into
             // a conversation or fire on release after the button changes.

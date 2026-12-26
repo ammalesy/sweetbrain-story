@@ -272,7 +272,7 @@ final class Battle {
         if motion.jumped {play(.jump);fx(.smoke,x,old+4,0xf7fffc,108,0.25)}
         if motion.landedHard {fx(.smoke,x,y+5,0xffefce,125,0.22)}
         let distance=grounded && dash<=0 ? (x-startX)*face:0
-        gait.advance(distance,Gait.heroStride*Gait.heroHeight,dt)
+        gait.advanceHero(distance,dt)
         airBlend=(airBlend+(grounded ? -1:1)*dt*12).clamped(0,1)
         dashBlend=(dashBlend+(dash>0 ? 1:-1)*dt*14).clamped(0,1)
         let target=FieldCamera.left(at:x,velocity:vx,viewWidth:viewWidth,worldWidth:worldWidth)

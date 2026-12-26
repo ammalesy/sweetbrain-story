@@ -453,7 +453,13 @@ final class DuelMatch {
             let target=Self.viewLeft(at:s.x,velocity:velocity)
             s.scroll=FieldCamera.follow(s.viewLeft,target,dt)
             s.walking=s.x != old && s.motion.grounded && s.dash==0
-            if s.walking {s.stride=(s.stride+abs(s.x-old)/108).truncatingRemainder(dividingBy:1)}
+            // Keep a normalized phase on the wire for earlier clients.
+            if s.walking {
+                let distance=(s.x-old)*s.face
+                let cycle=Gait.heroCycle(distance,Gait.heroHeight,dt)
+                s.stride+=distance/(Gait.heroHeight*cycle)
+                s.stride-=floor(s.stride)
+            }
             frame.players[i]=s
             if held[i] && s.attack==0 {cast(i,0)}
         }

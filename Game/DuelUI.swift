@@ -175,7 +175,7 @@ extension Game {
                 if px < -195 || px>w+195 || py < -200 || py>660 {continue}
             }
             let opacity=(s.hidden ? 0.28:Dash.protected(s.dodge) ? 0.64:1)*protection
-            var motion=HeroMotion(gait:Gait(phase:s.stride,weight:s.walking ? 1:0),
+            var motion=HeroMotion(gait:room.gaits[i],
                                   airborne:s.motion.grounded ? 0:1,dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
             if s.swing>0 {
                 motion.attack=(1-s.swing/s.swingLength).clamped(0,1)
@@ -186,7 +186,7 @@ extension Game {
                 light("ring",c,px,py,148,opacity,0,0.22)
             }
             if s.root>0 {light("sigil",0x40ff9a,px,py+12,153,1,clock,0.37)}
-            avatar(room.models[i],px,py,128,s.face,opacity,motion)
+            avatar(room.models[i],px,py,DuelRoom.heroHeight,s.face,opacity,motion)
             if s.shield>0 {shieldArt(px,py+61,s.shield)}
             if s.flinch>0,frame.effects.last(where:{$0.id<0 && $0.side==i})?.skillImpact==true {
                 light("haze",ruby,px,py+64,163,s.flinch*4)

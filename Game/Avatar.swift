@@ -210,7 +210,9 @@ struct HeroPose {
         lean=bodyLean
         let drop=bow ? 1.4*ready:pull*(stab ? 6:1.2)+push*(cut ? 8.5:7)
         let bounce=1.1*cos(2*step+0.50)
-        let hips=Joint(bow ? -ready:-pull*3+push*8,35+0.87*breath-1.7*m.hurt-run*(2.35+bounce)-drop)
+        // A longer flight at sprint speed needs a little more knee clearance.
+        let crouch=min(1,(g.cycle-Gait.heroStride)*2)
+        let hips=Joint(bow ? -ready:-pull*3+push*8,35+0.87*breath-1.7*m.hurt-run*(2.35+crouch+bounce)-drop)
         root=hips
         torso=hips+Joint(0,12).rotated(bodyLean)
         head=hips+Joint(1,44).rotated(bodyLean*0.73)
@@ -218,7 +220,7 @@ struct HeroPose {
         back=hips+Joint(-7,20).rotated(bodyLean)
         backTurn=bodyLean*0.31-0.032*breath-run*0.37-air*0.25-m.dash*0.32+run*sin(step*2-0.5)*0.065
         func leg(_ sign:Double)->Chain {
-            let foot=g.foot(sign>0 ? 0:0.5,100*Gait.heroStride,Gait.heroContact,5.4)
+            let foot=g.heroFoot(sign>0 ? 0:0.5)
             let planted=Joint(sign*12,4.6)
             // In side view both steps follow the near (right) foot's track.
             // Blend the hip as well so the trailing ankle stays within reach.
