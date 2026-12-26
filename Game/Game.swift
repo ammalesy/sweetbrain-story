@@ -24,7 +24,7 @@ enum Action:Equatable {
     case hairGroup(Int),hair(Int),tint(Int),camera,album,removePhoto
     case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
     case previewPose(FittingRoom.Pose),turnPreview,clearPreview
-    case job(Int),start,walk(Int),hit,jump,down,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,speak(Int),
+    case job(Int),start,joystick,hit,jump,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,speak(Int),
          attribute(Int,Int),recommend,best,sell,equip,gear(Int),page(Int),volume(SoundChannel),toggleAudio(SoundChannel),motion,again,next,heroes,off(Int),reset
 }
 struct Button {
@@ -87,6 +87,7 @@ final class Game {
     var p:Profile {b.p}
     var buttons=[Button]()
     var pressed=[Int:Action]()
+    var stick:WalkStick?
     var draw:((Ink,CGImage,CGRect,Double,Double,Bool,Bool)->Void)?
     init(_ root:URL,_ store:Saves = Saves()) {
         let choice=Language(rawValue:store.defaults.string(forKey:Language.preference) ?? "th") ?? .th
@@ -129,7 +130,7 @@ final class Game {
         for key in keys {_=paint.fetch(key)}
         warmArt?(keys)
     }
-    func clear(){resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
+    func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
         if let duel {duel.tick(dt)} else {b.tick(dt)}
     }
@@ -142,6 +143,11 @@ final class Game {
         clear()
     }
     func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
+        if stick?.finger==id {
+            if let pt {moveStick(id,pt)}
+            else {stick=nil;sync()}
+            return
+        }
         if duel != nil {duelTouch(id,pt,began);return}
         if entry != nil || lesson != nil || lessonList {
             guard began,let pt,let action=buttons.reversed().first(where:{$0.bounds.contains(pt)})?.action else {return}
@@ -168,13 +174,14 @@ final class Game {
         let action=buttons.reversed().first{$0.bounds.contains(pt)}?.action
         if !began {
             if let press=skillPress[id],action != press.action {cancelTouch(id);return}
-            if case .walk = pressed[id] {
-                if case .walk = action {pressed[id]=action}
-            }
             sync();return
         }
         if b.screen == .field && action != inspectID.map(Action.inspectBuff) {inspectID=nil}
         guard let a=action else {return}
+        if a == .joystick {
+            guard b.screen == .field,b.cleared<=0,!b.cardDrops.requiresClose else {return}
+            moveStick(id,pt);return
+        }
         if case .volume(let channel)=a {
             pressed[id]=a;adjustVolume(channel,pt.x);return
         }
@@ -192,7 +199,7 @@ final class Game {
     }
     func sync() {
         if duel != nil {duelControls();return}
-        b.left=pressed.values.contains(.walk(-1));b.right=pressed.values.contains(.walk(1));b.held=skillPress.values.contains{$0.immediate}
+        b.left=stick?.axis == -1;b.right=stick?.axis == 1;b.held=skillPress.values.contains{$0.immediate}
     }
     func act(_ a:Action) {
         if b.screen == .field && a != .skipDrop && (b.cleared>0 || b.cardDrops.requiresClose) {return}
@@ -268,9 +275,8 @@ final class Game {
             clear();saves.write(p);b.play(.tap);return
         case .toggleHunt:
             b.toggleHunt();persist=false
-        case .walk:b.manualMovement();return
+        case .joystick:return // Continuous input is handled by moveStick.
         case .hit:b.use(-1);return
-        case .down:b.descend();return
         case .jump:b.manualMovement();b.jump();return
         case .evade:b.manualMovement();b.evade();return
         case .drink(let row):b.drink(row);return

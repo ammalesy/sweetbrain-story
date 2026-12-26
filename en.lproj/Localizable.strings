@@ -361,9 +361,9 @@
 "guide.tools" = "Guide & events";
 "guide.style" = "Appearance";
 "tip.walk.title" = "Move left or right";
-"tip.walk.body" = "Hold left or right to walk. Release to stop.|Face your target before attacking.";
+"tip.walk.body" = "Drag the stick left or right. Release to stop.|Pull straight down to drop one platform.";
 "tip.jump.title" = "Moving between platforms";
-"tip.jump.body" = "Tap ↑ to jump, then again for a double jump.|Tap ↓ to drop straight to the first surface below.";
+"tip.jump.body" = "Tap ↑ to jump, then again for a double jump.|Pull the stick down to land on the next floor.";
 "tip.attack.title" = "Attack an enemy";
 "tip.attack.body" = "Tap the highlighted button or hold for basic attacks.|Basic attacks hit enemies ahead on your level.";
 "tip.evade.title" = "Dodge danger";

@@ -392,11 +392,13 @@ import ImageIO
         let l=g.b.ledges[2]
         g.b.x=l.x;g.b.y=l.y;g.b.camY=l.y-60
         for (width,inset) in [(1067.0,20.0),(1440,92),(1300,80)] {g.w=width;g.inset=inset;bounds()}
-        let down=g.buttons.first{$0.action == .down}!.bounds
+        let pad=g.buttons.first{$0.action == .joystick}!.bounds
         let jump=g.buttons.first{$0.action == .jump}!.bounds
-        precondition(down.midY==jump.midY && down.size==jump.size && (0.0...10.0).contains(jump.minX-down.maxX))
+        precondition(pad.maxX<g.mid && jump.minX>g.mid && jump.width>=100)
         snapshot(g,"TeleportHUD"){g.render()}
-        tap(.down);precondition(!g.b.grounded)
+        press(.joystick)
+        g.touch(21,CGPoint(x:pad.midX,y:pad.minY));g.touch(21,nil)
+        precondition(!g.b.grounded)
         let x=g.b.x
         press(.skill(3));g.b.clock+=0.5;g.render()
         precondition(g.heldSkill==tele);g.touch(21,nil);precondition(g.b.x==x)

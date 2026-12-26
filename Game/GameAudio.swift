@@ -44,7 +44,7 @@ extension Profile {
 }
 
 extension Game {
-    var musicTrack:String? {b.screen == .select ? nil:b.stage.bgm}
+    var musicTrack:String {b.screen == .select ? MapMusic.menuTrack:b.stage.bgm}
 
     private func volumeTrack(_ channel:SoundChannel)->CGRect {
         rect(mid+channel.offset+32,239,294,14)
@@ -77,8 +77,9 @@ extension Game {
     }
 }
 
-// The scene owns one looping track. Only keep the previous track during a crossfade.
+// Login, hero selection and the field share a player so changing screens need not restart a track.
 final class MapMusic {
+    static let menuTrack="osaka100year"
     private let root:URL
     private let queue=DispatchQueue(label:"world.astra.music",qos:.userInitiated)
     private let fade=0.65

@@ -100,12 +100,6 @@ struct AccountView:View {
                     .overlay(alignment:.trailing) {
                         if model.busy {ProgressView().tint(ink).padding(.trailing,16)}
                     }
-                SwiftUI.Button {model.logoutSavedSession()} label:{
-                    Label(t("ออกจากระบบ","Logout"),systemImage:"rectangle.portrait.and.arrow.right")
-                        .font(.headline).foregroundStyle(frost).frame(maxWidth:.infinity,minHeight:46)
-                        .background(ink.opacity(0.78),in:RoundedRectangle(cornerRadius:13))
-                        .overlay(RoundedRectangle(cornerRadius:13).stroke(frost.opacity(0.6)))
-                }.accessibilityIdentifier("account.logout")
             }
             .padding(16).frame(maxWidth:332)
             .background(ink.opacity(0.83),in:RoundedRectangle(cornerRadius:23))
@@ -113,6 +107,22 @@ struct AccountView:View {
             .shadow(color:.black.opacity(0.36),radius:10,y:5)
         }
         .padding(.horizontal,20).frame(maxWidth:.infinity,maxHeight:.infinity)
+        .overlay(alignment:.topTrailing) {
+            SwiftUI.Button {model.logoutSavedSession()} label:{
+                Image(systemName:"rectangle.portrait.and.arrow.right")
+                    .font(.system(size:20,weight:.bold)).foregroundStyle(.white)
+                    .frame(width:46,height:46)
+                    .background(LinearGradient(colors:[Color(red:0.94,green:0.27,blue:0.29),
+                                                       Color(red:0.68,green:0.06,blue:0.16)],
+                                               startPoint:.top,endPoint:.bottom),in:Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.68),lineWidth:1.5))
+                    .shadow(color:ink.opacity(0.55),radius:4,y:2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("ออกจากระบบ","Logout"))
+            .accessibilityIdentifier("account.logout")
+            .padding(.top,12).padding(.trailing,16)
+        }
         .disabled(model.busy)
     }
     private var accountForm:some View {

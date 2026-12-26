@@ -75,13 +75,13 @@ extension Game {
     func quickPotion(_ row:Int,_ x:Double,_ y:Double,locked:Bool=false) {
         let id=p.supplies.available(row),quantity=p.supplies.counts[id],wait=b.drinkWait[row]
         let hue=Supply.colour(id)
-        send(.panel(80,80,40,0x354874,0x0c132c,hue),x,y,76,76,0.94)
-        art("potion\(id)",x,y+4,54,locked || wait>0 || quantity==0 ? 0.41:1)
-        box(x+20,y-25,52,24,11,0x212847,0x0a0e22,hue)
-        if locked {symbol("lock.fill",x+20,y-25,15,pale);return}
-        label("×\(quantity)",x+20,y-25,14,white,true,45)
+        send(.panel(80,80,40,0x354874,0x0c132c,hue),x,y,62,62,0.94)
+        art("potion\(id)",x,y+3,44,locked || wait>0 || quantity==0 ? 0.41:1)
+        box(x+15,y-21,49,22,10,0x212847,0x0a0e22,hue)
+        if locked {symbol("lock.fill",x+15,y-21,14,pale);return}
+        label("×\(quantity)",x+15,y-21,13,white,true,43)
         if wait>0 {label(String(format:"%.1f",wait),x,y+3,22,white,true)}
-        button(.drink(row),x,y,88,85)
+        button(.drink(row),x,y,72,72)
     }
     func bagHeader() {
         frame(tr("bag.title"),"")

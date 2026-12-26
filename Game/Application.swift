@@ -21,25 +21,28 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
         win.makeKeyAndVisible()
     }
     func sceneWillResignActive(_ scene:UIScene) {
-        if let level=(window?.rootViewController as? GameController)?.level {
-            level.mixer.suspend()
-            level.game.suspend()
-        }
+        accounts.mixer.suspend()
+        (window?.rootViewController as? GameController)?.level.game.suspend()
         accounts.flush()
     }
     func sceneDidEnterBackground(_ scene:UIScene) {
         (window?.rootViewController as? GameController)?.level.game.duel?.suspend()
     }
     func sceneDidBecomeActive(_ scene:UIScene) {
+        accounts.mixer.resume()
         if let scene=(window?.rootViewController as? GameController)?.level {
             scene.previous=0
-            scene.mixer.resume()
             if scene.game.b.screen == .events {scene.game.walking.refreshIfDue()}
         }
     }
 }
 final class GameController:UIViewController {
-    let level=StoryScene(size:CGSize(width:1300,height:600))
+    let level:StoryScene
+    init(store:Saves,mixer:Sounds) {
+        level=StoryScene(store:store,mixer:mixer)
+        super.init(nibName:nil,bundle:nil)
+    }
+    required init?(coder:NSCoder) {nil}
     override var supportedInterfaceOrientations:UIInterfaceOrientationMask{.landscape}
     override var preferredInterfaceOrientationForPresentation:UIInterfaceOrientation{.landscapeRight}
     override var prefersStatusBarHidden:Bool{true}
@@ -66,9 +69,14 @@ final class GameController:UIViewController {
 }
 
 final class StoryScene:SKScene {
-    var storage=Saves()
-    lazy var game=Game(Bundle.main.resourceURL!.appendingPathComponent("Art"),storage)
-    let mixer=Sounds()
+    let game:Game
+    let mixer:Sounds
+    init(store:Saves,mixer:Sounds) {
+        game=Game(Bundle.main.resourceURL!.appendingPathComponent("Art"),store)
+        self.mixer=mixer
+        super.init(size:CGSize(width:1300,height:600))
+    }
+    required init?(coder:NSCoder) {nil}
     let astral=AstralShader()
     var nameField:NameField?
     var previous=0.0,bank=0.0
@@ -154,7 +162,8 @@ final class StoryScene:SKScene {
         let animatedFitting=game.b.screen == .bag && ((game.workshop?.mode == .forge && !game.p.reduced) || (game.dressing && game.fitting.pose != .idle))
         sk.preferredFramesPerSecond = game.b.screen == .field || game.enlargedCard != nil || animatedFitting || game.previewStart != nil ? 60:30
         used=0
-        mixer.update(game.musicTrack,game.p.levels)
+        if game.b.screen == .select {mixer.menu()}
+        else {mixer.update(game.musicTrack,game.p.levels)}
         game.render()
         if prior>used {
             for i in used..<prior {sprites[i].isHidden=true;sprites[i].texture=nil}
@@ -194,6 +203,10 @@ final class Sounds {
     private var interrupted=false
     private var observation:NSObjectProtocol?
     private var effectGain:Float=1
+    // No player is selected at cold launch. Retain only the last audible setting,
+    // including zero, separately from every account's save.
+    private static let menuKey="audio.menu.music.v1"
+    private var menuVolume=ChannelVolume(percent:UserDefaults.standard.object(forKey:Sounds.menuKey) as? Int ?? SoundChannel.music.initial)
     let format=AVAudioFormat(standardFormatWithSampleRate:44100,channels:1)!
     var nodes=[AVAudioPlayerNode](),clips=[AVAudioPCMBuffer]()
     var next=0
@@ -244,7 +257,12 @@ final class Sounds {
         active=true
         if !interrupted {music.resume()}
     }
-    func update(_ track:String?,_ levels:SoundLevels) {
+    func menu() {music.update(track:MapMusic.menuTrack,volume:menuVolume.gain)}
+    func update(_ track:String,_ levels:SoundLevels) {
+        if menuVolume.value != levels.music.value {
+            menuVolume=ChannelVolume(percent:levels.music.value)
+            UserDefaults.standard.set(menuVolume.value,forKey:Self.menuKey)
+        }
         music.update(track:track,volume:levels.music.gain)
         effects(levels.effects.gain)
     }

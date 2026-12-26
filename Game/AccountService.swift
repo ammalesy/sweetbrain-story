@@ -66,6 +66,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     @Published var notice=""
     @Published var linked=false
     @Published var accountName=""
+    let mixer=Sounds()
     @Published var canResume=false
     @Published var importer=false
     @Published var conflict=false
@@ -100,6 +101,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         exitSession()
     }
     private func show(){
+        mixer.menu()
         let page=UIHostingController(rootView:AccountView(model:self))
         page.view.backgroundColor = .black
         window?.rootViewController=page
@@ -111,8 +113,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     private func play(){
         guard let store else {return}
-        let controller=GameController()
-        controller.level.storage=store
+        let controller=GameController(store:store,mixer:mixer)
         controller.level.game.accountPanel={ [weak self] in self?.menu() }
         current=controller
         inMenu=false;notice=""

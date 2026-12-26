@@ -7,6 +7,7 @@ struct SkillPress {
 
 extension Game {
     func cancelTouch(_ id:Int) {
+        if stick?.finger==id {stick=nil;sync();return}
         if case .volume(let channel)=pressed[id] {finishVolume(id,channel,preview:false);return}
         if cardGesture.finger==id {resetCardGesture()}
         skillPress[id]=nil;pressed[id]=nil;sync()

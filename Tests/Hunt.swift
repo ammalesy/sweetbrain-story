@@ -171,7 +171,11 @@ import ImageIO
         for _ in 0..<200 {loot.reward(Foe(0,1,300,0,2))}
         for n in 0..<2 {precondition(loot.p.supplies.counts[(n*3)..<(n*3+3)].reduce(0,+)>100)}
         tap(.toggleHunt);precondition(game.b.hunter.enabled)
-        tap(.walk(1));precondition(!game.b.hunter.enabled)
+        game.render()
+        game.touch(1,game.stickCenter,true)
+        game.touch(1,CGPoint(x:game.stickCenter.x+70,y:game.stickCenter.y))
+        game.touch(1,nil)
+        precondition(!game.b.hunter.enabled)
         print("Old and new saves, drops, purchase limits, shortcuts and menu touch targets passed")
         for j in 0..<4 {
             game.b=Battle(hero(j,35),seed:76)

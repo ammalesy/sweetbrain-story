@@ -51,8 +51,8 @@ extension Game {
         switch topic {
         case .basics:
             let basic=p.mastery.slots.firstIndex(of:0) ?? 0
-            return [.init("walk",.walk(-1),also:[.walk(1)]),
-                    .init("jump",.jump,also:[.down]),.init("attack",basic==0 ? .hit:.skill(basic-1)),
+            return [.init("walk",.joystick),
+                    .init("jump",.jump),.init("attack",basic==0 ? .hit:.skill(basic-1)),
                     .init("evade",.evade),.init("auto",.toggleHunt)]
         case .attributes:
             var steps=[LessonStep("ap",.menu(.stats),go:true)]

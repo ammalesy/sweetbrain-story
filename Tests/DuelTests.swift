@@ -456,7 +456,7 @@ import Network
             game.touch(91,CGPoint(x:button.bounds.midX,y:button.bounds.midY),true)
         }
         func tap(_ a:Action) {press(a);game.touch(91,nil)}
-        let controls:[Action]=[.walk(-1),.walk(1),.jump,.down,.evade,.hit,.skill(0),.skill(1),.skill(2),.skill(3)]
+        let controls:[Action]=[.joystick,.jump,.evade,.hit,.skill(0),.skill(1),.skill(2),.skill(3)]
         func bounds()->[CGRect] {
             controls.map{ action in game.buttons.first{$0.action==action}!.bounds }
         }
@@ -478,9 +478,15 @@ import Network
             game.draw=nil
             let pvp=shortcut(.duel(.open)),guide=shortcut(.menu(.bestiary))
             precondition(pvp.size==guide.size && pvp.midY==guide.midY && (0...10).contains(guide.minX-pvp.maxX))
-            let auto=shortcut(.toggleHunt),potion=shortcut(.drink(0))
-            precondition(auto.midX==potion.midX && (10...20).contains(auto.minY-potion.maxY))
-            precondition(auto.minX>=game.inset && auto.maxY<350)
+            let auto=shortcut(.toggleHunt),stick=shortcut(.joystick)
+            precondition(auto.minY>stick.maxY && auto.maxY<shortcut(.menu(.quests)).minY)
+            precondition(auto.minX>=game.inset && stick.maxX<game.mid && stick.width==stick.height)
+            let hp=shortcut(.drink(0)),mp=shortcut(.drink(1))
+            precondition(hp.minX>game.mid && hp.maxX<mp.minX && hp.midY==mp.midY)
+            for i in 0..<4 {
+                let skill=shortcut(.skill(i))
+                precondition(skill.maxY<hp.minY && skill.width<shortcut(.jump).width && skill.width<shortcut(.hit).width)
+            }
         }
         tap(.toggleHunt);precondition(field.hunter.enabled)
         tap(.toggleHunt);precondition(!field.hunter.enabled)
@@ -516,7 +522,11 @@ import Network
         snapshot(game,"DuelHigh")
         precondition(bounds()==normal)
         for expected in [DuelMatch.tier,0] {
-            tap(.down);for _ in 0..<58 {game.simulate(dt)}
+            press(.joystick)
+            game.touch(91,CGPoint(x:game.stickCenter.x,y:game.stickCenter.y-70))
+            for _ in 0..<58 {game.simulate(dt)}
+            game.touch(91,CGPoint(x:game.stickCenter.x+1,y:game.stickCenter.y-85))
+            game.touch(91,nil)
             precondition(m.frame.players[0].motion.grounded && m.frame.players[0].y==expected)
         }
         press(.hit)
@@ -524,7 +534,10 @@ import Network
         for _ in 0..<66 {game.simulate(dt)}
         game.touch(91,nil)
         precondition(m.frame.players[0].swings>=2)
-        press(.walk(1));for _ in 0..<37 {game.simulate(dt)};game.touch(91,nil)
+        press(.joystick)
+        game.touch(91,CGPoint(x:game.stickCenter.x+130,y:game.stickCenter.y))
+        for _ in 0..<37 {game.simulate(dt)}
+        game.touch(91,nil)
         precondition(m.frame.players[0].x>x)
         for (n,id) in [2,3,6,9].enumerated() {
             tap(.skill(n))

@@ -15,7 +15,7 @@ import Foundation
         hero.highest=50;hero.secretPass=true
         saves.write(hero)
         let game=Game(art,saves)
-        precondition(game.musicTrack==nil)
+        precondition(game.musicTrack=="osaka100year")
         game.play(1)
         for (zone,tracks) in districts.enumerated() {
             let first=zone*10+1
@@ -88,7 +88,7 @@ import Foundation
         let restored=try JSONDecoder().decode(CloudSave.self,from:data)
         precondition(restored.heroes[0]?.levels==game.p.levels)
         game.act(.heroes)
-        precondition(game.musicTrack==nil)
+        precondition(game.musicTrack=="osaka100year")
         print("TH/EN sliders, mute, effect preview, save/reload, cloud data and old muted saves passed.")
     }
 }

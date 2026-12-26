@@ -144,7 +144,7 @@ extension Game {
     }
     func duelControls() {
         guard let duel,!duel.confirmExit else {return}
-        let axis=(pressed.values.contains(.walk(1)) ? 1:0)-(pressed.values.contains(.walk(-1)) ? 1:0)
+        let axis=stick?.axis ?? 0
         let held=skillPress.values.contains{$0.immediate}
         duel.control(.controls(axis,held))
     }
@@ -161,14 +161,12 @@ extension Game {
         let action=buttons.reversed().first{$0.bounds.contains(pt)}?.action
         if !began {
             if let press=skillPress[id],action != press.action {cancelTouch(id);return}
-            if case .walk=pressed[id] {
-                if case .walk=action {pressed[id]=action;duelControls()}
-            }
             return
         }
         guard let action else {return}
         if case .duel(let command)=action {duelAction(command);return}
         guard let match=duel.match,match.fighting,!duel.confirmExit else {return}
+        if action == .joystick {moveStick(id,pt);return}
         if let code=pressedSkill(action) {
             guard code>=0,match.frame.players[duel.side].cooldown[code]<=0 else {return}
             skillPress[id]=SkillPress(action:action,skill:code,began:duel.clock,immediate:code==0)
@@ -178,9 +176,7 @@ extension Game {
         }
         pressed[id]=action
         switch action {
-        case .walk:duelControls()
         case .jump:duel.control(.jump)
-        case .down:duel.control(.down)
         case .evade:duel.control(.dash)
         default:break
         }

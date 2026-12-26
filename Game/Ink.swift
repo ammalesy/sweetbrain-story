@@ -16,6 +16,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain}
 enum Ink:Hashable {
+    case stickPlate,stickKnob
     case focus(Int,Int)
     case resident(TownSprite,ResidentPart)
     case art(String),head(Appearance),forged(String,Int,Bool,Bool)
@@ -95,6 +96,8 @@ final class Paint {
         switch ink {
         case .resident(let sprite,let part):
             return sprite.layer(part,from:fetch(.art(sprite.asset)))
+        case .stickPlate:return Self.stickPlate()
+        case .stickKnob:return Self.stickKnob()
         case .focus(let width,let height):
             return canvas(Double(width),Double(height)) {g,bounds in
                 let inset=bounds.insetBy(dx:3,dy:3)

@@ -119,33 +119,34 @@ extension Game {
     // never pins one over the latest job or changes an objective.
     func questHUD(_ contact:Quest?) {
         let latest=p.journal.latest
-        let full=latest != nil,wide=full ? 234.0:134.0
-        let x=inset+wide/2,y=max(355,bottom+319)
+        let full=latest != nil,wide=full ? 196.0:106.0
+        let x=inset+wide/2,y=max(351,stickCenter.y+213)
         let ready=latest.map{p.journal.ready($0)} ?? false
         let color=ready ? 0x72ffda:gold
-        box(x,y,wide,56,15,0x313957,0x11162e,ready ? color:0xc49967,0.91)
-        symbol("scroll.fill",inset+24,y,27,color)
-        symbol("chevron.right",inset+wide-16,y,15,pale)
+        box(x,y,wide,full ? 47:40,14,0x313957,0x11162e,ready ? color:0xc49967,0.91)
+        symbol("scroll.fill",inset+19,y,22,color)
+        symbol("chevron.right",inset+wide-12,y,12,pale)
         if let q=latest {
-            label(questTitle(q),x+9,y+11,17,color,false,157)
-            label(task(q,compact:true),x+9,y-11,15,white,false,162)
+            label(questTitle(q),x+7,y+10,15,color,false,139)
+            label(task(q,compact:true),x+7,y-9,14,white,false,139)
             if q.target != nil {
                 let progress=Double(p.journal.progress(q))/Double(q.required)
-                if progress>0 {fill(inset+18+99*progress,y-26,198*progress,3,color)}
+                let length=(wide-28)*progress.clamped(0,1)
+                if length>0 {fill(inset+14+length/2,y-21,length,2,color)}
             }
         } else {
-            label(tr("quest.menu"),x+9,y,19,gold,false,65)
+            label(tr("quest.menu"),x+6,y,16,gold,false,54)
         }
         button(.menu(.quests),x,y,wide,58)
         if let route=b.route {
             let target=route.destination.field
             let caption=target==b.stage.id ? tr("quest.guiding"):tr("quest.field",target)
-            let cx=inset+wide+71
-            box(cx,y,129,51,15,0x256a75,0x12273d,0x7dffde)
-            symbol("location.fill",cx-45,y,19,0x8bffdf)
-            label(caption,cx-6,y,16,white,false,64)
-            symbol("xmark.circle.fill",cx+45,y,25,gold)
-            button(.quest(.stop),cx,y,129,56)
+            let cx=inset+wide+66
+            box(cx,y,116,44,14,0x256a75,0x12273d,0x7dffde)
+            symbol("location.fill",cx-41,y,16,0x8bffdf)
+            label(caption,cx-5,y,15,white,false,57)
+            symbol("xmark.circle.fill",cx+40,y,22,gold)
+            button(.quest(.stop),cx,y,116,56)
         }
         if let q=contact {
             let turnIn=p.journal.ready(q)

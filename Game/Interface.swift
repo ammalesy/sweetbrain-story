@@ -202,7 +202,7 @@ extension Game {
         } else if p.bag.count==Profile.bagLimit && !p.piles.isEmpty {
             label(tr("bag.groundLoot"),mid,bottom+27,18,gold,true,420)
         } else if st.id==1 && b.age<8 {
-            label("กดโจมตีค้างเพื่อทำคอมโบ  •  ↑ กระโดด  •  ↓ ลงตรง ๆ",mid,bottom+28,18,white,true,432)
+            label("กดโจมตีค้างเพื่อทำคอมโบ  •  ↑ กระโดด  •  ลากจอยลงเพื่อลงจากแท่น",mid,bottom+28,18,white,true,432)
         }
         if b.banner>0 && b.cardDrops.current==nil {label(b.skillName,mid,411,30,p.hero.hue,true)}
         if let f=boss,f.revealed,f.escaping || f.recovering || f.flight != nil,(f.x<b.cam+20 || f.x>b.cam+w-20) {
@@ -220,32 +220,28 @@ extension Game {
         } else if let target=b.nearest(5000,visibleOnMap:true),target.x<b.cam+22 || target.x>b.cam+w-22 {
             let dir=target.x<b.x
             let nextToCombo=dir && b.window>0 && b.combo>=3
-            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(nextToCombo ? 258:58):right-53,dir ? 410:382,18,gold,true)
+            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(nextToCombo ? 258:58):right-251,dir ? 410:397,18,gold,true)
         }
     }
     // Both modes share the same safe-area offsets, art and touch bounds.
     func combatPad(_ fighter:DuelFighter?=nil) {
-        let low=bottom+68
-        orb(.walk(-1),"chevron.left",inset+46,low,94,white,0.74)
-        orb(.walk(1),"chevron.right",inset+155,low,94,white,0.74)
+        let low=min(bottom+68,103)
+        drawStick(fighter?.canDescend ?? b.canDescend)
         if fighter != nil || b.camp==nil {
-            let hpX=inset+46,potionY=low+102
-            quickPotion(0,hpX,potionY,locked:fighter != nil)
-            quickPotion(1,inset+155,potionY,locked:fighter != nil)
+            quickPotion(0,right-151,400,locked:fighter != nil)
+            quickPotion(1,right-56,400,locked:fighter != nil)
             if fighter==nil {
-                let y=potionY+86,auto=b.hunter.enabled
-                box(hpX,y,92,52,24,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
-                symbol(auto ? "pause.fill":"play.fill",hpX-27,y,16,auto ? navy:0x83ffe1)
-                label("AUTO",hpX+10,y,18,auto ? navy:white,false,58)
-                button(.toggleHunt,hpX,y,92,57)
+                let x=inset+46,y=stickCenter.y+146,auto=b.hunter.enabled
+                box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
+                symbol(auto ? "pause.fill":"play.fill",x-23,y,12,auto ? navy:0x83ffe1)
+                label("AUTO",x+8,y,15,auto ? navy:white,false,45)
+                button(.toggleHunt,x,y,88,60)
             }
         }
-        let canDescend=fighter?.canDescend ?? b.canDescend
-        orb(.down,"arrow.down",right-141,low+134,86,canDescend ? 0xbcfaff:0x7f91b3,canDescend ? 0.86:0.42)
-        orb(.jump,"arrow.up",right-42,low+134,86)
-        orb(.evade,"forward.fill",right-190,low,76,0x95edff)
+        orb(.jump,"arrow.up",right-56,low+128,102)
+        orb(.evade,"forward.fill",right-183,low,68,0x95edff)
         let dodge=fighter?.dodge ?? b.dodge
-        if dodge>0 {label(String(format:"%.1f",dodge),right-190,low,23,white,true)}
+        if dodge>0 {label(String(format:"%.1f",dodge),right-183,low,20,white,true)}
         let ax=right-69
         if fighter==nil,let city=b.camp {
             let person=city.nearby(b.x,b.y)
@@ -255,8 +251,8 @@ extension Game {
             return
         }
         let keys:[(Double,Double,Double)]=[
-            (ax,low,123),(right-288,low+51,85),(right-238,low+146,85),
-            (right-159,low+237,87),(right-58,low+237,87)]
+            (ax,low,128),(right-263,low+57,66),(right-216,low+141,66),
+            (right-151,low+222,66),(right-56,low+222,66)]
         for i in keys.indices {
             let (px,py,diam)=keys[i],action:Action=i==0 ? .hit:.skill(i-1)
             let size=diam*(pressed.values.contains(action) ? 0.91:1)
@@ -272,9 +268,9 @@ extension Game {
             skillIcon(skill,px,py,size-8,ready ? 1:0.41)
             if !ready {
                 let time=cd>0 ? String(format:"%.1f",ceil(cd*10)/10):"MP"
-                label(time,px,py,i==0 ? 29:23,white,true)
+                label(time,px,py,i==0 ? 29:19,white,true)
             }
-            button(action,px,py,diam+5,diam+5)
+            button(action,px,py,diam+6,diam+6)
         }
     }
     func pause() {
