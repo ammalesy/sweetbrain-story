@@ -259,12 +259,20 @@ import CoreGraphics
         }
         game.act(.menu(.bag));tap(.gear(game.p.bag.firstIndex{$0.starred} ?? 0));snapshot("Details");tap(.detailsClose)
         tap(.menu(.studio));tap(.hair(0));snapshot("Studio")
-        for hair in 0...3 {
+        precondition(Appearance.groups[0]==[0,1] && Appearance.selectable.count==22)
+        precondition(!game.buttons.contains{$0.action == .hair(2) || $0.action == .hair(3)})
+        for hair in 0...1 {
             tap(.hair(hair));game.render()
             precondition(!game.buttons.contains{$0.action == .tint(7)})
             game.act(.tint(7));precondition(game.p.appearance.tone==0)
             let dyed=Appearance(hair:hair,tone:7)
-            precondition(game.paint.fetch(.head(dyed)) === game.paint.fetch(Appearance.asset(hair)))
+            let im=game.paint.fetch(.head(dyed))
+            let data=im.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
+            for (x,y) in [(125,55),(118,46),(51,112),(135,70)] {
+                let i=y*im.bytesPerRow+x*4
+                let rgb=[pixels[i],pixels[i+1],pixels[i+2]]
+                precondition(pixels[i+3]>200 && rgb.max()!<110 && rgb.max()!-rgb.min()!<25)
+            }
         }
         tap(.hairGroup(1));tap(.hair(4));tap(.tint(4));snapshot("StudioMale")
         tap(.hairGroup(2));tap(.hair(16));snapshot("StudioFemale")
@@ -475,7 +483,7 @@ import CoreGraphics
         for job in 0...3 {
             snapshot("Hair\(job)") {
                 game.fill(game.mid,300,game.w,600,0x293452)
-                for n in 0...23 {
+                for n in Appearance.selectable {
                     var model=Profile(job:job)
                     model.worn=[]
                     model.appearance=Appearance(hair:n,tone:[0,4,8,2][job])
@@ -500,7 +508,7 @@ import CoreGraphics
         }
         snapshot("HatFit") {
             game.fill(game.mid,300,game.w,600,0x293452)
-            for i in 0...23 {
+            for i in Appearance.selectable {
                 var model=Profile(job:i%4)
                 model.appearance=Appearance(hair:i,tone:4)
                 model.worn=[]
@@ -511,7 +519,7 @@ import CoreGraphics
         for dir in [-1.0,1] {
             snapshot(dir>0 ? "AxiomHats":"AxiomHatsLeft") {
                 game.fill(game.mid,300,game.w,600,0x293452)
-                for i in Appearance.styles.indices {
+                for i in Appearance.selectable {
                     var model=Profile(job:i%4)
                     model.appearance=Appearance(hair:i)
                     model.worn=[]
@@ -523,7 +531,7 @@ import CoreGraphics
         checkCrown(game)
         snapshot("AllEyes") {
             game.fill(game.mid,300,game.w,600,0x293452)
-            for i in 0...23 {
+            for i in Appearance.selectable {
                 let rig=RigPainter(game,Double(i%6)*212+119,516-Double(i/6)*147,217,1,1)
                 let look=Appearance(hair:i,tone:4),mount=look.mount(game.paint.fetch(.head(look)))
                 rig.layer(.head(look),.zero,mount.h,0,mount.u,mount.v)
@@ -531,7 +539,7 @@ import CoreGraphics
             }
         }
         for job in 0...3 {
-            for n in 0...23 {
+            for n in Appearance.selectable {
                 for hat in [nil,0,3,6,9,12] {
                     for dir in [-1.0,1] {
                         var model=Profile(job:job)
@@ -571,7 +579,7 @@ import CoreGraphics
             }
         }
         game.draw=nil
-        print("48 distinct skill icons, 20 active effect keys, previews and 1152 hair/job/hat/direction poses passed.")
+        print("48 distinct skill icons, 20 active effect keys, previews and 1056 hair/job/hat/direction poses passed.")
         print("Wardrobe, legacy save, boss loot, articulated rigs, left and right melee passed.")
         print("50 maps, 4 heroes, 25 species, 5 bosses, 3000 gear rolls, saves and render checks passed.")
     }
@@ -585,7 +593,7 @@ extension Checks {
     // the crown. Merely overlapping the two texture rectangles allows a gap.
     static func checkCrown(_ game:Game) {
         defer {game.draw=nil}
-        for n in Appearance.styles.indices {
+        for n in Appearance.selectable {
             var model=Profile(job:n%4)
             model.appearance=Appearance(hair:n)
             model.looks.wearing[0]=12
@@ -645,6 +653,28 @@ extension Checks {
             precondition(alpha(piece.width/2)>200)
             precondition(alpha(5)==0 && alpha(piece.width-6)==0)
         }
+        for job in 0..<4 {
+            let expected=[0,1,1,0][job]
+            var player=Profile(job:job)
+            precondition(player.appearance==Appearance(hair:expected))
+            let id=UUID()
+            for old in [2,3] {
+                player.style=Appearance(hair:old,tone:6,photo:id)
+                precondition(player.appearance==Appearance(hair:expected,photo:id))
+            }
+            for frame in 0...240 {
+                let phase=Double(frame)/240
+                let pose=HeroPose(job:job,motion:.running(phase))
+                for (leg,offset,base) in [(pose.frontLeg,0.5,-4.0),(pose.rearLeg,0.0,4.0)] {
+                    let t=(phase+offset).truncatingRemainder(dividingBy:1)
+                    precondition(leg.joint.y<pose.root.y-5 && leg.end.y<=10.001)
+                    if t<=Gait.heroContact {
+                        close(leg.end.y,4.6)
+                        close(leg.end.x,base+100*Gait.heroStride*(Gait.heroContact/2-t))
+                    }
+                }
+            }
+        }
         // Match the lower-leg centre to the boot opening in screen space,
         // including when the planted sole and the shin have different angles.
         for job in 0..<4 {
@@ -656,9 +686,16 @@ extension Checks {
                     let shins=layers.filter{$0.key == .art("starterShin")}
                     let boots=layers.filter{$0.key == .art("starterFoot")}
                     precondition(shins.count==2 && boots.count==2)
+                    let sleeves=layers.indices.filter{layers[$0].key == .art("starterSleeve")}
+                    let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove")}
+                    precondition(gloves.count==2 && sleeves.count==2)
+                    precondition(gloves[0]<sleeves[0] && gloves[1]<sleeves[1])
+                    let shirt=layers.first{$0.key == .art("starter\(job)")}!
+                    close(shirt.frame.height,42)
+                    precondition(boots.allSatisfy{$0.frame.width<15})
                     for (shin,boot) in zip(shins,boots) {
                         let cuff=Joint(shin.frame.midX,shin.frame.midY)+Joint(0,-0.38*shin.frame.height).rotated(shin.angle)
-                        let opening=Joint(boot.frame.midX,boot.frame.midY)+Joint(-dir*0.25*boot.frame.width,2.4-0.01*boot.frame.height).rotated(boot.angle)
+                        let opening=Joint(boot.frame.midX,boot.frame.midY)+Joint(-dir*0.20*boot.frame.width,2.4-0.01*boot.frame.height).rotated(boot.angle)
                         close((cuff-opening).length,0)
                         if i==0 {precondition(abs(boot.frame.minY-y0)<0.1 && boot.angle==0)}
                     }
@@ -681,7 +718,7 @@ extension Checks {
                     precondition(idle.filter{$0.key==glove}.count==2)
                     if job<2 && SwordGrip.support(t)>0.5 {
                         let offhand=expected.remove(at:expected.firstIndex{$0.key==glove}!)
-                        expected.append(offhand)
+                        expected.insert(offhand,at:expected.count-1)
                     }
                 }
                 for k in expected.indices {
@@ -737,7 +774,7 @@ extension Checks {
             }
         }
         // The local displacement during stance cancels world travel.
-        for (stride,contact) in [(Gait.heroStride,0.35)]+Foe.strides.map({($0.value,Anatomy.all[$0.key] == .biped ? 0.51:0.55)}) {
+        for (stride,contact) in [(Gait.heroStride,Gait.heroContact)]+Foe.strides.map({($0.value,Anatomy.all[$0.key] == .biped ? 0.51:0.55)}) {
             var gait=Gait(phase:0,weight:1)
             let length=100*stride
             let plant=gait.foot(0,length,contact,10)
@@ -791,15 +828,16 @@ extension Checks {
         let styles:[[AttackStyle]]=[[.slash,.thrust],[.slash,.thrust],[.shoot],[.nearCut,.farCut]]
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
-            close(idle.weaponAngle*180/Double.pi,job==2 ? 0:-22)
+            close(idle.weaponAngle*180/Double.pi,job==2 ? -90:-22)
             let hand=idle.frontArm.end
             if job==2 {
                 precondition(idle.palm==hand && idle.palm.x<idle.rearArm.end.x-16 && hand.y<26)
             } else {
                 precondition(hand.x < -10 && (22...27).contains(hand.y))
             }
-            precondition(idle.weaponTip.x>idle.palm.x)
-            if job==2 {close(idle.weaponTip.y,idle.bowCenter.y)} else {precondition(idle.weaponTip.y<idle.palm.y)}
+            if job==2 {
+                close(idle.nock.x,idle.palm.x);close(idle.nock.y-idle.palm.y,Bow.depth)
+            } else {precondition(idle.weaponTip.x>idle.palm.x && idle.weaponTip.y<idle.palm.y)}
             for style in styles[job] {
                 var last=Double.infinity
                 for i in 0...120 {
@@ -821,7 +859,7 @@ extension Checks {
                         game.draw={key,_,r,angle,_,flip,_ in
                             switch key {
                             case .lids(let j):
-                                precondition(j==job && flip==(dir<0))
+                                precondition(j==Appearance.starter(job).hair && flip==(dir<0))
                                 let look=Appearance(hair:j),m=look.mount(game.paint.fetch(Appearance.asset(j)))
                                 let centre=pose.head+Joint((0.5-m.u)*r.width,(0.5-m.v)*r.height).rotated(pose.headTurn)
                                 close(r.midX,x0+dir*centre.x);close(r.midY,y0+centre.y)
@@ -897,7 +935,7 @@ extension Checks {
                             for (index,part) in weapons.enumerated() {
                                 let w=part.frame.width,h=part.frame.height
                                 let near=index==weapons.count-1
-                                let wrist=job==2 ? pose.bowCenter:(near ? pose.frontArm:pose.rearArm).end
+                                let wrist=(near ? pose.frontArm:pose.rearArm).end
                                 let grip:Joint
                                 if case .bow(let id)=part.key {
                                     precondition(id==5+tier/2 && part.flip==(dir>0))

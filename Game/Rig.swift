@@ -40,7 +40,7 @@ struct Chain {
 
 struct Gait {
     var phase=0.0,weight=0.0
-    static let heroStride=1.00
+    static let heroStride=0.78,heroContact=0.42
     static let heroHeight=108.0
     mutating func advance(_ delta:Double,_ stride:Double,_ dt:Double) {
         let moving=abs(delta)>0.0001 && stride>0

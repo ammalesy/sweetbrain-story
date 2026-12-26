@@ -19,6 +19,9 @@ struct CloudSave:Codable {
         selected=saves.defaults.integer(forKey:"lastHero").clamped(0,3)
         heroes=(0...3).map { slot in
             guard var p=saves.realHero(slot) else {return nil}
+            // Store the actual default cut rather than relying on the
+            // server's legacy mapping of job numbers to hairstyle IDs.
+            p.style=p.appearance
             p.style?.photo=nil
             if importGuest {
                 // Copying a guest save must not duplicate paid or redeemed inventory.

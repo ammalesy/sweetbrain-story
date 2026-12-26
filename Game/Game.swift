@@ -359,7 +359,7 @@ final class Game {
         case .refund:b.p.mastery.reset();b.buffs=Array(repeating:0,count:12);b.queue.removeAll{$0.id>=20}
         case .hairGroup(let index):hairGroup=index;persist=false
         case .hair(let hair):
-            guard Appearance.styles.indices.contains(hair) else {return}
+            guard Appearance.selectable.contains(hair) else {return}
             b.p.appearance.hair=hair
         case .tint(let tone):
             guard p.appearance.canDye,Appearance.dyes.indices.contains(tone) else {return}

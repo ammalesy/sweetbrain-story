@@ -273,8 +273,8 @@ struct Profile: Codable {
     }
     var style:Appearance?
     var appearance:Appearance {
-        get {style?.resolved ?? Appearance(hair:job)}
-        set {style=newValue.resolved}
+        get {style?.forJob(job) ?? .starter(job)}
+        set {style=newValue.forJob(job)}
     }
     // Missing only in saves from the level-only system. Freeze the old class
     // on load, before a new level can change what the hero is entitled to.
@@ -509,7 +509,7 @@ final class Saves {
                 }
                 if p.unlockedClass==nil {p.unlockedClass=p.classIndex}
                 let migrated=p.supplies;p.supplies=migrated
-                p.style=p.style?.resolved
+                p.style=p.style?.forJob(p.job)
                 return p
             }
         }

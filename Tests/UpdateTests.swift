@@ -262,14 +262,14 @@ import ImageIO
             let phase=Double(i)/120
             for motion in [HeroMotion(idleTime:phase*6),.running(phase),HeroMotion(airborne:1)] {
                 let pose=HeroPose(job:2,motion:motion)
-                precondition(pose.weaponAngle==0 && pose.palm==pose.frontArm.end)
+                precondition(pose.weaponAngle == -Double.pi/2 && pose.palm==pose.frontArm.end)
                 let shoulder=(pose.frontArm.start-pose.torso).rotated(-pose.lean)
                 precondition((shoulder-Joint(-9.6,7.9)).length<0.01)
                 let hand=pose.palm-pose.frontArm.start
                 let free=pose.rearArm.end-pose.rearArm.start
                 precondition(abs(hand.x)<=10.001 && hand.y < -22)
                 precondition(abs(free.x)<=15.001 && free.y < -22)
-                precondition(pose.palm.x<pose.rearArm.end.x && pose.bowCenter.y>=Bow.types[0].minimumGripY)
+                precondition(pose.palm.x<pose.rearArm.end.x && abs(pose.nock.x-pose.palm.x)<0.001)
                 if motion.gait.weight==0 && motion.airborne==0 {
                     precondition((hand-Joint(3,-30)).length<0.001)
                 }
@@ -301,10 +301,12 @@ import ImageIO
             let data=im.dataProvider!.data!,bytes=CFDataGetBytePtr(data)!
             var rim=[Joint]()
             for x in 0..<im.width {
-                for y in (0..<im.height).reversed() where bytes[y*im.bytesPerRow+4*x+3]>96 {
+                // Either end of the column can be lowest as the sprite rolls.
+                let covered=(0..<im.height).filter{bytes[$0*im.bytesPerRow+4*x+3]>96}
+                guard let top=covered.first,let bottom=covered.last else {continue}
+                for y in [top,bottom] {
                     let delta=Joint(Double(x)+0.5,Double(im.height-y)-0.5)-bow.grip
                     rim.append(Joint(-delta.x,delta.y).rotated(-bow.axis)*(Bow.height/164))
-                    break
                 }
             }
             precondition(!rim.isEmpty)
@@ -316,7 +318,7 @@ import ImageIO
                     for attack in [nil,t,AttackStyle.contact] {
                         motion.attack=attack
                         let p=HeroPose(job:2,motion:motion,tier:2*min(i,4),royal:gear.royal)
-                        let low=rim.map{$0.rotated(p.weaponAngle).y}.min()!+p.bowCenter.y
+                        let low=rim.map{$0.rotated(p.weaponAngle).y}.min()!+p.palm.y
                         precondition(low>0,"Bow \(bow.asset) clearance \(low) at \(t), \(aim)")
                     }
                 }
@@ -345,11 +347,11 @@ import ImageIO
                         let chest=keys.firstIndex(of:.art(outfit.torso))!
                         let bow=keys.firstIndex(of:.bow(i+5))!
                         precondition(arms.count==2 && gloves.count==2 && strings.count==2)
-                        precondition(arms[0]<chest && strings[1]<bow && bow<arms[1] && arms[1]<gloves[1])
-                        precondition(arms[0]<gloves[0] && gloves[0]<chest)
+                        precondition(arms[0]<chest && strings[1]<bow && bow<gloves[1] && gloves[1]<arms[1])
+                        precondition(gloves[0]<arms[0] && arms[0]<chest)
                         if m.attack==0.40 {
                             let shaft=keys.firstIndex(of:.shaft)!
-                            precondition(bow<shaft && shaft<arms[1])
+                            precondition(bow<shaft && shaft<gloves[1])
                         }
                     }
                 }
@@ -368,7 +370,7 @@ import ImageIO
                 }
             }
         }
-        print("\(count) bow samples passed: vertical carry, same grip, relaxed free arm, arrow draw and tip clearance")
+        print("\(count) bow samples passed: horizontal carry, centred grip, relaxed free arm, arrow draw and tip clearance")
     }
     static func gameTests() {
         let key="UpdateTest."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!

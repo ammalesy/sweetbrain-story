@@ -7,10 +7,20 @@ struct Appearance:Codable,Hashable {
     var tone=0
     var photo:UUID?
     static let dyes=[0,0x422b4d,0xe9ebff,0xffb232,0xe43a48,0xff76c5,0x9054e6,0x3898ff,0x00c6b8,0x82d449]
-    static let styles=["ซอยสั้น","บ๊อบ","หางม้า","หูแมว",
+    static let styles=["ซอยสั้น","บ็อบ","หางม้า","หูแมว",
         "สายฟ้า","คาดเพชร","ดาวตก","มงกุฎหยิก","จุกริบบิ้น","ช่อลอเรล","นักบิน","เปียข้าง","หมาป่า","ปีกไฟ",
         "ดังโงะคู่","เจ้าหญิง","โบพริ้ว","บ๊อบผีเสื้อ","เปียบุปผา","จันทร์เสี้ยว","กุหลาบ","แมวน้อย","ปีกภูต","ลอนโบคู่"]
-    static let groups=[Array(0...3),Array(4...13),Array(14...23)]
+    // Leave IDs 2 and 3 reserved so old saves and online profiles keep
+    // the same IDs for all twenty optional hairstyles.
+    static let groups=[[0,1],Array(4...13),Array(14...23)]
+    static let selectable=groups.flatMap{$0}
+    static func starter(_ job:Int)->Self {Appearance(hair:job==1 || job==2 ? 1:0)}
+    func forJob(_ job:Int)->Self {
+        guard hair==2 || hair==3 else {return resolved}
+        var cut=Self.starter(job)
+        cut.photo=photo
+        return cut
+    }
     var canDye:Bool {hair>=4}
     var resolved:Self {canDye || tone==0 ? self:Appearance(hair:hair,tone:0,photo:photo)}
     var group:Int {hair<4 ? 0:hair<14 ? 1:2}
@@ -82,13 +92,60 @@ extension Paint {
             }
         }
     }
+    // Original cuts are keyed to their own red / violet palettes. Preserve
+    // skin, eyes and the star pin while remapping the highlights to charcoal.
+    private func blackHair(_ g:CGContext,_ style:Int) {
+        guard let data=g.data else {return}
+        let p=data.assumingMemoryBound(to:UInt8.self)
+        // The face photo crop includes the side locks and fringe. Trace
+        // the visible skin here instead, including the small ear and pin.
+        let short=style==0
+        let skin:[(Int,Int)]=short
+            ? [(121,144),(142,132),(136,140),(154,129),(169,139),(171,153),
+               (187,143),(199,127),(198,159),(193,172),(193,183),(171,209),
+               (143,205),(107,181),(105,166),(118,174),(114,164),(125,169),(119,158)]
+            : [(118,124),(148,100),(165,111),(173,123),(187,115),(204,104),
+               (202,133),(199,147),(196,158),(187,175),(168,191),(141,185),
+               (123,171),(119,157),(134,159),(125,150),(118,139)]
+        let ear:[(Int,Int)]=short
+            ? [(79,149),(88,144),(99,147),(100,161),(110,171),(105,181),(91,177),(80,170),(78,162)]
+            : [(68,126),(74,122),(85,126),(86,134),(84,142),(91,151),(93,161),(74,155),(66,142)]
+        let pin=short ? CGRect(x:60,y:61,width:72,height:73):CGRect(x:37,y:28,width:73,height:72)
+        let preserve=CGMutablePath()
+        for polygon in [skin,ear] {
+            preserve.addLines(between:polygon.map{CGPoint(x:$0.0,y:$0.1)})
+            preserve.closeSubpath()
+        }
+        for y in 0..<g.height {
+            for x in 0..<g.width {
+                let i=y*g.bytesPerRow+x*4,alpha=Int(p[i+3])
+                guard alpha>0 else {continue}
+                let r=Int(p[i])*255/alpha,green=Int(p[i+1])*255/alpha,b=Int(p[i+2])*255/alpha
+                let point=CGPoint(x:x,y:y)
+                if pin.contains(point) && (!short || x<110 || y>83) &&
+                    r>=green && green>b && green*2>r-12 {continue}
+                if preserve.contains(point) {
+                    let edge=short ? (y<141 || x<129 && y>153 || x>169 && y<152) && r>green*2 && r>b*2
+                                   : b>green+12 && b>r && (x<123 || y<116 || x>200)
+                    if !edge {continue}
+                }
+                let light=(r+2*green+b)/4
+                let value=style==0 ? light:light*3/4
+                let tone=6+value/3+max(0,value-105)/2
+                p[i]=UInt8(tone*alpha/255)
+                p[i+1]=UInt8((tone+tone/16)*alpha/255)
+                p[i+2]=UInt8((tone+tone/5)*alpha/255)
+            }
+        }
+    }
     func styledHead(_ option:Appearance)->CGImage {
         let look=option.resolved
         let style=look.hair,im=fetch(Appearance.asset(style))
-        if look.tone==0 && look.photo==nil {return im}
+        if look.tone==0 && look.photo==nil && style>=4 {return im}
         return canvas(Double(im.width),Double(im.height),1) {g,b in
             g.draw(im,in:b)
-            if look.tone>0 {dye(g,look)}
+            if style<2 {blackHair(g,style)}
+            else if look.tone>0 {dye(g,look)}
             guard let id=look.photo,let src=CGImageSourceCreateWithURL(Appearance.file(id) as CFURL,nil),
                   let photo=CGImageSourceCreateImageAtIndex(src,0,nil) else {return}
             let path=CGMutablePath(),points:[(Double,Double)],bounds:CGRect
@@ -155,21 +212,22 @@ extension Game {
         }
         let group=Appearance.groups[hairGroup]
         for (n,i) in group.enumerated() {
-            let x=r+Double(n%5-2)*94+(hairGroup==0 ? 47:0)
+            let x=r+(hairGroup==0 ? (Double(n)-0.5)*138:Double(n%5-2)*94)
             let y=hairGroup==0 ? 352.0:387.0-Double(n/5)*71
             let h=hairGroup==0 ? 121.0:66.0
             var option=look;option.hair=i;option.photo=nil;option=option.resolved
             let image=paint.fetch(.head(option)),ratio=Double(image.width)/Double(image.height)
-            let display=min(h-7,79/ratio)
-            box(x,y,87,h,13,look.hair==i ? 0x986447:0x33446b,0x121c35,look.hair==i ? gold:0x53678e)
+            let w=hairGroup==0 ? 124.0:87.0
+            let display=min(h-(hairGroup==0 ? 28:7),(w-8)/ratio)
+            box(x,y,w,h,13,look.hair==i ? 0x986447:0x33446b,0x121c35,look.hair==i ? gold:0x53678e)
             send(.head(option),x,y+(hairGroup==0 ? 8:0),display*ratio,display)
             if hairGroup==0 {label(Appearance.styles[i],x,y-43,15,white)}
-            button(.hair(i),x,y,90,h)
+            button(.hair(i),x,y,w,h)
         }
         if !look.canDye || hairGroup==0 {
             box(r,247,448,53,14,0x242f51,0x141e38,0x435379)
             symbol("lock.fill",r-180,247,20,gold)
-            label("ทรงดั้งเดิมใช้สีประจำทรง",r+5,256,17,gold)
+            label("ทรงดั้งเดิมใช้ผมสีดำเท่านั้น",r+5,256,17,gold)
             label("เลือกทรงจากหมวดชายหรือหญิงเพื่อย้อมสี",r+5,235,15,pale)
         } else {
             label("สีผม  •  เครื่องประดับ",r-123,266,16,gold)

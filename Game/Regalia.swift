@@ -13,7 +13,7 @@ struct Regalia {
         if let costume=costume {return "dress\(costume)_0"}
         return starter ? "starter\(job)":"regalia\(job)_\(tier)"
     }
-    var height:Double {costume != nil ? 40:[36,36,39,42][tier]}
+    var height:Double {costume != nil ? 40:[42,36,39,42][tier]}
     var metal:Int {job==3 ? 0xddf3ff:0xffda78}
     var hue:Int {[0xff394c,0xb456ff,0x2ee49a,0x47eaff][job]}
     func limb(_ name:String)->Ink {

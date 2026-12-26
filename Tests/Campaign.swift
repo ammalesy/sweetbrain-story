@@ -63,7 +63,7 @@ import Foundation
         defaults.set(try! JSONEncoder().encode(old),forKey:"slot.1")
         let v3=saves.load(1)!
         precondition(v3.xp==v3.need/2 && v3.mastery.xp==5 && v3.valid && v3.version==4)
-        precondition(v3.style==Appearance(hair:3))
+        precondition(v3.style==Appearance(hair:1))
         saves.write(v3)
         precondition(saves.load(1)!.mastery.xp==5)
         for boss in [nil,25,26,27,28,29] {
