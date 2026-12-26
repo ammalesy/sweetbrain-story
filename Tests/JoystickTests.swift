@@ -42,6 +42,10 @@ import CoreGraphics
             precondition(b.left && game.stick?.finger==1)
             game.touch(1,point(0,80))
             precondition(!b.left && !b.right)
+            let potion=game.buttons.first{$0.action == .drink(0)}!.bounds
+            let stock=b.p.supplies.counts
+            game.touch(1,CGPoint(x:potion.midX,y:potion.midY))
+            precondition(b.right && b.p.supplies.counts==stock)
             game.touch(1,point(90))
             press(.hit,3)
             precondition(b.right && b.held)

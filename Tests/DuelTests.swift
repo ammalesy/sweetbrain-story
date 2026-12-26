@@ -482,10 +482,11 @@ import Network
             precondition(auto.minY>stick.maxY && auto.maxY<shortcut(.menu(.quests)).minY)
             precondition(auto.minX>=game.inset && stick.maxX<game.mid && stick.width==stick.height)
             let hp=shortcut(.drink(0)),mp=shortcut(.drink(1))
-            precondition(hp.minX>game.mid && hp.maxX<mp.minX && hp.midY==mp.midY)
+            precondition(hp.minX>stick.maxX && hp.maxX<mp.minX && hp.midY==mp.midY)
+            precondition(mp.maxX<game.mid-104 && mp.maxY<stick.maxY && hp.minY>game.bottom+45)
             for i in 0..<4 {
                 let skill=shortcut(.skill(i))
-                precondition(skill.maxY<hp.minY && skill.width<shortcut(.jump).width && skill.width<shortcut(.hit).width)
+                precondition(skill.minX>game.mid && skill.width<shortcut(.jump).width && skill.width<shortcut(.hit).width)
             }
         }
         tap(.toggleHunt);precondition(field.hunter.enabled)

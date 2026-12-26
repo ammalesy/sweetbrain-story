@@ -220,7 +220,7 @@ extension Game {
         } else if let target=b.nearest(5000,visibleOnMap:true),target.x<b.cam+22 || target.x>b.cam+w-22 {
             let dir=target.x<b.x
             let nextToCombo=dir && b.window>0 && b.combo>=3
-            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(nextToCombo ? 258:58):right-251,dir ? 410:397,18,gold,true)
+            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(nextToCombo ? 258:58):right-53,dir ? 410:382,18,gold,true)
         }
     }
     // Both modes share the same safe-area offsets, art and touch bounds.
@@ -228,8 +228,17 @@ extension Game {
         let low=min(bottom+68,103)
         drawStick(fighter?.canDescend ?? b.canDescend)
         if fighter != nil || b.camp==nil {
-            quickPotion(0,right-151,400,locked:fighter != nil)
-            quickPotion(1,right-56,400,locked:fighter != nil)
+            // Reserve the central warp and NPC prompts even when they are hidden.
+            let edge=stickCenter.x+WalkStick.radius+3
+            let spacing=min(85,(mid-108-edge)/2)
+            for row in 0...1 {
+                let x=edge+(Double(row)+0.5)*spacing
+                if spacing>=68 {
+                    quickPotion(row,x,bottom+92,locked:fighter != nil,touchWidth:min(72,spacing-2))
+                } else {
+                    quickPotion(row,edge+37,bottom+78+Double(row)*82,locked:fighter != nil)
+                }
+            }
             if fighter==nil {
                 let x=inset+46,y=stickCenter.y+146,auto=b.hunter.enabled
                 box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
