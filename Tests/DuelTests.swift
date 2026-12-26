@@ -316,7 +316,8 @@ import Network
         }
         guard let h=host.match,let g=guest.match else {fatalError("Disconnected during duel")}
         precondition(h.frame.winner==1 && g.frame.winner==1)
-        precondition(!hostSounds.isEmpty && hostSounds.allSatisfy{$0 == .bow} && guestSounds==hostSounds)
+        precondition(hostSounds.contains(.miss) && hostSounds.contains(.impact))
+        precondition(guestSounds==hostSounds)
         for i in 0...1 {
             precondition(g.frame.players[i].hp==h.frame.players[i].hp && g.frame.players[i].x==h.frame.players[i].x)
         }

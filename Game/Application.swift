@@ -250,7 +250,6 @@ final class Sounds {
             do {clips[.combat(sound)]=try sound.load(from:art)}
             catch {
                 print("Cannot load combat sound \(sound.filename): \(error)")
-                clips[.combat(sound)]=clips[.hit]
             }
         }
     }
@@ -259,6 +258,7 @@ final class Sounds {
         active=false
         music.pause()
         for node in nodes where node.isPlaying {node.stop()}
+        voices=EffectVoices()
         engine.pause()
     }
     func resume() {
@@ -283,11 +283,14 @@ final class Sounds {
         guard active,!interrupted,gain>0,let clip=clips[cue] else {return}
         effects(gain)
         if !engine.isRunning {do{try engine.start()}catch{return}}
-        let node=nodes[voices.next(for:cue)]
+        let duration=Double(clip.frameLength)/clip.format.sampleRate
+        guard let index=voices.next(for:cue,at:ProcessInfo.processInfo.systemUptime,duration:duration) else {return}
+        let node=nodes[index]
         node.scheduleBuffer(clip,at:nil,options:.interrupts,completionHandler:nil)
         if !node.isPlaying {node.play()}
-        if cue == .ultimate || cue == .hurt {
-            DispatchQueue.main.async { UIImpactFeedbackGenerator(style:cue == .ultimate ? .heavy:.light).impactOccurred() }
+        let heavy=cue.heavy
+        if heavy || cue == .hurt {
+            DispatchQueue.main.async { UIImpactFeedbackGenerator(style:heavy ? .heavy:.light).impactOccurred() }
         }
     }
 }

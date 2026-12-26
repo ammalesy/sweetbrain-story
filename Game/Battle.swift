@@ -1,22 +1,25 @@
 import Foundation
 
 enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests}
-enum CombatSound:String,CaseIterable {
-    case slash="Sword-Slash",thrust="Sword-Thrust",impact="Monster-Impact"
-    case bow="Bow-Shot",daggers="Dual-Daggers",staff="Crystal-Staff"
+enum CombatSound:Hashable,CaseIterable {
+    case miss,impact,skill(String)
+
+    static let allCases:[CombatSound] = {
+        var sounds:[CombatSound]=[.miss,.impact]
+        for names in Skill.names {
+            for id in names.indices where id>0 && Skill.active(id) {sounds.append(.skill(names[id]))}
+        }
+        for id in Skill.cardSkills {sounds.append(.skill(Skill(job:0,id:id,rank:1).name))}
+        return sounds
+    }()
 }
 enum Cue:Hashable {
     case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning
     case combat(CombatSound)
 
-    static func attack(_ skill:Int,job:Int,style:AttackStyle)->Cue {
-        guard skill==0 else {return skill==9 ? .ultimate:.cast}
-        switch job {
-        case 1:return .combat(.staff)
-        case 2:return .combat(.bow)
-        case 3:return .combat(.daggers)
-        default:return .combat(style == .thrust ? .thrust:.slash)
-        }
+    var heavy:Bool {
+        if case .combat(.skill(let name))=self {return Skill.names.contains{$0[9]==name}}
+        return self == .ultimate
     }
 }
 enum VFX {case scan,portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star}
@@ -129,7 +132,6 @@ final class Battle {
     private var motionSeed:UInt64
     private var nextKnife=AttackStyle.nearCut
     private var strikeStyle=AttackStyle.slash
-    private var nextImpactSound=0.0
     private var aim=0.0
     var swingDuration=0.30, swingID = -1
     var swingProgress:Double { (1-swing/swingDuration).clamped(0,1) }
@@ -190,7 +192,6 @@ final class Battle {
         waiting=[];regularKills=0;bossSlain=false;jobExp=0;contacts=0
         buffs=Array(repeating:0.0,count:12)
         killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
-        nextImpactSound=0
         defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
         if let city=camp {
             arrive(from:city.visit.origin)
@@ -283,7 +284,7 @@ final class Battle {
             fx(.seal,x,y+54,skill.color,145,0.4)
             fx(.scan,x,y+54,skill.color,viewWidth,0.48,0,0,face)
             skillName="Seeker  Lv. \(skill.rank)";banner=0.6
-            play(.cast);save?(p)
+            play(.combat(.skill(skill.name)));save?(p)
             return
         }
         if code==Skill.teleport {teleport();return}
@@ -296,6 +297,7 @@ final class Battle {
         if !basic {
             mp-=Double(skill.mp);cooldowns[code]=skill.cooldown
             skillName=skill.name;banner=0.78
+            play(.combat(.skill(skill.name)))
             if skill.buff {buff(skill);return}
         } else {chain=window>0 ? (chain+1)%3:0}
         let range=p.hero.reach
@@ -324,7 +326,6 @@ final class Battle {
         swingDuration=basic ? min(0.40,p.hero.delay-0.01):id==9 ? 0.36:0.34
         swing=swingDuration
         attack=basic ? p.hero.delay:max(attack,0.20)
-        play(.attack(code,job:j,style:strikeStyle))
         let color=p.hero.hue, contact=swingDuration*AttackStyle.contact
         if !basic {
             if code==6 {
@@ -430,12 +431,10 @@ final class Battle {
             fx(.number,target.x,target.mid+42,0xc7dafa,23,0.68,0,71,0,"MISS")
             return false
         }
+        // Wait for contact, including projectile flight and accuracy rolls.
+        // Skills already played once on cast, regardless of targets or hit count.
+        if s.id == -1 {play(.combat(connected.isEmpty ? .miss:.impact))}
         guard let first=connected.first else {return}
-        // Projectile launches and misses never reach this point. Group simultaneous AoE hits.
-        if age>=nextImpactSound {
-            play(.combat(.impact))
-            nextImpactSound=age+0.06
-        }
         if !auto {
             contacts+=1
             for id in [8,11] where p.mastery.ranks[id]>0 && contacts%(id==8 ? 5:9)==0 {

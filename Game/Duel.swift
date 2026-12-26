@@ -126,10 +126,22 @@ struct DuelEffect:Codable {
         (0...2).contains(age) && (0...100_000_000_000_000).contains(amount)
     }
 }
+// A guest cannot tell a miss from an in-flight attack by comparing HP.
+struct DuelSound:Codable {
+    let sequence:Int,side:Int,id:Int  // -1 miss, 0 hit, positive skill ID
+    var valid:Bool {sequence>0 && (0...1).contains(side) && (id == -1 || Skill.active(id))}
+    func cue(_ heroes:[DuelHero])->Cue {
+        if id>0 {return .combat(.skill(heroes[side].skill(id).name))}
+        return .combat(id==0 ? .impact:.miss)
+    }
+}
+
 struct DuelFrame:Codable {
     var time = -5.0
     var players:[DuelFighter]
     var effects=[DuelEffect]()
+    // Keep a short ordered history for simultaneous casts between snapshots.
+    var sounds:[DuelSound]?
     // The host's clock drives both damage and the blink on either device.
     // This never consumes or overwrites a fighter's own shield or Vanish.
     static let protectionDuration=5.0
@@ -146,6 +158,7 @@ struct DuelFrame:Codable {
     var valid:Bool {
         (-5...1e8).contains(time) && players.count==2 && players.allSatisfy{$0.valid}
             && effects.count<=48 && effects.allSatisfy{$0.valid}
+            && (sounds.map{$0.count<=8 && $0.allSatisfy{$0.valid}} ?? true)
     }
 }
 
@@ -274,11 +287,21 @@ final class DuelMatch {
             }
         }
         frame.players[side]=s
-        cue?(.attack(id,job:hero.job,style:s.attackStyle(job:hero.job)))
+        if id>0 {play(side,id)}
+    }
+    private func play(_ side:Int,_ id:Int) {
+        var events=frame.sounds ?? []
+        let sound=DuelSound(sequence:(events.last?.sequence ?? 0)+1,side:side,id:id)
+        if events.count==8 {events.removeFirst()}
+        events.append(sound)
+        frame.sounds=events
+        cue?(sound.cue(heroes))
     }
     private func resolve(_ hit:Impact) {
         let e=hit.cast,i=e.side,k=1-i,h=heroes[i],other=heroes[k]
         var a=frame.players[i],target=frame.players[k]
+        var landed=false
+        defer {if e.id==0 {play(i,landed ? 0:-1)}}
         if e.id==6 && h.job==0 && hit.first {a.shield=3;frame.players[i]=a}
         guard !frame.protected,!target.immune else {return}
         let melee=h.job==0 || h.job==3
@@ -320,7 +343,7 @@ final class DuelMatch {
         frame.players[i]=a;frame.players[k]=target
         frame.effects.append(DuelEffect(side:k,id:-1,x:target.x,y:target.y,targetX:0,targetY:0,dir:e.dir,
                                         amount:Int(amount),critical:critical,skillImpact:e.id>0))
-        cue?(.hurt)
+        landed=true
     }
     // Pick a landing above the bot. For the high balconies, climb via
     // the overlapping middle tier before jumping to the final platform.

@@ -2,48 +2,57 @@ import Foundation
 import AVFoundation
 
 extension CombatSound {
-    var filename:String {"Astra-"+rawValue+".wav"}
+    var filename:String {
+        switch self {
+        case .impact:return "critical.wav"
+        case .miss:return "Astra-Sword-Thrust.wav"
+        case .skill(let name):return "Skills/"+name.replacingOccurrences(of:" ",with:"-")+".wav"
+        }
+    }
 
-    // Decode once into the same mono format as the effect player nodes.
+    // Preserve the supplied stereo WAV on disk. Convert to the player's mono format once.
     func load(from art:URL) throws -> AVAudioPCMBuffer {
         let url=art.appendingPathComponent("SFX",isDirectory:true).appendingPathComponent(filename)
-        let file=try AVAudioFile(forReading:url)
+        let file=try AVAudioFile(forReading:url,commonFormat:.pcmFormatFloat32,interleaved:false)
         let format=file.processingFormat
-        guard format.sampleRate==44100,format.channelCount==1,format.commonFormat == .pcmFormatFloat32,
-              file.length>0,file.length<=44100,
-              let clip=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:AVAudioFrameCount(file.length))
+        guard format.sampleRate==44100,(1...2).contains(format.channelCount),
+              file.length>0,file.length<=88200,
+              let source=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:AVAudioFrameCount(file.length))
         else {throw CocoaError(.fileReadCorruptFile)}
-        try file.read(into:clip)
-        guard clip.frameLength==file.length,let samples=clip.floatChannelData?[0]
-        else {throw CocoaError(.fileReadCorruptFile)}
-        // Leave headroom when weapon, contact and loot play together.
+        try file.read(into:source)
+        guard source.frameLength==file.length,let channels=source.floatChannelData,
+              let mono=AVAudioFormat(standardFormatWithSampleRate:format.sampleRate,channels:1),
+              let clip=AVAudioPCMBuffer(pcmFormat:mono,frameCapacity:source.frameLength),
+              let samples=clip.floatChannelData?[0] else {throw CocoaError(.fileReadCorruptFile)}
+        clip.frameLength=source.frameLength
         let gain:Float
         switch self {
-        case .impact:gain=0.53
-        case .bow,.staff:gain=0.50
-        case .daggers:gain=0.34
-        default:gain=0.43
+        case .impact:gain=0.34
+        case .miss:gain=0.55
+        case .skill:gain=0.50
         }
-        for i in 0..<Int(clip.frameLength) {samples[i]*=gain}
+        let left=channels[0],right=channels[Int(format.channelCount)-1]
+        for i in 0..<Int(clip.frameLength) {samples[i]=(left[i]+right[i])*(gain*0.5)}
         return clip
     }
 }
 
-// Keep the contact transient audible even if a whole group drops loot in one frame.
 struct EffectVoices {
-    private var effect=0,impact=0
+    private var effect=0
+    private var skillUntil=0.0
     private static let generalCount=8
-    static let count=generalCount+3
+    static let count=generalCount+2
 
-    mutating func next(for cue:Cue)->Int {
+    // One interruptible combat node. A new skill wins immediately, but a
+    // late projectile or AUTO basic must not truncate the current skill.
+    mutating func next(for cue:Cue,at now:Double,duration:Double)->Int? {
         switch cue {
-        case .combat(.impact):
-            // Alternate so the previous hit can decay during rapid attacks.
-            defer {impact=1-impact}
-            return Self.generalCount+impact
+        case .combat(let sound):
+            if case .skill=sound {skillUntil=now+duration}
+            else if now<skillUntil {return nil}
+            return Self.generalCount
         case .loot:
-            // Simultaneous rewards share one chime instead of stacking identical waveforms.
-            return Self.generalCount+2
+            return Self.generalCount+1
         default:
             defer {effect=(effect+1)%Self.generalCount}
             return effect

@@ -177,7 +177,7 @@ extension Battle {
             sparks(x,y+40,0x7dffeb,14)
         }
         skillName="Teleport  Lv. \(skill.rank)";banner=0.60
-        play(.cast);save?(p)
+        play(.combat(.skill(skill.name)));save?(p)
     }
     func activate(_ slot:Int) {
         let id=slotID(slot)
@@ -195,7 +195,6 @@ extension Battle {
     }
     func buff(_ skill:Skill) {
         buffs[skill.id]=skill.duration
-        play(.cast)
         if skill.spell != nil {
             let centre=Joint(x,y+54)
             invocations.append(Invocation(skill:skill,origin:centre,target:centre,dir:face))
