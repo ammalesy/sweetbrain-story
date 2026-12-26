@@ -582,6 +582,7 @@ final class Battle {
         move(dt)
         if let city=camp {
             city.tick(dt,age,Joint(x,y),p.reduced)
+            updateCampStones(city)
             return
         }
         collectGear()

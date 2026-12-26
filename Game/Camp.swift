@@ -179,6 +179,8 @@ final class CityCamp {
     let skyline:Stage
     let tint:Int
     var people:[Resident]
+    var stoneRain:CampStoneRain?
+    var checkedQuestCount = -1
     var speaking:Int?
     var line=0
     var until=0.0

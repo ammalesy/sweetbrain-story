@@ -660,6 +660,10 @@
 
 /* Astra World quests */
 "quest.menu" = "Quests";
+"quest.stoneRain" = "%d quests • %@ • %d forge stones will fall";
+"camp.stonesLeft" = "%d stones left";
+"camp.stonesDone" = "All stones collected";
+"camp.stonesFull" = "Stone pouch full";
 "quest.camp" = "Camp";
 "quest.journal" = "Quest log";
 "quest.active" = "Active  %d";

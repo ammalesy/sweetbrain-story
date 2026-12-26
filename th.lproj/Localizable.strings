@@ -685,6 +685,10 @@
 "quest.giveTo" = "ส่งเควสต์ • %@";
 "quest.accepted" = "รับเควสต์แล้ว  •  %@";
 "quest.paid" = "ได้รับ %@";
+"quest.stoneRain" = "ครบ %d เควสต์ • %@ โปรยหินตีบวก %d ก้อน";
+"camp.stonesLeft" = "เหลือ %d ก้อน";
+"camp.stonesDone" = "เก็บหินครบแล้ว";
+"camp.stonesFull" = "ถุงหินเต็ม";
 "quest.empty" = "ยังไม่มีเควสต์ที่กำลังทำ";
 "quest.emptyHistory" = "ยังไม่มีเควสต์ที่ทำสำเร็จ";
 "quest.help" = "มองหา ! ในแคมป์%@  เข้าทางวาร์ปย้อนกลับที่ด่าน %d";

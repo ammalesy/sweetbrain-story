@@ -149,6 +149,7 @@ extension Game {
                 fill(lx,468+ledge.y/ceiling*37,ledge.w/worldWidth*250,1.3,0x91accb,0.77)
             }
             fill(mid,467,252,1.4,0x9cb7d1)
+            if let rain=b.camp?.stoneRain {campStoneHUD(rain,mapX)}
             for gate in b.gates {
                 symbol("diamond.fill",mapX+gate.foot.x/worldWidth*250,471+gate.foot.y/ceiling*37,10,(b.camp==nil ? gate.to>st.id:gate.to==st.id) ? 0x79f6ff:0xdba9ff)
             }

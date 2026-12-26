@@ -118,12 +118,18 @@ struct QuestLog:Codable,Equatable {
     // A box stays tied to the quest that awarded it, independently of the
     // shared step ledger, the hero's current level and the current map.
     private(set) var unopened=[Int]()
+    // Pre-68 saves have no ledger. Their completed camp quests still count.
+    var campStones:[Int:CampStoneStock]?
     var valid:Bool {
         let ids=active+finished
         guard Set(ids).count==ids.count,ids.allSatisfy({Quest.byID[$0] != nil}),
               Set(unopened).count==unopened.count,
               unopened.allSatisfy({finished.contains($0) && Quest.byID[$0]?.box != nil}) else {return false}
         let completed=Set(finished)
+        for (zone,stock) in campStones ?? [:] {
+            guard (0..<5).contains(zone),stock.valid,
+                  stock.waves<=campCount(zone)/CampStoneStock.interval else {return false}
+        }
         for chain in Quest.chains.values {
             for (previous,next) in zip(chain,chain.dropFirst()) where completed.contains(next.id) || active.contains(next.id) {
                 guard completed.contains(previous.id) else {return false}

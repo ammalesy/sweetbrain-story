@@ -205,7 +205,10 @@ extension Game {
                 label("Lv.\(f.level)  \(f.info.name)",px,ty+6,16,white,true,156)
             }
         }
-        if let city=b.camp {campPeople(city,scroll,base)}
+        if let city=b.camp {
+            campPeople(city,scroll,base)
+            if let rain=city.stoneRain {campStones(rain,scroll,base)}
+        }
         else {traveler(scroll,base);groundGear(scroll,base)}
         let px=b.x-scroll,py=b.y+base
         light("haze",0x210a26,px,base+(b.grounded ? b.y:0),130,0.7,0,0.21,false,false)

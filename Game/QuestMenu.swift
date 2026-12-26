@@ -9,6 +9,7 @@ struct QuestView {
     var history=false
     var page=Page.list
     var resultAt=0.0
+    var milestone:Int?
     static let pageSize=4
 }
 
@@ -43,6 +44,7 @@ extension Game {
             saves.write(p)
             if sending {
                 questView.page = .result;questView.resultAt=b.clock
+                questView.milestone=p.journal.milestone(for:q)
                 b.messageTime=0;clear();b.play(.win);return
             }
             b.toast(tr("quest.accepted",questTitle(q)))
@@ -318,6 +320,11 @@ extension Game {
         prizeArt(q,mid,323+pulse*3,149*scale)
         box(mid,214,453,50,19,0x433354,0x211c38,0xb98f64)
         label(tr("quest.paid",questPrize(q)),mid,215,23,0xffe89c,false,420)
-        pill(.resume,tr("quest.ok"),mid,128,241,true,true,53)
+        if let count=questView.milestone {
+            let line=tr("quest.stoneRain",count,tr("camp.name.\(q.giver.zone)"),CampStoneStock.perWave)
+            send(.jewel(0),mid-256,164,30,30)
+            label(line,mid+14,164,19,0x9efaff,false,494)
+        }
+        pill(.resume,tr("quest.ok"),mid,questView.milestone==nil ? 128:111,241,true,true,53)
     }
 }
