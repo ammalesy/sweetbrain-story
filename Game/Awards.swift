@@ -42,6 +42,7 @@ extension Game {
                 n+=1
                 if shop.mode == .options || shop.mode == .repair {n+=1}
                 if shop.mode == .review {n+=2}
+                if shop.receipt != nil {n+=1}
             }
             if let sale {n+=sale.review==nil ? 1:2}
         }

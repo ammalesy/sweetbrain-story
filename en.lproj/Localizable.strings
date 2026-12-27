@@ -1381,3 +1381,21 @@
 "engineer.chat.1" = "Paying for GPT every month is bankrupting meeee!";
 "engineer.chat.2" = "Made it myself. Playing it myself. So much fun!";
 "engineer.chat.3" = "Bet you wonder how you got here. Hehe!";
+
+"salvage.open" = "Dismantle";
+"salvage.review" = "Dismantle gear";
+"salvage.confirm" = "Dismantle";
+"salvage.guaranteed" = "Guaranteed returns";
+"salvage.gold" = "Sale value";
+"salvage.ore" = "Upgrade stones";
+"salvage.cost" = "Successful upgrades cost %d stones • 50%% back, rounded down";
+"salvage.roll" = "Infused stones • Each rolls separately";
+"salvage.noSockets" = "No stones infused";
+"salvage.warning" = "This item will be permanently destroyed.";
+"salvage.full" = "Make room for the rewards before dismantling.";
+"salvage.changed" = "This item has changed. Please select it again.";
+"salvage.success" = "Gear dismantled";
+"salvage.recovered" = "Infused stones recovered  %d / %d";
+"salvage.missed" = "No infused stones recovered this time";
+"salvage.saved" = "Rewards added to your bag";
+"salvage.back" = "Back to bag";

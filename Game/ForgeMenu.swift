@@ -2,7 +2,7 @@ import Foundation
 
 enum SmithAction:Equatable {
     case open(UUID),back,pick(Int),page(Int),target(UUID),socket,repair,toggle(UUID)
-    case review,accept,strike,done,sell(UUID)
+    case review,accept,strike,done,sell(UUID),dismantle(UUID),confirmDismantle
 }
 extension Gear {
     var starLabels:[String] {
@@ -10,7 +10,7 @@ extension Gear {
     }
     var rankSuffix:String {plus>0 ? "   +\(plus)":""}
 }
-enum SmithPage {case targets,forge,options,repair,review,sale}
+enum SmithPage {case targets,forge,options,repair,review,sale,dismantle}
 struct Workshop {
     static let chargeTime=0.78
     static let readyTime=chargeTime+0.26
@@ -21,6 +21,7 @@ struct Workshop {
     var donors=Set<UUID>(),page=0
     var snapshot:Gear?
     var result:SmithResult?
+    var receipt:DismantleReceipt?
     var pendingSound:EventSound?
     var started=0.0
     func choices(_ p:Profile)->[Gear] {
@@ -48,6 +49,11 @@ extension Game {
                     guard p.stones.counts.indices.contains(key),p.stones.counts[key]>0 else {return}
                     workshop=Workshop(mode:.targets,option:Affix(key:key))
                 }
+            case .dismantle(let id):
+                guard detailOpen,!consumables,chosenSlot==nil,p.bag.indices.contains(index) else {return}
+                let item=p.bag[index]
+                guard item.id==id,item.plus>0,item.validUpgrade else {return}
+                workshop=Workshop(mode:.dismantle,target:id,snapshot:item)
             case .open(let id),.sell(let id):
                 guard detailOpen,let gear=p.item(id) else {return}
                 if case .sell=command {
@@ -60,6 +66,20 @@ extension Game {
         }
         guard var w=workshop else {return}
         defer {clear()}
+        if w.mode == .dismantle {
+            if command == .back || (command == .done && w.receipt != nil) {
+                workshop=nil
+                return
+            }
+            guard command == .confirmDismantle,w.receipt==nil,let item=w.snapshot,
+                  detailOpen,chosenSlot==nil,!consumables,p.bag.indices.contains(index),p.bag[index]==item,
+                  let receipt=b.p.dismantle(item) else {return}
+            w.receipt=receipt;w.started=b.clock
+            workshop=w;detailOpen=false
+            index=min(index,max(0,p.bag.count-1));page=index/Self.gearPerPage
+            saves.write(p)
+            return
+        }
         if w.result != nil {
             guard command == .done || command == .back,
                   p.reduced || b.clock-w.started>=Workshop.readyTime else {return}
@@ -72,7 +92,7 @@ extension Game {
         case .back:
             w.page=0
             switch w.mode {
-            case .forge,.targets,.sale:workshop=nil;return
+            case .forge,.targets,.sale,.dismantle:workshop=nil;return
             case .options,.repair:w.mode = .forge;w.option=nil;w.donors=[]
             case .review:
                 if w.option==nil {w.mode = .repair}
@@ -146,6 +166,9 @@ extension Game {
     }
     func forgeMenu(_ w:Workshop) {
         switch w.mode {
+        case .dismantle:
+            if let receipt=w.receipt {dismantleResult(receipt,w.started)}
+            else if let snapshot=w.snapshot {dismantlePreview(snapshot)}
         case .options:stoneList(w)
         case .targets:equipmentList(w,w.choices(p),nil)
         default:
@@ -353,10 +376,13 @@ extension Game {
         orb(.detailsClose,"xmark",mid+414,524,45)
         comparePane(old,mid-221,tr("forge.worn"),nil)
         comparePane(item,mid+221,tr("forge.selected"),old)
-        pill(item.invested ? .smith(.sell(item.id)):.sell,tr("forge.sale",item.sale),mid-300,90,259)
-        pill(.smith(.open(item.id)),tr(item.locked ? "forge.repair":"forge.title"),mid,90,293,true)
+        let enhanced=item.plus>0
+        let sell:Action=item.invested ? .smith(.sell(item.id)):.sell
+        pill(sell,tr("forge.sale",item.sale),mid-(enhanced ? 328:300),90,enhanced ? 209:259)
+        if enhanced {pill(.smith(.dismantle(item.id)),tr("salvage.open"),mid-114,90,188)}
+        pill(.smith(.open(item.id)),tr(item.locked ? "forge.repair":"forge.title"),mid+(enhanced ? 106:0),90,enhanced ? 220:293,true)
         let action=able ? tr("forge.equip"):tr("forge.level",item.level)
-        pill(.equip,action,mid+300,90,259,false,able)
+        pill(.equip,action,mid+(enhanced ? 332:300),90,enhanced ? 204:259,false,able)
     }
     // Worn slots open a single inspector. Only bag items offer swap comparisons.
     private func wornDetails(_ g:Gear) {
@@ -447,5 +473,96 @@ extension Game {
         let bonus=g.starLabels
         let info=g.starred ? (bonus.isEmpty ? tr("forge.rare"):bonus.joined(separator:"    •    ")):tr("forge.growth")
         label(info,x,165,16,g.starred ? gold:pale,false,391)
+    }
+}
+
+extension Game {
+    private func dismantleName(_ item:Gear)->String {
+        if language == .th {return item.name+item.rankSuffix}
+        let slots=["Weapon","Helmet","Armor","Gloves","Boots","Ring"]
+        let name=item.bossID.map{Species.all[$0].name} ?? Gear.sets[item.set]
+        return name+" • "+slots[item.slot]+item.rankSuffix
+    }
+    private func dismantlePreview(_ item:Gear) {
+        smithFrame(tr("salvage.review"))
+        let left=mid-302,right=mid+141
+        box(left,308,267,292,20,0x26365a,0x111930,item.frameColor)
+        light("haze",item.frameColor,left,343,202,0.26)
+        gearCell(item,left,343,145,151)
+        label(dismantleName(item),left,228,21,item.color,true,249)
+        label("Lv. \(item.level)    •    "+item.tier,left,194,17,pale,false,240)
+
+        box(right,308,588,292,20,0x233862,0x111b34,0x556e94)
+        label(tr("salvage.guaranteed"),right,425,21,gold,false,480)
+        func reward(_ x:Double,_ art:Ink,_ value:String,_ color:Int) {
+            box(x,370,262,62,14,0x152547,0x101c37,0x475f89)
+            send(art,x-88,370,49,49)
+            label(value,x+26,370,23,color,false,182)
+        }
+        reward(right-138,.walkIcon(4),"+\(item.sale.formatted()) G",gold)
+        reward(right+138,.jewel(0),tr("salvage.ore")+" ×\(item.dismantleStones)",SmithArt.colors[0])
+        label(tr("salvage.cost",item.spentOnSuccess),right,314,17,pale,false,542)
+        fill(right,291,530,1,0x52688f)
+        let sockets=item.infusedStones
+        if sockets.isEmpty {
+            label(tr("salvage.noSockets"),right,226,19,pale)
+        } else {
+            label(tr("salvage.roll"),right,265,19,white,false,540)
+            for (i,affix) in sockets.enumerated() {
+                let x=right+(Double(i)-Double(sockets.count-1)*0.5)*276
+                let color=SmithArt.colors[affix.stat+1]
+                box(x,211,262,60,14,0x302844,0x171c3b,0x725882)
+                send(.jewel(affix.stat+1),x-94,211,47,47)
+                label(affix.caption,x-14,211,21,color,false,105)
+                label("\(DismantleReceipt.returnChance)%",x+82,211,22,gold)
+            }
+        }
+        let same=p.bag.indices.contains(index) && p.bag[index]==item
+        let allowed=same && p.canDismantle(item)
+        label(tr(!same ? "salvage.changed":allowed ? "salvage.warning":"salvage.full"),mid,137,18,0xffb399,false,797)
+        pill(.smith(.back),tr("sell.cancel"),mid-148,86,264)
+        pill(.smith(.confirmDismantle),tr("salvage.confirm"),mid+148,86,264,true,allowed)
+    }
+
+    // Only display the committed receipt. Closing and redrawing cannot reroll the sockets.
+    private func dismantleResult(_ receipt:DismantleReceipt,_ started:Double) {
+        buttons.removeAll(keepingCapacity:true)
+        let t=p.reduced ? 0:max(0,b.clock-started)
+        let item=receipt.item
+        var loot:[(Ink,String,String,Int)]=[(.walkIcon(4),tr("salvage.gold"),"+\(receipt.gold.formatted()) G",gold)]
+        if receipt.stones>0 {loot.append((.jewel(0),tr("salvage.ore"),"×\(receipt.stones)",SmithArt.colors[0]))}
+        for option in receipt.returned {
+            loot.append((.jewel(option.stat+1),option.caption,"×1",SmithArt.colors[option.stat+1]))
+        }
+        let span=Double(loot.count)*180
+        let width=max(542,span+74)
+        fill(mid,300,w,h,0x06091f,0.61)
+        light("haze",0x4a7cec,mid,305,width+110,0.45)
+        box(mid,297,width,462,29,0x0b102b,0x07091f,0x886340)
+        box(mid,301,width,462,29,0x324770,0x11182e,0xffde96)
+        box(mid,301,width-14,448,23,0x223863,0x111631,0x647ea2)
+        light("haze",0x559aff,mid,416,335,0.31,0,0.55)
+        for side in [-1.0,1.0] {
+            light("star",gold,mid+side*175,473,29+4*sin(t*2),0.86,side*t*0.3)
+            light("star",0xafffff,mid+side*201,458,14,0.8)
+        }
+        label(tr("salvage.success"),mid,475,36,0xffe19c,true,303)
+        label(dismantleName(item),mid,430,21,white,true,width-60)
+        for (i,entry) in loot.enumerated() {
+            let x=mid-span/2+90+Double(i)*180
+            let (art,name,value,tint)=entry
+            let open=p.reduced ? 1:eased(t-Double(i)*0.065,0,0.28)
+            box(x,305,165,187,18,0x253b60,0x101b36,tint)
+            light("haze",tint,x,338,145,0.35)
+            let size=89*(0.68+0.32*open+0.10*sin(open * .pi))
+            send(art,x,338,size,size)
+            light("star",0xffffff,x+34,366,18+5*sin(t*3+Double(i)),0.9,t*0.45)
+            label(name,x,275,18,pale,false,146)
+            label(value,x,240,25,tint,true,149)
+        }
+        let note=item.socketCount==0 ? tr("salvage.saved"):receipt.returned.isEmpty ?
+            tr("salvage.missed"):tr("salvage.recovered",receipt.returned.count,item.socketCount)
+        label(note,mid,178,19,0xb0ebff,false,width-60)
+        pill(.smith(.done),tr("salvage.back"),mid,121,291,true)
     }
 }

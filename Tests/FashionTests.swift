@@ -47,9 +47,10 @@ import ImageIO
         let rule=DropSale(scope:.hunting,filter:GearFilter(low:20,high:50,mode:0))
         field.configureAuto(AutoOptions(dropSale:rule))
         field.toggleHunt()
-        for f in [Foe(1,20,250,0,0),Foe(28,50,250,0,0)] {
+        // A live boss level can differ from its fixed equipment tier. Garuda X always drops Lv.40.
+        for f in [Foe(1,20,250,0,0),Foe(26,50,250,0,0)] {
             let coins=field.p.coins,gold=field.gold
-            let value=Gear(slot:0,level:f.level,rarity:0,bossID:f.boss ? f.species:nil).sale
+            let value=Gear(slot:0,level:f.boss ? 40:20,rarity:0,bossID:f.boss ? f.species:nil).sale
             field.reward(f,persist:false)
             precondition(field.p.coins==coins+f.goldReward+value && field.gold==gold+f.goldReward+value)
             precondition(field.p.bag==Array(field.found.reversed())+[old] && field.found.last?.starred==true)

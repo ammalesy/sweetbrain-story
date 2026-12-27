@@ -46,7 +46,141 @@ import ImageIO
         precondition((try? JSONDecoder().decode(Gear.self,from:invalid))==nil)
         print("All nine ALL AP rolls, four jobs, exclusions, two sockets, +10/+20 stacking, save validation and unequip passed")
     }
+    static func dismantling() {
+        let a=Affix(0,15),b=Affix(2,8)
+        func gear(_ rank:Int,_ first:Affix?=nil,_ second:Affix?=nil,slot:Int=0)->Gear {
+            var g=Gear(slot:slot,level:20,rarity:0,star:true,bossID:25)
+            var u=Upgrade(rank:rank,socket:first,socket2:second)
+            u.awardStars{_,_ in 0}
+            g.upgrade=u
+            return g
+        }
+        var cost=0
+        for n in 1...20 {
+            cost += n<=5 ? 1:n<=10 ? 2:n<=15 ? 5:10
+            var profile=Profile(job:0)
+            let item=gear(n,slot:n%6)
+            profile.bag=[item]
+            let receipt=profile.dismantle(item){_ in fatalError("No socket to roll")}!
+            precondition(receipt.stones==cost/2 && profile.stones.stones==cost/2)
+            precondition(profile.coins==item.sale && profile.bag.isEmpty && profile.valid)
+            precondition(profile.dismantle(item)==nil)
+        }
+        precondition([5,10,15,20].map{gear($0).dismantleStones}==[2,7,20,45])
+        for rolls in [[0,49],[49,50],[50,49],[50,99]] {
+            var p=Profile(job:0)
+            let target=gear(20,a,b),other=gear(20,a,b)
+            p.bag=[other,target];p.stones.add(7);p.coins=30
+            var draws=0
+            let receipt=p.dismantle(target){bound in
+                precondition(bound==100);defer {draws+=1}
+                return rolls[draws]
+            }!
+            let expected=zip([a,b],rolls).compactMap{$1<50 ? $0:nil}
+            precondition(draws==2 && receipt.returned==expected)
+            precondition(p.stones.stones==52 && p.coins==target.sale+30 && p.bag==[other])
+            precondition(p.stones.counts.reduce(0,+)==expected.count && p.valid)
+            for o in expected {precondition(p.stones.counts[o.key]==1)}
+        }
+        let item=gear(5,a,a),plain=gear(0,a)
+        var p=Profile(job:0)
+        p.bag=[plain];p.worn=[item]
+        precondition(p.dismantle(plain)==nil && p.dismantle(item)==nil)
+        p.worn=[];p.bag=[item]
+        p.stones.add(StonePouch.limit-1,option:a)
+        precondition(p.dismantle(item){_ in fatalError("Full pouch")}==nil && p.bag==[item])
+        p.stones=StonePouch(stones:StonePouch.limit)
+        precondition(p.dismantle(item)==nil && p.coins==0)
+        p.stones=StonePouch()
+        p.bag[0].upgrade?.locked=true
+        precondition(p.dismantle(item)==nil)
+        let locked=p.bag[0]
+        precondition(p.dismantle(locked){_ in 0}?.returned==[a,a])
+        precondition(p.stones.counts[a.key]==2 && p.stones.stones==2)
+
+        let key="Dismantle."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
+        defer {defaults.removePersistentDomain(forName:key)}
+        let store=Saves(defaults)
+        let candidate=gear(20,a,b)
+        var hero=Profile(job:0)
+        hero.bag=[candidate,plain,gear(1)]
+        hero.coins=135
+        store.write(hero)
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
+        game.play(0)
+        func tap(_ action:Action) {
+            game.render()
+            guard let r=game.buttons.first(where:{$0.action==action})?.bounds else {fatalError("Missing \(action)")}
+            game.touch(1,CGPoint(x:r.midX,y:r.midY),true);game.touch(1,nil)
+        }
+        func inspect()->[String] {
+            var labels=[String]()
+            game.draw={ink,_,_,_,_,_,_ in if case .label(let text,_,_,_)=ink {labels.append(text)}}
+            game.render();game.draw=nil
+            for (k,btn) in game.buttons.enumerated() {
+                precondition(btn.bounds.minX>=0 && btn.bounds.maxX<=game.w)
+                for next in game.buttons.dropFirst(k+1) {
+                    let section=btn.bounds.intersection(next.bounds)
+                    precondition(section.width<=0.5 || section.height<=0.5)
+                }
+            }
+            return labels
+        }
+        tap(.menu(.bag));tap(.gear(1))
+        precondition(!inspect().contains(game.tr("salvage.open")))
+        game.act(.smith(.dismantle(plain.id)));precondition(game.workshop==nil)
+        tap(.detailsClose);tap(.gear(0))
+        for lang in Language.allCases {
+            game.language=lang;game.words=lang.resources(game.paint.root)
+            for width in [1000.0,1145.0,1300.0] {
+                game.w=width
+                precondition(inspect().contains(game.tr("salvage.open")))
+                if width==1145 {snapshot(game,"DismantleItem-"+lang.rawValue)}
+                tap(.smith(.dismantle(candidate.id)))
+                let labels=inspect()
+                precondition(labels.filter{$0=="50%"}.count==2 && labels.contains(a.caption) && labels.contains(b.caption))
+                precondition(labels.contains("+\(candidate.sale.formatted()) G") && labels.contains(game.tr("salvage.ore")+" ×45"))
+                if width==1145 {snapshot(game,"DismantleCheck-"+lang.rawValue)}
+                tap(.smith(.back))
+                precondition(game.p.bag==hero.bag && game.p.coins==hero.coins && game.detailOpen)
+            }
+        }
+        game.language = .th;game.words=game.language.resources(game.paint.root)
+        game.w=1145
+        tap(.smith(.dismantle(candidate.id)))
+        game.act(.smith(.accept))
+        precondition(game.p.bag==hero.bag)
+        tap(.smith(.confirmDismantle))
+        let receipt=game.workshop!.receipt!
+        let saved=store.load(0)!
+        precondition(saved.bag==[plain,hero.bag[2]] && saved.coins==hero.coins+candidate.sale && saved.stones.stones==45)
+        precondition(saved.stones==game.p.stones && saved.stones.counts.reduce(0,+)==receipt.returned.count)
+        game.b.tick(0.75)
+        for _ in 0..<3 {
+            game.act(.smith(.confirmDismantle))
+            let labels=inspect()
+            precondition(game.p.coins==saved.coins && game.p.stones==saved.stones && game.workshop?.receipt==receipt)
+            precondition(!labels.contains("50%") && labels.contains(game.tr("salvage.success")) && labels.contains("×45"))
+            for stone in [a,b] {precondition(labels.contains(stone.caption)==receipt.returned.contains(stone))}
+        }
+        snapshot(game,"DismantleActual")
+        for n in 0...2 {
+            game.workshop?.receipt=DismantleReceipt(item:candidate,returned:Array([a,b].prefix(n)))
+            snapshot(game,"DismantleResult\(n)")
+        }
+        tap(.smith(.done))
+        precondition(game.workshop==nil && !game.detailOpen && game.b.screen == .bag)
+        tap(.gear(1));tap(.smith(.dismantle(hero.bag[2].id)))
+        precondition(inspect().contains(game.tr("salvage.noSockets")))
+        tap(.smith(.confirmDismantle))
+        precondition(!inspect().contains("×0") && game.p.stones==saved.stones)
+        tap(.smith(.done));tap(.gear(0));tap(.smith(.sell(plain.id)));tap(.smith(.accept))
+        precondition(game.p.stones==saved.stones && game.p.bag.isEmpty)
+        print("Dismantle: 20 ranks, 6 slots, 50% per infused stone, no bonus affixes, rollback, both languages, saved receipt and replay passed")
+    }
+
     static func main() {
+        dismantling()
         royalBonus()
         setbuf(stdout,nil)
         let rates=ForgeRate.normal

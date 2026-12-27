@@ -66,7 +66,12 @@ extension Gear {
         return true
     }
     var band:Int {min(3,plus/5)}
-    var cost:Int {[1,2,5,10][band]}
+    private static let stoneCosts=[1,2,5,10]
+    var cost:Int {Self.stoneCosts[band]}
+    // Sum completed steps before rounding. Lost attempts and repairs are never counted.
+    var spentOnSuccess:Int {(0..<plus).reduce(0){$0+Self.stoneCosts[$1/5]}}
+    var dismantleStones:Int {spentOnSuccess/2}
+    var infusedStones:[Affix] {[upgrade?.socket,upgrade?.socket2].compactMap{$0}}
     var repairCost:Int {band<=1 ? 2:5}
     func matches(_ other:Gear)->Bool {other.id != id && other.slot==slot && other.level==level}
     var nextPreview:Gear {
@@ -74,6 +79,14 @@ extension Gear {
         u.rank=min(20,plus+1);item.upgrade=u
         return item
     }
+}
+
+struct DismantleReceipt:Equatable {
+    let item:Gear
+    let returned:[Affix]
+    var gold:Int {item.sale}
+    var stones:Int {item.dismantleStones}
+    static let returnChance=50
 }
 
 enum SmithOutcome:Int {case success,unchanged,locked,repaired,infused}
@@ -110,6 +123,27 @@ extension Profile {
         return ForgeRate.normal
     }
     func item(_ id:UUID)->Gear? {worn.first{$0.id==id} ?? bag.first{$0.id==id}}
+    func canDismantle(_ item:Gear)->Bool {
+        guard item.validUpgrade,item.plus>0,bag.contains(item),!worn.contains(where:{$0.id==item.id}),
+              coins<=Int.max-item.sale else {return false}
+        let pouch=stones
+        guard pouch.valid,pouch.stones<=StonePouch.limit-item.dismantleStones else {return false}
+        // Reserve space for both possible returns, even if both sockets are identical.
+        let groups=Dictionary(grouping:item.infusedStones,by:{$0.key})
+        return groups.allSatisfy{pouch.counts[$0.key]<=StonePouch.limit-$0.value.count}
+    }
+    mutating func dismantle(_ snapshot:Gear,random:(Int)->Int = {Int.random(in:0..<$0)})->DismantleReceipt? {
+        guard canDismantle(snapshot),let index=bag.firstIndex(of:snapshot) else {return nil}
+        let returned=snapshot.infusedStones.filter{_ in random(100)<DismantleReceipt.returnChance}
+        let receipt=DismantleReceipt(item:snapshot,returned:returned)
+        var stock=stones
+        stock.add(receipt.stones)
+        for option in returned {stock.add(1,option:option)}
+        bag.remove(at:index)
+        coins+=receipt.gold
+        stones=stock
+        return receipt
+    }
     func donors(_ target:Gear)->[Gear] {bag.filter{target.matches($0)}}
     // Find by permanent ID, recheck every resource, then commit exactly once.
     // The animation is presentation only. Nothing is debited on redraw or resume.
