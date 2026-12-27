@@ -35,6 +35,7 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
         accounts.refreshClock()
         if let scene=(window?.rootViewController as? GameController)?.level {
             scene.previous=0
+            scene.game.friends.refreshIn=0
             if scene.game.b.screen == .events {scene.game.walking.refreshIfDue()}
         }
     }

@@ -249,7 +249,7 @@ extension Game {
             titlePlate(p.equippedTitle,px,nameY-28,151,25)
         }
         if b.camp != nil {
-            for visitor in town.guests {townBubble(visitor.speech,visitor.x-scroll,base+visitor.y,false)}
+            for visitor in town.guests {townBubble(visitor.speech,visitor.displayX-scroll,base+visitor.y,false)}
             townBubble(town.speech,px,py,true)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}

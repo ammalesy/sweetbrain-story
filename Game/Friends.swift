@@ -3,6 +3,7 @@ import Foundation
 struct FriendRow:Decodable {
     let id,name,state:String
     let level,job:Int
+    var unread:Bool?
     var valid:Bool {UUID(uuidString:id) != nil && name.utf8.count<=128 && Job.all.indices.contains(job) && (1...100).contains(level)}
 }
 struct DirectMessage:Decodable,Identifiable {
@@ -15,6 +16,7 @@ struct SocialReply:Decodable {
     var error:String?,ok:Bool?,pending:Bool?,rows:[FriendRow]?,hero:RankedHero?
     var totals:[Int]?,cooldown:Double?,owner:String?,lease:String?,life:Double?,seq:Int?,build:PartyBuild?
     var messages:[DirectMessage]?
+    var unread:Bool?,unreadID:String?,cleared:Bool?
     var people:[TownPerson]?,solo:Bool?,relation:String?,speech:TownSpeech?,remaining:Double?
 }
 typealias SocialCall=([String:Any],@escaping (SocialReply)->Void)->Void
@@ -34,6 +36,8 @@ final class Friends {
     var conversation:((FriendRow,@escaping SocialCall)->Void)?
     var rows=[FriendRow](),results=[FriendRow](),tab=0,page=0,pending=false
     var detail:RankedHero?,peer="",query="",notice="",owner:String?
+    var unread=false
+    var hasAlerts:Bool {pending || unread}
     var epoch=0
     var busy=false,checking=false,sending=false
     var refreshIn=0.0,sendIn=0.0
@@ -105,7 +109,7 @@ extension Game {
         f.checking=true
         let epoch=f.epoch
         let open=b.screen == .friends && f.detail==nil
-        f.refreshIn=open ? 8:24
+        f.refreshIn=5
         api(["op":open ? "state":"badge"]){ [weak self] reply in
             f.checking=false
             guard let self,!f.busy,f.epoch==epoch,reply.error==nil else {return}
@@ -119,6 +123,7 @@ extension Game {
             f.results=f.results.map{r in f.rows.first{$0.id==r.id} ?? r}
         }
         if let pending=data.pending {f.pending=pending}
+        if let unread=data.unread {f.unread=unread}
         if let totals=data.totals {creditParty(totals)}
         if let cooldown=data.cooldown,f.inbox.isEmpty {
             f.waitUntil=ProcessInfo.processInfo.systemUptime+cooldown
@@ -151,17 +156,18 @@ extension Game {
     }
     func openFriends() {
         let f=friends
-        f.detail=nil;f.page=0;f.tab=f.pending ? 1:0;f.notice=""
-        fetchFriends()
+        f.detail=nil;f.page=0;f.tab=f.pending && !f.unread ? 1:0;f.notice=""
+        fetchFriends(opening:true)
     }
-    private func fetchFriends() {
+    private func fetchFriends(opening:Bool=false) {
         let f=friends
         guard let api=f.api,!f.busy else {return}
-        f.epoch+=1;f.busy=true;f.refreshIn=8
+        f.epoch+=1;f.busy=true;f.refreshIn=5
         api(["op":"state"]){[weak self] reply in
             f.busy=false
             guard let self,reply.error==nil else {f.notice="โหลดข้อมูลไม่สำเร็จ";return}
             self.syncFriends(reply)
+            if opening {f.tab=f.pending && !f.unread ? 1:0}
         }
     }
     private func recruit(_ id:String,resume:Bool=false) {
@@ -196,7 +202,21 @@ extension Game {
         case .borrow(let id):recruit(id)
         case .chat(let id):
             guard let row=f.visible.first(where:{$0.id==id && $0.state=="friend"}) else {return}
-            clear();f.conversation?(row,api)
+            clear()
+            f.conversation?(row,{[weak f] packet,done in
+                api(packet){reply in
+                    if let f,packet["op"] as? String=="read",reply.ok==true {
+                        // Ignore an older badge response that was in flight during acknowledgement.
+                        f.epoch+=1;f.refreshIn=0
+                        if reply.cleared==true {
+                            if let i=f.rows.firstIndex(where:{$0.id==id}) {f.rows[i].unread=false}
+                            if let i=f.results.firstIndex(where:{$0.id==id}) {f.results[i].unread=false}
+                            f.unread=f.rows.contains{$0.unread==true}
+                        }
+                    }
+                    done(reply)
+                }
+            })
         case .search:
             f.prompt?(f.query){value in
                 let name=value.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -244,11 +264,13 @@ extension Game {
             label(th ? "เข้าสู่ระบบเพื่อเพิ่มเพื่อน":"Sign in to add friends",mid,243,24,pale);return
         }
         orb(.friend(.refresh),"arrow.clockwise",mid+342,517,48,blue,enabled:!f.busy)
-        let count=f.rows.filter{$0.state=="incoming"}.count
+        let counts=[f.rows.filter{$0.unread==true}.count,f.rows.filter{$0.state=="incoming"}.count,0]
         let tabs=th ? ["เพื่อน","คำขอ","ค้นหา"]:["Friends","Requests","Search"]
         for i in 0...2 {
-            let title=tabs[i]+(i==1 && count>0 ? "  (\(count))":"")
-            pill(.friend(i==2 ? .search:.tab(i)),title,mid+Double(i-1)*294,436,279,i==f.tab,!f.busy,48)
+            let x=mid+Double(i-1)*294
+            let title=tabs[i]+(counts[i]>0 ? "  (\(counts[i]))":"")
+            pill(.friend(i==2 ? .search:.tab(i)),title,x,436,279,i==f.tab,!f.busy,48)
+            if counts[i]>0 {alertDot(x+120,451)}
         }
         let rows=f.visible,pages=max(1,(rows.count+4)/5)
         f.page=min(f.page,pages-1)
@@ -262,7 +284,14 @@ extension Game {
             box(mid,y,872,54,14,0x304469,0x182648,f.owner==row.id ? gold:0x49628a)
             symbol(f.owner==row.id ? "person.2.fill":"person.fill",mid-400,y,28,hue)
             label(row.name,mid-255,y,21,white,false,245)
-            label("Lv. \(row.level)  •  "+(th ? Job.all[row.job].title:["Blade","Mage","Archer","Ninja"][row.job]),mid-22,y,16,hue,false,203)
+            let incoming=row.state=="incoming"
+            let alert=incoming || row.unread==true
+            label("Lv. \(row.level)  •  "+(th ? Job.all[row.job].title:["Blade","Mage","Archer","Ninja"][row.job]),mid-22,alert ? y+10:y,16,hue,false,203)
+            if alert {
+                let title=incoming ? (th ? "คำขอใหม่":"New request"):(th ? "ข้อความใหม่":"New message")
+                label(title,mid-22,y-11,16,0xffb4ae,true,168)
+                alertDot(mid-374,y+11)
+            }
             switch row.state {
             case "friend":
                 button(.friend(.view(row.id)),mid-155,y,552,54)
@@ -328,6 +357,7 @@ private struct PartyChat:View {
     let friend:FriendRow,api:SocialCall,thai:Bool
     @Environment(\.dismiss) var dismiss
     @StateObject private var chat=ChatState()
+    @FocusState private var typing:Bool
     @Environment(\.scenePhase) var phase
     private var isTown:Bool {friend.state=="camp"}
     private var limit:Int {isTown ? 160:500}
@@ -369,7 +399,7 @@ private struct PartyChat:View {
                     }.onChange(of:chat.history.last?.id){id in if let id {reader.scrollTo(id,anchor:.bottom)}}
                 }
                 HStack {
-                    TextField(thai ? "พิมพ์ข้อความ…":"Message…",text:$chat.draft,axis:.vertical).lineLimit(1...3)
+                    TextField(thai ? "พิมพ์ข้อความ…":"Message…",text:$chat.draft).focused($typing)
                         .padding(.horizontal,12).frame(minHeight:52)
                         .background(.black.opacity(0.26),in:RoundedRectangle(cornerRadius:14))
                         .disabled(chat.sending).submitLabel(.send).onSubmit{send()}
@@ -399,11 +429,21 @@ private struct PartyChat:View {
     private func read(_ key:UUID) {
         guard chat.live,chat.run==key else {return}
         var body:[String:Any]=["op":"chat","peer":friend.id]
+        if !isTown {body["receipts"]=true}
         if chat.loaded {body["after"]=chat.history.last?.id ?? ""}
         api(body){data in
             guard chat.live,chat.run==key else {return}
             if isTown && data.error=="expired" {chat.live=false;dismiss();return}
-            if let messages=data.messages {chat.history=messages;chat.loaded=true}
+            if let messages=data.messages {
+                chat.history=messages;chat.loaded=true
+                if !isTown,let cursor=data.unreadID {
+                    // Only acknowledge a delivered window of the visible conversation.
+                    DispatchQueue.main.async {
+                        guard chat.live,chat.run==key,phase == .active else {return}
+                        api(["op":"read","peer":friend.id,"messageID":cursor]){_ in}
+                    }
+                }
+            }
             let retry=data.error != nil
             chat.notice=retry ? (thai ? "กำลังเชื่อมต่ออีกครั้ง…":"Reconnecting…"):""
             DispatchQueue.main.asyncAfter(deadline:.now()+(retry ? 3:0.18)){read(key)}
@@ -412,6 +452,7 @@ private struct PartyChat:View {
     private func send() {
         guard !chat.sending,!trimmed.isEmpty else {return}
         guard trimmed.utf16.count<=limit else {chat.notice=thai ? "ข้อความยาวเกินไป":"Message too long";return}
+        typing=false
         chat.sending=true
         api(["op":"send","peer":friend.id,"messageID":UUID().uuidString.lowercased(),"text":trimmed]){reply in
             chat.sending=false

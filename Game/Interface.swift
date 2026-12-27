@@ -1,6 +1,10 @@
 import Foundation
 
 extension Game {
+    func alertDot(_ x:Double,_ y:Double) {
+        box(x,y,16,16,8,0xff6268,0xe31632,0xffdfd1)
+    }
+
     func pill(_ a:Action,_ text:String,_ x:Double,_ y:Double,_ width:Double,_ hot:Bool=false,_ enabled:Bool=true,_ height:Double=54) {
         let k=enabled ? (hot ? 0xffec9f:0x485882):0x303955
         let j=enabled ? (hot ? 0xffaf48:0x232f53):0x222b46
@@ -196,12 +200,12 @@ extension Game {
         orb(.duel(.open),"shield.fill",duelX,474,diameter,gold)
         orb(.menu(.ranking),"trophy.fill",rankX,474,diameter,gold)
         orb(.menu(.friends),"person.2.fill",friendX,474,diameter,0x85efef)
-        if friends.pending {
-            let r=diameter*0.36
-            box(friendX+r,474+r,15,15,7,0xff696b,0xe31632,0xffdfd1)
-        }
         buffStrip()
         minimap(st,boss)
+        if friends.hasAlerts {
+            let r=diameter*0.36
+            alertDot(friendX+r,474+r)
+        }
         if let city=b.camp {campDialogue(city)}
         let questContact=b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)}
         questHUD(questContact)

@@ -92,12 +92,19 @@ import ImageIO
         g.creditParty([2,0,0,0])
         precondition(g.p.balanceXP==balance && saves.load(0)?.partyPaid==2)
         let lease=UUID().uuidString
-        var failures=1
+        var failures=1,unread=true
+        let incoming=FriendRow(id:UUID().uuidString,name:"Nana",state:"incoming",level:22,job:0)
         g.friends.api={body,reply in
             switch body["op"] as? String {
             case "borrow":reply(SocialReply(hero:h,owner:friend,lease:lease,life:1,seq:0,build:stats))
             case "profile":reply(SocialReply(hero:h))
-            case "state":reply(SocialReply(pending:false,rows:[row],cooldown:0))
+            case "state":
+                var alert=row;alert.unread=unread
+                reply(SocialReply(pending:true,rows:[alert,incoming],cooldown:0,unread:unread))
+            case "read":
+                precondition(body["peer"] as? String==friend)
+                unread=false
+                reply(SocialReply(ok:true,cleared:true))
             case "report":
                 if failures>0 {failures-=1;reply(SocialReply(error:"network"))}
                 else {reply(SocialReply(ok:true))}
@@ -105,7 +112,9 @@ import ImageIO
             }
         }
         g.updateFriends(1)
-        precondition(g.friends.pending)
+        precondition(g.friends.pending && g.friends.hasAlerts)
+        g.friends.pending=false;g.friends.unread=true
+        precondition(g.friends.hasAlerts)
         g.b.p.loseExperience();g.b.p.loseExperience()
         for width in [1067.0,1300,1410] {
             g.w=width;g.inset=width==1067 ? 20:80
@@ -117,6 +126,19 @@ import ImageIO
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"debt")}
         g.act(.menu(.friends));g.act(.friend(.tab(0)));g.render()
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"friends")}
+        precondition(g.friends.visible.first?.unread==true && g.friends.hasAlerts)
+        g.act(.friend(.tab(1)));g.render()
+        precondition(g.friends.visible.first?.state=="incoming")
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"invite")}
+        g.act(.friend(.tab(0)))
+        g.friends.conversation={recipient,api in
+            precondition(recipient.id==friend)
+            api(["op":"read","peer":friend,"messageID":"1700000000000-000000000000000000000000"]){_ in}
+        }
+        g.act(.friend(.chat(friend)))
+        precondition(!g.friends.unread && g.friends.visible.first?.unread==false && g.friends.hasAlerts)
+        g.friends.pending=false
+        precondition(!g.friends.hasAlerts)
         g.act(.friend(.view(friend)));g.render()
         precondition(g.buttons.contains{$0.action == .friend(.borrow(friend))})
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"borrow")}
@@ -152,11 +174,20 @@ import ImageIO
         let mine=TownPerson(id:me,presence:UUID().uuidString,pose:TownPose(x:400,y:0,face:1,air:false),hero:nil,speech:nil,remaining:0,mine:true)
         let peer=TownPerson(id:friend,presence:UUID().uuidString,pose:TownPose(x:720,y:0,face:-1,air:false),
                           hero:h,speech:TownSpeech(text:"ทักทายจากแคมป์"),remaining:9,mine:nil)
+        let future="""
+        {"people":[{"id":"\(me)","presence":"\(mine.presence)","mine":true,"remaining":0,
+          "pose":{"x":400,"y":0,"face":1,"air":false},"hero":{"worn":"future"}}]}
+        """
+        let decoded=try! JSONDecoder().decode(SocialReply.self,from:Data(future.utf8))
+        precondition(decoded.people?.first?.mine==true && decoded.people?.first?.hero==nil)
         var full=false,visits=0,leaves=0,send=false
         g.friends.api={body,reply in
             switch body["op"] as? String {
             case "campJoin":
                 visits+=1;precondition(body["zone"] as? Int==b.camp!.zone)
+                let route=body["route"] as! [String:Any]
+                precondition(route["stage"] as? Int==b.stage.id && route["origin"] as? Int==b.camp!.visit.origin)
+                precondition(route["viaGate"] as? Bool==true)
                 reply(full ? SocialReply(solo:true):SocialReply(people:[mine,peer]))
             case "campMove":
                 precondition(body["known"] as? [String]==[peer.presence])
@@ -226,6 +257,30 @@ import ImageIO
         b.load(1,visit:CampVisit(origin:1,viaGate:true))
         g.updateTown(1);g.updateTown(40);g.render()
         precondition(visits==6 && g.town.solo && g.town.guests.isEmpty && b.screen == .field)
+        b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        var old:((SocialReply)->Void)?
+        var joins=0
+        let overlap=TownPerson(id:friend,presence:peer.presence,pose:TownPose(x:Int(b.x),y:0,face:1,air:false),
+                               hero:h,speech:peer.speech,remaining:9,mine:nil)
+        g.friends.api={body,done in
+            if body["op"] as? String=="campJoin" {
+                joins+=1
+                if joins==1 {old=done;return}
+                done(SocialReply(people:[mine,overlap]))
+            } else if body["op"] as? String=="campMove" {done(SocialReply(error:"expired"))}
+        }
+        g.updateTown(0.1);g.updateTown(13)
+        old?(SocialReply(error:"network"))
+        precondition(joins==2 && g.town.online && g.town.issue==nil)
+        let visible=g.town.guests[0]
+        precondition(abs(visible.x-b.x)<1 && abs(visible.displayX-b.x)>90)
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"arrival")}
+        g.updateTown(1);precondition(!g.town.online)
+        g.updateTown(0.1);precondition(g.town.online && joins==3)
+        g.friends.api={_,done in done(SocialReply(error:"otherVisit"))}
+        g.updateTown(1)
+        precondition(g.town.superseded && !g.town.online)
+        print("PASS DM badge, independent requests, gate overlap and stale camp recovery")
         print("PASS five shared camps, chat TTL, visitor, invite, gestures, PvP and private overflow")
         print("PASS friend menu, profile, combat stats, summon, fractional EXP, retry, death and cooldown")
     }

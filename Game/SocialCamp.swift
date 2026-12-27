@@ -15,11 +15,28 @@ struct TownPerson:Decodable {
     let pose:TownPose
     var hero:RankedHero?,speech:TownSpeech?,remaining:Double,mine:Bool?
 }
+// A public profile from a newer client can include an unfamiliar equipment
+// encoding. Keep the room and the other guests online while it is refreshed.
+extension TownPerson {
+    init(from decoder:Decoder)throws {
+        let data=try decoder.container(keyedBy:CodingKeys.self)
+        id=try data.decode(String.self,forKey:.id)
+        presence=try data.decode(String.self,forKey:.presence)
+        pose=try data.decode(TownPose.self,forKey:.pose)
+        mine=try data.decodeIfPresent(Bool.self,forKey:.mine)
+        hero=try? data.decode(RankedHero.self,forKey:.hero)
+        speech=try? data.decode(TownSpeech.self,forKey:.speech)
+        remaining=try data.decode(Double.self,forKey:.remaining)
+    }
+    private enum CodingKeys:String,CodingKey {case id,presence,pose,mine,hero,speech,remaining}
+}
 final class Visitor {
     let id,presence:String,hero:RankedHero
     var model:Profile
     var pose:TownPose
     var x,y:Double
+    var offset=0.0
+    var displayX:Double {x+offset}
     var gait=Gait(),air=0.0,age=0.0
     var speech:TownSpeech?,remaining=0.0
     init(_ row:TownPerson,_ profile:RankedHero) {
@@ -47,7 +64,10 @@ final class SocialCamp {
     weak var city:CityCamp?
     let visit=UUID().uuidString.lowercased()
     var zone=0,joined=false,solo=false,waiting=false
-    var next=0.0,lastSeen=0.0
+    var next=0.0,lastSeen=0.0,elapsed=0.0
+    var request=0,failures=0
+    var superseded=false
+    var issue:String?
     var lastX = -1,lastY = -1
     var guests=[Visitor]()
     var speech:TownSpeech?,remaining=0.0
@@ -66,6 +86,27 @@ final class SocialCamp {
             return item
         }
     }
+    // Separate stacked arrivals on the flat street, without changing network
+    // coordinates, gait, or foot placement on roofs and while jumping.
+    func arrange(_ localX:Double,_ localY:Double,_ dt:Double) {
+        var taken=[localX]
+        for guest in guests {
+            var target=guest.x
+            if localY<1,guest.y<1,!guest.pose.air {
+                let side=localX>CityCamp.width/2 ? -1.0:1.0
+                if abs(guest.x-localX)<68 {
+                    for i in 1...20 {
+                        let candidate=localX+side*Double(i)*98
+                        if candidate<60 || candidate>CityCamp.width-60 {break}
+                        if taken.allSatisfy({abs($0-candidate)>78}) {target=candidate;break}
+                    }
+                }
+                taken.append(target)
+            }
+            let blend=guest.age==0 ? 1.0:min(1,dt*10)
+            guest.offset+=(target-guest.displayX)*blend
+        }
+    }
     func announce(_ reply:SocialReply) {
         guard reply.ok==true else {return}
         speech=reply.speech;remaining=reply.remaining ?? 0
@@ -81,7 +122,7 @@ extension Game {
         if room.joined || room.waiting {friends.api?(room.packet("campLeave")){_ in}}
     }
     func updateTown(_ dt:Double) {
-        guard let city=b.camp,duel==nil,b.screen != .select,!saves.isPractice(p.job),
+        guard let city=b.camp,duel==nil,b.screen != .select,
               let api=friends.api else {leaveTown();return}
         if town.city !== city {
             leaveTown()
@@ -89,9 +130,16 @@ extension Game {
             saves.write(p)
         }
         let room=town
-        guard !room.solo else {return}
+        guard !room.solo,!room.superseded else {return}
         if b.screen != .field {room.tray=nil}
         for guest in room.guests {guest.advance(dt)}
+        room.arrange(b.x,b.y,dt)
+        if room.waiting {
+            room.elapsed+=dt
+            if room.elapsed>12 {
+                room.request+=1;room.waiting=false;room.next=0;room.issue="network"
+            }
+        }
         room.remaining-=dt
         if room.remaining<=0 {room.speech=nil}
         room.next-=dt;room.lastSeen+=dt
@@ -107,9 +155,15 @@ extension Game {
         var data=room.packet(entering ? "campJoin":"campMove")
         data["job"]=p.job;data["x"]=x;data["y"]=y;data["face"]=b.face<0 ? -1:1
         data["air"] = !b.grounded
+        if entering {
+            data["route"]=["stage":b.stage.id,"origin":city.visit.origin,"viaGate":city.visit.viaGate] as [String:Any]
+        }
         data["known"]=room.guests.map(\.presence)
+        room.request+=1;room.elapsed=0
+        let request=room.request
         room.waiting=true;room.lastX=x;room.lastY=y
         api(data){[weak self] reply in
+            guard room.request==request else {return}
             room.waiting=false
             guard let self,self.town===room,self.b.camp===city else {
                 if entering && reply.people != nil {api(room.packet("campLeave")){_ in}}
@@ -121,15 +175,20 @@ extension Game {
                 return
             }
             guard let rows=reply.people,rows.contains(where:{$0.mine==true}) else {
-                room.next=3
-                if reply.error=="expired" {
+                room.issue=reply.error ?? "network"
+                room.failures+=1
+                room.next=min(15,Double(room.failures)*2)
+                if reply.error=="otherVisit" {room.superseded=true}
+                if reply.error=="expired" || reply.error=="session" || room.superseded {
+                    if reply.error=="expired" {room.next=0}
                     room.joined=false;room.guests=[];room.tray=nil
                     if self.b.screen == .visitor {self.act(.resume)}
                 }
                 return
             }
-            room.lastSeen=0;room.joined=true
+            room.lastSeen=0;room.joined=true;room.issue=nil;room.failures=0
             room.apply(rows)
+            room.arrange(self.b.x,self.b.y,0)
             let active=room.guests.contains{$0.pose.x != Int($0.x) || $0.pose.y != Int($0.y)}
             room.next=room.guests.isEmpty ? 1.85:(moving || active ? 0.19:0.65)
         }
@@ -138,8 +197,17 @@ extension Game {
         let room=town,th=language == .th
         guard b.camp != nil,duel==nil else {return}
         guard room.online,let api=friends.api else {
-            b.toast(room.solo ? (th ? "แคมป์ส่วนตัว":"Private camp") :
-                (th ? "แชตใช้ได้เมื่อเชื่อมต่อแคมป์ออนไลน์":"Connect to an online camp to chat"))
+            if room.solo {b.toast(th ? "แคมป์เต็ม • เล่นในแคมป์ส่วนตัว":"Camp full • Private visit")}
+            else if friends.api==nil || room.issue=="session" {
+                b.toast(th ? "เข้าสู่ระบบเพื่อใช้แคมป์ออนไลน์":"Sign in to join online camps")
+            } else if room.superseded {
+                b.toast(th ? "ไอดีนี้เข้าแคมป์อื่นแล้ว • ใช้คนละไอดีเพื่อเล่นด้วยกัน":"Account active elsewhere • Use different accounts")
+            } else if room.issue=="camp" || room.issue=="invalid" {
+                b.toast(th ? "รอข้อมูลตัวละครและด่านจากเซิร์ฟเวอร์":"Waiting for saved hero and map")
+            } else {
+                b.toast(th ? "กำลังเชื่อมต่อแคมป์อีกครั้ง…":"Reconnecting to camp…")
+                if !room.waiting && room.failures<3 {room.next=0}
+            }
             return
         }
         switch action {
@@ -237,6 +305,9 @@ extension Game {
         if town.online {
             box(mid-130,y,67,29,12,0x1f4564,0x162342,0x7399bc)
             label("\(town.guests.count+1)/20",mid-130,y,15,0x99f6e1)
+        } else {
+            let icon=town.solo ? "person.fill":(friends.api==nil || town.issue=="session" ? "person.crop.circle.badge.exclamationmark":"arrow.triangle.2.circlepath")
+            symbol(icon,mid-130,y,23,town.issue==nil ? pale:gold)
         }
         guard let tray=town.tray,town.online else {return}
         let icons=tray==0 ? SocialCamp.icons:SocialCamp.faces
@@ -256,7 +327,7 @@ extension Game {
     }
     func townArt(_ scroll:Double,_ base:Double) {
         for visitor in town.guests {
-            let x=visitor.x-scroll,y=base+visitor.y
+            let x=visitor.displayX-scroll,y=base+visitor.y
             guard x > -180,x<w+180 else {continue}
             visitor.model.reduced=p.reduced
             let motion=HeroMotion(gait:visitor.gait,airborne:visitor.air,idleTime:p.reduced ? 0:visitor.age,

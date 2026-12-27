@@ -55,6 +55,9 @@ private enum AccountAPI {
     static func call(_ action:String, _ body:[String:Any]=[:], token:String?=nil) async throws ->AccountReply {
         var request=URLRequest(url:URL(string:"https://astra-world-api.vercel.app/api/account")!)
         request.httpMethod="POST"
+        if action=="friends",let op=body["op"] as? String,["campJoin","campMove"].contains(op) {
+            request.timeoutInterval=8
+        }
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         if let token {request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
         request.httpBody=try JSONSerialization.data(withJSONObject:body.merging(["action":action]){_,v in v})
@@ -189,7 +192,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                     guard self.store===target else {return}
                     let snapshot=CloudSave(target,naming:job,name:name)
                     var request:[String:Any]=["revision":target.defaults.integer(forKey:CloudSave.revisionKey),
-                         "save":try snapshot.encode(),"clientBuild":120]
+                         "save":try snapshot.encode(),"clientBuild":121]
                     if importingName {request["guestKey"]=guestKey}
                     let reply=try await AccountAPI.call("save",request,token:session.token)
                     guard self.store===target,let revision=reply.revision else {throw AccountIssue("network")}
@@ -248,11 +251,9 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 Task { @MainActor in
                     guard let self,let store,self.store===store,let session=self.ticket else {return}
                     do {
-                        if body["op"] as? String=="campJoin" {
-                            guard await self.drain(store),self.ticket?.token==session.token else {
-                                done(SocialReply(error:"sync"));return
-                            }
-                        }
+                        // Presence uses the live gate and the server's public hero.
+                        // Frequent saves must not block joining an online camp.
+                        if body["op"] as? String=="campJoin" {self.flush(priority:true)}
                         let reply=try await AccountAPI.call("friends",body,token:session.token)
                         guard self.store===store,self.ticket?.token==session.token else {return}
                         done(reply.social ?? SocialReply(error:"network"))
@@ -524,7 +525,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 guard !snap.empty else {return}
                 syncText=t("กำลังซิงก์…","Syncing…")
                 let data=try snap.encode()
-                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":120]
+                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":121]
                 if importingName {body["guestKey"]=guestKey}
                 let result=try await AccountAPI.call("save",body,token:session.token)
                 guard store===target,let rev=result.revision else {return}
