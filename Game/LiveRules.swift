@@ -1,5 +1,58 @@
 import Foundation
 
+// The server keys combat data by species and habitat. Level is editable and is never an ID.
+struct HabitatStats:Codable {
+    let map,level,hp,mp,atk,magic,def,mdef,acc,avoid,exp,job,gold:Int
+    let speed:Double
+    var valid:Bool {
+        (1...100).contains(level) && (1...100_000_000).contains(hp) && (1...1_000_000).contains(atk)
+        && (1...600).contains(speed) && [mp,magic,def,mdef,acc,avoid].allSatisfy{(0...1_000_000).contains($0)}
+        && [exp,job,gold].allSatisfy{(0...10_000_000).contains($0)}
+    }
+    var reference:ClassicEnemy {
+        ClassicEnemy("server",level,hp,mp,exp,atk,magic,def,mdef,nil,acc,avoid)
+    }
+}
+struct CreatureDefinition:Codable {
+    let id:Int,name:String,attack:String,style:Pattern,color:Int,size:Int,air:Bool,cycle:[Pattern],levels:[HabitatStats]
+    func valid(for n:Int)->Bool {
+        let sites=MonsterCard.builtInSources[n]
+        guard id==n,(32...400).contains(size),(0...0xffffff).contains(color),
+              [name,attack].allSatisfy({(1...40).contains($0.unicodeScalars.count) && !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}),
+              sites.count==levels.count,zip(sites,levels).allSatisfy({$0.map==$1.map && $1.valid}) else {return false}
+        if n<25 {return cycle.isEmpty && style != .beam}
+        let moves=Species.builtInCycles[n-25]
+        return cycle.count==moves.count && Set(cycle)==Set(moves) && cycle.first==style
+    }
+}
+struct MonsterCatalog:Codable {
+    let revision:Int
+    let creatures:[CreatureDefinition]?
+}
+// Build the index once after validating the complete response, never during drawing.
+final class MonsterIndex {
+    static var current:MonsterIndex?
+    let revision:Int
+    let species:[Species],cycles:[[Pattern]],sites:[[(map:Int,level:Int)]]
+    let zones:[ClosedRange<Int>]
+    private let stats:[[Int:HabitatStats]]
+    init?(_ data:MonsterCatalog) {
+        guard data.revision>0,let rows=data.creatures,rows.count==Species.builtIn.count,
+              rows.indices.allSatisfy({rows[$0].valid(for:$0)}) else {return nil}
+        revision=data.revision
+        zones=(0..<5).map{zone in
+            let levels=rows.flatMap{$0.levels}.filter{($0.map-1)/10==zone}.map{$0.level}
+            return levels.min()!...levels.max()!
+        }
+        species=rows.map{Species($0.name,$0.attack,$0.style,$0.color,Double($0.size),$0.levels[0].speed,$0.air)}
+        cycles=rows.dropFirst(25).map{$0.cycle}
+        sites=rows.map{$0.levels.map{(map:$0.map,level:$0.level)}}
+        stats=rows.map{Dictionary(uniqueKeysWithValues:$0.levels.map{($0.map,$0)})}
+    }
+    func row(_ species:Int,_ map:Int)->HabitatStats? {stats[species][map]}
+}
+
+
 struct LiveRules:Codable,Equatable {
     static var current=LiveRules()
     var minimum=""

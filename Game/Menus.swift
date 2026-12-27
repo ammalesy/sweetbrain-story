@@ -3,7 +3,8 @@ import Foundation
 extension Game {
     func atlas(){
         let st=Stage(location)
-        frame("แผนที่โลก","\(st.area)   •   เลเวล \(zone*20+1)–\(zone*20+20)")
+        let range=MonsterIndex.current?.zones[zone] ?? ((zone*20+1)...(zone*20+20))
+        frame("แผนที่โลก","\(st.area)   •   เลเวล \(range.lowerBound)–\(range.upperBound)")
         for i in 0..<5 {
             let x=mid+Double(i-2)*174
             pill(.zone(i),Stage.chapters[i],x,430,161,i==zone)
@@ -23,7 +24,10 @@ extension Game {
         send(.art(st.backdrop),cx,218,400,131)
         fill(cx,218,400,131,0x0a1436,0.29)
         label(st.name,cx,235,27,white,true)
-        label("Lv. \(st.levels[0]) – \(st.levels[1])",cx,204,20,gold,true)
+        var levels=st.pair.enumerated().map{MonsterIndex.current?.row($1,st.id)?.level ?? st.levels[$0]}
+        if let id=st.boss {levels.append(MonsterIndex.current?.row(id,st.id)?.level ?? st.id*2)}
+        levels.sort()
+        label("Lv. \(levels[0]) – \(levels[1])",cx,204,20,gold,true)
         label("\(Int(st.width)) × \(Int(st.summit))   •   \(st.platforms.count) แท่น",cx,171,17,white,true)
         var foes=st.pair
         if let boss=st.boss {foes.append(boss)}

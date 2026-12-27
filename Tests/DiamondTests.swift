@@ -90,6 +90,40 @@ import ImageIO
         print("PASS catalog, stat types and inclusive endpoints, insufficient funds, storage limits and locked maps")
     }
 
+    static func bulkOrders() {
+        var p=hero(0),funds=WalkBag()
+        funds.wallet.purchased=1_000
+        p.eventItems=funds
+        precondition(p.diamondLimit(.cards)==66 && p.diamondLimit(.pass)==1)
+        for n in [-1,0,67,Int.max] {
+            precondition(!p.buyWithDiamonds(.cards,quantity:n) && p.walkBag==funds)
+        }
+        precondition(!p.buyWithDiamonds(.pass,quantity:2) && !p.hasSecretPass && p.walkBag==funds)
+        precondition(p.buyWithDiamonds(.cards,quantity:8) && p.walkBag.count(.box)==8)
+        precondition(p.buyWithDiamonds(.equipment,quantity:6) && p.walkBag.count(.gearBox)==6)
+        for item in DiamondItem.allCases where item.stat != nil {
+            var rolls=[5,15,5]
+            precondition(p.buyWithDiamonds(item,quantity:3,roll:{rolls.removeFirst()}))
+            precondition(rolls.isEmpty && p.stones.counts[Affix(item.stat!,5).key]==2)
+            precondition(p.stones.counts[Affix(item.stat!,15).key]==1)
+        }
+        precondition(p.walkBag.diamonds==370)
+        var failed=[7,16]
+        let before=p.walkBag,stones=p.stones
+        precondition(!p.buyWithDiamonds(.strength,quantity:2,roll:{failed.removeFirst()}))
+        precondition(p.walkBag==before && p.stones==stones)
+        p.stones.add(StonePouch.limit-1,option:Affix(0,7))
+        let nearlyFull=p.stones
+        precondition(!p.buyWithDiamonds(.strength,quantity:2,roll:{7}))
+        precondition(p.walkBag==before && p.stones==nearlyFull)
+        p.stones.add(StonePouch.limit-2)
+        precondition(p.diamondLimit(.ore)==2 && !p.buyWithDiamonds(.ore,quantity:3))
+        precondition(p.walkBag==before && p.buyWithDiamonds(.ore,quantity:2))
+        precondition(p.stones.stones==StonePouch.limit && p.walkBag.diamonds==360)
+        precondition(p.buyWithDiamonds(.equipment,quantity:24) && p.walkBag.diamonds==0 && p.valid)
+        print("PASS bulk cost, separate rolls, full storage, atomic rejection, pass limit and exact funds")
+    }
+
     static func shop(_ practice:Bool) {
         let key="DiamondShop."+UUID().uuidString,d=UserDefaults(suiteName:key)!
         defer {d.removePersistentDomain(forName:key)}
@@ -121,6 +155,9 @@ import ImageIO
         if !practice {snapshot(g,"PotionStore")}
         tap(.openOrder(0));tap(.cancelOrder)
         tap(.diamonds(.page(.items)));bounds()
+        tap(.diamonds(.select(.item(.cards))));bounds()
+        precondition(!g.buttons.contains{$0.action == .diamonds(.confirm(.item(.cards)))})
+        tap(.diamonds(.page(.packs)));tap(.diamonds(.page(.items)))
         tap(.diamonds(.select(.item(.pass))))
         tap(.diamonds(.page(.packs)));bounds()
         if !practice {snapshot(g,"ShopPacks")}
@@ -163,6 +200,19 @@ import ImageIO
         for item in DiamondItem.allCases {
             let before=g.p.walkBag.diamonds
             tap(.diamonds(.select(.item(item))))
+            precondition(g.gemMenu.quantity==1)
+            if item == .pass {
+                g.act(.diamonds(.quantity(.pass,2)));g.render()
+                precondition(g.gemMenu.quantity==1 && g.buttons.count==2)
+            } else {
+                tap(.diamonds(.quantity(item,11)));bounds()
+                tap(.diamonds(.quantity(item,10)))
+                tap(.diamonds(.quantity(item,g.p.diamondLimit(item))))
+                precondition(g.gemMenu.quantity==g.p.diamondLimit(item) && g.p.walkBag.diamonds==before)
+                tap(.diamonds(.cancel))
+                precondition(g.gemMenu.quantity==1 && g.p.walkBag.diamonds==before)
+                tap(.diamonds(.select(.item(item))))
+            }
             if !practice && item == .strength {snapshot(g,"GemOption")}
             tap(.diamonds(.confirm(.item(item))))
             g.act(.diamonds(.confirm(.item(item))))
@@ -183,6 +233,28 @@ import ImageIO
             tap(item == .box ? .closeCard:.activity(.cancel))
         }
         precondition(g.p.bag.count==1 && g.p.valid)
+        tap(.resume);tap(.menu(.shop));tap(.diamonds(.page(.items)))
+        for item in DiamondItem.allCases where item != .pass {
+            let prior=g.p
+            tap(.diamonds(.select(.item(item))))
+            tap(.diamonds(.quantity(item,11)));tap(.diamonds(.quantity(item,12)));bounds()
+            if !practice && item == .equipment {
+                snapshot(g,"GemBulkTH")
+                g.w=1067;g.words=Language.en.resources(g.paint.root)
+                snapshot(g,"GemBulkEN");g.words=Language.th.resources(g.paint.root)
+            }
+            tap(.diamonds(.confirm(.item(item))))
+            g.act(.diamonds(.confirm(.item(item))))
+            let saved=Saves(d).load(0)!
+            precondition(saved.walkBag.diamonds==prior.walkBag.diamonds-12*item.price)
+            precondition(saved.stones==g.p.stones && saved.walkBag==g.p.walkBag)
+            switch item {
+            case .cards:precondition(saved.walkBag.count(.box)==12)
+            case .equipment:precondition(saved.walkBag.count(.gearBox)==12)
+            case .ore:precondition(saved.stones.stones==13)
+            default:precondition(saved.stones.counts.reduce(0,+)==prior.stones.counts.reduce(0,+)+12)
+            }
+        }
         for job in 0...3 {
             var other=Saves(d).loadOrCreate(job)
             precondition(other.hasSecretPass && !other.buyWithDiamonds(.pass))
@@ -232,7 +304,7 @@ import ImageIO
         print("PASS simulated verified-delivery handler, recipient, duplicate replay and pass recovery")
     }
     static func main() throws {
-        try detection();catalog();shop(false);shop(true);delivery()
+        try detection();catalog();bulkOrders();shop(false);shop(true);delivery()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.4) {ctx,_ in

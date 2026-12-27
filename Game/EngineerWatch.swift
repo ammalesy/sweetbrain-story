@@ -42,7 +42,7 @@ extension Profile {
     var expMultiplier:Int {watch?.multiplier ?? 1}
     func boostedEXP(_ amount:Int)->Int {amount*expMultiplier}
     func experience(for foe:Foe)->Experience.Reward {
-        let amount=Experience.reward(foe.level,boss:foe.boss)
+        let amount=foe.habitat.map{(base:$0.exp,job:$0.job)} ?? Experience.reward(foe.level,boss:foe.boss)
         let r=LiveRules.current
         return (boostedEXP(r.scaled(amount.base,foe.species,"exp",r.exp)),boostedEXP(r.scaled(amount.job,foe.species,"job",r.job)))
     }

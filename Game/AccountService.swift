@@ -8,6 +8,7 @@ import SwiftUI
 private struct AccountReply:Decodable {
     var ranking:RankPage?
     var config:LiveRules?
+    var monsters:MonsterCatalog?
     var needsName:Bool?,adminRevision:Int?
     var serverTime:Double?,bossTimes:[String:BossTime]?
     var token:String?, id:String?, username:String?, linked:Bool?
@@ -92,7 +93,9 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     private var naming=false,needsRename=false,importingName=false
     private var policyTask:Task<Void,Never>?
     private var blocker:UIWindow?
-    private var policyTime=Date.distantPast
+    private var pollTask:Task<Void,Never>?
+    private let catalogCache="astra.monsters.v1"
+    private var policyTime=ProcessInfo.processInfo.systemUptime-120
     private let policyCache="astra.policy.v1"
     private let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0"
     private var guestKey:String {
@@ -114,17 +117,45 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         NotificationCenter.default.addObserver(self,selector:#selector(credentialRevoked),
             name:ASAuthorizationAppleIDProvider.credentialRevokedNotification,object:nil)
         show()
+        if let data=UserDefaults.standard.data(forKey:catalogCache),
+           let catalog=try? JSONDecoder().decode(MonsterCatalog.self,from:data) {
+            MonsterIndex.current=MonsterIndex(catalog)
+        }
         if let data=UserDefaults.standard.data(forKey:policyCache),let config=try? JSONDecoder().decode(LiveRules.self,from:data),config.valid { applyPolicy(config) }
         refreshPolicy(force:true)
+        pollTask?.cancel()
+        pollTask=Task { [weak self] in
+            while !Task.isCancelled {
+                do {try await Task.sleep(nanoseconds:60_000_000_000)} catch {return}
+                guard let self else {return}
+                if UIApplication.shared.applicationState == .active {self.refreshPolicy()}
+            }
+        }
     }
     func refreshPolicy(force:Bool=false){
-        guard policyTask==nil,force || Date().timeIntervalSince(policyTime)>120 else {return}
-        policyTime=Date()
+        let now=ProcessInfo.processInfo.systemUptime
+        guard policyTask==nil,force || now-policyTime>=55 else {return}
+        policyTime=now
         policyTask=Task {
             defer {policyTask=nil}
-            guard let reply=try? await AccountAPI.call("policy"),let config=reply.config,config.valid else {return}
-            UserDefaults.standard.set(try? JSONEncoder().encode(config),forKey:policyCache)
+            let known=MonsterIndex.current?.revision ?? 0
+            guard let reply=try? await AccountAPI.call("policy",["creatures":true,"monsterRevision":known]),
+                  let config=reply.config,config.valid else {return}
+            var changed=LiveRules.current != config
+            if let catalog=reply.monsters,let index=MonsterIndex(catalog) {
+                MonsterIndex.current=index
+                UserDefaults.standard.set(try? JSONEncoder().encode(catalog),forKey:catalogCache)
+                changed=true
+            }
+            if LiveRules.current != config {UserDefaults.standard.set(try? JSONEncoder().encode(config),forKey:policyCache)}
             applyPolicy(config)
+            if changed,let game=current?.level.game {
+                game.b.enemies.forEach{$0.refreshStats()}
+                let previous=game.guide
+                game.guide=GuideSelection(previous.foe.species,previous.stage.id)
+                game.guide.showDrops=previous.showDrops
+                game.guide.gearSlot=previous.gearSlot
+            }
         }
     }
     private func applyPolicy(_ rules:LiveRules){

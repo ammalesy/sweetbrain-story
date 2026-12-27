@@ -10,7 +10,7 @@ enum CombatSound:Hashable,CaseIterable {
             for id in names.indices where id>0 && Skill.active(id) {sounds.append(.skill(names[id]))}
         }
         for id in Skill.cardSkills {sounds.append(.skill(Skill(job:0,id:id,rank:1).name))}
-        for (index,cycle) in Species.cycles.enumerated() {
+        for (index,cycle) in Species.builtInCycles.enumerated() {
             for pattern in cycle {sounds.append(.boss(25+index,pattern))}
         }
         return sounds
@@ -37,10 +37,14 @@ struct Bullet {
     var life=3.1
     var kind:Pattern
     var delay=0.0
-    var sourceLevel:Int?=nil,spell=false,fromBoss=false
+    var sourceLevel:Int?=nil,spell=false,fromBoss=false,sourceAccuracy:Int?=nil
 }
 final class Foe {
-    let species:Int, level:Int, base:Double, range:Double, full:Double
+    let species:Int,base:Double,range:Double,mapID:Int,nativeLevel:Int
+    private(set) var level:Int,full:Double
+    private(set) var habitat:HabitatStats?
+    private var paceScale:Double
+    var gearLevel:Int {boss ? (species-24)*20:level}
     // A stride spans one complete pair of steps in standing heights.
     static let strides:[Int:Double]=[
         0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.58,11:0.57,12:0.64,
@@ -59,20 +63,25 @@ final class Foe {
     var fury:Bool {boss && hp<=full*0.5}
     var attackRate:Double {boss ? (fury ? 2:1):1.0/3}
     var escaping:Bool {boss && hp>0 && hp<=full*0.10}
-    let reference:ClassicEnemy
+    private(set) var reference:ClassicEnemy
     static func maxHealth(species:Int,level:Int)->Int {
-        LiveRules.current.scaled(Experience.health(level,boss:species>=25),species,"hp")
+        LiveRules.current.scaled(MonsterIndex.current?.row(species,(level+1)/2)?.hp ?? Experience.health(level,boss:species>=25),species,"hp")
     }
     var hp,x,y:Double
     var face = -1.0, timer=1.0, cast=0.0, charge=0.0, target=0.0, aimY=0.0
     var stun=0.0, flash=0.0, strike=0.0, moveAge=0.0, takeoff=0.0, origin=0.0, duration=0.0
     var seq=0, pattern:Pattern, active=false
-    init(_ species:Int,_ level:Int,_ x:Double,_ base:Double,_ range:Double) {
-        self.species=species;self.level=level;home=x;self.x=x;self.base=base;self.range=range
+    init(_ species:Int,_ level:Int,_ x:Double,_ base:Double,_ range:Double,map:Int?=nil) {
+        self.species=species;home=x;self.x=x;self.base=base;self.range=range
+        mapID=map ?? (level+1)/2
+        nativeLevel=level
+        let row=MonsterIndex.current?.row(species,mapID)
+        paceScale=Double(LiveRules.current.rate(species,"speed"))/100
+        habitat=row
+        self.level=row?.level ?? level
         y=base+(Species.all[species].air ? 37:0)
         pattern=Species.all[species].style
-        reference=LiveRules.current.enemy(ClassicEnemy.lookup(level,boss:species>=25),species)
-        paceScale=Double(LiveRules.current.rate(species,"speed"))/100
+        reference=LiveRules.current.enemy(row?.reference ?? ClassicEnemy.lookup(level,boss:species>=25),species)
         full=Double(reference.hp)
         hp=full; timer=0.45+Double(species%4)*0.15
     }
@@ -80,8 +89,19 @@ final class Foe {
     var damage:Double {Double(reference.physical)}
     var spell:Bool {reference.magic>0}
     var projectile:Double {spell ? Double(reference.magic):damage}
-    let paceScale:Double
-    var pace:Double {(reference.speed.map{120*Double(100+$0)/100} ?? info.pace)*paceScale}
+    func refreshStats() {
+        let row=MonsterIndex.current?.row(species,mapID)
+        paceScale=Double(LiveRules.current.rate(species,"speed"))/100
+        habitat=row
+        level=row?.level ?? nativeLevel
+        reference=LiveRules.current.enemy(row?.reference ?? ClassicEnemy.lookup(nativeLevel,boss:boss),species)
+        let next=Double(reference.hp)
+        if full != next {hp=max(0,min(1,hp/full))*next;full=next}
+    }
+    var pace:Double {
+        let raw=habitat?.speed ?? reference.speed.map{120*Double(100+$0)/100} ?? info.pace
+        return raw*paceScale
+    }
     var bounds:ClosedRange<Double> { (home-range)...(home+range) }
 }
 struct ImpactRoll {
@@ -605,9 +625,9 @@ final class Battle {
         recordKill(f)
         if persist {save?(p)}
     }
-    func hurt(_ damage:Double,_ from:Double,contact:Bool=false,sourceLevel:Int?=nil,spell:Bool=false,fromBoss:Bool=false) {
+    func hurt(_ damage:Double,_ from:Double,contact:Bool=false,sourceLevel:Int?=nil,spell:Bool=false,fromBoss:Bool=false,sourceAccuracy:Int?=nil) {
         guard !concealed && shield<=0 && inv<=0 && hp>0 && cleared==0 else{return}
-        if !contact,let sourceLevel, Double(random(10000)) < p.dodgeRate(level:sourceLevel,boss:fromBoss)*10000 {
+        if !contact,let sourceLevel, Double(random(10000)) < p.dodgeRate(level:sourceLevel,boss:fromBoss,accuracy:sourceAccuracy)*10000 {
             inv=0.64
             fx(.number,x,y+97,0x86edfc,24,0.72,0,85,0,"MISS")
             return
@@ -707,7 +727,7 @@ final class Battle {
             bullets[i].life-=dt;bullets[i].x+=bullets[i].vx*dt;bullets[i].y+=bullets[i].vy*dt
             let b=bullets[i]
             if abs(b.x-x)<b.r+22 && abs(b.y-y-44)<b.r+37 {
-                hurt(b.damage,b.x,sourceLevel:b.sourceLevel,spell:b.spell,fromBoss:b.fromBoss);bullets[i].life=0
+                hurt(b.damage,b.x,sourceLevel:b.sourceLevel,spell:b.spell,fromBoss:b.fromBoss,sourceAccuracy:b.sourceAccuracy);bullets[i].life=0
             }
         }
         bullets.removeAll{$0.life<=0 || $0.x<0 || $0.x>stage.width || $0.y < -28}

@@ -283,9 +283,9 @@ extension Profile {
     }
     // Community reconstruction, Southperry thread 16100. Contact keeps its
     // guaranteed flinch. Only hostile attacks use this evasion check.
-    func dodgeRate(level enemyLevel:Int,boss:Bool)->Double {
+    func dodgeRate(level enemyLevel:Int,boss:Bool,accuracy:Int?=nil)->Double {
         // Only player accuracy is capped at 999. Use the full enemy ACC shown in the field guide.
-        let acc=max(1,ClassicEnemy.lookup(enemyLevel,boss:boss).accuracy)
+        let acc=max(1,accuracy ?? ClassicEnemy.lookup(enemyLevel,boss:boss).accuracy)
         let effective=avoid-max(0,enemyLevel-level)/2
         let rate=Double(effective)/(Double(acc)*4.5)
         return job==3 ? rate.clamped(0.05,0.95):rate.clamped(0.02,0.80)

@@ -3,11 +3,12 @@ import Foundation
 enum DiamondPage {case potions,items,packs}
 enum DiamondOrder:Equatable {case item(DiamondItem),pack(Int)}
 enum DiamondAction:Equatable {
-    case page(DiamondPage),select(DiamondOrder),cancel,confirm(DiamondOrder),acknowledge
+    case page(DiamondPage),select(DiamondOrder),quantity(DiamondItem,Int),cancel,confirm(DiamondOrder),acknowledge
 }
 struct DiamondMenu {
     var page=DiamondPage.potions
-    var order:DiamondOrder?
+    var order:DiamondOrder? {didSet {quantity=1}}
+    var quantity=1
 }
 
 extension Game {
@@ -31,10 +32,15 @@ extension Game {
                       gemStore.price(DiamondPack.all[i]) != nil else {return}
             }
             gemMenu.order=order;shopNotice=""
+        case .quantity(let item,let count):
+            guard gemMenu.page == .items,gemMenu.order == .item(item),item != .pass,
+                  count>0,count<=p.diamondLimit(item) else {return}
+            gemMenu.quantity=count
         case .acknowledge:return // Handled above the shop and all other screens.
         case .cancel:gemMenu.order=nil
         case .confirm(let order):
             guard gemMenu.order==order else {return}
+            let count=gemMenu.quantity
             gemMenu.order=nil
             switch order {
             case .pack(let i):
@@ -42,15 +48,15 @@ extension Game {
                 gemStore.purchase(DiamondPack.all[i])
             case .item(let item):
                 guard gemMenu.page == .items else {return}
-                purchaseItem(item)
+                purchaseItem(item,count)
             }
         }
         buttons.removeAll(keepingCapacity:true);clear();b.play(.tap)
     }
-    private func purchaseItem(_ item:DiamondItem) {
+    private func purchaseItem(_ item:DiamondItem,_ count:Int) {
         var next=p
         guard let saved=saves.load(p.job),saved.walkBag==p.walkBag,
-              saved.hasSecretPass==p.hasSecretPass,next.buyWithDiamonds(item) else {
+              saved.hasSecretPass==p.hasSecretPass,next.buyWithDiamonds(item,quantity:count) else {
             shopNotice=tr("gems.failed");return
         }
         #if DEBUG
@@ -65,7 +71,9 @@ extension Game {
             shopNotice=tr("gems.failed");return
         }
         var title=diamondName(item)
-        if let index=next.stones.counts.indices.first(where:{next.stones.counts[$0]>p.stones.counts[$0]}) {
+        if count>1 {
+            title+=" ×"+count.formatted()
+        } else if let index=next.stones.counts.indices.first(where:{next.stones.counts[$0]>p.stones.counts[$0]}) {
             title=Affix(key:index).caption
         }
         b.p=next
@@ -170,6 +178,10 @@ extension Game {
     private func diamondPrompt(_ order:DiamondOrder) {
         buttons.removeAll(keepingCapacity:true)
         fill(mid,300,w,600,0x05091e,0.82)
+        if case .item(let item)=order,item != .pass {
+            diamondQuantityPrompt(item)
+            return
+        }
         box(mid,300,616,394,25,0x334979,0x11172e,0xffde91)
         let title:String,detail:String,sub:String,price:String,confirm:String
         var action=DiamondAction.confirm(order)
@@ -190,13 +202,7 @@ extension Game {
         case .item(let item):
             title=diamondName(item)
             itemSymbol(item,mid,370,91)
-            switch item {
-            case .cards:detail=tr("walk.odds");sub=tr("gems.storeBox")
-            case .equipment:detail=tr("walk.gearOdds");sub=tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
-            case .pass:detail=tr("gems.all");sub=tr("gems.find")
-            case .ore:detail=tr("gems.forge");sub=tr("gems.stock",p.stones.stones.formatted())
-            default:detail=tr("gems.chance");sub=tr("gems.socket")
-            }
+            detail=tr("gems.all");sub=tr("gems.find")
             let left=p.walkBag.diamonds-item.price
             price=left>=0 ? tr("gems.cost",item.price.formatted(),left.formatted()):tr("gems.need",(-left).formatted())
             if left<0 {action = .page(.packs)}
@@ -208,6 +214,35 @@ extension Game {
         label(price,mid,215,22,0x92efff,true,566)
         pill(.diamonds(.cancel),tr("walk.cancel"),mid-136,154,247,false,true,51)
         pill(.diamonds(action),confirm,mid+136,154,247,true,true,51)
+    }
+    private func diamondQuantityPrompt(_ item:DiamondItem) {
+        let count=gemMenu.quantity,limit=p.diamondLimit(item)
+        let total=count*item.price,left=p.walkBag.diamonds-total
+        let detail:String,sub:String
+        switch item {
+        case .cards:detail=tr("walk.odds");sub=tr("gems.storeBox")
+        case .equipment:detail=tr("walk.gearOdds");sub=tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
+        case .ore:detail=tr("gems.forge");sub=tr("gems.stock",p.stones.stones.formatted())
+        default:detail=tr("gems.chance");sub=tr("gems.eachRoll")
+        }
+        box(mid,300,616,440,25,0x334979,0x11172e,0xffde91)
+        itemSymbol(item,mid-229,458,78)
+        label(tr("potion.qty",diamondName(item)),mid+39,476,26,gold,true,453)
+        label(tr("gems.unit",item.price.formatted(),p.walkBag.diamonds.formatted()),mid+39,440,18,0x92efff,false,448)
+        fill(mid,405,540,1,0x6483ad)
+        label(detail,mid,379,19,white,false,564)
+        label(sub,mid,349,17,pale,false,564)
+        quantityControls(count,limit,290){.diamonds(.quantity(item,$0))}
+        let topUp=p.walkBag.diamonds<item.price
+        let enabled=count<=limit
+        let message=enabled ? tr("gems.cost",total.formatted(),left.formatted()):
+            (topUp ? tr("gems.need",(-left).formatted()):tr("gems.full"))
+        label(message,mid-62,225,19,enabled ? gold:0xff9cae,false,358)
+        fill(mid,185,540,1,0x52658e)
+        pill(.diamonds(.cancel),tr("walk.cancel"),mid-136,136,247,false,true,51)
+        let action:DiamondAction=topUp ? .page(.packs):.confirm(.item(item))
+        let caption=topUp ? tr("gems.top"):tr("gems.buy")+" ×"+count.formatted()
+        pill(.diamonds(action),caption,mid+136,136,247,true,enabled || topUp,51)
     }
 }
 

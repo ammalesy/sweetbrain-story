@@ -24,7 +24,7 @@ enum Pattern: Int, CaseIterable, Codable {
 struct Species {
     // Stable IDs are shared by saves, the album, drops and the server.
     static let axiom=29
-    static let bosses=25..<all.count
+    static let bosses=25..<builtIn.count
     let name: String
     let attack: String
     let style: Pattern
@@ -35,7 +35,8 @@ struct Species {
     init(_ name:String,_ attack:String,_ style:Pattern,_ color:Int,_ size:Double,_ pace:Double,_ air:Bool=false) {
         self.name=name;self.attack=attack;self.style=style;self.color=color;self.size=size;self.pace=pace;self.air=air
     }
-    static let all = [
+    static var all:[Species] {MonsterIndex.current?.species ?? builtIn}
+    static let builtIn = [
         Species("Mali","Taxi Pounce",.leap,0xffad45,86,69),
         Species("Benja","Emerald Dart",.bolt,0x4effbd,72,83,true),
         Species("Kati","Mango Dash",.rush,0xff964c,80,105),
@@ -67,7 +68,8 @@ struct Species {
         Species("Rift Ryujin","Eclipse Storm",.rain,0xec50ff,238,93,true),
         Species("AXIOM-Ω","Judgement Protocol",.beam,0xff3548,338,96)
     ]
-    static let cycles:[[Pattern]] = [
+    static var cycles:[[Pattern]] {MonsterIndex.current?.cycles ?? builtInCycles}
+    static let builtInCycles:[[Pattern]] = [
         [.quake,.rush,.fan,.leap], [.fan,.mine,.ring,.triple],
         [.wave,.quake,.triple,.rush], [.rain,.fan,.wave,.mine],
         [.beam,.triple,.rush,.ring,.rain]

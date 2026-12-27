@@ -28,10 +28,10 @@ struct GuideSelection {
     init(_ id:Int=0,_ map:Int=1) {
         let sites=MonsterCard.sources[id]
         let source=sites.first(where:{$0.map==map}) ?? sites[0]
-        foe=Foe(id,source.level,0,0,0)
+        foe=Foe(id,source.level,0,0,0,map:source.map)
         stage=Stage(source.map)
         gear=Gear.slots.indices.map {slot in
-            [false,true].map{GearPreview(level:source.level,slot:slot,star:$0,boss:id>=25 ? id:nil)}
+            [false,true].map{GearPreview(level:id>=25 ? (id-24)*20:source.level,slot:slot,star:$0,boss:id>=25 ? id:nil)}
         }
     }
 }

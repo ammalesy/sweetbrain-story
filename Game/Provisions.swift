@@ -198,17 +198,20 @@ extension Game {
         label(tr("potion.qty",potionName(id)),mid+42,436,26,Supply.colour(id),false,418)
         label(tr("potion.unit",Supply.cost(id).formatted(),p.coins.formatted()),mid+42,398,18,pale)
         fill(mid,364,486,1,0x6483ad)
-        box(mid,311,108,57,12,0x090f26,0x1b2945,0x516a93)
-        label(quantity.formatted(),mid,311,26,white)
-        for (i,step) in [-10,-1,1,10].enumerated() {
-            let dx=[-186.0,-100,100,186][i]
-            let next=(quantity+step).clamped(1,max(1,limit))
-            pill(.quantity(next),(step>0 ? "+":"")+String(step),mid+dx,311,74,false,next != quantity,51)
-        }
+        quantityControls(quantity,limit,311,Action.quantity)
         let message=limit==0 ? tr(p.supplies.counts[id]>=Supplies.limit ? "potion.full":"potion.funds"):tr("potion.total",total.formatted(),(p.coins-total).formatted())
         label(message,mid-57,245,19,limit==0 ? 0xff91a6:gold,false,346)
-        pill(.quantity(limit),tr("potion.max"),mid+178,246,106,false,limit>quantity,39)
         pill(.cancelOrder,tr("walk.cancel"),mid-120,174,220,false,true,54)
         pill(.purchase(id),tr("potion.confirm",quantity),mid+120,174,220,true,p.canBuy(id,quantity),54)
+    }
+    func quantityControls(_ count:Int,_ limit:Int,_ y:Double,_ action:(Int)->Action) {
+        box(mid,y,108,57,12,0x090f26,0x1b2945,0x516a93)
+        label(count.formatted(),mid,y,26,white,false,96)
+        for (i,step) in [-10,-1,1,10].enumerated() {
+            let dx=[-186.0,-100,100,186][i]
+            let next=(count+step).clamped(1,max(1,limit))
+            pill(action(next),(step>0 ? "+":"")+String(step),mid+dx,y,74,false,next != count,51)
+        }
+        pill(action(limit),tr("potion.max"),mid+178,y-65,106,false,limit>count,39)
     }
 }

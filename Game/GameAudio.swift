@@ -8,7 +8,7 @@ extension CombatSound {
         case .miss:return "miss_slash.wav"
         case .skill(let name):return "Skills/"+name.replacingOccurrences(of:" ",with:"-")+".wav"
         case .boss(let species,let pattern):
-            let name=species==Species.axiom ? "Axiom":Species.all[species].name.replacingOccurrences(of:" ",with:"-")
+            let name=species==Species.axiom ? "Axiom":Species.builtIn[species].name.replacingOccurrences(of:" ",with:"-")
             return "Boss/\(name)-\(String(describing:pattern).capitalized).wav"
         }
     }

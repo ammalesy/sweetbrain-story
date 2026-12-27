@@ -79,7 +79,7 @@ extension Profile {
 }
 
 extension Foe {
-    var goldReward:Int {LiveRules.current.scaled((6+level*2)*(boss ? 12:1),species,"gold",LiveRules.current.gold)}
+    var goldReward:Int {LiveRules.current.scaled(habitat?.gold ?? ((6+level*2)*(boss ? 12:1)),species,"gold",LiveRules.current.gold)}
     func unownedFashion(_ wardrobe:Wardrobe)->[Int] {
         guard boss,(species-25)*3<Wardrobe.names.count else {return []}
         let start=(species-25)*3

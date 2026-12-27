@@ -40,7 +40,7 @@ extension Battle {
             }
             f.x=f.origin+(f.target-f.origin)*t
             f.y=f.takeoff+(f.pattern == .leap ? sin(t*Double.pi)*(f.boss ? 218:118):0)
-            if abs(dx)<f.info.size*0.42+19 && abs(dy)<f.info.size*0.38+38 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss)}
+            if abs(dx)<f.info.size*0.42+19 && abs(dy)<f.info.size*0.38+38 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)}
             if Int(age*120)%6==0 {fx(.smoke,f.x,f.y+15,c,f.info.size,0.2)}
             if t>=1 {
                 f.duration=0;shake=max(shake,f.boss ? 6:1)
@@ -63,6 +63,9 @@ extension Battle {
         if f.info.air {
             let destination=f.base+42+sin(age*3.3+f.home)*12
             f.y+=(destination-f.y)*(1-expDecay(9*dt))
+        } else if f.y != f.base {
+            // An airborne species can be grounded by an admin while already spawned.
+            f.y=f.base
         }
         if concealed || p.veiled {
             f.active=false
@@ -105,7 +108,7 @@ extension Battle {
             // 3.1 s. Size its lifetime to the original aim, never track a dodge.
             let aimed=boss && (pattern == .fan || pattern == .bolt || pattern == .triple)
             let life=aimed ? max(3.1,hypot(f.target-px,f.aimY-py)/(v*speed)+0.1):3.1
-            bullets.append(Bullet(x:px,y:py,vx:v*cos(a)*speed,vy:v*sin(a)*speed,damage:f.projectile,r:r,color:hue,life:life,kind:pattern,delay:delay,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss))
+            bullets.append(Bullet(x:px,y:py,vx:v*cos(a)*speed,vy:v*sin(a)*speed,damage:f.projectile,r:r,color:hue,life:life,kind:pattern,delay:delay,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
         }
         if boss {fx(.seal,f.x,f.mid,hue,322,0.47);shake=5}
         sparks(f.x,f.mid,hue,boss ? 24:7)
@@ -115,7 +118,7 @@ extension Battle {
             f.duration=0.64;f.moveAge=0
             let beam=CoreBeam(f,worldWidth)
             if beam.hits(Joint(x,y+44)) {
-                hurt(f.projectile,f.x,sourceLevel:f.level,spell:f.spell,fromBoss:true)
+                hurt(f.projectile,f.x,sourceLevel:f.level,spell:f.spell,fromBoss:true,sourceAccuracy:f.reference.accuracy)
             }
         case .leap,.rush:
             f.origin=f.x;f.takeoff=f.y;f.duration=pattern == .leap ? 0.52:0.35;f.moveAge=0
@@ -133,13 +136,13 @@ extension Battle {
         case .quake:
             let radius=boss ? 253.0:154
             fx(.columns,f.x,f.y+16,hue,radius*1.9,0.47)
-            if abs(x-f.x)<radius && abs(y-f.y)<94 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss)}
+            if abs(x-f.x)<radius && abs(y-f.y)<94 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)}
             if boss {fire(f,.wave)}
         case .mine:
             for n in (boss ? -1:0)...(boss ? 1:0) {
                 let tx=f.target+Double(n)*172
                 fx(.whirl,tx,f.aimY,hue,157,0.69)
-                bullets.append(Bullet(x:tx,y:f.aimY,vx:0,vy:0,damage:f.projectile,r:57,color:hue,life:0.58,kind:.mine,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss))
+                bullets.append(Bullet(x:tx,y:f.aimY,vx:0,vy:0,damage:f.projectile,r:57,color:hue,life:0.58,kind:.mine,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
             }
         case .rain:
             for i in (boss ? -3:-1)...(boss ? 3:1) {

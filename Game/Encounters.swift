@@ -147,7 +147,7 @@ extension Battle {
         }
         let px=ledge.map{$0.x+Double.random(in:-0.11...0.11)*$0.w} ?? groundX ?? respawnX()
         let i=slot%2
-        let f=Foe(stage.pair[i],stage.levels[i],px,ledge?.y ?? 0,ledge.map{$0.w*0.37} ?? 210)
+        let f=Foe(stage.pair[i],stage.levels[i],px,ledge?.y ?? 0,ledge.map{$0.w*0.37} ?? 210,map:stage.id)
         f.spawnID=slot;f.timer+=Double(slot%6)*0.24
         enemies.append(f)
     }

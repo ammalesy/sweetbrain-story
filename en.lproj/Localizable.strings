@@ -496,7 +496,10 @@
 "gems.debug" = "DEBUG • Free top-ups. No payment will be taken.";
 "gems.free" = "Free (DEBUG)";
 "gems.bonus" = "All packs above Starter include a 10% bonus.";
-"gems.inventory" = "Tap an item for details and confirmation.";
+"gems.inventory" = "Tap an item to select a quantity and confirm.";
+"gems.unit" = "%@ diamonds each   •   Balance %@";
+"gems.eachRoll" = "Each stone rolls separately. Socket it at the forge.";
+"gems.full" = "Storage limit reached";
 "gems.result" = "Diamonds received";
 "gems.balance" = "Diamond balance";
 "gems.received" = "Received %@";

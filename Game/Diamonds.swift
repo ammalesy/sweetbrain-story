@@ -71,26 +71,48 @@ extension Profile {
         #endif
         return secretPass==true
     }
+    func diamondLimit(_ item:DiamondItem)->Int {
+        let bag=walkBag
+        var spendable=WalkLedger.upperBound-bag.wallet.spent
+        #if DEBUG
+        spendable+=bag.trialDiamonds ?? 0
+        #endif
+        let funded=min(spendable,bag.diamonds)/item.price
+        switch item {
+        case .cards:return min(funded,WalkLedger.upperBound-bag.wallet.cardBoxes)
+        case .equipment:return min(funded,WalkLedger.upperBound-bag.wallet.gearBoxes)
+        case .ore:return min(funded,StonePouch.limit-stones.stones)
+        case .pass:return hasSecretPass ? 0:min(funded,1)
+        default:
+            guard let stat=item.stat else {return 0}
+            // Bound the number of independent rolls on the game thread.
+            let counts=stones.counts
+            let space=(5...15).reduce(0){$0+StonePouch.limit-counts[Affix(stat,$1).key]}
+            return min(funded,space,9_999)
+        }
+    }
+
     // Debit and delivery are validated and written in the same profile.
-    @discardableResult mutating func buyWithDiamonds(_ item:DiamondItem,roll:()->Int={Int.random(in:5...15)})->Bool {
-        guard walkBag.diamonds>=item.price else {return false}
+    @discardableResult mutating func buyWithDiamonds(_ item:DiamondItem,quantity:Int=1,
+                                                     roll:()->Int={Int.random(in:5...15)})->Bool {
+        guard quantity>0,quantity<=diamondLimit(item) else {return false}
         var next=self,bag=walkBag
         switch item {
-        case .cards:bag.wallet.cardBoxes+=1
-        case .equipment:bag.wallet.gearBoxes+=1
-        case .ore:
-            guard stones.stones<StonePouch.limit else {return false}
-            next.stones.add(1)
-        case .pass:
-            guard !hasSecretPass else {return false}
-            next.secretPass=true
+        case .cards:bag.wallet.cardBoxes+=quantity
+        case .equipment:bag.wallet.gearBoxes+=quantity
+        case .ore:next.stones.add(quantity)
+        case .pass:next.secretPass=true
         default:
             guard let index=item.stat else {return false}
-            let option=Affix(index,roll())
-            guard (5...15).contains(option.value),stones.counts[option.key]<StonePouch.limit else {return false}
-            next.stones.add(1,option:option)
+            var pouch=stones
+            for _ in 0..<quantity {
+                let option=Affix(index,roll())
+                guard (5...15).contains(option.value),pouch.counts[option.key]<StonePouch.limit else {return false}
+                pouch.add(1,option:option)
+            }
+            next.stones=pouch
         }
-        bag.debit(item.price)
+        bag.debit(item.price*quantity)
         next.eventItems=bag
         guard next.valid else {return false}
         self=next

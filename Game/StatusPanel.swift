@@ -93,8 +93,8 @@ extension Game {
         button(.titles,right,guideY,240,58)
     }
     private func formulas(_ page:Int) {
-        let spell=p.job==1,lv=b.stage.id*2
-        let foe=ClassicEnemy.lookup(lv,boss:b.stage.boss != nil)
+        let target=Foe(b.stage.boss ?? b.stage.pair[1],b.stage.id*2,0,0,0,map:b.stage.id)
+        let spell=p.job==1,lv=target.level,foe=target.reference
         let width=min(1170,w-2*max(35,inset)),half=width/2
         send(.panel(4,300,0,0x1e3257,0x090f22,-1),mid,300,w,600)
         orb(.formula(nil),"chevron.left",mid-half+31,550,52)

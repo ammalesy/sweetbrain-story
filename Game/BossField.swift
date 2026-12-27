@@ -77,15 +77,19 @@ struct BossSnapshot:Codable {
     let flight:BossFlight?,recoveryClock:Double?
 
     init(_ f:Foe) {
-        savedMaximum=f.full
-        hp=f.hp;home=f.home;x=f.x;y=f.y;face=f.face;patrolTime=f.patrolTime
+        // Older clients validate savedMaximum against the original boss. Store the same HP
+        // fraction within that range even when an admin sets a much larger health pool.
+        let ceiling=Double(Experience.health(f.gearLevel,boss:true))*10
+        savedMaximum=min(f.full,ceiling)
+        hp=f.full>ceiling ? f.hp/f.full*ceiling:f.hp
+        home=f.home;x=f.x;y=f.y;face=f.face;patrolTime=f.patrolTime
         timer=f.timer;cast=f.cast;charge=f.charge;target=f.target;aimY=f.aimY
         moveAge=f.moveAge;takeoff=f.takeoff;origin=f.origin;duration=f.duration
         seq=f.seq;pattern=f.pattern;active=f.active;revealed=f.revealed
         flight=f.flight;fleeWait=f.fleeWait;recoveryClock=f.recoveryClock
     }
     func restore(_ f:Foe) {
-        let original=savedMaximum ?? Double(Experience.health(f.level,boss:true))
+        let original=savedMaximum ?? Double(Experience.health(f.gearLevel,boss:true))
         f.hp=original==f.full ? hp:min(f.full,hp/original*f.full)
         f.home=home;f.x=x;f.y=y;f.face=face;f.patrolTime=patrolTime
         f.timer=timer;f.cast=cast;f.charge=charge;f.target=target;f.aimY=aimY
@@ -139,7 +143,7 @@ extension Battle {
         let oldHome:Double?
         switch p.bossFields?[stage.id] {
         case .alive(let saved):
-            let f=Foe(species,stage.id*2,saved.home,0,stage.width)
+            let f=Foe(species,stage.id*2,saved.home,0,stage.width,map:stage.id)
             saved.restore(f);f.spawnID=stage.count;enemies.append(f)
             return
         case .defeated(_,let home,_):
@@ -157,7 +161,7 @@ extension Battle {
         let spots=stride(from:420.0,through:stage.width-420,by:45).filter { px in
             blocked.allSatisfy{abs($0-px)>310}
         }
-        let f=Foe(species,stage.id*2,spots.randomElement() ?? stage.width/2,0,stage.width)
+        let f=Foe(species,stage.id*2,spots.randomElement() ?? stage.width/2,0,stage.width,map:stage.id)
         f.spawnID=stage.count;f.timer=2.3
         enemies.append(f)
         if p.bossFields==nil {p.bossFields=[:]}

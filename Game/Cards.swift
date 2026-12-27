@@ -26,7 +26,7 @@ enum CardStat:String {
         for id in stats.indices {
             let card=MonsterCard(id:id)
             guard let stat=card.stat else {continue}
-            first[stat]=min(first[stat] ?? 100,card.minimum)
+            first[stat]=min(first[stat] ?? 100,MonsterCard.builtInSources[id][0].level)
         }
         return first
     }()
@@ -46,7 +46,8 @@ struct MonsterCard {
     var name:String {info.name}
     var region:Int {boss ? 5:id/5}
     var stat:CardStat? {boss || id==Self.takomaru || id==Self.daruma ? nil:CardStat.stats[id]}
-    static let sources:[[(map:Int,level:Int)]] = Species.all.indices.map{ n in
+    static var sources:[[(map:Int,level:Int)]] {MonsterIndex.current?.sites ?? builtInSources}
+    static let builtInSources:[[(map:Int,level:Int)]] = Species.builtIn.indices.map{ n in
         (1...50).compactMap { m -> (Int,Int)? in
             let stage=Stage(m)
             if stage.boss==n {return (m,stage.levels[1])}
@@ -367,11 +368,11 @@ extension Battle {
         if odds(plain) != plain.base || odds(rare) != rare.base {
             return [plain,rare].compactMap { kind in
                 guard random(10000)<odds(kind) else {return nil}
-                return Gear.loot(level:f.level,slot:random(6),starred:kind==rare,bossID:boss,draw:random)
+                return Gear.loot(level:f.gearLevel,slot:random(6),starred:kind==rare,bossID:boss,draw:random)
             }
         }
         #endif
-        guard let gear=Gear.drop(level:f.level,bossID:boss,roll:random(10000),slot:random(6),draw:random) else {return []}
+        guard let gear=Gear.drop(level:f.gearLevel,bossID:boss,roll:random(10000),slot:random(6),draw:random) else {return []}
         return [gear]
     }
     func potionLoot()->[Int] {
