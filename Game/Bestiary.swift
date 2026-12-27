@@ -24,6 +24,7 @@ struct Bestiary: Codable, Equatable {
     // Prior saves stored counts only. A count at or above the old target
     // already paid a guaranteed card, independently of any random drops.
     private var cardTarget:Int?=Prize.card.target
+    init(party:[Int]) {counts=party}
     init() {}
     init(from decoder:Decoder) throws {
         let c=try decoder.container(keyedBy:CodingKeys.self)

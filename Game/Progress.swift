@@ -282,6 +282,21 @@ struct Profile: Codable {
     var version=4
     var vitality:VitalGrowth?
     var job:Int
+    // Keep xp readable by older clients, with any deficit stored separately.
+    var partyPaid:Int?
+    // Combat-only overlays for a borrowed copy. Never store in a save.
+    var partyHP:Int?
+    var partyAP:Int?
+    var expDebt:Int?
+    var balanceXP:Int {xp-(expDebt ?? 0)}
+    @discardableResult mutating func loseExperience()->Int {
+        guard level<100 else {return 0}
+        let loss=max(1,(need+99)/100)
+        let balance=balanceXP-loss
+        xp=max(0,balance)
+        expDebt=balance<0 ? -balance:nil
+        return loss
+    }
     var level=1, xp=0, coins=0, stage=1, highest=1
     var finished=false
 
@@ -386,7 +401,9 @@ struct Profile: Codable {
     @discardableResult mutating func gain(_ amount:Int) -> Bool {
         if unlockedClass==nil {unlockedClass=classIndex}
         let old=level
-        xp+=amount
+        let balance=balanceXP+amount
+        expDebt=balance<0 ? -balance:nil
+        xp=max(0,balance)
         while level<100 && xp>=need {
             var next=growth
             next.advance(job:job,intellect:int){Int.random(in:$0)}
@@ -440,7 +457,7 @@ struct Profile: Codable {
         if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
-        (watch?.valid ?? true) && (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (watch?.valid ?? true) && (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && (0...9_007_199_254_740_991).contains(expDebt ?? 0) && partyHP==nil && partyAP==nil && (partyPaid ?? 0)>=0 && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) && validVisits &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...SecretVisit.savedKillLimit).contains($0.regularKills)} ?? true) &&
@@ -618,7 +635,7 @@ final class Saves {
         let key=scope+"slot.\(p.job)"
         var priority=false
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
-            priority = p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
+            priority = p.expDebt != last.expDebt || p.partyPaid != last.partyPaid || p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
                 p.eventItems != last.eventItems || p.secretPass != last.secretPass ||
                 p.bossFields?.contains(where:{ map,record in
                     if case .defeated(_,_,let id)=record {

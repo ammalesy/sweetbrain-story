@@ -39,10 +39,10 @@ extension Game {
         func progress(_ name:String,_ level:Int,_ xp:Int,_ needed:Int,_ cap:Int,_ x:Double,_ color:Int) {
             let text=level>=cap ? "MAX":"\(xp.formatted()) / \(needed.formatted())"
             label(name+"  \(level)",x-150,454,18,color,false,118)
-            label(text,x+53,454,17,white,false,284)
-            bar(level>=cap ? 1:Double(xp)/Double(max(1,needed)),x,432,420,10,color)
+            label(text,x+53,454,17,xp<0 ? 0xff6679:white,false,284)
+            bar(level>=cap ? 1:abs(Double(xp))/Double(max(1,needed)),x,432,420,10,xp<0 ? 0xff3047:color)
         }
-        progress("Base",p.level,p.xp,p.need,100,l,gold)
+        progress("Base",p.level,p.balanceXP,p.need,100,l,gold)
         progress("Job",p.mastery.level,p.mastery.xp,p.mastery.need,120,r,blue)
         box(l,382,431,66,15,0x49374e,0x24203a,0xbc8957)
         label(tr("stats.range"),l-102,396,15,pale,false,196)

@@ -1,0 +1,233 @@
+#if DEBUG
+import Foundation
+import CoreGraphics
+import ImageIO
+
+@main struct FriendsTests {
+    static func snapshot(_ game:Game,_ name:String) {
+        let image=canvas(game.w,600,1.5) {ctx,_ in
+            game.draw={_,im,r,z,a,flip,plus in
+                ctx.saveGState();ctx.setAlpha(a);ctx.translateBy(x:r.midX,y:r.midY)
+                ctx.rotate(by:z);if flip {ctx.scaleBy(x:-1,y:1)}
+                if plus {ctx.setBlendMode(.plusLighter)}
+                ctx.draw(im,in:rect(0,0,r.width,r.height));ctx.restoreGState()
+            }
+            game.render();game.draw=nil
+        }
+        let url=URL(fileURLWithPath:"Preview/\(name).png")
+        let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
+        CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
+    }
+    static func heads() {
+        for job in 0...3 {
+            for kind in 25...29 {
+                var p=Profile(job:job);p.level=100;p.attributes=job==1 ? [0,0,495,0]:[0,495,0,0]
+                let b=Battle(p);b.x=200
+                let foe=Foe(kind,(kind-24)*20,280,0,0)
+                b.enemies=[foe]
+                for ratio in [0.0,0.5,0.98] {
+                    b.y=max(0,foe.y+foe.info.size*ratio-50)
+                    precondition(b.lane(1).contains(foe))
+                    let area=b.masterField(1)
+                    precondition(area.covers(foe,job) && area.supreme(foe,job))
+                    precondition(p.hitRate(foe.reference,level:foe.level)==1)
+                    b.swing=0;b.attack=0;b.cast(0)
+                    while !b.queue.isEmpty {b.resolve(b.queue.removeFirst())}
+                    precondition(foe.hp<foe.full,"No contact job \(job) boss \(kind) at \(ratio)")
+                    foe.hp=foe.full
+                }
+                b.y=foe.y+foe.info.size+12
+                precondition(!b.lane(1).contains(foe))
+                b.y=154
+                precondition(!b.lane(1).contains(Foe(0,1,260,0,0)))
+            }
+        }
+        print("PASS 60 hits across five bosses, four jobs and three heights")
+    }
+    static func debt()throws {
+        for level in 1...99 {
+            var p=Profile(job:2);p.level=level
+            let cost=(p.need+99)/100
+            p.xp=cost
+            let b=Battle(p)
+            b.inv=0;b.hurt(1e9,0)
+            precondition(b.p.balanceXP==0 && b.deathLoss==cost)
+            b.hurt(1e9,0)
+            precondition(b.p.balanceXP==0)
+            b.load(1);b.inv=0;b.hurt(1e9,0)
+            precondition(b.p.balanceXP == -cost && b.p.valid)
+            b.p.loseExperience()
+            let restored=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(b.p))
+            precondition(restored.balanceXP == -2*cost && restored.level==level && restored.mastery.xp==0)
+            b.p.gain(2*cost+1)
+            precondition(b.p.balanceXP==1 && b.p.expDebt==nil)
+        }
+        var capped=Profile(job:3);capped.level=100
+        precondition(capped.loseExperience()==0 && capped.balanceXP==0)
+        print("PASS death, debt, repayment, save round trip and Lv.100 exemption")
+    }
+    static func main()throws {
+        heads();try debt()
+        let key="PartyFixture."+UUID().uuidString
+        let d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        let saves=Saves(d,accountID:"test"),g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        let friend=UUID().uuidString.lowercased()
+        let row=FriendRow(id:friend,name:"Astra",state:"friend",level:45,job:2)
+        let h=try JSONDecoder().decode(RankedHero.self,from:Data("""
+        {"name":"Astra","level":45,"unlockedClass":1,"job":2,"jobLevel":35,"maxLevel":45,
+         "appearance":{"hair":1,"tone":0,"costume":[null,null,null]},"others":[],
+         "pvp":{"wins":7,"losses":2,"draws":1},"worn":[],
+         "stats":{"hp":1000,"mp":201,"str":8,"dex":12,"int":31,"luk":22,"atk":213,"magic":250,
+          "defense":98,"mdef":129,"speed":300,"crit":9,"criticalDamage":174,
+          "accuracy":45,"avoid":22,"low":2,"high":12,"bonus":1,"ap":5}}
+        """.utf8))
+        let stats=PartyBuild(attributes:[10,190,0,0],ranks:Mastery().ranks,milestones:Array(repeating:0,count:30),
+          cards:[PartyCard(id:29,rank:3,level:100),PartyCard(id:26,rank:3,level:40)],vitality:nil,attackTime:0,armorTime:0,bonusHP:1,bonusAP:0)
+        guard let m=stats.model(h) else {fatalError("bad model")}
+        precondition(m.speed==700 && m.dex==243 && m.bossRank(26)==3 && m.critFactor==2.04)
+        var hero=Profile(job:0);hero.nickname="Nui";hero.lessons=LessonRecord(muted:true);hero.loseExperience()
+        saves.write(hero);g.play(0);g.b.load(1)
+        g.creditParty([2,0,0,0]);let balance=g.p.balanceXP
+        g.creditParty([2,0,0,0])
+        precondition(g.p.balanceXP==balance && saves.load(0)?.partyPaid==2)
+        let lease=UUID().uuidString
+        var failures=1
+        g.friends.api={body,reply in
+            switch body["op"] as? String {
+            case "borrow":reply(SocialReply(hero:h,owner:friend,lease:lease,life:1,seq:0,build:stats))
+            case "profile":reply(SocialReply(hero:h))
+            case "state":reply(SocialReply(pending:false,rows:[row],cooldown:0))
+            case "report":
+                if failures>0 {failures-=1;reply(SocialReply(error:"network"))}
+                else {reply(SocialReply(ok:true))}
+            default:reply(SocialReply(pending:true))
+            }
+        }
+        g.updateFriends(1)
+        precondition(g.friends.pending)
+        g.b.p.loseExperience();g.b.p.loseExperience()
+        for width in [1067.0,1300,1410] {
+            g.w=width;g.inset=width==1067 ? 20:80
+            g.render()
+            let item=g.buttons.first{$0.action == .menu(.friends)}!
+            precondition(!g.buttons.contains{$0.action != item.action && $0.bounds.intersects(item.bounds.insetBy(dx:2,dy:2))})
+        }
+        g.w=1300
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"debt")}
+        g.act(.menu(.friends));g.act(.friend(.tab(0)));g.render()
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"friends")}
+        g.act(.friend(.view(friend)));g.render()
+        precondition(g.buttons.contains{$0.action == .friend(.borrow(friend))})
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"borrow")}
+        g.act(.friend(.borrow(friend)))
+        let b=g.b,ally=g.b.ally!
+        precondition(b.screen == .field && ally.hp==m.maxHP*50)
+        b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        b.tick(0.05)
+        precondition(b.camp != nil && ally.summon)
+        b.load(1)
+        let foe=Foe(0,1,b.x+24,0,0,map:1)
+        foe.hp=1;b.enemies=[foe]
+        let start=b.p.balanceXP,earned=b.p.experience(for:foe).base
+        b.tick(0.05)
+        precondition(ally.portal>0 && ally.x<b.x)
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {
+            for _ in 0..<40 {b.tick(1/120.0)}
+            FriendsTests.snapshot(g,"portal")
+        }
+        for _ in 0..<200 where foe.hp>0 {b.tick(1/120.0)}
+        precondition(b.killed==1 && b.p.coins>0 && b.p.balanceXP==start+earned-(earned*3+5)/10)
+        precondition(g.friends.inbox.first?.kills==[[0,1]])
+        g.sendPartyReport()
+        let replay=Friends();replay.restore(saves)
+        precondition(replay.inbox.first?.sealed==true && replay.inbox.first?.seq==1)
+        g.sendPartyReport()
+        precondition(g.friends.inbox.isEmpty)
+        ally.hp=1;b.load(1)
+        b.enemies=[Foe(29,100,b.x-93,0,0)]
+        for _ in 0..<300 where b.ally != nil {ally.tick(b,0.015)}
+        precondition(b.ally==nil && g.friends.remaining>=1799)
+        let me=UUID().uuidString.lowercased()
+        let mine=TownPerson(id:me,presence:UUID().uuidString,pose:TownPose(x:400,y:0,face:1,air:false),hero:nil,speech:nil,remaining:0,mine:true)
+        let peer=TownPerson(id:friend,presence:UUID().uuidString,pose:TownPose(x:720,y:0,face:-1,air:false),
+                          hero:h,speech:TownSpeech(text:"ทักทายจากแคมป์"),remaining:9,mine:nil)
+        var full=false,visits=0,leaves=0,send=false
+        g.friends.api={body,reply in
+            switch body["op"] as? String {
+            case "campJoin":
+                visits+=1;precondition(body["zone"] as? Int==b.camp!.zone)
+                reply(full ? SocialReply(solo:true):SocialReply(people:[mine,peer]))
+            case "campMove":
+                precondition(body["known"] as? [String]==[peer.presence])
+                var cached=peer;cached.hero=nil
+                reply(SocialReply(people:[mine,cached]))
+            case "campInspect":reply(SocialReply(hero:h,relation:"new"))
+            case "campSend":
+                precondition(body["text"] as? String=="สวัสดี" && body["peer"]==nil)
+                send=true;reply(SocialReply(ok:true,speech:TownSpeech(text:"สวัสดี"),remaining:10))
+            case "campEmoji":reply(SocialReply(ok:true,speech:TownSpeech(emoji:2),remaining:4))
+            case "campMotion":reply(SocialReply(ok:true,speech:TownSpeech(motion:body["icon"] as? Int),remaining:4))
+            case "campLeave":leaves+=1;reply(SocialReply(ok:true))
+            case "request":precondition(body["peer"] as? String==friend);reply(SocialReply(ok:true))
+            default:preconditionFailure("Unexpected call")
+            }
+        }
+        g.friends.conversation={row,call in
+            precondition(row.state=="camp" && row.level==2)
+            call(["op":"send","peer":"camp","text":"สวัสดี"]){_ in}
+        }
+        for first in [1,11,21,31,41] {
+            b.load(first,visit:CampVisit(origin:first,viaGate:true))
+            g.updateTown(0.01);g.updateTown(2.1)
+            precondition(g.town.online && g.town.guests.count==1)
+        }
+        b.x=518;b.cam=0
+        func snapshot(_ name:String) {
+            if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,name)}
+        }
+        for width in [1067.0,1300,1410] {
+            g.w=width;g.inset=width==1067 ? 20:80
+            g.render()
+            precondition(g.buttons.contains{$0.action == .town(.view(friend))})
+            let button=g.buttons.first{$0.action == .town(.chat)}!
+            let overlaps=g.buttons.filter{$0.action != button.action && $0.bounds.intersects(button.bounds.insetBy(dx:3,dy:3))}
+            precondition(overlaps.isEmpty,"\(overlaps)")
+        }
+        g.w=1300
+        g.act(.town(.chat))
+        precondition(send && g.town.speech?.text=="สวัสดี")
+        snapshot("town")
+        g.updateTown(9.99);precondition(g.town.speech != nil)
+        g.updateTown(0.02);precondition(g.town.speech==nil)
+        g.act(.town(.tray(0)));snapshot("emoji")
+        g.act(.town(.react(0,2)));precondition(g.town.speech?.emoji==2)
+        for i in 0...2 {
+            g.act(.town(.tray(1)));g.render()
+            precondition(g.buttons.contains{$0.action == .town(.react(1,i))})
+            g.act(.town(.react(1,i)));precondition(g.town.speech?.motion==i)
+            snapshot("motion\(i)")
+        }
+        let otherID=UUID().uuidString.lowercased()
+        let other=TownPerson(id:otherID,presence:UUID().uuidString,pose:peer.pose,hero:h,speech:nil,remaining:0,mine:false)
+        g.town.apply([mine,peer,other])
+        g.act(.town(.view(otherID)));g.render()
+        g.act(.town(.browse(1)));precondition(g.town.selected?.id==friend)
+        g.render();snapshot("visitor")
+        precondition(b.screen == .visitor && g.buttons.contains{$0.action == .town(.invite)})
+        g.act(.town(.invite));precondition(g.town.relation=="sent")
+        g.act(.town(.duel));g.render();snapshot("pvp")
+        precondition(g.duel?.page == .lobby && b.screen == .field)
+        precondition(!g.buttons.contains{$0.bounds.contains(CGPoint(x:g.mid+185,y:116))})
+        g.duelAction(.back)
+        b.load(1);g.updateTown(0.01)
+        precondition(leaves==5 && g.town.guests.isEmpty)
+        full=true
+        b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        g.updateTown(1);g.updateTown(40);g.render()
+        precondition(visits==6 && g.town.solo && g.town.guests.isEmpty && b.screen == .field)
+        print("PASS five shared camps, chat TTL, visitor, invite, gestures, PvP and private overflow")
+        print("PASS friend menu, profile, combat stats, summon, fractional EXP, retry, death and cooldown")
+    }
+}
+#endif

@@ -63,6 +63,7 @@ final class GameController:UIViewController {
             guard let scene=self?.level else {return}
             scene.textures=scene.textures.filter {if case .head = $0.key {return false};return true}
         }
+        bindFriends()
         sk.presentScene(level)
     }
     override func didReceiveMemoryWarning(){

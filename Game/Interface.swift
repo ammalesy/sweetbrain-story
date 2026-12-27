@@ -173,10 +173,11 @@ extension Game {
             let buttonY=gate.passage==nil ? bottom+84:max(53,bottom+25)
             pill(.warp,title,mid,buttonY,204,true,true,49)
         }
-        let pitch=min(70,(right-mid-148)/5)
+        let pitch=min(70,(right-mid-148)/6)
         let diameter=min(58,pitch-9),start=right-pitch/2
         let guideX=start-2*pitch,duelX=start-3*pitch,rankX=start-4*pitch
-        let bossWidth=min(407,2*(rankX-40-mid))
+        let friendX=start-5*pitch
+        let bossWidth=min(407,2*(friendX-40-mid))
         if let f=boss,nearBoss,f.cast>0,f.species != Species.axiom {
             label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)
         }
@@ -194,26 +195,35 @@ extension Game {
         orb(.menu(.bestiary),"book.fill",guideX,474,diameter,gold)
         orb(.duel(.open),"shield.fill",duelX,474,diameter,gold)
         orb(.menu(.ranking),"trophy.fill",rankX,474,diameter,gold)
+        orb(.menu(.friends),"person.2.fill",friendX,474,diameter,0x85efef)
+        if friends.pending {
+            let r=diameter*0.36
+            box(friendX+r,474+r,15,15,7,0xff696b,0xe31632,0xffdfd1)
+        }
         buffStrip()
         minimap(st,boss)
         if let city=b.camp {campDialogue(city)}
         let questContact=b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)}
         questHUD(questContact)
         combatPad()
-        bar(p.level==100 ? 1:Double(p.xp)/Double(p.need),mid,17,w-32,11,0xffcf61)
+        if b.camp != nil {townBar()}
+        if p.balanceXP<0 {
+            let fill=min(1,max(0.01,-Double(p.balanceXP)/Double(max(1,p.need))))
+            let length=(w-32)*fill
+            bar(fill,mid,17,w-32,11,0xff2044)
+            light("haze",0xff1039,16+length/2,17,max(45,length*1.2),p.reduced ? 0.5:0.62+0.18*sin(b.clock*4),0,35/max(45,length*1.2))
+            label("\(p.balanceXP.formatted()) EXP",b.camp==nil ? mid:mid-204,33,15,0xff7e90,true,264)
+        } else {
+            bar(p.level==100 ? 1:Double(p.balanceXP)/Double(p.need),mid,17,w-32,11,0xffcf61)
+        }
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
         if b.window>0 && b.combo>=3 {
             label("\(b.combo)  COMBO",inset+102,412,25,gold,true)
         }
-        if questContact != nil || b.nearGate?.passage != nil {
+        if questContact != nil || b.nearGate?.passage != nil || b.camp != nil {
             if b.messageTime>0 && b.banner<=0 {label(b.message,mid,410,18,gold,true,401)}
         } else if b.messageTime>0 {
             label(b.message,mid,bottom+27,18,gold,true,401)
-        } else if let city=b.camp {
-            if b.age<8 && city.speaking==nil {
-                box(mid,bottom+26,330,34,15,0x303856,0x141833,0x848ba4,0.94)
-                label(tr("camp.help"),mid,bottom+26,16,white,false,311)
-            }
         } else if p.bag.count==Profile.bagLimit && !p.piles.isEmpty {
             label(tr("bag.groundLoot"),mid,bottom+27,18,gold,true,420)
         } else if st.id==1 && b.age<8 {
@@ -308,7 +318,9 @@ extension Game {
         label(finish ? Self.gameTitle+"  •  ครบ 50 แมป":win ? "ผ่านด่านแล้ว!":"พลังชีวิตหมด",mid,343,34,gold,true)
         label("\(b.stage.name)    •    \(b.killed) ตัว    •    \(b.exp) EXP    •    \(b.gold) G",mid,292,21,white)
         label("อุปกรณ์ \(b.found.count) ชิ้น    •    Lv. \(p.level)    •    แต้มสถานะ \(p.points)",mid,250,19,blue)
-        if let id=b.foundLook {
+        if !win && b.deathLoss>0 {
+            label("−\(b.deathLoss.formatted()) EXP   •   คงเหลือ \(p.balanceXP.formatted()) EXP",mid,208,20,0xff8195,true)
+        } else if let id=b.foundLook {
             art("look\(id)",mid-150,207,52)
             label("แฟชั่นใหม่   •   "+Wardrobe.names[id],mid+26,208,21,Wardrobe.colors[id/3])
         } else if let g=b.found.max(by:{$0.score<$1.score}) {label("\(g.tier)    \(g.name)   Lv. \(g.level)",mid,208,20,g.color)}

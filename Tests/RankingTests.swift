@@ -56,6 +56,34 @@ import Foundation
         precondition(game.ranking.focus==0)
         game.act(.resume)
         precondition(game.ranking.focus==nil && game.b.screen == .ranking)
+        for job in 0...3 {
+            for rank in [14,15,19,20] {
+                let weapon=Gear(slot:0,level:80,rarity:0,bossID:28,upgrade:Upgrade(rank:rank))
+                let h=RankedHero(name:job==0 ? game.p.displayName:"Astra",job:job,level:84,jobLevel:94,
+                    maxLevel:98,appearance:projected.appearance,others:[],unlockedClass:1,
+                    pvp:projected.pvp,stats:projected.stats,worn:[weapon])
+                let expected:WeaponGlow?=rank<15 ? nil:(rank==20 ? .full:.standard)
+                precondition(h.valid && h.shiningWeapon?.weaponGlow==expected)
+                game.ranking.results=RankPage(total:1,heroes:[h])
+                var lights=[WeaponGlow](),front=false
+                game.draw={ink,_,bounds,_,alpha,_,_ in
+                    if case .radiance(_,let tier)=ink,alpha>0,bounds.midX<game.mid-170 {lights.append(tier)}
+                }
+                game.render()
+                precondition(lights.count==(rank<15 ? 0:1) && lights.first==expected)
+                lights=[];game.act(.rank(.view(0)))
+                game.draw={ink,_,bounds,_,alpha,_,_ in
+                    guard bounds.midX<game.mid-170 else {return}
+                    if case .radiance(_,let tier)=ink,alpha>0 {lights.append(tier)}
+                    if case .forged=ink,!lights.isEmpty {front=true}
+                }
+                game.render();game.draw=nil
+                precondition(lights.count==(rank<15 ? 0:(job==3 ? 4:2)))
+                precondition(lights.allSatisfy{$0==expected} && front==(rank>=15))
+                game.act(.resume)
+            }
+        }
+        print("PASS self and friend list and portrait lighting for four classes at +14/+15/+19/+20")
         game.act(.rank(.refresh));game.act(.resume);pending[2](page)
         precondition(game.b.screen == .field && game.ranking.results==nil)
         print("PASS per-hero draw, duplicate frames, cloud, stale pages, ranking navigation")

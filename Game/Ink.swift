@@ -14,7 +14,7 @@ func rgb(_ value:Int,_ alpha:Double=1)->CGColor {
 func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
     CGRect(x:x-w/2,y:y-h/2,width:w,height:h)
 }
-enum FaceExpression:Hashable {case rest,jump,pain}
+enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
     case stickPlate,stickKnob
     case focus(Int,Int)
@@ -213,6 +213,24 @@ final class Paint {
                 case .jump:
                     g.setFillColor(rgb(0x6d2339));g.fillEllipse(in:rect(0,0,14,13))
                     g.setFillColor(rgb(0xff8d86));g.fillEllipse(in:rect(0,2.8,9,5))
+                case .laugh:
+                    g.setFillColor(rgb(0x7f2543))
+                    g.move(to:CGPoint(x:-13,y:-4));g.addLine(to:CGPoint(x:12,y:-4))
+                    g.addQuadCurve(to:CGPoint(x:-13,y:-4),control:CGPoint(x:0,y:24));g.fillPath()
+                    g.setFillColor(rgb(0xff8681));g.fillEllipse(in:rect(0,5,13,7))
+                case .cry:
+                    g.setFillColor(rgb(0x702138));g.fillEllipse(in:rect(0,1,18,13))
+                    for x in [-24,14] {
+                        g.setFillColor(rgb(0x64ceff));g.fillEllipse(in:rect(Double(x),-17,8,26))
+                        g.setFillColor(rgb(0xebffff));g.fillEllipse(in:rect(Double(x),-10,3,6))
+                    }
+                case .angry:
+                    g.setStrokeColor(rgb(0x651f2b));g.setLineWidth(4)
+                    for x in [-1.0,1.0] {
+                        g.move(to:CGPoint(x:8*x,y:-42));g.addLine(to:CGPoint(x:30*x,y:-53))
+                        g.move(to:CGPoint(x:0,y:-4));g.addLine(to:CGPoint(x:10*x,y:3))
+                    }
+                    g.strokePath()
                 case .pain:
                     g.setLineWidth(2.6);g.setStrokeColor(rgb(0x692739));g.setFillColor(rgb(0xfff6e9))
                     g.move(to:CGPoint(x:-9,y:4))

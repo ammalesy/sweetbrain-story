@@ -10,14 +10,14 @@ struct MasterField {
         guard onScreen(f) else {return false}
         if job==1 {return true}
         let forward=(f.x-origin.x)*dir
-        guard forward>=0,forward<=span else {return false}
+        guard forward >= -f.bodyRadius,forward<=span+f.bodyRadius else {return false}
         if job==2 {
-            let ratio=forward/max(1,span)
+            let ratio=(forward+f.bodyRadius).clamped(0,span)/max(1,span)
             let floor=origin.y+(bottom-origin.y)*ratio
             let ceiling=origin.y+(bottom+600-origin.y)*ratio
-            return f.mid>=floor && f.mid<=ceiling
+            return f.overlaps(floor,ceiling)
         }
-        return abs(f.mid-origin.y)<=(f.boss ? 118:78)
+        return abs(f.contactY(origin.y)-origin.y)<=78
     }
 }
 

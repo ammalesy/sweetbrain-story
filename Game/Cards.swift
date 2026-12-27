@@ -131,6 +131,9 @@ struct CardBook:Codable,Equatable {
     var veilTime=0.0,veilWait=0.0
     var healing:CardHealing?
     var teleportWait:Double?,seekerWait:Double?
+    init(party:[PartyCard]) {
+        for card in party {active.append(card.id);ranks[card.id]=card.rank;levels[card.id]=card.level}
+    }
     init() {}
     init(from decoder:Decoder) throws {
         let c=try decoder.container(keyedBy:CodingKeys.self)
@@ -254,8 +257,8 @@ extension Profile {
         }
     }
     func bonus(_ stat:CardStat)->Double {cardBook?.total(stat) ?? 0}
-    var permanentCardHP:Int {cardBook?.extraHP ?? 0}
-    var permanentCardAP:Int {cardBook?.extraAll ?? 0}
+    var permanentCardHP:Int {partyHP ?? cardBook?.extraHP ?? 0}
+    var permanentCardAP:Int {partyAP ?? cardBook?.extraAll ?? 0}
     func bossRank(_ id:Int)->Int {cardBook?.rank(id) ?? 0}
     var critFactor:Double {1.74+MonsterCard.crit(bossRank(26))/100}
     var veiled:Bool {(cardBook?.veilTime ?? 0)>0}

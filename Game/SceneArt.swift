@@ -231,8 +231,12 @@ extension Game {
             light("ring",0x66e9ff,px,py+4,134,0.92,0,0.29)
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
+        if b.camp != nil {townArt(scroll,base)}
+        companionArt(scroll,base)
         promotionArt(px,py,front:false)
-        avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,b.heroMotion)
+        var pose=b.heroMotion
+        if b.camp != nil {pose.emotion=town.speech?.motion}
+        avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,pose)
         promotionArt(px,py,front:true)
         if let city=b.camp {campMarkers(city,scroll,base)}
         if b.camp != nil || (!b.concealed && !p.veiled) {
@@ -243,6 +247,10 @@ extension Game {
             box(nameX,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
             label(name,nameX,nameY,16,white,true,width-12)
             titlePlate(p.equippedTitle,px,nameY-28,151,25)
+        }
+        if b.camp != nil {
+            for visitor in town.guests {townBubble(visitor.speech,visitor.x-scroll,base+visitor.y,false)}
+            townBubble(town.speech,px,py,true)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
         for shot in b.bullets where shot.delay<=0 {

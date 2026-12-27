@@ -59,16 +59,20 @@ extension Game {
                 (.search,"dot.radiowaves.left.and.right","search",ice),
                 (.bots,"cpu.fill","bot",0xcfabff)]
             for (i,item) in choices.enumerated() {
-                let px=mid+185,y=376-Double(i)*115,c=item.3
-                box(px,y-3,441,96,21,0x0d0c22,0x0d0c22)
-                box(px,y,441,96,21,i==0 ? 0x71424b:0x384d77,i==0 ? 0x3a2034:0x182244,c)
+                let px=mid+185,y=398-Double(i)*94,c=item.3
+                box(px,y-3,441,80,21,0x0d0c22,0x0d0c22)
+                box(px,y,441,80,21,i==0 ? 0x71424b:0x384d77,i==0 ? 0x3a2034:0x182244,c)
                 light("haze",c,px-165,y,95,0.36)
                 symbol(item.1,px-166,y,46,c)
                 label(tr("arena."+item.2),px+7,y+16,23,c,true,284)
                 label(tr("arena."+item.2+"Hint"),px+7,y-17,17,white,false,299)
                 symbol("chevron.right",px+188,y,23,c)
-                button(.duel(item.0),px,y,441,100)
+                button(.duel(item.0),px,y,441,84)
             }
+            box(mid+185,116,441,78,20,0x283450,0x162139,0x566381)
+            symbol("lock.fill",mid+19,116,32,0x9daec7)
+            label("PvP Online",mid+191,129,22,0xc1cce0)
+            label("Coming soon",mid+191,102,16,0x9daec7)
         case .bots:
             duelHeading(tr("arena.bot"),tr("arena.select"))
             for i in 0...3 {

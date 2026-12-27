@@ -277,11 +277,12 @@ extension Game {
         }
     }
     func glow(_ key:Ink,_ level:WeaponGlow,_ x:Double,_ y:Double,_ width:Double,_ height:Double,
-              _ opacity:Double,_ turn:Double,_ flip:Bool) {
+              _ opacity:Double,_ turn:Double,_ flip:Bool,bloom:Bool=false) {
         let halo=Ink.radiance(key,level),image=paint.fetch(key),rim=paint.fetch(halo)
         let pulse=p.reduced ? 0.90:0.94+0.06*sin((duel?.clock ?? b.clock)*3)
-        send(halo,x,y,width*Double(rim.width)/Double(image.width),height*Double(rim.height)/Double(image.height),
-             pulse*opacity*level.intensity,turn,flip)
+        let spread=bloom ? 1.065:1.0
+        send(halo,x,y,spread*width*Double(rim.width)/Double(image.width),spread*height*Double(rim.height)/Double(image.height),
+             pulse*opacity*level.intensity,turn,flip,bloom)
     }
     func picture(_ g:Gear,_ x:Double,_ y:Double,_ size:Double,_ opacity:Double=1,job:Int?=nil) {
         let owner=job ?? p.job

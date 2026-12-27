@@ -83,7 +83,7 @@ extension Battle {
         }
         // Check remote skills while travelling. At close range autoAttack
         // rechecks every attack window, including between steering updates.
-        let reach=p.hero.reach+(foe.boss ? 58:14)
+        let reach=p.hero.reach+(foe.boss ? foe.bodyRadius:14)
         if abs(dx)<reach && lane(direction).contains(foe) {
             hunter.fire=true
             if swing<=0 {face=direction}

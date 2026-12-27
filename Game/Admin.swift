@@ -68,7 +68,7 @@ extension Profile {
         debugRates=draft.rates.map{$0.clamped(0,10000)}
         if draft.level != level {
             let earned=classIndex
-            level=draft.level.clamped(1,100);xp=0;vitality=nil
+            level=draft.level.clamped(1,100);xp=0;expDebt=nil;vitality=nil
             let retained=min(earned,Skill.tierLimit(level))
             unlockedClass=retained
             quests?.trimTrials(after:retained,level:level)

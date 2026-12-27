@@ -3,7 +3,7 @@ import CoreGraphics
 
 enum Action:Equatable {
     case watch(WatchAction)
-    case account,rank(RankAction)
+    case account,rank(RankAction),friend(FriendAction),town(TownAction)
     case quest(QuestAction)
     case duel(DuelCommand)
     #if DEBUG
@@ -36,6 +36,8 @@ final class Game {
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
+    let friends=Friends()
+    var town=SocialCamp()
     var ranking=RankingMenu()
     var fetchRanking:((String,Int,@escaping (RankPage?)->Void)->Void)?
     let saves:Saves
@@ -115,6 +117,12 @@ final class Game {
         walking.resetPanel()
         let prizes=profile.migrateBestiary()
         b=Battle(profile,server:saves.bossClock)
+        friends.refreshIn=0
+        b.partyChanged={ [weak self] ally,foe in
+            guard let self else {return}
+            self.friends.record(ally,foe,self.saves)
+            if ally.hp<=0 {self.sendPartyReport()}
+        }
         b.cardDrops=prizes
         b.save={ [weak self] value in self?.saves.write(value) }
         b.audio={ [weak self] value in self?.cues?(value) }
@@ -145,6 +153,8 @@ final class Game {
     }
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
+        updateFriends(dt)
+        updateTown(dt)
         if showingDiamondResult {b.clock+=dt;return}
         if let duel {duel.tick(dt,width:w)} else {
             b.tick(dt)
@@ -160,6 +170,8 @@ final class Game {
         }
     }
     func suspend(){
+        leaveTown()
+        sendPartyReport()
         if let duel {
             duel.control(.controls(0,false));clear();return
         }
@@ -264,6 +276,8 @@ final class Game {
         var persist=true
         switch a {
         case .watch(let command):watchAction(command);return
+        case .town(let command):townAction(command);return
+        case .friend(let command):friendAction(command);return
         case .rank(let command):rankingAction(command);return
         case .account:if old == .select {clear();accountPanel?()};return
         case .quest(let action):questAction(action);return
@@ -401,6 +415,10 @@ final class Game {
             dressing=false;persist=false;clear()
         case .menu(let m):
             dressing=false;detailOpen=false;portraitError=""
+            if m == .friends {
+                guard old == .field else {return}
+                openFriends();persist=false
+            }
             if m == .ranking {
                 guard old == .field else {return}
                 ranking=RankingMenu()
@@ -433,6 +451,10 @@ final class Game {
             if old == .quests,questView.page == .result,let prior=questView.levelUpFromClass {
                 b.applyLevelUp(from:prior,base:true,job:false)
                 questView.levelUpFromClass=nil
+            }
+            if old == .friends {
+                if friends.detail != nil {friends.detail=nil;clear();return}
+                persist=false
             }
             if old == .ranking {
                 if ranking.focus != nil {ranking.focus=nil;clear();return}
@@ -585,6 +607,8 @@ final class Game {
         }
         fill(mid,300,w,h,0x0a0b22,0.65)
         switch b.screen {
+        case .visitor:visitorPanel()
+        case .friends:friendsMenu()
         case .ranking:rankingMenu()
         case .pause:pause()
         case .stats:stats()

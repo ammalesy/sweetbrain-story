@@ -1,6 +1,6 @@
 import Foundation
 
-enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests,ranking}
+enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests,ranking,friends,visitor}
 enum CombatSound:Hashable,CaseIterable {
     case miss,impact,skill(String),boss(Int,Pattern)
 
@@ -86,6 +86,13 @@ final class Foe {
         hp=full; timer=0.45+Double(species%4)*0.15
     }
     var mid:Double {y+info.size*0.44}
+    // Match the rendered rig's moving feet and crown, including flight.
+    // Normal monsters retain point targeting and their original platform gate.
+    var bodyRadius:Double {boss ? max(70,info.size*0.34):0}
+    func contactY(_ height:Double)->Double {boss ? height.clamped(y,y+info.size):mid}
+    func overlaps(_ low:Double,_ high:Double)->Bool {
+        boss ? y<=high && y+info.size>=low:mid>=low && mid<=high
+    }
     var damage:Double {Double(reference.physical)}
     var spell:Bool {reference.magic>0}
     var projectile:Double {spell ? Double(reference.magic):damage}
@@ -189,6 +196,9 @@ final class Battle {
     var left=false,right=false,held=false
     var foundLook:Int?
     var pickups=[GearPickup]()
+    var ally:Companion?
+    var partyChanged:((Companion,Foe?)->Void)?
+    var deathLoss=0
     var killed=0, gold=0, exp=0, found:[Gear]=[],cleared=0.0
     var message="",messageTime=0.0,skillName="",banner=0.0
     var seed:UInt64
@@ -212,6 +222,7 @@ final class Battle {
         guard (1...50).contains(number) else {return}
         if stage.boss != nil,let boss=enemies.first(where:{$0.boss}) {rememberBoss(boss)}
         stopRoute()
+        ally?.enter()
         gait=Gait();airBlend=0;dashBlend=0;previousStep=nil
         let first=visit.flatMap{(1...50).contains($0.origin) ? $0.firstMap(saved:number):nil}
         stage=Stage(first ?? number);p.enterMap(stage.id,town:first != nil)
@@ -228,7 +239,7 @@ final class Battle {
         shield=0;contactGrace=0;flinch=0;stopHunt()
         waiting=[];regularKills=0;bossSlain=false;jobExp=0;contacts=0
         buffs=Array(repeating:0.0,count:12)
-        promotion=nil;killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
+        promotion=nil;deathLoss=0;killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
         defeats.removeAll(keepingCapacity:true);bullets=[];enemies=[];effects=[];invocations=[];queue=[];release();screen = .field
         if let city=camp {
             arrive(from:city.visit.origin)
@@ -307,7 +318,7 @@ final class Battle {
         camY=camY.clamped(max(0,y-174),y+28)
     }
     func closer(_ a:Foe,_ b:Foe)->Bool {
-        let ax=a.x-x,ay=a.mid-y-50,bx=b.x-x,by=b.mid-y-50
+        let ax=a.x-x,ay=a.contactY(y+50)-y-50,bx=b.x-x,by=b.contactY(y+50)-y-50
         return ax*ax+ay*ay<bx*bx+by*by
     }
     func nearest(_ reach:Double,visibleOnMap:Bool=false)->Foe? {
@@ -345,11 +356,11 @@ final class Battle {
         let basicLane=basic ? lane(face):nil
         let foe=enemies.filter { f in
             if let lane=basicLane {return lane.contains(f)}
-            return abs(f.x-x)<range+(f.boss ? 70:30) && abs(f.mid-y-50)<(j==1 || j==2 ? 330:110)+(f.boss ? 50:0)
+            return abs(f.x-x)<range+(f.boss ? f.bodyRadius:30) && abs(f.contactY(y+50)-y-50)<(j==1 || j==2 ? 330:110)
         }.min(by:closer)
         let previousFace=face
         if !basic && code != 6 && code != 9,let f=foe {face=f.x>=x ? 1:-1}
-        let tx=foe?.x ?? x+face*min(range,275),ty=basic ? y+50:(foe?.mid ?? y+50)
+        let tx=foe?.x ?? x+face*min(range,275),ty=basic ? y+50:(foe?.contactY(y+50) ?? y+50)
         let id=basic ? -1:code==1 ? j*3:code==2 ? j*3+1:code==6 ? j*3+2:12+j
         // A chained skill can begin before both feet have returned.
         previousStep=swing>0 && previousFace==face ? AttackStep(strikeStyle,heroMotion):nil
@@ -458,15 +469,15 @@ final class Battle {
             fx(.seal,x,y+54,0x70f8ff,212,0.44)
         }
         let candidates=s.targets?.filter{$0.hp>0} ?? enemies.filter { f in
-            let dx=f.x-cx,dy=f.mid-cy,pad=f.boss ? 75.0:28.0
+            let dx=f.x-cx,dy=f.contactY(cy)-cy,pad=f.boss ? f.bodyRadius:28.0
             if f.hp<=0 {return false}
             if s.id == -1 {
                 guard (s.lane ?? lane(s.direction)).contains(f) else {return false}
                 return melee || abs(f.x-s.x)<radius+pad
             }
-            if melee {return dx*s.direction >= -pad && dx*s.direction<=p.hero.reach+pad && abs(dy)<85+pad}
-            return hypot(dx,dy)<radius+pad
-        }.sorted {hypot($0.x-s.x,$0.mid-s.y)<hypot($1.x-s.x,$1.mid-s.y)}
+            if melee {return dx*s.direction >= -pad && dx*s.direction<=p.hero.reach+pad && abs(dy)<85+(f.boss ? 0:pad)}
+            return f.boss ? hypot(max(0,abs(dx)-pad),dy)<radius:hypot(dx,dy)<radius+pad
+        }.sorted {hypot($0.x-s.x,$0.contactY(s.y)-s.y)<hypot($1.x-s.x,$1.contactY(s.y)-s.y)}
         let limit=master ? candidates.count:melee ? 1:p.job==2 ? 3:7
         let connected=candidates.prefix(limit).filter { target in
             let rate=p.hitRate(target.reference,level:target.level)
@@ -474,7 +485,7 @@ final class Battle {
             if rate==0 && messageTime<=0 {
                 toast(p.points>0 ? "MISS  •  เปิดสถานะเพื่อลง AP  +\(p.points)":"MISS  •  แม่นยำไม่พอ ลองเลือกศัตรูเลเวลต่ำลง")
             }
-            fx(.number,target.x,target.mid+42,0xc7dafa,23,0.68,0,71,0,"MISS")
+            fx(.number,target.x,target.contactY(cy)+42,0xc7dafa,23,0.68,0,71,0,"MISS")
             return false
         }
         // Wait for contact, including projectile flight and accuracy rolls.
@@ -489,9 +500,9 @@ final class Battle {
             contacts+=1
             for id in [8,11] where p.mastery.ranks[id]>0 && contacts%(id==8 ? 5:9)==0 {
                 let extra=p.skill(id)
-                queue.append(Strike(id:20+id,x:first.x,y:first.mid,direction:s.direction,delay:0.05,
+                queue.append(Strike(id:20+id,x:first.x,y:first.contactY(cy),direction:s.direction,delay:0.05,
                     factor:extra.multiplier,phase:0))
-                fx(.number,first.x,first.mid+82,extra.color,19,0.62,0,38,0,extra.name)
+                fx(.number,first.x,first.contactY(cy)+82,extra.color,19,0.62,0,38,0,extra.name)
             }
         }
         let previousKills=killed
@@ -528,9 +539,10 @@ final class Battle {
             }
             if !master && !f.boss && f.duration<=0 {f.x=(f.x+s.direction*6).clamped(max(44,f.bounds.lowerBound),min(stage.width-44,f.bounds.upperBound))}
             combo=window>0 ? combo+1:1;window=1.8
-            fx(.burst,f.x,f.mid,hue,critical ? 157:101,0.23)
-            fx(.number,f.x+Double(random(37)-18),f.mid+42,critical ? 0xffcf54:0xffffff,critical ? 39:29,0.71,Double(random(80)-40),93,0,"\(Int(amount))"+(critical ? "!":""))
-            sparks(f.x,f.mid,hue,master ? 2:critical ? 11:6)
+            let impactY=f.contactY(y+50)
+            fx(.burst,f.x,impactY,hue,critical ? 157:101,0.23)
+            fx(.number,f.x+Double(random(37)-18),impactY+42,critical ? 0xffcf54:0xffffff,critical ? 39:29,0.71,Double(random(80)-40),93,0,"\(Int(amount))"+(critical ? "!":""))
+            sparks(f.x,impactY,hue,master ? 2:critical ? 11:6)
             shake=max(shake,critical ? 5:2)
             if !bossFight && !f.boss && s.id == -1 && !p.reduced {freeze=max(freeze,0.008)}
             if f.hp<=0 {
@@ -576,10 +588,12 @@ final class Battle {
         celebrate(base:base,job:job)
         if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
     }
-    func reward(_ f:Foe,persist:Bool=true) {
+    func reward(_ f:Foe,persist:Bool=true,assisted:Bool=false) {
         killed+=1
         let money=f.goldReward, reward=p.experience(for:f)
-        let xp=reward.base
+        // Split base EXP first. A personal watch only boosts the wearer's share.
+        let base=reward.base/p.expMultiplier
+        let xp=assisted ? p.boostedEXP(base-(base*3+5)/10):reward.base
         jobExp+=reward.job
         p.coins+=money;gold+=money;exp+=xp
         fx(.number,f.x,f.mid+6,0x8bffbd,20,1.1,0,56,0,"+\(xp) EXP  +\(reward.job) JOB")
@@ -643,6 +657,7 @@ final class Battle {
         sparks(x,y+40,0xff5366,10)
         if hp<=0 {
             p.cardBook?.healing?.duration=0
+            if camp==nil {deathLoss=p.loseExperience()}
             stopRoute();screen = .defeat;release();save?(p)
         } else {beginHealingIfNeeded()}
     }
@@ -706,6 +721,8 @@ final class Battle {
         }
         // A boss card may have appeared during this very hit. Do not let
         // incoming damage or AUTO interrupt the reveal.
+        if cardDrops.requiresClose {return}
+        ally?.tick(self,dt)
         if cardDrops.requiresClose {return}
         if held && !enemies.isEmpty {cast(0)}
         else if hunter.fire {autoAttack()}

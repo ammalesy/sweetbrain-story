@@ -28,6 +28,7 @@ struct HeroMotion {
     var style=AttackStyle.slash,aim=0.0
     var idleTime=0.0,hurt=0.0
     var blinkEyes=false
+    var emotion:Int?
     static func running(_ phase:Double)->Self {
         Self(gait:Gait(phase:phase,weight:1))
     }
@@ -473,13 +474,19 @@ extension Game {
         let head=Ink.head(look),mount=look.mount(paint.fetch(head))
         r.layer(head,anchor,mount.h,turn,mount.u,mount.v)
         if look.photo==nil {
-            let expression:FaceExpression=motion.hurt>0 ? .pain:motion.airborne>0.28 ? .jump:.rest
+            let expression:FaceExpression
+            switch motion.emotion {
+            case 0:expression = .laugh
+            case 1:expression = .cry
+            case 2:expression = .angry
+            default:expression=motion.hurt>0 ? .pain:motion.airborne>0.28 ? .jump:.rest
+            }
+            if blink || motion.emotion==0 || motion.emotion==1 {
+                r.layer(.lids(look.hair),anchor,mount.h,turn,mount.u,mount.v)
+            }
             if expression != .rest || look.hair<4 {
                 r.layer(.mouth(look.hair,expression),anchor,mount.h,turn,mount.u,mount.v)
             }
-        }
-        if blink && look.photo==nil {
-            r.layer(.lids(look.hair),anchor,mount.h,turn,mount.u,mount.v)
         }
         if let hat=headgear(model) {
             r.part(hat.name,anchor+hat.center.rotated(turn),hat.height,turn)
@@ -487,11 +494,13 @@ extension Game {
     }
 
     func avatar(_ model:Profile,_ x:Double,_ feet:Double,_ h:Double,_ dir:Double=1,
-                _ opacity:Double=1,_ motion:HeroMotion=HeroMotion()) {
+                _ opacity:Double=1,_ motion:HeroMotion=HeroMotion(),showcase:Bool=false) {
         let job=model.job,slots=model.looks.wearing,outfit=Regalia(model)
         let cloth=outfit.costume
         let weapon=model.worn.first{$0.slot==0}
-        let pose=HeroPose(job:job,motion:motion,tier:weapon?.set ?? 0,royal:weapon?.royal==true),r=RigPainter(self,x,feet,h,dir,opacity)
+        let pose=HeroPose(job:job,motion:motion,tier:weapon?.set ?? 0,royal:weapon?.royal==true)
+        var r=RigPainter(self,x,feet,h,dir,opacity)
+        r.showcase=showcase
         let base="unit\(job)_"
         let clothes=cloth.map{"dress\($0)_"}
         let accent=model.hero.hue

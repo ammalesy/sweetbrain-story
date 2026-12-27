@@ -47,6 +47,7 @@ struct RankedHero:Decodable {
         return hero
     }
     let pvp:PvPRecord,stats:RankedStats,worn:[Gear]
+    var shiningWeapon:Gear? {worn.first{$0.slot==0 && $0.weaponGlow != nil}}
     var valid:Bool {
         Job.all.indices.contains(job) && (1...100).contains(level) && (1...120).contains(jobLevel) &&
         (0...Skill.tierLimit(level)).contains(tier) && (level...100).contains(maxLevel) && appearance.valid && others.count<=3 &&
@@ -140,7 +141,13 @@ extension Game {
             let values=["\(n)",h.name,"\(h.maxLevel)",r.points.formatted(),"\(r.wins) / \(r.losses) / \(r.draws)",r.rate(r.wins),r.rate(r.losses)]
             for j in columns.indices {
                 let color=j==0 ? tint:j==1 ? Job.all[h.job].hue:j==5 ? 0x8bf6cd:j==6 ? 0xffb5bd:white
-                label(values[j],mid+columns[j],y,j==1 ? 19:17,color,false,[54,190,108,100,148,77,77][j])
+                if j==1,let weapon=h.shiningWeapon {
+                    // Use the represented class's equipped item, even when viewing a different job.
+                    picture(weapon,mid+columns[j]-77,y,27,job:h.job)
+                    label(values[j],mid+columns[j]+22,y,19,color,false,140)
+                } else {
+                    label(values[j],mid+columns[j],y,j==1 ? 19:17,color,false,[54,190,108,100,148,77,77][j])
+                }
             }
             symbol("chevron.right",mid+414,y,17,blue)
             button(.rank(.view(i)),mid,y,874,44)
@@ -155,19 +162,21 @@ extension Game {
     private func rankedAvatar(_ h:RankedHero,_ x:Double) {
         let th=language == .th,color=Job.all[h.job].hue,t=p.reduced ? 0:b.clock
         box(x,326,258,270,19,0x3b426a,0x161832,0x677fa7)
-        let caption=h.pvp.games==0 ? (th ? "เลเวลสูงสุด":"Highest level"):(th ? "อัตราชนะสูงสุด":"Best win rate")
+        let caption=b.screen == .visitor ? (th ? "นักผจญภัยในแคมป์":"Camp visitor"):h.pvp.games==0 ? (th ? "เลเวลสูงสุด":"Highest level"):(th ? "อัตราชนะสูงสุด":"Best win rate")
         label(caption,x,441,16,gold,false,224)
-        light("haze",color,x,345,220,0.4)
-        light("sigil",color,x,341,166,0.41,t*0.18)
-        light("ring",color,x,269,188,0.86,0,0.22)
+        let lit=h.shiningWeapon != nil
+        light("haze",color,x,345,220,lit ? 0.19:0.4)
+        light("sigil",color,x,341,166,lit ? 0.20:0.41,t*0.18)
+        light("ring",color,x,269,188,lit ? 0.42:0.86,0,0.22)
         var hero=h.model
         hero.reduced=p.reduced
         let blink=t.truncatingRemainder(dividingBy:4.1)
         let motion=HeroMotion(idleTime:t,blinkEyes:blink>3.84 && blink<3.97)
         let height=hero.looks.wearing[1]==nil ? 131.0:116.0
-        avatar(hero,x-(h.job==0 ? 11:0),269,height,1,1,motion)
+        avatar(hero,x-(h.job==0 ? 11:0),269,height,1,1,motion,showcase:lit)
         label(h.title,x,237,21,white,true,238)
         label("Lv. \(h.level)    •    Job \(h.jobLevel)",x,211,16,color,false,230)
+        if b.screen == .visitor {visitorButtons(x);return}
         let left=x-70,win=x+26,loss=x+91
         box(x,115,258,132,15,0x273954,0x121d37,0x495e87)
         label(th ? "อาชีพอื่น":"Other classes",left,162,15,gold,false,109)
@@ -186,10 +195,11 @@ extension Game {
         }
     }
 
-    private func rankDetail(_ h:RankedHero,_ rank:Int) {
+    func rankDetail(_ h:RankedHero,_ rank:Int) {
         let s=h.stats,th=language == .th,left=mid-26,right=mid+286
         let header=th ? "รายละเอียดผู้เล่น":"Player profile"
-        frame(header,"#\(rank)     \(h.name)")
+        frame(header,rank==0 ? "":"#\(rank)     \(h.name)")
+        if rank==0 {label(h.name,mid-45,517,22,white,true,338)}
         rankedAvatar(h,mid-312)
         label(th ? "อุปกรณ์สวมใส่":"Equipped gear",left,448,20,gold)
         for slot in 0..<6 {

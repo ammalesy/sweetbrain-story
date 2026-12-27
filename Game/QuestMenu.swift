@@ -196,7 +196,7 @@ extension Game {
             let npc=turnIn ? q.recipient:q.giver
             let name=tr(npc.sprite.nameKey)
             let text=tr(turnIn ? "quest.giveTo":"quest.talkTo",name)
-            let promptY=b.nearGate==nil ? max(55,bottom+29):bottom+147
+            let promptY=b.camp != nil ? bottom+(b.nearGate==nil ? 94:157):(b.nearGate==nil ? max(55,bottom+29):bottom+147)
             pill(.quest(.meet(q.id)),text,mid,promptY,208,true,true,49)
         }
     }

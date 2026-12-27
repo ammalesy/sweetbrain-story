@@ -6,6 +6,7 @@ import Security
 import SwiftUI
 
 private struct AccountReply:Decodable {
+    var social:SocialReply?
     var ranking:RankPage?
     var config:LiveRules?
     var monsters:MonsterCatalog?
@@ -188,7 +189,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                     guard self.store===target else {return}
                     let snapshot=CloudSave(target,naming:job,name:name)
                     var request:[String:Any]=["revision":target.defaults.integer(forKey:CloudSave.revisionKey),
-                         "save":try snapshot.encode(),"clientBuild":116]
+                         "save":try snapshot.encode(),"clientBuild":120]
                     if importingName {request["guestKey"]=guestKey}
                     let reply=try await AccountAPI.call("save",request,token:session.token)
                     guard self.store===target,let revision=reply.revision else {throw AccountIssue("network")}
@@ -243,6 +244,24 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         inMenu=false;notice=""
         window?.rootViewController=controller
         if signedIn {
+            game.friends.api={ [weak self,weak store] body,done in
+                Task { @MainActor in
+                    guard let self,let store,self.store===store,let session=self.ticket else {return}
+                    do {
+                        if body["op"] as? String=="campJoin" {
+                            guard await self.drain(store),self.ticket?.token==session.token else {
+                                done(SocialReply(error:"sync"));return
+                            }
+                        }
+                        let reply=try await AccountAPI.call("friends",body,token:session.token)
+                        guard self.store===store,self.ticket?.token==session.token else {return}
+                        done(reply.social ?? SocialReply(error:"network"))
+                    } catch {
+                        guard self.store===store,self.ticket?.token==session.token else {return}
+                        done(SocialReply(error:(error as? AccountIssue)?.code ?? "network"))
+                    }
+                }
+            }
             controller.level.game.fetchRanking={ [weak self,weak store] sort,page,done in
                 Task { @MainActor in
                     guard let self,let store,self.store===store,let session=self.ticket else {done(nil);return}
@@ -505,7 +524,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 guard !snap.empty else {return}
                 syncText=t("กำลังซิงก์…","Syncing…")
                 let data=try snap.encode()
-                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":116]
+                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":120]
                 if importingName {body["guestKey"]=guestKey}
                 let result=try await AccountAPI.call("save",body,token:session.token)
                 guard store===target,let rev=result.revision else {return}

@@ -6,8 +6,13 @@ struct BasicLane {
     let feet:Joint,dir:Double,reach:Double
     func contains(_ foe:Foe)->Bool {
         let distance=(foe.x-feet.x)*dir
-        return foe.hp>0 && distance>=0 && distance<=reach+(foe.boss ? 70:28)
-            && abs(foe.base-feet.y)<=63 && abs(foe.mid-feet.y-50)<=(foe.boss ? 127:74)
+        if foe.boss {
+            let height=feet.y+50
+            return foe.hp>0 && distance >= -foe.bodyRadius && distance<=reach+foe.bodyRadius
+                && abs(foe.contactY(height)-height)<=54
+        }
+        return foe.hp>0 && distance>=0 && distance<=reach+28
+            && abs(foe.base-feet.y)<=63 && abs(foe.mid-feet.y-50)<=74
     }
 }
 
@@ -69,7 +74,7 @@ extension Battle {
 
 extension MasterField {
     func onScreen(_ f:Foe)->Bool {
-        f.hp>0 && f.x>=left && f.x<=left+width && f.mid>=bottom && f.mid<=bottom+600
+        f.hp>0 && f.x+f.bodyRadius>=left && f.x-f.bodyRadius<=left+width && f.overlaps(bottom,bottom+600)
     }
     // The melee limit is half the full viewport, measured from the caster.
     // Keep this cast-time extent shared by targeting, AUTO and the effect.
@@ -81,6 +86,6 @@ extension MasterField {
     func supreme(_ f:Foe,_ job:Int)->Bool {
         guard onScreen(f) else {return false}
         let sweep=supremeSweep(job)
-        return f.x>=min(sweep.start,sweep.end) && f.x<=max(sweep.start,sweep.end)
+        return f.x+f.bodyRadius>=min(sweep.start,sweep.end) && f.x-f.bodyRadius<=max(sweep.start,sweep.end)
     }
 }

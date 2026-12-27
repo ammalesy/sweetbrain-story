@@ -110,7 +110,7 @@ struct Gait {
 
 struct RigPainter {
     let game:Game
-    var bank=0.0
+    var bank=0.0,showcase=false
     let x,y,scale,dir,alpha:Double
     init(_ game:Game,_ x:Double,_ y:Double,_ height:Double,_ direction:Double,_ alpha:Double=1) {
         self.game=game;self.x=x;self.y=y;scale=height/100;dir=direction;self.alpha=alpha
@@ -135,6 +135,11 @@ struct RigPainter {
         if let glow {
             // Let the weapon's own silhouette occlude both layers of light.
             game.glow(k,glow,center.x,center.y,width*scale,height*scale,opacity*alpha,rotation,flip)
+            if showcase {
+                // A second, broader contour keeps the gold readable at portrait size.
+                // The held weapon and the near hand are still drawn over both layers.
+                game.glow(k,glow,center.x,center.y,width*scale,height*scale,opacity*alpha*0.56,rotation,flip,bloom:true)
+            }
             if let glints,!game.p.reduced {
                 let points=glints.points(game.paint,k,height)
                 game.weaponGlints(points,glints.overlap(points.count),glow,center,rotation,flip,scale,opacity*alpha)
