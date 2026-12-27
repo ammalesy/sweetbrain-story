@@ -37,7 +37,7 @@ final class Friends {
     var conversation:((FriendRow,@escaping SocialCall)->Void)?
     var rows=[FriendRow](),results=[FriendRow](),tab=0,page=0,pending=false
     var detail:RankedHero?,peer="",query="",notice="",owner:String?
-    var unread=false
+    var unread=false,partyMode=false
     var hasAlerts:Bool {pending || unread}
     var epoch=0
     var busy=false,checking=false,sending=false
@@ -179,9 +179,10 @@ extension Game {
             saves.write(model,selectHero:false)
         }
     }
-    func openFriends() {
+    func openFriends(party:Bool=false) {
         let f=friends
-        f.detail=nil;f.page=0;f.tab=f.pending && !f.unread ? 1:0;f.notice=""
+        f.partyMode=party
+        f.detail=nil;f.page=0;f.tab=(!party && f.pending && !f.unread) ? 1:0;f.notice=""
         fetchFriends(opening:true)
     }
     private func fetchFriends(opening:Bool=false) {
@@ -192,7 +193,7 @@ extension Game {
             f.busy=false
             guard let self,reply.error==nil else {f.notice="โหลดข้อมูลไม่สำเร็จ";return}
             self.syncFriends(reply)
-            if opening {f.tab=f.pending && !f.unread ? 1:0}
+            if opening && !f.partyMode {f.tab=f.pending && !f.unread ? 1:0}
         }
     }
     private func recruit(_ id:String,resume:String?=nil) {
@@ -276,17 +277,25 @@ extension Game {
         }
         clear()
     }
-    func friendsMenu() {
+    private func borrowButton(_ id:String,_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
         let f=friends,th=language == .th
+        let reason:String?
+        if f.remaining>0 {reason=f.timer}
+        else if f.owner != nil || b.ally != nil {reason=th ? "มี Party แล้ว":"In party"}
+        else if saves.isPractice(p.job) {reason=th ? "โหมดทดลอง":"Practice"}
+        else if f.busy || !f.inbox.isEmpty {reason="…"}
+        else {reason=nil}
+        pill(.friend(.borrow(id)),reason ?? (th ? "ยืมเข้า Party":"Borrow hero"),x,y,width,true,reason==nil,height)
+    }
+    func friendsMenu() {
+        let f=friends,th=language == .th,party=f.partyMode && f.tab==0
         if let hero=f.detail {
             rankDetail(hero,0)
-            let available=f.owner==nil && f.remaining==0 && f.inbox.isEmpty && !saves.isPractice(p.job) && !f.busy
-            let title=f.remaining>0 ? f.timer:f.owner != nil ? (th ? "มี Party แล้ว":"In party"):f.busy ? "…":(th ? "ยืมเข้า Party":"Borrow hero")
-            pill(.friend(.borrow(f.peer)),title,mid+266,517,216,true,available,48)
+            borrowButton(f.peer,mid+266,517,216,48)
             return
         }
         let state=f.remaining>0 ? "Party  •  "+f.timer:f.owner.flatMap{owner in f.rows.first{$0.id==owner}.map{"Party  •  "+$0.name}}
-        frame(th ? "เพื่อน":"Friends",state ?? (th ? "ยืมเพื่อนร่วมสู้  •  แบ่ง EXP ให้เพื่อน 30%":"Borrow a hero  •  Friend earns 30% EXP"))
+        frame(party ? "Party":(th ? "เพื่อน":"Friends"),state ?? (th ? "ยืมเพื่อนร่วมสู้  •  แบ่ง EXP ให้เพื่อน 30%":"Borrow a hero  •  Friend earns 30% EXP"))
         guard f.api != nil else {
             symbol("person.2.fill",mid,325,70,gold)
             label(th ? "เข้าสู่ระบบเพื่อเพิ่มเพื่อน":"Sign in to add friends",mid,243,24,pale);return
@@ -333,7 +342,8 @@ extension Game {
             case "friend":
                 button(.friend(.view(row.id)),mid-155,y,552,54)
                 pill(.friend(.view(row.id)),th ? "ดูข้อมูล":"Profile",mid+179,y,153,false,!f.busy,40)
-                pill(.friend(.chat(row.id)),th ? "แชต":"Chat",mid+349,y,146,true,!f.busy,40)
+                if party {borrowButton(row.id,mid+349,y,146,40)}
+                else {pill(.friend(.chat(row.id)),th ? "แชต":"Chat",mid+349,y,146,true,!f.busy,40)}
             case "incoming":
                 pill(.friend(.respond(row.id,false)),th ? "ปฏิเสธ":"Reject",mid+179,y,153,false,!f.busy,40)
                 pill(.friend(.respond(row.id,true)),th ? "ยอมรับ":"Accept",mid+349,y,146,true,!f.busy,40)

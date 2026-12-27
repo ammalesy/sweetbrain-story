@@ -387,7 +387,8 @@ extension Game {
         if idle && (x<0 || x>w || y+clearance>h-55 || y+clearance<60) {return nil}
         let text=idle ? tr("engineer.chat.\(city.engineer.chat)"):npc.sprite.engineer ? engineerDialogue(in:city.zone):
             tr(city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)")
-        let frame=rect(bx,by,332,63)
+        let proposed=rect(bx,by,332,63)
+        let frame=proposed.intersects(partyFrame) ? chatFrame(x,by,63,[]):proposed
         speechPanel(tr(npc.sprite.nameKey),[text],x,frame)
         return frame
     }
@@ -401,7 +402,7 @@ extension Game {
             label(line,bx,frame.maxY-41.5-Double(i)*23,17,0x332343,false,308)
         }
     }
-    // Reserve the potion row and quest shortcut before placing the bubbles.
+    // Reserve the potion row, Party and quest shortcuts before placing the bubbles.
     // Only the labels move when speakers cross or stand at the same portal.
     func chatFrame(_ x:Double,_ y:Double,_ height:Double,_ placed:[CGRect])->CGRect {
         let bx=x.clamped(inset+173,right-177)
@@ -409,8 +410,8 @@ extension Game {
         let baseline=by-height/2
         let potions=CGRect(x:right-325,y:0,width:325,height:min(bottom+68,103)+226)
         let questWidth=p.journal.latest==nil ? 106.0:196.0
-        let quest=rect(inset+questWidth/2,max(351,stickCenter.y+213),questWidth,58)
-        let obstacles=([potions,quest]+placed).sorted{$0.minY<$1.minY}
+        let quest=rect(inset+questWidth/2,questY,questWidth,58)
+        let obstacles=([potions,quest,partyFrame]+placed).sorted{$0.minY<$1.minY}
         var centers=[bx]
         for r in obstacles {
             if r.maxY<baseline-10 {continue}

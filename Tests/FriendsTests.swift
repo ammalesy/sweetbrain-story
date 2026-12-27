@@ -174,6 +174,52 @@ import ImageIO
         precondition(ops==["report","disband","disband"] && f.inbox.isEmpty && f.owner==nil && f.remaining==0)
         print("PASS party marker, HUD bounds, camp, queued disband, retry and stale presence")
     }
+    static func partyShortcut(_ g:Game,_ friend:String) {
+        let b=g.b,f=g.friends
+        func tap(_ action:Action) {
+            g.render()
+            let matches=g.buttons.filter{$0.action==action}
+            precondition(matches.count==1,"Missing shortcut \(action)")
+            let r=matches[0].bounds
+            g.touch(99,CGPoint(x:r.midX,y:r.midY),true)
+            g.touch(99,nil)
+        }
+        for town in [true,false] {
+            b.load(1,visit:town ? CampVisit(origin:1,viaGate:true):nil)
+            for (width,inset,bottom) in [(1067.0,16.0,12.0),(1067,80,29),(1410,94,37),(1300,80,25)] {
+                g.w=width;g.inset=inset;g.bottom=bottom;g.render()
+                let party=g.buttons.first{$0.action == .party}!.bounds
+                let quest=g.buttons.first{$0.action == .menu(.quests)}!.bounds
+                precondition(party.minX==quest.minX && party.minY>quest.maxY)
+                precondition(!g.buttons.contains{$0.action != .party && $0.bounds.intersects(party)})
+                precondition(!g.chatFrame(inset+20,405,63,[]).intersects(party))
+            }
+            if !town {b.combo=16;b.window=1}
+            if ProcessInfo.processInfo.environment["SNAP"] != nil {snapshot(g,town ? "party-camp":"party-field")}
+            f.pending=true;f.unread=false
+            tap(.party)
+            precondition(b.screen == .friends && f.partyMode && f.tab==0)
+            if town {
+                if ProcessInfo.processInfo.environment["SNAP"] != nil {snapshot(g,"party-list")}
+                tap(.friend(.borrow(friend)))
+                precondition(b.screen == .field && b.ally?.owner==friend && b.camp != nil)
+                tap(.disbandParty)
+                precondition(b.ally==nil && f.inbox.isEmpty)
+            } else {
+                tap(.resume)
+                f.waitUntil=ProcessInfo.processInfo.systemUptime+1800
+                tap(.party);g.render()
+                precondition(!g.buttons.contains{$0.action == .friend(.borrow(friend))})
+                f.waitUntil=0
+                tap(.resume)
+            }
+        }
+        b.combo=0;b.window=0
+        tap(.menu(.friends));g.act(.friend(.tab(0)));g.render()
+        precondition(!f.partyMode && g.buttons.contains{$0.action == .friend(.chat(friend))})
+        tap(.resume)
+        print("PASS Party shortcut in camp and field, direct borrow, disband, cooldown, friend chat and pending requests")
+    }
     static func main()throws {
         heads();try debt();partyCombat()
         let key="PartyFixture."+UUID().uuidString
@@ -208,13 +254,14 @@ import ImageIO
         """.utf8))
         precondition(legacy.online==nil && !g.friends.online(legacy))
         let incoming=FriendRow(id:UUID().uuidString,name:"Nana",state:"incoming",level:22,job:0)
-        g.friends.api={body,reply in
+        g.friends.api={ [weak friends=g.friends] body,reply in
             switch body["op"] as? String {
             case "borrow":reply(SocialReply(hero:h,owner:friend,lease:lease,life:1,seq:0,build:stats))
+            case "disband":reply(SocialReply(ok:true))
             case "profile":reply(SocialReply(hero:h))
             case "state":
                 var alert=row;alert.unread=unread;alert.online=online
-                reply(SocialReply(pending:true,rows:[alert,offline,incoming],cooldown:0,unread:unread))
+                reply(SocialReply(pending:true,rows:[alert,offline,incoming],cooldown:Double(friends?.remaining ?? 0),unread:unread))
             case "read":
                 precondition(body["peer"] as? String==friend)
                 unread=false
@@ -238,6 +285,7 @@ import ImageIO
         }
         g.w=1300
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"debt")}
+        partyShortcut(g,friend)
         g.act(.menu(.friends));g.act(.friend(.tab(0)));g.render()
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"friends")}
         precondition(g.friends.visible.first?.unread==true && g.friends.hasAlerts)

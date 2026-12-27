@@ -3,7 +3,7 @@ import CoreGraphics
 
 enum Action:Equatable {
     case watch(WatchAction)
-    case account,rank(RankAction),friend(FriendAction),disbandParty,town(TownAction)
+    case account,rank(RankAction),friend(FriendAction),party,disbandParty,town(TownAction)
     case quest(QuestAction)
     case duel(DuelCommand)
     #if DEBUG
@@ -414,12 +414,13 @@ final class Game {
             fitting.items[id%3]=nil;fitting.selected=nil
         case .backToBag:
             dressing=false;persist=false;clear()
+        case .party,.menu(.friends):
+            guard old == .field else {return}
+            dressing=false;detailOpen=false;portraitError=""
+            last=old;b.screen = .friends;persist=false
+            openFriends(party:a == .party)
         case .menu(let m):
             dressing=false;detailOpen=false;portraitError=""
-            if m == .friends {
-                guard old == .field else {return}
-                openFriends();persist=false
-            }
             if m == .ranking {
                 guard old == .field else {return}
                 ranking=RankingMenu()

@@ -122,17 +122,33 @@ extension Game {
         guard let ally=b.ally,b.camp==nil,!ally.summon,ally.hp>0 else {return nil}
         return CGPoint(x:mid-125+ally.x/b.worldWidth*250,y:471+ally.y/Stage.ceiling*37)
     }
+    var partyFrame:CGRect {
+        let width=b.ally != nil ? 282.0:friends.remaining>0 ? 162:124
+        return rect(inset+width/2,408,width,50)
+    }
     private func partyHUD() {
-        guard let ally=b.ally,ally.hp>0 else {return}
-        let x=inset+141,y=408.0
-        box(x,y,282,52,14,0x243854,0x10182f,0x698cab,0.94)
-        symbol("crown.fill",inset+18,y+11,15,gold)
-        symbol("person.fill",inset+18,y-11,15,0x84f0ec)
-        label(p.displayName,inset+102,y+11,16,white,true,140)
-        label(ally.model.displayName,inset+102,y-11,16,0x93fff3,true,140)
-        box(x+87,y,94,38,12,0x9e4154,0x592338,0xf69b9f)
-        label(language == .en ? "Disband":"ยุบ Party",x+87,y,16,white,true,86)
-        button(.disbandParty,x+87,y,102,50)
+        let frame=partyFrame,y=frame.midY
+        let mint=0x93fff3
+        guard let ally=b.ally,ally.hp>0 else {
+            let cooldown=friends.remaining>0
+            box(frame.midX,y,frame.width,44,15,0x23526a,0x102440,0x70dcd5,0.96)
+            symbol("person.2.fill",inset+21,y,23,mint)
+            label("Party",inset+67,y,18,white,true,55)
+            if cooldown {label(friends.timer,inset+126,y,16,gold,true,59)}
+            else {symbol("plus.circle.fill",inset+106,y,20,mint)}
+            button(.party,frame.midX,y,frame.width,frame.height)
+            return
+        }
+        box(frame.midX,y,frame.width,50,14,0x243854,0x10182f,0x698cab,0.96)
+        symbol("person.2.fill",inset+29,y+9,21,mint)
+        label("Party",inset+29,y-10,14,mint,true,48)
+        fill(inset+56,y,1,32,0x6086a1)
+        label(p.displayName,inset+117,y+11,16,white,true,113)
+        label(ally.model.displayName,inset+117,y-11,16,mint,true,113)
+        button(.party,inset+89,y,178,50)
+        box(inset+228,y,94,38,12,0x9e4154,0x592338,0xf69b9f)
+        label(language == .en ? "Disband":"ยุบ Party",inset+228,y,16,white,true,86)
+        button(.disbandParty,inset+229,y,100,50)
     }
     private func minimap(_ st:Stage,_ boss:Foe?) {
         let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
@@ -242,8 +258,9 @@ extension Game {
             bar(p.level==100 ? 1:Double(p.balanceXP)/Double(p.need),mid,17,w-32,11,0xffcf61)
         }
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
-        if b.window>0 && b.combo>=3 {
-            label("\(b.combo)  COMBO",inset+102,412,25,gold,true)
+        let combo=b.window>0 && b.combo>=3
+        if combo {
+            label("\(b.combo)  COMBO",inset+178,autoY,23,gold,true,158)
         }
         if questContact != nil || b.nearGate?.passage != nil || b.camp != nil {
             if b.messageTime>0 && b.banner<=0 {label(b.message,mid,410,18,gold,true,401)}
@@ -269,10 +286,10 @@ extension Game {
             }
         } else if let target=b.nearest(5000,visibleOnMap:true),target.x<b.cam+22 || target.x>b.cam+w-22 {
             let dir=target.x<b.x
-            let nextToCombo=dir && b.window>0 && b.combo>=3
-            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(nextToCombo ? 258:58):right-53,dir ? 410:382,18,gold,true)
+            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(combo ? 311:153):right-53,dir ? autoY:382,18,gold,true)
         }
     }
+    var autoY:Double {min(290,stickCenter.y+146)}
     // Both modes share the same safe-area offsets, art and touch bounds.
     func combatPad(_ fighter:DuelFighter?=nil) {
         let low=min(bottom+68,103)
@@ -288,7 +305,7 @@ extension Game {
         quickPotion(0,lastSkillX-spacing,potionY,locked:fighter != nil)
         quickPotion(1,lastSkillX,potionY,locked:fighter != nil)
         if fighter==nil && b.camp==nil {
-            let x=inset+46,y=stickCenter.y+146,auto=b.hunter.enabled
+            let x=inset+46,y=autoY,auto=b.hunter.enabled
             box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
             symbol(auto ? "pause.fill":"play.fill",x-23,y,12,auto ? navy:0x83ffe1)
             label("AUTO",x+8,y,15,auto ? navy:white,false,45)
