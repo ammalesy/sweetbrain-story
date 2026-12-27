@@ -24,16 +24,20 @@ struct FittingRoom {
         for case let id? in items {model.looks.wearing[id%3]=id}
         return model
     }
-    func motion(_ clock:Double,job:Int)->HeroMotion {
+    func motion(_ clock:Double,model:Profile)->HeroMotion {
         let t=max(0,clock-started)
         switch pose {
         case .idle:return HeroMotion()
-        case .run:return .running((t*Gait.walkScale/0.62).truncatingRemainder(dividingBy:1))
+        case .run:
+            // Preview the same distance and stride as walking on level ground.
+            var gait=Gait(weight:1)
+            gait.advanceHero(model.walkSpeed*t,t)
+            return HeroMotion(gait:gait)
         case .strike:
             let phase=t.truncatingRemainder(dividingBy:1.36)/0.86
             let first=Int(t/1.36).isMultiple(of:2)
             let style:AttackStyle
-            switch job {
+            switch model.job {
             case 2:style = .shoot
             case 3:style=first ? .nearCut:.farCut
             default:style=first ? .slash:.thrust
@@ -80,7 +84,7 @@ extension Game {
         light("ring",tint,l,209,245,0.78,0,0.16)
         let dir=fitting.facing
         let height=fitting.pose == .strike ? 106.0:143.0
-        previewAvatar(model,l-12*dir,207,height,dir,fitting.motion(b.clock,job:model.job))
+        previewAvatar(model,l-12*dir,207,height,dir,fitting.motion(b.clock,model:model))
         for (i,pose) in FittingRoom.Pose.allCases.enumerated() {
             pill(.previewPose(pose),pose.rawValue,l-124+Double(i)*87,433,81,fitting.pose==pose,true,40)
         }

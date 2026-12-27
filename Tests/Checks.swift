@@ -132,7 +132,7 @@ import CoreGraphics
             precondition(a.seed==42 && b.seed==42)
             if job<2 {precondition((420...580).contains(slashes))}
             let outfit=FittingRoom(pose:.strike)
-            let first=outfit.motion(0.22,job:job).style,second=outfit.motion(1.58,job:job).style
+            let first=outfit.motion(0.22,model:p).style,second=outfit.motion(1.58,model:p).style
             precondition(first==AttackStyle.slash.forJob(job))
             precondition(second==(job==3 ? .farCut:AttackStyle.thrust.forJob(job)))
         }
@@ -342,11 +342,11 @@ import CoreGraphics
         tap(.previewPose(.run));tap(.turnPreview)
         for _ in 0..<81 {game.b.tick(1.0/120)}
         snapshot("TryRun")
-        precondition(game.fitting.facing == -1 && game.fitting.motion(game.b.clock,job:game.p.job).gait.weight==1)
+        precondition(game.fitting.facing == -1 && game.fitting.motion(game.b.clock,model:game.p).gait.weight==1)
         tap(.previewPose(.strike))
         for _ in 0..<46 {game.b.tick(1.0/120)}
         snapshot("TryStrike")
-        precondition(game.fitting.motion(game.b.clock,job:game.p.job).attack != nil)
+        precondition(game.fitting.motion(game.b.clock,model:game.p).attack != nil)
         precondition(game.b.age==beforePreview && game.p.looks.wearing==[0,1,2])
         precondition(store.load(0)?.looks.owned.contains(11)==false)
         tap(.clearPreview)
@@ -680,7 +680,24 @@ extension Checks {
             let field=Battle(Profile(job:job))
             field.right=true
             for _ in 0..<60 {field.move(1.0/60)}
-            close(field.vx,field.p.speed*0.56)
+            let oldSpeed=field.p.speed*0.56
+            close(field.vx,oldSpeed*1.4)
+            let start=field.x
+            // The hero moves, but a planted foot should stay at the same
+            // world position, even when stride length increases at the cap.
+            var plants=[Double?](repeating:nil,count:2),samples=0
+            for _ in 0..<60 {
+                field.move(1.0/60)
+                let pose=HeroPose(job:job,motion:field.heroMotion)
+                for (i,leg) in [pose.frontLeg,pose.rearLeg].enumerated() {
+                    guard abs(leg.end.y-4.6)<1e-8 else {plants[i]=nil;continue}
+                    let x=field.x+leg.end.x*HeroPose.height/100
+                    if let previous=plants[i] {close(previous,x);samples+=1}
+                    plants[i]=x
+                }
+            }
+            precondition(samples>0)
+            close(field.x-start,oldSpeed*1.4)
             var tips=[Joint](),wrists=[Joint](),second=[Joint]()
             for frame in 0...240 {
                 let phase=Double(frame)/240
@@ -834,10 +851,11 @@ extension Checks {
         // Count full steps, including wraps. Check both ankle targets so IK
         // cannot silently shorten a stride when movement buffs stack.
         for job in 0..<4 {
-            let speed=Profile(job:job).walkSpeed
+            let model=Profile(job:job),preview=FittingRoom(pose:.run)
+            let speed=model.walkSpeed
             for fps in [30,60,120] {
                 let dt=1/Double(fps)
-                for v in [speed,speed*2,speed*4] {
+                for v in [speed*0.5,speed,speed*2,speed*4] {
                     var gait=Gait(phase:0,weight:1),cycles=0.0
                     for _ in 0..<fps {
                         let before=gait.phase
@@ -854,6 +872,10 @@ extension Checks {
                         }
                     }
                     close(cycles,min(v/118.8,2.1))
+                    if v==speed {
+                        let sample=preview.motion(1,model:model).gait
+                        close(sample.phase,gait.phase);close(sample.contact,gait.contact)
+                    }
                     let stopped=gait.phase
                     for _ in 0..<fps {gait.advanceHero(0,dt)}
                     close(gait.phase,stopped);close(gait.weight,0)
