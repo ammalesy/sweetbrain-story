@@ -37,8 +37,9 @@ enum DiamondItem:Int,CaseIterable {
 struct DiamondWallet:Codable,Equatable {
     var purchased=0,spent=0,cardBoxes=0,gearBoxes=0
     var transactions=Set<UInt64>()
+    var duo:Int? // Cumulative, server-issued credits for this character.
     var valid:Bool {
-        [purchased,spent,cardBoxes,gearBoxes].allSatisfy{(0...WalkLedger.upperBound).contains($0)}
+        [purchased,spent,cardBoxes,gearBoxes,duo ?? 0].allSatisfy{(0...WalkLedger.upperBound).contains($0)}
     }
     func boxes(_ item:WalkPrize)->Int {
         item == .box ? cardBoxes:item == .gearBox ? gearBoxes:0
@@ -51,7 +52,7 @@ extension WalkBag {
         set {shop=newValue}
     }
     func received(_ item:WalkPrize)->Int {delivered[item.rawValue]+wallet.boxes(item)}
-    var earnedDiamonds:Int {delivered[WalkPrize.diamond.rawValue]*WalkPrize.diamond.amount+wallet.purchased}
+    var earnedDiamonds:Int {delivered[WalkPrize.diamond.rawValue]*WalkPrize.diamond.amount+wallet.purchased+(wallet.duo ?? 0)}
     mutating func debit(_ cost:Int) {
         var due=cost
         #if DEBUG

@@ -169,6 +169,7 @@ final class StoryScene:SKScene {
         used=0
         if game.b.screen == .select {mixer.menu()}
         else {mixer.update(game.musicTrack,game.p.levels)}
+        if game.b.ally?.visible(in:game.b) != true {mixer.silenceDuo()}
         game.render()
         if prior>used {
             for i in used..<prior {sprites[i].isHidden=true;sprites[i].texture=nil}
@@ -263,6 +264,12 @@ final class Sounds {
         }
         clips[.jump]=clips[.combat(.miss)]
         clips[.skillImpact]=clips[.combat(.impact)]
+        for sound in CombatSound.allCases {clips[.duo(sound)]=clips[.combat(sound)]}
+        clips[.duoImpact]=clips[.skillImpact]
+        for i in [EffectVoices.duoContact,EffectVoices.duoCast] {nodes[i].volume=0.70}
+    }
+    func silenceDuo() {
+        for i in [EffectVoices.duoContact,EffectVoices.duoCast] where nodes[i].isPlaying {nodes[i].stop()}
     }
     deinit {if let observation {NotificationCenter.default.removeObserver(observation)}}
     private func pausePlayback() {
@@ -330,6 +337,7 @@ final class Sounds {
         if !engine.isRunning {do{try engine.start()}catch{return}}
         let duration=Double(clip.frameLength)/clip.format.sampleRate
         guard let index=voices.next(for:cue,at:ProcessInfo.processInfo.systemUptime,duration:duration) else {return}
+        if case .duo(.skill)=cue {nodes[EffectVoices.duoContact].stop()}
         if case .combat(.skill)=cue {nodes[EffectVoices.contact].stop()}
         let node=nodes[index]
         node.scheduleBuffer(clip,at:nil,options:.interrupts,completionHandler:nil)

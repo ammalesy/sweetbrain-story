@@ -119,11 +119,70 @@ import ImageIO
         print("PASS party route to summit on all 50 fields")
         print("PASS four party rigs, walking, two ledges, melee contact, ranged travel, descent, cancelled targets")
     }
+    static func duoSkills() {
+        let dt=1.0/120.0
+        for job in 0...3 {
+            var hero=Profile(job:job)
+            hero.level=100;hero.unlockedClass=3
+            hero.attributes=job==1 ? [0,0,495,0]:[0,495,0,0]
+            let b=Battle(hero);b.load(1);b.cam=0;b.x=400
+            var heard=[Cue]()
+            b.audio={heard.append($0)}
+            let ally=Companion(hero,lease:"demo",owner:"ally",life:1,mana:0.5)
+            b.ally=ally;b.enemies=[]
+            precondition(ally.maxHP==hero.maxHP*50 && ally.maxMP==hero.maxMP*50)
+            for _ in 0..<119 {ally.tick(b,dt)}
+            precondition(ally.mp==ally.maxMP*0.5)
+            ally.tick(b,dt)
+            precondition(abs(ally.mp-ally.maxMP*0.51)<1e-7)
+            let a=Foe(0,1,450,0,0),other=Foe(0,1,463,0,0)
+            a.hp=1e9;other.hp=1e9;b.enemies=[a,other]
+            for _ in 0..<90 {ally.tick(b,dt)}
+            precondition(heard.contains(.duo(.impact)))
+            heard.removeAll()
+            for id in [1,2,3,6,7,9,10] {ally.model.mastery.ranks[id]=1}
+            for _ in 0..<1800 {ally.tick(b,dt)}
+            for id in [1,2,3,6,7,9,10] {
+                precondition(heard.contains(.duo(.skill(hero.skill(id).name))),"Duo skill missing: \(job) / \(id)")
+            }
+            precondition(heard.contains(.duoImpact) && other.hp<1e9 && b.queue.isEmpty)
+            heard.removeAll()
+            let before=a.hp
+            b.cam=ally.x+50
+            for _ in 0..<600 {ally.tick(b,dt)}
+            precondition(heard.isEmpty && a.hp<before)
+            b.cam=0;b.camY=700
+            for _ in 0..<400 {ally.tick(b,dt)}
+            precondition(heard.isEmpty)
+            b.camY=0
+            for _ in 0..<300 {ally.tick(b,dt)}
+            precondition(!heard.isEmpty)
+        }
+        var voice=EffectVoices()
+        let user=voice.next(for:.combat(.impact),at:0,duration:0.2)
+        let ally=voice.next(for:.duo(.impact),at:0,duration:0.2)
+        precondition(user != nil && ally != nil && user != ally)
+        print("PASS all four Duo jobs, 28 active skills, multi-target damage, MP ticks, visible-only cues and isolated audio")
+    }
+    static func duoClock() {
+        let f=Friends()
+        f.beginCharacter(2)
+        f.acceptTime(SocialReply(duoSeconds:7200,duoActive:7200,duoReset:12000),at:f.elapsed-1800)
+        precondition(f.durationText=="1:30:00")
+        f.stopTime()
+        precondition(f.durationText=="1:30:00" && f.expires==nil)
+        f.membership=PartyMembership(owner:"friend",lease:"lease")
+        f.acceptTime(SocialReply(duoSeconds:1,duoActive:1,duoReset:3600),at:f.elapsed-2)
+        precondition(f.expired() && f.exhausted && f.membership==nil && f.remaining>3500)
+        f.beginCharacter(3)
+        precondition(!f.exhausted && f.remaining==0 && f.reset==nil)
+        print("PASS Duo freezes on disband, expires without a network response and resets by character")
+    }
     static func partyPanel(_ g:Game,_ model:Profile) {
         let f=g.friends,b=g.b
         let id=UUID().uuidString,lease=UUID().uuidString
         let ally=Companion(model,lease:lease,owner:id,life:1)
-        b.ally=ally;f.owner=id
+        b.ally=ally;f.membership=PartyMembership(owner:id,lease:lease)
         b.load(1,visit:CampVisit(origin:1,viaGate:true));g.render()
         precondition(g.partyMapPoint==nil && g.buttons.contains{$0.action == .disbandParty})
         b.load(1);b.enemies=[];ally.tick(b,0.01);ally.portal=0
@@ -164,15 +223,74 @@ import ImageIO
         f.refreshIn=0;g.updateFriends(1)
         f.record(ally,Foe(0,1,100,0,0),g.saves)
         g.act(.disbandParty);g.render()
-        precondition(b.ally==nil && g.partyMapPoint==nil && f.owner==nil)
+        precondition(b.ally==nil && g.partyMapPoint==nil && f.membership==nil)
         precondition(!g.buttons.contains{$0.action == .disbandParty})
         g.sendPartyReport()
         let restored=Friends();restored.restore(g.saves)
         precondition(restored.inbox.count==1 && restored.inbox.first?.disband==true)
         g.sendPartyReport()
         stale?(SocialReply(cooldown:0,owner:id,lease:lease))
-        precondition(ops==["report","disband","disband"] && f.inbox.isEmpty && f.owner==nil && f.remaining==0)
+        precondition(ops==["report","disband","disband"] && f.inbox.isEmpty && f.membership==nil && f.remaining==0)
         print("PASS party marker, HUD bounds, camp, queued disband, retry and stale presence")
+    }
+    static func partyRecovery(_ g:Game,_ row:FriendRow,_ hero:RankedHero,_ build:PartyBuild) {
+        let b=g.b,f=g.friends
+        b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        func disbandTarget()->CGPoint {
+            g.render()
+            let matches=g.buttons.filter{$0.action == .disbandParty}
+            precondition(matches.count==1)
+            let r=matches[0].bounds
+            precondition(!g.buttons.contains{$0.action != .disbandParty && $0.bounds.intersects(r)})
+            return CGPoint(x:r.midX,y:r.midY)
+        }
+        for attempt in 0...2 {
+            let lease=UUID().uuidString.lowercased()
+            let state=SocialReply(rows:[row],duoSeconds:5400,duoActive:5400,duoReset:9200,cooldown:0,owner:row.id,lease:lease)
+            let resumed=SocialReply(hero:hero,owner:row.id,lease:lease,life:0.6,seq:7,build:build)
+            var late:((SocialReply)->Void)?,holdRefresh=false,disbands=0
+            f.api={body,reply in
+                switch body["op"] as? String {
+                case "state":if holdRefresh {late=reply} else {reply(state)}
+                case "borrow":
+                    precondition(body["resume"] as? String==lease && body["peer"] as? String==row.id)
+                    if attempt==0 {late=reply}
+                    else if attempt==1 {reply(SocialReply(error:"network"))}
+                    else {reply(resumed)}
+                case "profile":reply(SocialReply(hero:hero))
+                case "disband":
+                    precondition(body["lease"] as? String==lease)
+                    disbands+=1;reply(SocialReply(ok:true))
+                default:preconditionFailure()
+                }
+            }
+            g.act(.party)
+            precondition(f.partyMode && g.activeParty?.lease==lease && g.partyMemberName==row.name)
+            precondition((b.ally != nil)==(attempt==2) && f.busy==(attempt==0))
+            precondition(disbandTarget().y==366)
+            if attempt==1 {
+                g.act(.resume)
+                precondition(g.partyMapPoint==nil && disbandTarget().y==408)
+                g.act(.party);f.rows=[]
+                precondition(disbandTarget().y==517)
+                f.rows=[row];g.act(.friend(.view(row.id)))
+                precondition(f.detail != nil && disbandTarget().y==517)
+            } else if attempt==2 {
+                if ProcessInfo.processInfo.environment["SNAP"] != nil {snapshot(g,"party-active")}
+                holdRefresh=true;g.act(.friend(.refresh))
+                precondition(f.busy)
+            }
+            let point=disbandTarget()
+            g.touch(92,point,true);g.touch(92,nil)
+            g.act(.disbandParty)
+            late?(attempt==0 ? resumed:state)
+            g.render()
+            precondition(disbands==1 && !f.busy && f.detail==nil && f.remaining==0 && f.inbox.isEmpty)
+            precondition(b.ally==nil && g.activeParty==nil && !g.buttons.contains{$0.action == .disbandParty})
+            g.act(.resume)
+        }
+        b.load(1);f.refreshIn=0
+        print("PASS disband from Party, profile and fallback during delayed resume, failed hero load and stale refresh")
     }
     static func partyShortcut(_ g:Game,_ friend:String) {
         let b=g.b,f=g.friends
@@ -207,7 +325,7 @@ import ImageIO
                 precondition(b.ally==nil && f.inbox.isEmpty)
             } else {
                 tap(.resume)
-                f.waitUntil=ProcessInfo.processInfo.systemUptime+1800
+                f.waitUntil=f.elapsed+1800
                 tap(.party);g.render()
                 precondition(!g.buttons.contains{$0.action == .friend(.borrow(friend))})
                 f.waitUntil=0
@@ -221,7 +339,7 @@ import ImageIO
         print("PASS Party shortcut in camp and field, direct borrow, disband, cooldown, friend chat and pending requests")
     }
     static func main()throws {
-        heads();try debt();partyCombat()
+        heads();try debt();partyCombat();duoSkills();duoClock()
         let key="PartyFixture."+UUID().uuidString
         let d=UserDefaults(suiteName:key)!
         defer {d.removePersistentDomain(forName:key)}
@@ -242,10 +360,14 @@ import ImageIO
         precondition(m.speed==700 && m.dex==243 && m.bossRank(26)==3 && m.critFactor==2.04)
         var hero=Profile(job:0);hero.nickname="Nui";hero.lessons=LessonRecord(muted:true);hero.loseExperience()
         saves.write(hero);g.play(0);g.b.load(1)
-        g.creditParty([2,0,0,0]);let balance=g.p.balanceXP
-        g.creditParty([2,0,0,0])
-        precondition(g.p.balanceXP==balance && saves.load(0)?.partyPaid==2)
+        let balance=g.p.balanceXP,diamonds=g.p.walkBag.diamonds
+        g.creditDuo([2,0,0,0]);g.creditDuo([2,0,0,0])
+        precondition(g.p.balanceXP==balance && saves.load(0)?.walkBag.diamonds==diamonds+2)
+        g.creditDuo([4,0,0,0]);g.creditDuo([2,0,0,0])
+        precondition(g.p.walkBag.diamonds==diamonds+4 && g.gemResult?.amount==4)
+        g.dismissDiamondResult()
         partyPanel(g,m)
+        partyRecovery(g,row,h,stats)
         let lease=UUID().uuidString
         var failures=1,unread=true,online=true
         let offline=FriendRow(id:UUID().uuidString,name:"Fern",state:"friend",level:62,job:1,online:false)
@@ -325,7 +447,7 @@ import ImageIO
             FriendsTests.snapshot(g,"portal")
         }
         for _ in 0..<200 where foe.hp>0 {b.tick(1/120.0)}
-        precondition(b.killed==1 && b.p.coins>0 && b.p.balanceXP==start+earned-(earned*3+5)/10)
+        precondition(b.killed==1 && b.p.coins>0 && b.p.balanceXP==start+earned)
         precondition(g.friends.inbox.first?.kills==[[0,1]])
         g.sendPartyReport()
         let replay=Friends();replay.restore(saves)
@@ -479,7 +601,7 @@ import ImageIO
         precondition(g.town.superseded && !g.town.online)
         print("PASS friend presence, DM badge, independent requests, pass-through, chat wrapping and camp recovery")
         print("PASS five shared camps, chat TTL, visitor, invite, gestures, PvP and private overflow")
-        print("PASS friend menu, profile, combat stats, summon, fractional EXP, retry, death and cooldown")
+        print("PASS friend menu, profile, combat stats, summon, full borrower EXP, retry, death and cooldown")
     }
 }
 #endif

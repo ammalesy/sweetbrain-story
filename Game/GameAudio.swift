@@ -81,7 +81,9 @@ struct EffectVoices {
     static let contact=generalCount
     private static let eventBase=generalCount+4
     private static let movement=eventBase+6
-    static let count=movement+1
+    static let duoContact=movement+1,duoCast=movement+2
+    static let count=movement+3
+    private var duoUntil=0.0
     private var nextCoin=0.0
 
     // Every strike replaces the previous contact. A spell can still be heard
@@ -94,6 +96,11 @@ struct EffectVoices {
                 nextCoin=now+0.105
             }
             return Self.eventBase+sound.voice
+        case .duo(.skill):
+            duoUntil=now+duration
+            return Self.duoCast
+        case .duoImpact:return Self.duoContact
+        case .duo:return now<duoUntil ? nil:Self.duoContact
         case .combat(.skill):
             skillUntil=now+duration
             return Self.generalCount+1

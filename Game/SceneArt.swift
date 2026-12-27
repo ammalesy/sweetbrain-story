@@ -224,7 +224,8 @@ extension Game {
         for e in b.effects where e.age>=0 && e.kind == .seal {effect(e,scroll,base)}
         for cast in b.invocations where !cast.skill.wormhole {
             let shift=Joint(-scroll,base)
-            let start=cast.skill.buff ? Joint(px,py+54):cast.origin+shift
+            let source=cast.companion ? b.ally.map{Joint($0.x-scroll,base+$0.y+54)}:Joint(px,py+54)
+            let start=cast.skill.buff ? (source ?? cast.origin+shift):cast.origin+shift
             invocation(cast,start,cast.target+shift)
         }
         if b.camp==nil && p.veiled {

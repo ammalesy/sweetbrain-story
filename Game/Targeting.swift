@@ -27,27 +27,10 @@ extension Battle {
         return ImpactRoll(amount:Int(amount),critical:critical)
     }
 
-    // Use three independent Classic rolls at the cast's own rank. Double
-    // their post-defense integer total before splitting it across class 4
-    // impacts, so flat armor, critical damage and rounding cannot skew 2x.
-    // Accuracy, deaths, on-hit passives and loot still resolve on impact.
-    private func areaDamage(_ skill:Skill,_ f:Foe)->[ImpactRoll] {
-        let hits=(0..<3).map{_ in rollDamage(f,skill.masterMultiplier/3)}
-        if skill.id==6 {return hits}
-        if skill.impactCount==3 {return hits.map{ImpactRoll(amount:2*$0.amount,critical:$0.critical)}}
-        let total=hits.reduce(0){$0+2*$1.amount}
-        let count=skill.impactCount
-        return (0..<count).map { i in
-            let part=total*(i+1)/count-total*i/count
-            let crit=count==1 ? hits.contains{$0.critical}:hits[i*3/count].critical
-            return ImpactRoll(amount:part,critical:crit)
-        }
-    }
-
     func scheduleAreaAttack(_ skill:Skill,_ id:Int,_ field:MasterField,_ point:Joint,_ targets:[Foe],_ first:Double) {
         var plan=[ObjectIdentifier:[ImpactRoll]]()
         plan.reserveCapacity(targets.count)
-        for f in targets {plan[ObjectIdentifier(f)]=areaDamage(skill,f)}
+        for f in targets {plan[ObjectIdentifier(f)]=skill.areaRolls{rollDamage(f,$0)}}
         for i in 0..<skill.impactCount {
             queue.append(Strike(id:id,x:point.x,y:point.y,direction:field.dir,
                                 delay:first+skill.impactInterval*Double(i),factor:skill.multiplier/Double(skill.impactCount),
@@ -87,5 +70,24 @@ extension MasterField {
         guard onScreen(f) else {return false}
         let sweep=supremeSweep(job)
         return f.x+f.bodyRadius>=min(sweep.start,sweep.end) && f.x-f.bodyRadius<=max(sweep.start,sweep.end)
+    }
+}
+
+extension Skill {
+    // Use three independent Classic rolls at the cast's own rank. Double
+    // their post-defense integer total before splitting it across class 4
+    // impacts, so flat armor, critical damage and rounding cannot skew 2x.
+    // Accuracy, deaths, on-hit passives and loot still resolve on impact.
+    func areaRolls(_ roll:(Double)->ImpactRoll)->[ImpactRoll] {
+        let hits=(0..<3).map{_ in roll(masterMultiplier/3)}
+        if id==6 {return hits}
+        if impactCount==3 {return hits.map{ImpactRoll(amount:2*$0.amount,critical:$0.critical)}}
+        let total=hits.reduce(0){$0+2*$1.amount}
+        let count=impactCount
+        return (0..<count).map { i in
+            let part=total*(i+1)/count-total*i/count
+            let crit=count==1 ? hits.contains{$0.critical}:hits[i*3/count].critical
+            return ImpactRoll(amount:part,critical:crit)
+        }
     }
 }

@@ -18,7 +18,7 @@ enum CombatSound:Hashable,CaseIterable {
 }
 enum Cue:Hashable {
     case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning
-    case combat(CombatSound),skillImpact,event(EventSound)
+    case combat(CombatSound),skillImpact,event(EventSound),duo(CombatSound),duoImpact
 
     var heavy:Bool {
         if case .combat(.skill(let name))=self {return Skill.names.contains{$0[9]==name}}
@@ -131,6 +131,7 @@ struct Invocation {
     var age=0.0
     var field:MasterField?=nil
     var beams:[Foe]=[]
+    var companion=false
     var duration:Double {
         if skill.meteor {return 1.48}
         if skill.wormhole {return 1.31}
@@ -588,12 +589,10 @@ final class Battle {
         celebrate(base:base,job:job)
         if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
     }
-    func reward(_ f:Foe,persist:Bool=true,assisted:Bool=false) {
+    func reward(_ f:Foe,persist:Bool=true) {
         killed+=1
         let money=f.goldReward, reward=p.experience(for:f)
-        // Split base EXP first. A personal watch only boosts the wearer's share.
-        let base=reward.base/p.expMultiplier
-        let xp=assisted ? p.boostedEXP(base-(base*3+5)/10):reward.base
+        let xp=reward.base
         jobExp+=reward.job
         p.coins+=money;gold+=money;exp+=xp
         fx(.number,f.x,f.mid+6,0x8bffbd,20,1.1,0,56,0,"+\(xp) EXP  +\(reward.job) JOB")

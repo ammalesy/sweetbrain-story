@@ -117,7 +117,7 @@ final class Game {
         walking.resetPanel()
         let prizes=profile.migrateBestiary()
         b=Battle(profile,server:saves.bossClock)
-        friends.refreshIn=0
+        friends.beginCharacter(hero)
         b.partyChanged={ [weak self] ally,foe in
             guard let self else {return}
             self.friends.record(ally,foe,self.saves)

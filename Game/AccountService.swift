@@ -192,7 +192,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                     guard self.store===target else {return}
                     let snapshot=CloudSave(target,naming:job,name:name)
                     var request:[String:Any]=["revision":target.defaults.integer(forKey:CloudSave.revisionKey),
-                         "save":try snapshot.encode(),"clientBuild":124]
+                         "save":try snapshot.encode(),"clientBuild":125]
                     if importingName {request["guestKey"]=guestKey}
                     let reply=try await AccountAPI.call("save",request,token:session.token)
                     guard self.store===target,let revision=reply.revision else {throw AccountIssue("network")}
@@ -254,6 +254,12 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                         // Presence uses the live gate and the server's public hero.
                         // Frequent saves must not block joining an online camp.
                         if body["op"] as? String=="campJoin" {self.flush(priority:true)}
+                        if body["op"] as? String=="borrow",body["resume"]==nil {
+                            // Register the selected slot before the server charges its time.
+                            self.flush(priority:true)
+                            await self.uploading?.value
+                            guard self.store===store,self.ticket?.token==session.token else {return}
+                        }
                         let reply=try await AccountAPI.call("friends",body,token:session.token)
                         guard self.store===store,self.ticket?.token==session.token else {return}
                         done(reply.social ?? SocialReply(error:"network"))
@@ -525,7 +531,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 guard !snap.empty else {return}
                 syncText=t("กำลังซิงก์…","Syncing…")
                 let data=try snap.encode()
-                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":124]
+                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":125]
                 if importingName {body["guestKey"]=guestKey}
                 let result=try await AccountAPI.call("save",body,token:session.token)
                 guard store===target,let rev=result.revision else {return}

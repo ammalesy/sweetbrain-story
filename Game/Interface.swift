@@ -123,32 +123,33 @@ extension Game {
         return CGPoint(x:mid-125+ally.x/b.worldWidth*250,y:471+ally.y/Stage.ceiling*37)
     }
     var partyFrame:CGRect {
-        let width=b.ally != nil ? 282.0:friends.remaining>0 ? 162:124
-        return rect(inset+width/2,408,width,50)
+        let width=activeParty != nil ? 292.0:friends.remaining>0 ? 184:124
+        return rect(inset+width/2,408,width,activeParty==nil ? 50:54)
     }
     private func partyHUD() {
         let frame=partyFrame,y=frame.midY
         let mint=0x93fff3
-        guard let ally=b.ally,ally.hp>0 else {
+        guard let member=partyMemberName else {
             let cooldown=friends.remaining>0
             box(frame.midX,y,frame.width,44,15,0x23526a,0x102440,0x70dcd5,0.96)
             symbol("person.2.fill",inset+21,y,23,mint)
-            label("Party",inset+67,y,18,white,true,55)
-            if cooldown {label(friends.timer,inset+126,y,16,gold,true,59)}
+            label("Duo",inset+62,y,18,white,true,55)
+            if cooldown {label(friends.exhausted ? (language == .th ? "พรุ่งนี้":"Tomorrow"):friends.timer,inset+132,y,16,gold,true,84)}
             else {symbol("plus.circle.fill",inset+106,y,20,mint)}
             button(.party,frame.midX,y,frame.width,frame.height)
             return
         }
-        box(frame.midX,y,frame.width,50,14,0x243854,0x10182f,0x698cab,0.96)
-        symbol("person.2.fill",inset+29,y+9,21,mint)
-        label("Party",inset+29,y-10,14,mint,true,48)
-        fill(inset+56,y,1,32,0x6086a1)
-        label(p.displayName,inset+117,y+11,16,white,true,113)
-        label(ally.model.displayName,inset+117,y-11,16,mint,true,113)
-        button(.party,inset+89,y,178,50)
-        box(inset+228,y,94,38,12,0x9e4154,0x592338,0xf69b9f)
-        label(language == .en ? "Disband":"ยุบ Party",inset+228,y,16,white,true,86)
-        button(.disbandParty,inset+229,y,100,50)
+        box(frame.midX,y,frame.width,54,14,0x243854,0x10182f,0x698cab,0.96)
+        label("Duo",inset+25,y+12,16,mint,true,40)
+        label(member,inset+120,y+12,17,white,true,137)
+        if let ally=b.ally {
+            label("HP",inset+20,y-10,13,0x8dfada,true,23)
+            bar(ally.hp/ally.maxHP,inset+62,y-10,62,13,0x38db9a)
+            label("MP",inset+111,y-10,13,0x88d8ff,true,24)
+            bar(ally.mp/ally.maxMP,inset+156,y-10,63,13,0x388cff)
+        } else {label(language == .th ? "รอข้อมูลตัวละคร":"Waiting for hero",inset+95,y-10,14,pale,true,178)}
+        button(.party,inset+96,y,192,54)
+        disbandButton(inset+239,y,90,38)
     }
     private func minimap(_ st:Stage,_ boss:Foe?) {
         let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
