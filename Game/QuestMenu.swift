@@ -155,7 +155,7 @@ extension Game {
     func questHUD(_ contact:Quest?) {
         let latest=p.journal.latest
         let full=latest != nil,wide=full ? 196.0:106.0
-        let x=inset+wide/2,y=max(351,stickCenter.y+213)
+        let x=inset+wide/2,y=b.ally==nil ? max(351,stickCenter.y+213):351
         let ready=latest.map{p.journal.ready($0)} ?? false
         let color=ready ? 0x72ffda:gold
         box(x,y,wide,full ? 47:40,14,0x313957,0x11162e,ready ? color:0xc49967,0.91)

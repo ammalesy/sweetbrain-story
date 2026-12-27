@@ -3,7 +3,7 @@ import CoreGraphics
 
 enum Action:Equatable {
     case watch(WatchAction)
-    case account,rank(RankAction),friend(FriendAction),town(TownAction)
+    case account,rank(RankAction),friend(FriendAction),disbandParty,town(TownAction)
     case quest(QuestAction)
     case duel(DuelCommand)
     #if DEBUG
@@ -278,6 +278,7 @@ final class Game {
         case .watch(let command):watchAction(command);return
         case .town(let command):townAction(command);return
         case .friend(let command):friendAction(command);return
+        case .disbandParty:disbandParty();return
         case .rank(let command):rankingAction(command);return
         case .account:if old == .select {clear();accountPanel?()};return
         case .quest(let action):questAction(action);return

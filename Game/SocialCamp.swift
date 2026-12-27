@@ -35,8 +35,6 @@ final class Visitor {
     var model:Profile
     var pose:TownPose
     var x,y:Double
-    var offset=0.0
-    var displayX:Double {x+offset}
     var gait=Gait(),air=0.0,age=0.0
     var speech:TownSpeech?,remaining=0.0
     init(_ row:TownPerson,_ profile:RankedHero) {
@@ -86,26 +84,13 @@ final class SocialCamp {
             return item
         }
     }
-    // Separate stacked arrivals on the flat street, without changing network
-    // coordinates, gait, or foot placement on roofs and while jumping.
-    func arrange(_ localX:Double,_ localY:Double,_ dt:Double) {
-        var taken=[localX]
-        for guest in guests {
-            var target=guest.x
-            if localY<1,guest.y<1,!guest.pose.air {
-                let side=localX>CityCamp.width/2 ? -1.0:1.0
-                if abs(guest.x-localX)<68 {
-                    for i in 1...20 {
-                        let candidate=localX+side*Double(i)*98
-                        if candidate<60 || candidate>CityCamp.width-60 {break}
-                        if taken.allSatisfy({abs($0-candidate)>78}) {target=candidate;break}
-                    }
-                }
-                taken.append(target)
-            }
-            let blend=guest.age==0 ? 1.0:min(1,dt*10)
-            guest.offset+=(target-guest.displayX)*blend
-        }
+    private var wrapped=[String:[String]]()
+    func lines(_ text:String)->[String] {
+        if let lines=wrapped[text] {return lines}
+        if wrapped.count>=40 {wrapped.removeAll(keepingCapacity:true)}
+        let lines=Paint.chatLines(text)
+        wrapped[text]=lines
+        return lines
     }
     func announce(_ reply:SocialReply) {
         guard reply.ok==true else {return}
@@ -133,7 +118,6 @@ extension Game {
         guard !room.solo,!room.superseded else {return}
         if b.screen != .field {room.tray=nil}
         for guest in room.guests {guest.advance(dt)}
-        room.arrange(b.x,b.y,dt)
         if room.waiting {
             room.elapsed+=dt
             if room.elapsed>12 {
@@ -188,7 +172,6 @@ extension Game {
             }
             room.lastSeen=0;room.joined=true;room.issue=nil;room.failures=0
             room.apply(rows)
-            room.arrange(self.b.x,self.b.y,0)
             let active=room.guests.contains{$0.pose.x != Int($0.x) || $0.pose.y != Int($0.y)}
             room.next=room.guests.isEmpty ? 1.85:(moving || active ? 0.19:0.65)
         }
@@ -327,7 +310,7 @@ extension Game {
     }
     func townArt(_ scroll:Double,_ base:Double) {
         for visitor in town.guests {
-            let x=visitor.displayX-scroll,y=base+visitor.y
+            let x=visitor.x-scroll,y=base+visitor.y
             guard x > -180,x<w+180 else {continue}
             visitor.model.reduced=p.reduced
             let motion=HeroMotion(gait:visitor.gait,airborne:visitor.air,idleTime:p.reduced ? 0:visitor.age,
@@ -337,29 +320,6 @@ extension Game {
             box(x,y-16,width,24,10,0x155c71,0x0e203f,0x6ef3db,0.95)
             label(visitor.hero.name,x,y-16,16,0xbaffec,true,width-12)
             if b.screen == .field {button(.town(.view(visitor.id)),x,y+48,90,144)}
-        }
-    }
-    func townBubble(_ speech:TownSpeech?,_ x:Double,_ feet:Double,_ mine:Bool) {
-        guard let speech,x>0,x<w else {return}
-        let y=min(436,feet+HeroPose.height+56)
-        if let text=speech.text {
-            var lines=[String](),line=""
-            for c in text.prefix(160) {
-                line.append(c)
-                if line.count>=32 {lines.append(line);line=""}
-            }
-            if !line.isEmpty {lines.append(line)}
-            let height=Double(lines.count)*22+16
-            let width=min(338,max(96,Double(lines.map{$0.count}.max() ?? 1)*14+28))
-            let center=x.clamped(width/2+6,w-width/2-6),lineY=min(y,469-height)
-            box(center,lineY+height/2-18,width,height,15,mine ? 0x294d79:0x305b66,0x101832,mine ? gold:0x8bf6cd,0.97)
-            for (i,line) in lines.reversed().enumerated() {label(line,center,lineY+1+Double(i)*22,17,white,false,width-22)}
-        } else {
-            let icon=speech.emoji.flatMap{SocialCamp.icons.indices.contains($0) ? SocialCamp.icons[$0]:nil}
-                ?? speech.motion.flatMap{SocialCamp.faces.indices.contains($0) ? SocialCamp.faces[$0]:nil}
-            guard let icon else {return}
-            box(x,y,53,52,22,0x344c78,0x111e3e,mine ? gold:0x8bf6cd,0.96)
-            label(icon,x,y,33,white,false,46)
         }
     }
 }

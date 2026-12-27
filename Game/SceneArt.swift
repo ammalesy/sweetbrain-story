@@ -248,10 +248,6 @@ extension Game {
             label(name,nameX,nameY,16,white,true,width-12)
             titlePlate(p.equippedTitle,px,nameY-28,151,25)
         }
-        if b.camp != nil {
-            for visitor in town.guests {townBubble(visitor.speech,visitor.displayX-scroll,base+visitor.y,false)}
-            townBubble(town.speech,px,py,true)
-        }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
         for shot in b.bullets where shot.delay<=0 {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)

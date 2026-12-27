@@ -3,7 +3,7 @@ import Foundation
 struct FriendRow:Decodable {
     let id,name,state:String
     let level,job:Int
-    var unread:Bool?
+    var unread:Bool?,online:Bool?
     var valid:Bool {UUID(uuidString:id) != nil && name.utf8.count<=128 && Job.all.indices.contains(job) && (1...100).contains(level)}
 }
 struct DirectMessage:Decodable,Identifiable {
@@ -29,6 +29,7 @@ enum FriendAction:Equatable {
 struct PartyReport:Codable {
     let lease:String,seq:Int
     var life:Double,kills:[[Int]],sealed=false
+    var disband:Bool?
 }
 final class Friends {
     var api:SocialCall?
@@ -41,6 +42,11 @@ final class Friends {
     var epoch=0
     var busy=false,checking=false,sending=false
     var refreshIn=0.0,sendIn=0.0
+    private var presenceUntil=0.0
+    func receivedPresence() {presenceUntil=ProcessInfo.processInfo.systemUptime+20}
+    func online(_ row:FriendRow)->Bool {
+        row.state=="friend" && row.online==true && ProcessInfo.processInfo.systemUptime<presenceUntil
+    }
     var waitUntil=0.0
     var remaining:Int {max(0,Int(ceil(waitUntil-ProcessInfo.processInfo.systemUptime)))}
     var timer:String {String(format:"%02d:%02d",remaining/60,remaining%60)}
@@ -78,12 +84,26 @@ final class Friends {
     }
 }
 extension Game {
+    func disbandParty() {
+        let f=friends
+        guard b.screen == .field,let ally=b.ally,ally.hp>0,f.api != nil else {return}
+        // Queue after the last HP/kill report so offline disbands survive a
+        // restart and earned XP is credited before the lease is released.
+        f.restore(saves)
+        f.epoch+=1;f.owner=nil;b.ally=nil
+        f.inbox.append(PartyReport(lease:ally.lease,seq:f.lastSequence,life:1,kills:[],sealed:true,disband:true))
+        f.persist(saves);f.sendIn=0
+        sendPartyReport()
+        b.toast(language == .en ? "Party disbanded":"ยุบ Party แล้ว")
+    }
     func sendPartyReport() {
         let f=friends
         guard let api=f.api,!f.sending,!f.inbox.isEmpty else {return}
         f.sending=true;f.inbox[0].sealed=true;f.persist(saves)
         let report=f.inbox[0]
-        api(["op":"report","lease":report.lease,"seq":report.seq,"life":report.life,"kills":report.kills]){ [weak self] reply in
+        let packet:[String:Any]=report.disband==true ? ["op":"disband","lease":report.lease]:
+            ["op":"report","lease":report.lease,"seq":report.seq,"life":report.life,"kills":report.kills]
+        api(packet){ [weak self] reply in
             guard let self else {return}
             f.sending=false
             if reply.ok==true || reply.error=="lease" {
@@ -94,7 +114,8 @@ extension Game {
                     f.refreshIn=0
                 }
                 f.persist(self.saves)
-                f.sendIn=f.inbox.first?.life==0 ? 0:6
+                f.sendIn=f.inbox.first?.life==0 || f.inbox.last?.disband==true ? 0:6
+                if report.disband==true {f.epoch+=1;f.refreshIn=0}
                 if report.life==0 {f.refreshIn=0}
             } else {f.sendIn=5}
         }
@@ -105,20 +126,24 @@ extension Game {
         f.restore(saves)
         f.sendIn-=dt;f.refreshIn-=dt
         if !f.inbox.isEmpty && f.sendIn<=0 {sendPartyReport()}
-        guard f.refreshIn<=0,!f.busy,!f.checking,b.screen != .select,duel==nil else {return}
+        guard f.refreshIn<=0,!f.busy,!f.checking else {return}
         f.checking=true
         let epoch=f.epoch
-        let open=b.screen == .friends && f.detail==nil
+        // Keep the authenticated session visible during PvP and hero selection,
+        // but never apply party rewards to a duel or a preview hero.
+        let open=b.screen == .friends && f.detail==nil && duel==nil
         f.refreshIn=5
         api(["op":open ? "state":"badge"]){ [weak self] reply in
             f.checking=false
-            guard let self,!f.busy,f.epoch==epoch,reply.error==nil else {return}
+            guard let self,!f.busy,f.epoch==epoch,reply.error==nil,
+                  self.b.screen != .select,self.duel==nil else {return}
             self.syncFriends(reply)
         }
     }
     private func syncFriends(_ data:SocialReply) {
         let f=friends
         if let rows=data.rows {
+            f.receivedPresence()
             f.rows=rows.filter{$0.valid}
             f.results=f.results.map{r in f.rows.first{$0.id==r.id} ?? r}
         }
@@ -129,8 +154,8 @@ extension Game {
             f.waitUntil=ProcessInfo.processInfo.systemUptime+cooldown
             f.owner=data.owner
             if b.ally?.lease != data.lease {b.ally=nil}
-            if b.ally==nil,let owner=data.owner,b.screen != .select,!saves.isPractice(p.job) {
-                recruit(owner,resume:true)
+            if b.ally==nil,let owner=data.owner,let lease=data.lease,b.screen != .select,!saves.isPractice(p.job) {
+                recruit(owner,resume:lease)
             }
         }
     }
@@ -170,22 +195,24 @@ extension Game {
             if opening {f.tab=f.pending && !f.unread ? 1:0}
         }
     }
-    private func recruit(_ id:String,resume:Bool=false) {
+    private func recruit(_ id:String,resume:String?=nil) {
         let f=friends
         guard let api=f.api,!f.busy,f.remaining==0,b.ally==nil,f.inbox.isEmpty,
               !saves.isPractice(p.job) else {return}
         f.epoch+=1;f.busy=true
-        api(["op":"borrow","peer":id]){ [weak self] data in
+        var packet:[String:Any]=["op":"borrow","peer":id]
+        if let resume {packet["resume"]=resume}
+        api(packet){ [weak self] data in
             f.busy=false
             guard let self else {return}
             guard let hero=data.hero,let model=data.build?.model(hero),let lease=data.lease,let seq=data.seq,
                   let life=data.life,life>0,life<=1,data.owner==id else {
                 f.notice=data.error=="cooldown" ? "ยังยืมเพื่อนไม่ได้":"ยืมเพื่อนไม่สำเร็จ"
-                f.detail=nil;f.refreshIn=resume ? 15:1;return
+                f.detail=nil;f.refreshIn=resume != nil ? 5:1;return
             }
             f.owner=id;f.lastSequence=seq;f.detail=nil
             guard self.b.screen != .select,!self.saves.isPractice(self.p.job) else {return}
-            if !resume && self.b.screen == .friends {self.act(.resume)}
+            if resume==nil && self.b.screen == .friends {self.act(.resume)}
             self.b.ally=Companion(model,lease:lease,owner:id,life:life)
             self.b.toast(hero.name+"  •  เข้า Party แล้ว")
         }
@@ -223,6 +250,7 @@ extension Game {
                 guard !name.isEmpty else {return}
                 f.query=name;f.busy=true;f.page=0;f.tab=2
                 api(["op":"search","name":name]){reply in
+                    if reply.rows != nil {f.receivedPresence()}
                     f.busy=false;f.results=reply.rows?.filter{$0.valid} ?? []
                     if reply.error != nil {f.notice="ค้นหาไม่สำเร็จ"}
                 }
@@ -283,7 +311,16 @@ extension Game {
             let y=366-Double(i)*58,hue=Job.all[row.job].hue
             box(mid,y,872,54,14,0x304469,0x182648,f.owner==row.id ? gold:0x49628a)
             symbol(f.owner==row.id ? "person.2.fill":"person.fill",mid-400,y,28,hue)
-            label(row.name,mid-255,y,21,white,false,245)
+            if row.state=="friend" {
+                let online=f.online(row)
+                let status=online ? (th ? "ออนไลน์":"Online"):(th ? "ออฟไลน์":"Offline")
+                let color=online ? 0x7dffc1:0xb6c3d9
+                label(row.name,mid-255,y+10,20,white,false,230)
+                let width=Double(paint.fetch(.label(status,14,color,false)).width)/2
+                box(mid-255-width/2,y-12,13,13,6,online ? 0x74ffb1:0xbac6d4,
+                    online ? 0x00c978:0x7588a5,online ? 0xb3ffdc:0xc2ccdb)
+                label(status,mid-246,y-12,14,color)
+            } else {label(row.name,mid-255,y,21,white,false,245)}
             let incoming=row.state=="incoming"
             let alert=incoming || row.unread==true
             label("Lv. \(row.level)  •  "+(th ? Job.all[row.job].title:["Blade","Mage","Archer","Ninja"][row.job]),mid-22,alert ? y+10:y,16,hue,false,203)

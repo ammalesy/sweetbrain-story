@@ -32,7 +32,11 @@ extension Battle {
     // Ascend by the overlap between successive ledges. Work backwards from
     // the target column so the player doesn't climb a shorter, adjacent tower.
     func climb(to foe:Foe)->(x:Double,height:Double)? {
-        guard var upper=ledges.first(where:{$0.y==foe.base && $0.supports(foe.home)}) else {return nil}
+        guard let goal=ledges.first(where:{$0.y==foe.base && $0.supports(foe.home)}) else {return nil}
+        return climb(to:goal,from:y)
+    }
+    func climb(to goal:Ledge,from y:Double)->(x:Double,height:Double)? {
+        var upper=goal
         while upper.y>y+1 {
             let next=ledges.filter{$0.y<upper.y && upper.y-$0.y<182 &&
                 abs($0.x-upper.x)<($0.w+upper.w)*0.5-24}.min{abs($0.x-upper.x)<abs($1.x-upper.x)}

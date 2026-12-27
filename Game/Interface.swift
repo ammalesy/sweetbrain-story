@@ -118,6 +118,22 @@ extension Game {
         label(mission,mid,538,16,white,false,266)
         #endif
     }
+    var partyMapPoint:CGPoint? {
+        guard let ally=b.ally,b.camp==nil,!ally.summon,ally.hp>0 else {return nil}
+        return CGPoint(x:mid-125+ally.x/b.worldWidth*250,y:471+ally.y/Stage.ceiling*37)
+    }
+    private func partyHUD() {
+        guard let ally=b.ally,ally.hp>0 else {return}
+        let x=inset+141,y=408.0
+        box(x,y,282,52,14,0x243854,0x10182f,0x698cab,0.94)
+        symbol("crown.fill",inset+18,y+11,15,gold)
+        symbol("person.fill",inset+18,y-11,15,0x84f0ec)
+        label(p.displayName,inset+102,y+11,16,white,true,140)
+        label(ally.model.displayName,inset+102,y-11,16,0x93fff3,true,140)
+        box(x+87,y,94,38,12,0x9e4154,0x592338,0xf69b9f)
+        label(language == .en ? "Disband":"ยุบ Party",x+87,y,16,white,true,86)
+        button(.disbandParty,x+87,y,102,50)
+    }
     private func minimap(_ st:Stage,_ boss:Foe?) {
         let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
         box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)
@@ -139,6 +155,10 @@ extension Game {
             let q=p.contact(address)
             let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
             symbol(q==nil ? "bubble.left.fill":"diamond.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,q==nil ? (b.camp==nil ? 14:10):15,color)
+        }
+        if let point=partyMapPoint {
+            // A red rim remains visible when both markers occupy the same spot.
+            box(point.x,point.y,14,14,7,0xff444e,0xea102b,0xffc8bd)
         }
         symbol("circle.fill",mapX+b.x/worldWidth*250,471+b.y/ceiling*37,10,gold)
     }
@@ -208,6 +228,7 @@ extension Game {
         }
         if let city=b.camp {campDialogue(city)}
         let questContact=b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)}
+        partyHUD()
         questHUD(questContact)
         combatPad()
         if b.camp != nil {townBar()}

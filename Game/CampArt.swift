@@ -369,19 +369,85 @@ extension Game {
     // Draw above the avatars but below menus. Keep the bubble inside the safe area
     // even when the camera reaches an edge or the speaker is on the highest roof.
     func campDialogue(_ city:CityCamp) {
+        var placed=[CGRect]()
+        if let npc=residentDialogue(city) {placed.append(npc)}
+        let base=145-b.camY
+        townBubble(town.speech,p.displayName,b.x-b.cam,base+b.y,true,&placed)
+        for visitor in town.guests {
+            townBubble(visitor.speech,visitor.hero.name,visitor.x-b.cam,base+visitor.y,false,&placed)
+        }
+    }
+    private func residentDialogue(_ city:CityCamp)->CGRect? {
         let idle=city.speaking==nil
-        guard let i=city.speaking ?? (b.age<city.engineer.chatUntil && city.engineer.jump==nil && city.people.indices.contains(CityCamp.engineerIndex) ? CityCamp.engineerIndex:nil) else {return}
+        guard let i=city.speaking ?? (b.age<city.engineer.chatUntil && city.engineer.jump==nil && city.people.indices.contains(CityCamp.engineerIndex) ? CityCamp.engineerIndex:nil) else {return nil}
         let npc=city.people[i],x=npc.foot.x-b.cam,y=npc.foot.y+145-b.camY
         let bx=x.clamped(inset+173,right-177)
         let clearance=max(npc.sprite.height,TownSprite.humanHeight)+(npc.sprite.performer ? 20:0)
         let by=(y+clearance+(idle ? 91:52)).clamped(245,464)
-        if idle && (x<0 || x>w || y+clearance>h-55 || y+clearance<60) {return}
+        if idle && (x<0 || x>w || y+clearance>h-55 || y+clearance<60) {return nil}
         let text=idle ? tr("engineer.chat.\(city.engineer.chat)"):npc.sprite.engineer ? engineerDialogue(in:city.zone):
             tr(city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)")
-        let border=0x583747
-        send(.panel(16,16,2,0xffe8c9,0xffe8c9,border),x.clamped(bx-140,bx+140),by-29,16,16,1,.pi/4)
-        box(bx,by,332,63,19,0xfffbec,0xffe8c9,border)
-        label(tr(npc.sprite.nameKey),bx,by+13,15,0x95422e)
-        label(text,bx,by-10,17,0x332343,false,308)
+        let frame=rect(bx,by,332,63)
+        speechPanel(tr(npc.sprite.nameKey),[text],x,frame)
+        return frame
+    }
+    private func speechPanel(_ name:String,_ lines:[String],_ anchor:Double,_ frame:CGRect) {
+        let border=0x583747,bx=frame.midX
+        let tail=anchor.clamped(bx-140,bx+140)
+        send(.panel(16,16,2,0xffe8c9,0xffe8c9,border),tail,frame.minY+2.5,16,16,1,.pi/4)
+        box(bx,frame.midY,332,frame.height,19,0xfffbec,0xffe8c9,border)
+        label(name,bx,frame.maxY-18.5,15,0x95422e,false,308)
+        for (i,line) in lines.enumerated() {
+            label(line,bx,frame.maxY-41.5-Double(i)*23,17,0x332343,false,308)
+        }
+    }
+    // Reserve the potion row and quest shortcut before placing the bubbles.
+    // Only the labels move when speakers cross or stand at the same portal.
+    func chatFrame(_ x:Double,_ y:Double,_ height:Double,_ placed:[CGRect])->CGRect {
+        let bx=x.clamped(inset+173,right-177)
+        let by=min(438-height/2,max(245,y+(height-63)/2))
+        let baseline=by-height/2
+        let potions=CGRect(x:right-325,y:0,width:325,height:min(bottom+68,103)+226)
+        let questWidth=p.journal.latest==nil ? 106.0:196.0
+        let quest=rect(inset+questWidth/2,max(351,stickCenter.y+213),questWidth,58)
+        let obstacles=([potions,quest]+placed).sorted{$0.minY<$1.minY}
+        var centers=[bx]
+        for r in obstacles {
+            if r.maxY<baseline-10 {continue}
+            if r.minX-172>=inset+173 {centers.append(r.minX-172)}
+            if r.maxX+172<=right-177 {centers.append(r.maxX+172)}
+        }
+        var best=rect(bx,by,332,height),cost=Double.infinity
+        for cx in centers {
+            var candidate=rect(cx,by,332,height)
+            for r in obstacles where candidate.intersects(r.insetBy(dx:-5,dy:-9)) {
+                candidate.origin.y=r.maxY+10
+            }
+            guard candidate.maxY<=438 else {continue}
+            let distance=abs(cx-bx)+candidate.minY-baseline
+            if distance<cost {cost=distance;best=candidate}
+            if cost==0 {break}
+        }
+        return best
+    }
+    private func townBubble(_ speech:TownSpeech?,_ name:String,_ x:Double,_ feet:Double,
+                            _ mine:Bool,_ placed:inout [CGRect]) {
+        guard let speech,x>0,x<w,feet+HeroPose.height>0,feet<h else {return}
+        let y=feet+HeroPose.height+56
+        if let text=speech.text {
+            let lines=town.lines(text)
+            guard !lines.isEmpty else {return}
+            let height=63+Double(lines.count-1)*23
+            let frame=chatFrame(x,y,height,placed)
+            placed.append(frame)
+            speechPanel(name,lines,x,frame)
+        } else {
+            let icon=speech.emoji.flatMap{SocialCamp.icons.indices.contains($0) ? SocialCamp.icons[$0]:nil}
+                ?? speech.motion.flatMap{SocialCamp.faces.indices.contains($0) ? SocialCamp.faces[$0]:nil}
+            guard let icon else {return}
+            let center=min(436,y)
+            box(x,center,53,52,22,0x344c78,0x111e3e,mine ? gold:0x8bf6cd,0.96)
+            label(icon,x,center,33,white,false,46)
+        }
     }
 }

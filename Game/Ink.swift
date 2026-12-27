@@ -92,6 +92,28 @@ final class Paint {
         cache[ink]=i
         return i
     }
+    private static func labelText(_ text:String,_ size:Int)->NSAttributedString {
+        let thai=text.unicodeScalars.contains{ $0.value>=0x0e01 && $0.value<=0x0e5b }
+        let font=CTFontCreateWithName((thai ? "Thonburi-Bold":"AvenirNext-Bold") as CFString,Double(size),nil)
+        return NSAttributedString(string:text,attributes:[
+            NSAttributedString.Key(kCTFontAttributeName as String):font,
+            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String):true])
+    }
+    // Use the same fonts and padding as label rendering. CoreText handles Thai
+    // word boundaries, combining marks, and emoji in the UTF-16 input.
+    static func chatLines(_ text:String)->[String] {
+        let value=labelText(String(text.prefix(160)),17)
+        let typesetter=CTTypesetterCreateWithAttributedString(value)
+        var start=0,lines=[String]()
+        while start<value.length {
+            let count=CTTypesetterSuggestLineBreak(typesetter,start,296)
+            guard count>0 else {break}
+            let line=(value.string as NSString).substring(with:NSRange(location:start,length:count))
+            lines.append(line)
+            start+=count
+        }
+        return lines
+    }
     private func build(_ ink:Ink)->CGImage {
         switch ink {
         case .resident(let sprite,let part):
@@ -307,11 +329,8 @@ final class Paint {
                 if edge>=0 {g.addPath(shape);g.setStrokeColor(rgb(edge));g.setLineWidth(2.1);g.strokePath()}
             }
         case let .label(text,sz,hue,outline):
-            let size=Double(sz), thai=text.unicodeScalars.contains{ $0.value>=0x0e01 && $0.value<=0x0e5b }
-            let font=CTFontCreateWithName((thai ? "Thonburi-Bold":"AvenirNext-Bold") as CFString,size,nil)
-            let attr:[NSAttributedString.Key:Any]=[NSAttributedString.Key(kCTFontAttributeName as String):font,
-                NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String):true]
-            let line=CTLineCreateWithAttributedString(NSAttributedString(string:text,attributes:attr))
+            let size=Double(sz)
+            let line=CTLineCreateWithAttributedString(Self.labelText(text,sz))
             let bounds=CTLineGetBoundsWithOptions(line,[.useGlyphPathBounds,.excludeTypographicLeading])
             let width=ceil(CTLineGetTypographicBounds(line,nil,nil,nil))+12
             return canvas(width,size*2+6) {g,b in

@@ -66,8 +66,116 @@ import ImageIO
         precondition(capped.loseExperience()==0 && capped.balanceXP==0)
         print("PASS death, debt, repayment, save round trip and Lv.100 exemption")
     }
+    static func partyCombat() {
+        for job in 0...3 {
+            var hero=Profile(job:job);hero.level=100
+            hero.attributes=job==1 ? [0,0,495,0]:[0,495,0,0]
+            let b=Battle(hero),ally=Companion(hero,lease:"test",owner:"ally",life:1)
+            b.load(1);b.ally=ally;b.x=200
+            b.ledges=[Ledge(x:850,y:150,w:300),Ledge(x:990,y:300,w:300)]
+            let upper=Foe(0,1,1070,300,0)
+            upper.hp=1e8;b.enemies=[upper]
+            var step=false,jump=false,swing=false,flight=false
+            let dt=1.0/120
+            for _ in 0..<1500 {
+                let previous=ally.y
+                ally.tick(b,dt)
+                precondition(abs(ally.y-previous)<10)
+                if ally.motion.gait.weight>0.8 && ally.motion.gait.phase>0.25 {step=true}
+                if ally.motion.airborne>0.9 && ally.y>170 {jump=true}
+                if let pose=ally.motion.attack {
+                    precondition(ally.y==300)
+                    if pose<AttackStyle.contact {swing=true;precondition(upper.hp==1e8)}
+                    if (job==1 || job==2) && pose>0.49 && upper.hp==1e8 {flight=true}
+                }
+                if upper.hp<1e8 {break}
+            }
+            precondition(step && jump && swing && upper.hp<1e8,"companion job \(job)")
+            if job==1 || job==2 {precondition(flight)}
+            let ground=Foe(0,1,1500,0,0)
+            ground.hp=1e8;b.enemies=[ground]
+            for _ in 0..<1200 where ground.hp==1e8 {ally.tick(b,dt)}
+            precondition(ground.hp<1e8 && ally.y==0)
+            for _ in 0..<100 where (ally.motion.attack ?? 1)>0.2 {ally.tick(b,dt)}
+            precondition((ally.motion.attack ?? 1)<0.2)
+            let before=ground.hp
+            b.enemies=[]
+            for _ in 0..<100 {ally.tick(b,dt)}
+            precondition(before==ground.hp && ally.motion.attack==nil && ally.y==0)
+        }
+        // Each field must be navigable even when the only target is on
+        // the highest floor and the first approach is longer than 12 seconds.
+        var walker=Profile(job:0);walker.level=100;walker.attributes=[0,495,0,0]
+        let field=Battle(walker)
+        for stage in 1...50 {
+            field.load(stage)
+            let ledge=field.ledges.max{$0.y<$1.y}!
+            let foe=Foe(0,1,ledge.x,ledge.y,0)
+            foe.hp=1e8;field.enemies=[foe]
+            let ally=Companion(walker,lease:"test",owner:"walker",life:1)
+            for _ in 0..<3000 where foe.hp==1e8 {ally.tick(field,1.0/60)}
+            precondition(foe.hp<1e8,"stage \(stage) companion at \(ally.x), \(ally.y)")
+        }
+        print("PASS party route to summit on all 50 fields")
+        print("PASS four party rigs, walking, two ledges, melee contact, ranged travel, descent, cancelled targets")
+    }
+    static func partyPanel(_ g:Game,_ model:Profile) {
+        let f=g.friends,b=g.b
+        let id=UUID().uuidString,lease=UUID().uuidString
+        let ally=Companion(model,lease:lease,owner:id,life:1)
+        b.ally=ally;f.owner=id
+        b.load(1,visit:CampVisit(origin:1,viaGate:true));g.render()
+        precondition(g.partyMapPoint==nil && g.buttons.contains{$0.action == .disbandParty})
+        b.load(1);b.enemies=[];ally.tick(b,0.01);ally.portal=0
+        ally.x=b.worldWidth*0.8;ally.y=Stage.ceiling*0.5
+        for width in [1067.0,1300,1410] {
+            g.w=width;g.inset=width==1067 ? 20:80;g.render()
+            let pt=g.partyMapPoint!
+            precondition(abs(pt.x-g.mid-75)<0.001 && pt.y==489.5)
+            let button=g.buttons.first{$0.action == .disbandParty}!
+            precondition(!g.buttons.contains{$0.action != button.action && $0.bounds.intersects(button.bounds)})
+        }
+        g.w=1300
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {
+            snapshot(g,"party")
+            ally.enter();ally.model.worn=[Gear(slot:0,level:1,rarity:0)]
+            let foe=Foe(0,1,1030,0,0)
+            foe.hp=1e8;b.enemies=[foe];b.effects=[]
+            for _ in 0..<400 {
+                b.tick(1.0/120)
+                if (ally.motion.attack ?? 0)>0.46 {break}
+            }
+            precondition(ally.motion.attack != nil)
+            snapshot(g,"party-shot")
+            for _ in 0..<16 {b.tick(1.0/120)}
+            precondition(foe.hp<1e8)
+            snapshot(g,"party-impact")
+        }
+        var ops=[String](),stale:((SocialReply)->Void)?
+        f.api={body,reply in
+            let op=body["op"] as! String
+            if op=="badge" {stale=reply;return}
+            precondition(body["lease"] as? String==lease)
+            ops.append(op)
+            if op=="report" {precondition((body["kills"] as? [[Int]])==[[0,1]])}
+            if ops.count==2 {reply(SocialReply(error:"network"))}
+            else {reply(SocialReply(ok:true))}
+        }
+        f.refreshIn=0;g.updateFriends(1)
+        f.record(ally,Foe(0,1,100,0,0),g.saves)
+        g.act(.disbandParty);g.render()
+        precondition(b.ally==nil && g.partyMapPoint==nil && f.owner==nil)
+        precondition(!g.buttons.contains{$0.action == .disbandParty})
+        g.sendPartyReport()
+        let restored=Friends();restored.restore(g.saves)
+        precondition(restored.inbox.count==1 && restored.inbox.first?.disband==true)
+        g.sendPartyReport()
+        stale?(SocialReply(cooldown:0,owner:id,lease:lease))
+        precondition(ops==["report","disband","disband"] && f.inbox.isEmpty && f.owner==nil && f.remaining==0)
+        print("PASS party marker, HUD bounds, camp, queued disband, retry and stale presence")
+    }
     static func main()throws {
-        heads();try debt()
+        heads();try debt();partyCombat()
         let key="PartyFixture."+UUID().uuidString
         let d=UserDefaults(suiteName:key)!
         defer {d.removePersistentDomain(forName:key)}
@@ -91,16 +199,22 @@ import ImageIO
         g.creditParty([2,0,0,0]);let balance=g.p.balanceXP
         g.creditParty([2,0,0,0])
         precondition(g.p.balanceXP==balance && saves.load(0)?.partyPaid==2)
+        partyPanel(g,m)
         let lease=UUID().uuidString
-        var failures=1,unread=true
+        var failures=1,unread=true,online=true
+        let offline=FriendRow(id:UUID().uuidString,name:"Fern",state:"friend",level:62,job:1,online:false)
+        let legacy=try JSONDecoder().decode(FriendRow.self,from:Data("""
+        {"id":"\(friend)","name":"Astra","state":"friend","level":45,"job":2}
+        """.utf8))
+        precondition(legacy.online==nil && !g.friends.online(legacy))
         let incoming=FriendRow(id:UUID().uuidString,name:"Nana",state:"incoming",level:22,job:0)
         g.friends.api={body,reply in
             switch body["op"] as? String {
             case "borrow":reply(SocialReply(hero:h,owner:friend,lease:lease,life:1,seq:0,build:stats))
             case "profile":reply(SocialReply(hero:h))
             case "state":
-                var alert=row;alert.unread=unread
-                reply(SocialReply(pending:true,rows:[alert,incoming],cooldown:0,unread:unread))
+                var alert=row;alert.unread=unread;alert.online=online
+                reply(SocialReply(pending:true,rows:[alert,offline,incoming],cooldown:0,unread:unread))
             case "read":
                 precondition(body["peer"] as? String==friend)
                 unread=false
@@ -127,6 +241,10 @@ import ImageIO
         g.act(.menu(.friends));g.act(.friend(.tab(0)));g.render()
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"friends")}
         precondition(g.friends.visible.first?.unread==true && g.friends.hasAlerts)
+        precondition(g.friends.online(g.friends.visible[0]) && !g.friends.online(g.friends.visible[1]))
+        online=false
+        g.updateFriends(5.1)
+        precondition(!g.friends.online(g.friends.visible[0]) && g.friends.hasAlerts)
         g.act(.friend(.tab(1)));g.render()
         precondition(g.friends.visible.first?.state=="incoming")
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"invite")}
@@ -229,6 +347,28 @@ import ImageIO
         g.act(.town(.chat))
         precondition(send && g.town.speech?.text=="สวัสดี")
         snapshot("town")
+        let samples=[String(repeating:"สวัสดีเพื่อน ๆ วันนี้ไปล่าบอสกันไหม 😃 ",count:3),
+                     String(repeating:"W",count:160),String(repeating:"👩🏻‍🚀",count:30)]
+        for text in samples {
+            let lines=g.town.lines(text)
+            precondition(lines.count>1 && lines.joined()==text)
+        }
+        let longBox=g.chatFrame(518,309,109,[])
+        let replyBox=g.chatFrame(720,309,63,[longBox])
+        precondition(!replyBox.intersects(longBox) && replyBox.maxY<=438)
+        precondition(replyBox.minY>g.bottom+294 || replyBox.maxX<g.right-325)
+        for width in [1067.0,1300,1410] {
+            g.w=width
+            for x in [1.0,width/2,width-1] {
+                let frame=g.chatFrame(x,309,63,[])
+                precondition(frame.minX>=g.inset && frame.maxX<=g.right && frame.maxY<=438)
+            }
+        }
+        g.w=1300
+        let short=g.town.speech
+        g.town.speech=TownSpeech(text:samples[0])
+        snapshot("longChat")
+        g.town.speech=short
         g.updateTown(9.99);precondition(g.town.speech != nil)
         g.updateTown(0.02);precondition(g.town.speech==nil)
         g.act(.town(.tray(0)));snapshot("emoji")
@@ -273,14 +413,23 @@ import ImageIO
         old?(SocialReply(error:"network"))
         precondition(joins==2 && g.town.online && g.town.issue==nil)
         let visible=g.town.guests[0]
-        precondition(abs(visible.x-b.x)<1 && abs(visible.displayX-b.x)>90)
+        let fixedX=visible.x
+        precondition(abs(fixedX-b.x)<1)
+        // Walking in either direction through a guest cannot displace their
+        // sprite or the tappable region (including on a shared spawn point).
+        for step in [-80.0,-40,0,40,80,40,0,-40,-80,0] {
+            b.x=fixedX+step
+            g.updateTown(0.01);g.render()
+            let hit=g.buttons.first{$0.action == .town(.view(friend))}!
+            precondition(visible.x==fixedX && abs(hit.bounds.midX+b.cam-fixedX)<0.01)
+        }
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"arrival")}
         g.updateTown(1);precondition(!g.town.online)
         g.updateTown(0.1);precondition(g.town.online && joins==3)
         g.friends.api={_,done in done(SocialReply(error:"otherVisit"))}
         g.updateTown(1)
         precondition(g.town.superseded && !g.town.online)
-        print("PASS DM badge, independent requests, gate overlap and stale camp recovery")
+        print("PASS friend presence, DM badge, independent requests, pass-through, chat wrapping and camp recovery")
         print("PASS five shared camps, chat TTL, visitor, invite, gestures, PvP and private overflow")
         print("PASS friend menu, profile, combat stats, summon, fractional EXP, retry, death and cooldown")
     }
