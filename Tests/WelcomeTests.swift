@@ -205,6 +205,8 @@ import CoreGraphics
         b.p.bag=[Gear(slot:1,level:10,rarity:0)]
         b.p.stones.add(2);b.p.stones.add(1,option:Affix(2,9))
         b.p.book.collect(28,80);b.p.highest=12;b.p.looks.owned=[1]
+        let next=b.gates.first{$0.to==2}!
+        b.x=next.foot.x;b.y=next.foot.y
         b.cardDrops.enqueue(28,true)
         b.tick(4);game.render()
         precondition(game.lesson==nil && b.cardDrops.requiresClose)

@@ -142,6 +142,7 @@ final class Battle {
     private var motionSeed:UInt64
     private var nextKnife=AttackStyle.nearCut
     private var strikeStyle=AttackStyle.slash
+    private var previousStep:AttackStep?
     private var aim=0.0
     var swingDuration=0.30, swingID = -1
     var swingProgress:Double { (1-swing/swingDuration).clamped(0,1) }
@@ -186,12 +187,12 @@ final class Battle {
         return Int(seed%UInt64(n))
     }
     func load(_ number:Int,visit:CampVisit?=nil,secret:SecretVisit?=nil) {
-        guard number<=p.highest && number>=1 else {return}
+        guard (1...50).contains(number) else {return}
         if stage.boss != nil,let boss=enemies.first(where:{$0.boss}) {rememberBoss(boss)}
         stopRoute()
-        gait=Gait();airBlend=0;dashBlend=0
-        let first=visit.flatMap{$0.origin>=1 && $0.origin<=p.highest ? $0.firstMap(saved:number):nil}
-        stage=Stage(first ?? number);p.stage=stage.id
+        gait=Gait();airBlend=0;dashBlend=0;previousStep=nil
+        let first=visit.flatMap{(1...50).contains($0.origin) ? $0.firstMap(saved:number):nil}
+        stage=Stage(first ?? number);p.enterMap(stage.id,town:first != nil)
         p.campVisit=first==nil ? nil:visit
         camp=p.campVisit.map{CityCamp(stage,$0)}
         p.secretVisit=p.hasSecretPass && camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
@@ -324,9 +325,12 @@ final class Battle {
             if let lane=basicLane {return lane.contains(f)}
             return abs(f.x-x)<range+(f.boss ? 70:30) && abs(f.mid-y-50)<(j==1 || j==2 ? 330:110)+(f.boss ? 50:0)
         }.min(by:closer)
+        let previousFace=face
         if !basic && code != 6 && code != 9,let f=foe {face=f.x>=x ? 1:-1}
         let tx=foe?.x ?? x+face*min(range,275),ty=basic ? y+50:(foe?.mid ?? y+50)
         let id=basic ? -1:code==1 ? j*3:code==2 ? j*3+1:code==6 ? j*3+2:12+j
+        // A chained skill can begin before both feet have returned.
+        previousStep=swing>0 && previousFace==face ? AttackStep(strikeStyle,heroMotion):nil
         switch j {
         case 2:
             strikeStyle = .shoot
@@ -376,6 +380,8 @@ final class Battle {
         let second=swingID==9 && t>=1
         return HeroMotion(gait:gait,airborne:airBlend,dash:dashBlend,
                           attack:swing>0 ? (second ? t-1:t):nil,
+                          doubleCutProgress:swingID==9 && swing>0 ? swingProgress:nil,
+                          previousStep:previousStep,
                           heavy:swingID==0 || swingID==9 || chain==2,
                           style:second ? strikeStyle.otherHand:strikeStyle,aim:aim,
                           idleTime:p.reduced ? 0:age, hurt:blink>0.65 ? (blink-0.65)/0.35:0,
@@ -550,7 +556,7 @@ final class Battle {
     }
     func reward(_ f:Foe,persist:Bool=true) {
         killed+=1
-        let money=f.goldReward, reward=Experience.reward(f.level,boss:f.boss)
+        let money=f.goldReward, reward=p.experience(for:f)
         let xp=reward.base
         jobExp+=reward.job
         p.coins+=money;gold+=money;exp+=xp

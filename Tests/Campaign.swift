@@ -267,33 +267,37 @@ import Foundation
             precondition(b.enemies.filter{!$0.boss}.map(\.home) != initial && b.seed==41)
             let group=b.enemies
             let mobs=group.filter{!$0.boss}
-            precondition(!b.objectiveMet)
-            if let gate=b.gates.first(where:{$0.to>n}) {
-                b.x=gate.foot.x;b.y=gate.foot.y;b.warp()
-                precondition(b.stage.id==n && b.camp==nil && b.p.highest==n)
+            precondition(b.p.hasVisited(n) && !b.p.hasVisited(n+1))
+            if n<50 {
+                let walk=Battle(b.p,seed:41,now:{now})
+                let gate=walk.gates.first{$0.to==n+1}!
+                walk.x=gate.foot.x;walk.y=gate.foot.y;walk.warp()
+                if n%10==0 {
+                    precondition(walk.camp != nil && !walk.p.hasVisited(n+1) && walk.p.valid)
+                    let exit=walk.gates.first{$0.to==n+1}!
+                    walk.x=exit.foot.x;walk.y=exit.foot.y;walk.warp()
+                }
+                precondition(walk.camp==nil && walk.stage.id==n+1 && walk.p.highest==n+1)
+                precondition(walk.p.hasVisited(n+1) && !walk.p.hasVisited(n+2) && walk.p.valid)
+                precondition(walk.p.supplies.counts[0]==b.p.supplies.counts[0]+1)
+                let restored=Battle(walk.p,seed:41,now:{now})
+                precondition(restored.p.visitedFields==walk.p.visitedFields)
             }
             var wins=0
             b.audio={if $0 == .win {wins+=1}}
             b.reward(mobs[0])
-            precondition(b.regularKills==1 && !b.bossSlain && b.objectiveMet==(n<50))
-            precondition(b.p.highest==min(n+1,50) && !b.p.finished)
-            if n<50 {
-                let restored=Battle(b.p,seed:41,now:{now})
-                precondition(restored.objectiveMet && wins==1)
-                let next=restored.gates.first{$0.to==n+1}!
-                restored.x=next.foot.x;restored.y=next.foot.y;restored.warp()
-                precondition(restored.stage.id==n+1 && (restored.camp != nil)==(n%10==0))
-            }
+            precondition(b.regularKills==1 && !b.bossSlain && !b.p.hasVisited(n+1))
+            precondition(b.p.highest==n && !b.p.finished && wins==0)
             for f in mobs.dropFirst() {b.reward(f)}
             b.enemies.removeAll{!$0.boss}
             if let boss=b.enemies.first {
-                precondition(b.objectiveMet==(n<50))
+                precondition(!b.p.hasVisited(n+1) && !b.p.finished)
                 b.reward(boss);b.enemies=[]
                 let first=Battle(p,seed:41,now:{now})
                 first.reward(first.enemies.first{$0.boss}!)
-                precondition(first.objectiveMet==(n<50) && !first.p.finished)
+                precondition(!first.p.hasVisited(n+1) && !first.p.finished)
             }
-            precondition(b.objectiveMet && wins==1 && b.p.finished==(n==50))
+            precondition(!b.p.hasVisited(n+1) && wins==(n==50 ? 1:0) && b.p.finished==(n==50))
             b.advanceSpawns(3.6)
             precondition(b.enemies.count==stage.count && Set(b.enemies.map(\.spawnID)).count==stage.count)
             for f in b.enemies {precondition(group[f.spawnID].species==f.species)}
@@ -322,6 +326,6 @@ import Foundation
                 precondition(b.nearGate?.foot==Joint(b.x,b.y) && b.grounded && b.vx==0 && b.vy==0)
             }
         }
-        print("49 single-kill unlocks, boss-first clears, final objective, 99 portals, \(platforms) platforms, \(jumps) physics landings and respawns passed.")
+        print("49 zero-kill crossings, visit history, final objective, 99 portals, \(platforms) platforms, \(jumps) physics landings and respawns passed.")
     }
 }

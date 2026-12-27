@@ -97,7 +97,7 @@ extension Game {
                 switch result {
                 case .exp(let old,let new):
                     let level=item == .base ? "Lv.":"Job Lv."
-                    walking.notice="+10,000 "+(item == .base ? "EXP":"Job EXP")+"    •    \(level) \(old) → \(new)"
+                    walking.notice="+\(p.boostedEXP(item.amount).formatted()) "+(item == .base ? "EXP":"Job EXP")+"    •    \(level) \(old) → \(new)"
                     if new>old && item == .base {b.hp=p.maxHP;b.mp=p.maxMP}
                     if new>old {b.celebrate(base:item == .base,job:item == .job)} else {b.play(.loot)}
                 case .card(let id):
@@ -217,7 +217,9 @@ extension Game {
         } else if item == .box {
             hint=store ? tr("walk.storeInfo",p.displayName):tr(trial ? "walk.openTrial":"walk.openInfo")
         } else {hint=store ? tr("walk.shared"):tr("walk.consume")}
-        label(hint,mid,208,17,ready ? 0x84ffdc:0xffaba0,false,523)
+        let boosted=ready && !store && p.expMultiplier>1 && (item == .base || item == .job)
+        let bonus=boosted ? "×\(p.expMultiplier)  •  +\(p.boostedEXP(item.amount).formatted()) "+(item == .base ? "EXP":"Job EXP"):hint
+        label(bonus,mid,208,17,ready ? 0x84ffdc:0xffaba0,false,523)
         pill(.activity(.cancel),tr("walk.cancel"),mid-126,137,233,false,true,54)
         #if DEBUG
         if store && trial {
@@ -231,11 +233,12 @@ extension Game {
 
     // Compact before paging. A disappearing stack must not leave an empty page or an invisible tap target.
     enum BagSlot:Equatable {
-        case reward(WalkPrize),quest(QuestBox),ore,option(Int)
+        case watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
         static let perPage=16
     }
     var stockedItems:[BagSlot] {
         var slots=WalkPrize.allCases.filter{p.walkBag.count($0)>0}.map(BagSlot.reward)
+        if (p.watch?.count ?? 0)>0 {slots.insert(.watch,at:0)}
         var seen=Set<QuestBox>()
         for id in p.journal.unopened {
             if let box=Quest.byID[id]?.box,seen.insert(box).inserted {slots.append(.quest(box))}
@@ -264,6 +267,9 @@ extension Game {
             }
             let icon:Ink,name:String,tint:Int,count:Int,action:Action,bg:Int
             switch slots[k] {
+            case .watch:
+                icon = .art("engineerWatch");name=EngineerWatch.name;tint=gold
+                count=p.watch?.count ?? 0;action = .watch(.inspect);bg=0x22556c
             case .quest(let box):
                 icon = .walkIcon(box.item.icon)
                 name=questBoxName(box,short:true)

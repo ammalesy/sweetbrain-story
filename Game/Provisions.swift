@@ -6,7 +6,7 @@ enum Supply {
     static let percent=[20,35,50],price=[15,28,42]
     static let attack=6,armor=7
     static let duration=600.0,boost=300.0
-    static func cost(_ id:Int)->Int {id<attack ? price[id%3]:100_000}
+    static func cost(_ id:Int)->Int {id<attack ? price[id%3]:2_000}
     static func colour(_ id:Int)->Int {
         if id>=attack {return id==attack ? 0xffb454:0x69ffb4}
         return id<3 ? 0xff7d96:0x6ecbff
@@ -161,6 +161,7 @@ extension Game {
         label(tr("bag.autoElixir"),left,69,15,pale,false,351)
         itemGrid(right)
         eventPrompt()
+        watchSheet()
     }
     func potionName(_ id:Int)->String {
         if id>=6 {return Supply.name(id)}
@@ -171,19 +172,21 @@ extension Game {
         if gemMenu.page != .potions {diamondMenu();return}
         for id in p.supplies.counts.indices {
             let buff=id>=6,row=buff ? id-6:id/3,tier=id%3
-            let x=mid+Double((buff ? 3:tier))*222-333,y=row==0 ? 366.0:183.0
+            let x=mid+Double((buff ? 3:tier))*222-333,y=row==0 ? 392.0:242.0
             let amount=p.supplies.counts[id],tint=Supply.colour(id)
             let top=buff ? (row==0 ? 0x714026:0x185643):(row==0 ? 0x4c304e:0x253e68)
-            box(x,y,212,169,17,top,0x0c1429,buff ? tint:row==0 ? 0x8e5572:0x486c99)
+            box(x,y,212,140,17,top,0x0c1429,buff ? tint:row==0 ? 0x8e5572:0x486c99)
             light("haze",tint,x-60,y+20,100,0.25)
             art("potion\(id)",x-60,y+21,74+Double(tier)*3)
-            label(potionName(id),x+37,y+51,19,tint,false,124)
-            label(buff ? tr("potion.duration"):tr("potion.value",Supply.percent[tier]),x+37,y+21,16,white,false,123)
+            label(potionName(id),x+37,y+46,19,tint,false,124)
+            label(buff ? tr("potion.duration"):tr("potion.value",Supply.percent[tier]),x+37,y+20,16,white,false,123)
             label(tr("potion.have",amount.formatted()),x+37,y-4,15,pale,false,123)
-            pill(.openOrder(id),tr("potion.price",Supply.cost(id).formatted()),x,y-49,192,true,true,42)
+            pill(.openOrder(id),tr("potion.price",Supply.cost(id).formatted()),x,y-41,192,true,true,42)
         }
+        watchOffer()
         label(shopNotice.isEmpty ? tr("potion.cap"):shopNotice,mid,63,17,shopNotice.isEmpty ? pale:gold)
         if let id=ordering {orderSheet(id)}
+        watchSheet()
     }
     private func orderSheet(_ id:Int) {
         buttons.removeAll()

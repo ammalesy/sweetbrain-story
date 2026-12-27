@@ -77,7 +77,7 @@ import Foundation
             b.p.piles=[GearPile(x:200,y:0,items:[secret])]
             let mob=b.enemies.first!
             b.resolve(strike(mob,2000000))
-            precondition(b.enemies.count==39 && b.regularKills==0 && !b.objectiveMet)
+            precondition(b.enemies.count==39 && b.regularKills==0 && !b.p.hasVisited(map+1))
             b.advanceSpawns(3.51)
             precondition(b.enemies.count==40 && Set(b.enemies.map(\.spawnID)).count==40 && b.p.valid)
             b=Battle(saves.load(0)!,now:{time});g.b=b;b.save=saves.write
@@ -86,7 +86,7 @@ import Foundation
             precondition(b.inSecret && b.ledges.isEmpty)
             g.act(.warp)
             precondition(!b.inSecret && b.x==hidden.x && !b.ledges.isEmpty && b.regularKills==13)
-            precondition(b.objectiveMet==(map<50) && saves.load(0)!.highest==min(50,map+1))
+            precondition(!b.p.hasVisited(map+1) && saves.load(0)!.highest==map)
             precondition(b.p.piles[0].items[0].id==ordinary.id)
             let victim=b.enemies.first{$0.boss}!
             precondition(victim.hp==resumed.hp && victim.revealed && victim.x==resumed.x)
@@ -100,7 +100,7 @@ import Foundation
             b.load(map);b.advanceSpawns(600)
             precondition(b.bossSlain && !b.enemies.contains{$0.boss})
             for _ in 0..<25 {b.recordKill(Foe(0,1,0,0,0))}
-            precondition(b.objectiveMet)
+            precondition(!b.p.hasVisited(map+1) && b.p.finished==(map==50))
             time=b.bossDeadline!
             b.advanceSpawns(0);b.advanceSpawns(0)
             precondition(b.enemies.filter{$0.boss}.count==1 && b.bossDeadline==nil)
@@ -117,7 +117,7 @@ import Foundation
     static func targeting() {
         for job in 0..<4 {
             let b=Battle(hero(10,job))
-            b.p.autoOptions.skills=false;b.regularKills=b.stage.goal
+            b.p.autoOptions.skills=false
             let far=b.enemies.first{$0.boss}!
             far.x=b.x+1200
             let a=Foe(0,10,b.x-62,0,0),c=Foe(0,10,b.x+29,0,0)

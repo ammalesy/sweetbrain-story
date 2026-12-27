@@ -233,9 +233,9 @@ extension Profile {
         let result:WalkEffect
         switch item {
         case .base:
-            let old=level;gain(item.amount);result = .exp(old,level)
+            let old=level;gain(boostedEXP(item.amount));result = .exp(old,level)
         case .job:
-            let old=mastery.level;mastery.gain(item.amount);result = .exp(old,mastery.level)
+            let old=mastery.level;mastery.gain(boostedEXP(item.amount));result = .exp(old,mastery.level)
         case .box:
             guard let id=drawCardPrize(draw) else {return nil}
             result = .card(id)

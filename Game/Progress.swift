@@ -284,6 +284,36 @@ struct Profile: Codable {
     var job:Int
     var level=1, xp=0, coins=0, stage=1, highest=1
     var finished=false
+
+    // The old high-water mark can include a gate that the player never used.
+    // Keep a per-hero list so visiting a town or previewing a map cannot unlock it.
+    private var mapVisits:[Int]?
+    var visitedFields:[Int] {
+        if let visits=mapVisits {return visits}
+        // Old saves had to clear each earlier field to reach the frontier.
+        // The last field needs evidence of an actual visit.
+        var result=Array(1..<highest)
+        let town=campVisit.flatMap{$0.firstMap(saved:stage)}
+        let atFrontier=town==nil ? stage==highest:(highest>1 && campVisit?.origin==highest)
+        if atFrontier || finished || bossFields?[highest] != nil ||
+            fieldLoot?[highest] != nil || (highest==1 && (bestiary?.total ?? 0)>0) {
+            result.append(highest)
+        }
+        return result
+    }
+    func hasVisited(_ number:Int)->Bool {visitedFields.contains(number)}
+    mutating func enterMap(_ number:Int,town:Bool) {
+        // Infer legacy visits from the old location before replacing it.
+        if mapVisits==nil {mapVisits=visitedFields}
+        stage=number
+        highest=max(highest,number)
+        if !town && !hasVisited(number) {mapVisits?.append(number)}
+    }
+    private var validVisits:Bool {
+        guard let visits=mapVisits else {return true}
+        return visits.count<=50 && visits.allSatisfy{(1...highest).contains($0)} &&
+            Set(visits).count==visits.count
+    }
     // Legacy HP bottles restored 50%. Preserve that value as large bottles.
     #if DEBUG
     var debugRates:[Int]?
@@ -309,6 +339,7 @@ struct Profile: Codable {
     var bestiary:Bestiary?
     var potions:Int?
     // Remaining active field seconds, independent of wall time or the boss clock.
+    var watch:EngineerWatch?
     var attackTime:Double?,armorTime:Double?
     func elixirTime(_ id:Int)->Double {(id==Supply.attack ? attackTime:armorTime) ?? 0}
     private var stock:Supplies?
@@ -409,8 +440,8 @@ struct Profile: Codable {
         if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
-        (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
-        (1...50).contains(highest) && (1...highest).contains(stage) &&
+        (watch?.valid ?? true) && (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (1...50).contains(highest) && (1...highest).contains(stage) && validVisits &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...SecretVisit.savedKillLimit).contains($0.regularKills)} ?? true) &&
         (bossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
@@ -540,6 +571,19 @@ final class Saves {
         hero.campVisit=CampVisit(origin:1,viaGate:true)
         return withAlbum(hero)
     }
+    // The four slots travel together in a cloud revision. Derive the account
+    // limit once per save domain and isolate disposable admin copies.
+    private var watchDays=[String:Int]()
+    func lastWatchDay(for job:Int)->Int {
+        let scope=namespace(job)
+        if let day=watchDays[scope] {return day}
+        let day=(0...3).compactMap{readSlot($0,scope:scope)?.watch?.day}.max() ?? -1
+        watchDays[scope]=day
+        return day
+    }
+    #if DEBUG
+    func resetTrialWatchDay() {watchDays["admin."]=nil}
+    #endif
     private func namespace(_ job:Int)->String {
         #if DEBUG
         if inTrial(job) {return "admin."}
@@ -574,7 +618,8 @@ final class Saves {
         let key=scope+"slot.\(p.job)"
         var priority=false
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
-            priority = p.eventItems != last.eventItems || p.secretPass != last.secretPass ||
+            priority = p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
+                p.eventItems != last.eventItems || p.secretPass != last.secretPass ||
                 p.bossFields?.contains(where:{ map,record in
                     if case .defeated(_,_,let id)=record {
                         if case .defeated(_,_,let previous)=last.bossFields?[map] {return previous != id}
@@ -585,6 +630,7 @@ final class Saves {
             defaults.set(old,forKey:scope+"backup.\(p.job)")
         }
         defaults.set(data,forKey:key)
+        if let day=p.watch?.day,let cached=watchDays[scope],day>cached {watchDays[scope]=day}
         #if DEBUG
         if p.testSecretPass==true {defaults.set(true,forKey:"shop.secret.debug.v1")}
         #endif

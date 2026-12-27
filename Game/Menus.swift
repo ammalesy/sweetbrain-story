@@ -10,12 +10,12 @@ extension Game {
         }
         for i in 0..<10 {
             let n=zone*10+i+1,x=mid+Double(i-4)*87-43.5
-            let pick=n==location,open=n<=p.highest
+            let pick=n==location,open=p.hasVisited(n)
             let c=Stage(n).boss != nil ? 0xff7f96:pick ? gold:0x8eabd2
             box(x,347,76,66,16,pick ? 0x995e54:0x34486a,pick ? 0x693444:0x14203b,c,open || pick ? 1:0.65)
             label(String(format:"%02d",n),x,351,23,c)
             if !open {symbol("lock.fill",x,328,13,pale)}
-            if n==b.stage.id {symbol("diamond.fill",x,311,13,gold)}
+            if b.camp==nil && n==b.stage.id {symbol("diamond.fill",x,311,13,gold)}
             button(.map(n),x,347,83,75)
         }
         let cx=mid-224
@@ -38,8 +38,8 @@ extension Game {
             symbol("plus.magnifyingglass",x+49,282,23,white)
             button(.guide(.entry(id)),x,219,148,164)
         }
-        let open=location<=p.highest
-        label(p.finished ? "ผ่านครบ 50 แมปแล้ว":"ปลดล็อกแล้ว \(p.highest) / 50 แมป",cx,91,18,pale,false,400)
-        pill(.travel,open ? "เดินทาง  ›":"ยังไม่ปลดล็อก",mid+221,90,335,true,open)
+        let open=p.hasVisited(location)
+        label(tr("atlas.visited",p.visitedFields.count),cx,91,18,pale,false,400)
+        pill(.travel,tr(open ? "atlas.travel":"atlas.unvisited"),mid+221,90,335,true,open)
     }
 }

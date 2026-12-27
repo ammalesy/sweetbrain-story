@@ -142,10 +142,40 @@ import CoreGraphics
         knives.swing=0;knives.attack=0;knives.mp=0;knives.use(1)
         knives.mp=100;knives.use(0)
         precondition(knives.heroMotion.style == .farCut)
+        // One step braces both hits, even at the instant the weapons swap.
+        let duration=knives.swingDuration
+        for t in [Cut.bottom*0.5,0.45,0.5,0.55,(1+Cut.bottom)*0.5] {
+            knives.swing=duration*(1-t)
+            let pose=HeroPose(job:3,motion:knives.heroMotion)
+            let toe=pose.frontLeg.end+AttackStep.toe.rotated(pose.heelRoll)
+            precondition((toe-Joint(-5.5,0)).length<0.00001 && pose.heelRoll<0)
+            precondition((pose.rearLeg.end-Joint(28,4.6)).length<0.00001)
+            precondition((pose.root-Joint(8,26.5)).length<0.00001)
+        }
         knives.swing=0.12
         precondition(knives.heroMotion.style == .nearCut)
         knives.swing=0;knives.attack=0;knives.use(-1)
         precondition(knives.heroMotion.style == .farCut)
+        let combo=Battle(Profile(job:0),seed:17)
+        combo.p.mastery.level=3;combo.p.mastery.learn(1,base:1);combo.mp=100
+        combo.cast(0)
+        combo.swing=combo.swingDuration*0.22
+        let midStep=HeroPose(job:0,motion:combo.heroMotion)
+        combo.cast(1)
+        let chained=HeroPose(job:0,motion:combo.heroMotion)
+        precondition(combo.swingProgress==0 && midStep.rearLeg.end.y>4.6)
+        for (a,b) in [(midStep.frontLeg,chained.frontLeg),(midStep.rearLeg,chained.rearLeg)] {
+            precondition((a.joint-b.joint).length<0.00001 && (a.end-b.end).length<0.00001)
+        }
+        // A cut can still have its heel raised at the first legal combo frame.
+        for t in [0.731,0.76,0.82,0.91] {
+            let m=HeroMotion(attack:t,style:.slash,idleTime:0.3)
+            let next=HeroMotion(attack:0,previousStep:AttackStep(.slash,m),style:.thrust,idleTime:0.3)
+            let before=HeroPose(job:0,motion:m),after=HeroPose(job:0,motion:next)
+            precondition(abs(before.heelRoll-after.heelRoll)<1e-6)
+            precondition((before.frontLeg.joint-after.frontLeg.joint).length<1e-6)
+            precondition((before.frontLeg.end-after.frontLeg.end).length<1e-6)
+        }
         for skill in -1...2 {
             let archer=Battle(Profile(job:2),seed:19)
             archer.p.level=70;archer.p.unlockedClass=2;archer.p.mastery.level=4;archer.mp=archer.p.maxMP
@@ -216,7 +246,7 @@ import CoreGraphics
         for _ in 0..<720 where !game.b.bossSlain {game.b.tick(1.0/120)}
         game.b.held=false
         precondition(!queen.recovering && game.b.bossSlain)
-        precondition(game.b.screen == .field && game.b.objectiveMet)
+        precondition(game.b.screen == .field && !game.p.hasVisited(21))
         // Simulate additional defeats for the wardrobe interaction if the actual kill missed.
         for _ in 0..<500 where game.b.foundLook==nil {game.b.reward(queen)}
         precondition(game.p.looks.owned.count==1)
@@ -678,6 +708,13 @@ extension Checks {
                 precondition(player.appearance==Appearance(hair:expected,photo:id))
             }
             let field=Battle(Profile(job:job))
+            let baseSpeed=[315.0,295,350,350][job]
+            close(field.p.speed,baseSpeed)
+            close(DuelHero(field.p).speed,baseSpeed)
+            var equipped=field.p
+            let boots=Gear(slot:4,level:10,rarity:0)
+            equipped.worn.append(boots)
+            close(equipped.speed,baseSpeed+boots.speed)
             field.right=true
             for _ in 0..<60 {field.move(1.0/60)}
             let oldSpeed=field.p.speed*0.56
@@ -946,17 +983,107 @@ extension Checks {
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
             close(idle.weaponAngle*180/Double.pi,job==2 ? -90:-22)
+            // Across a full breath the left shin stays upright, the right
+            // knee stays relaxed and both soles stay on the same ground line.
+            for frame in 0..<120 {
+                let time=Double(frame)*2*Double.pi/(1.10*120)
+                let pose=HeroPose(job:job,motion:HeroMotion(idleTime:time))
+                precondition((-2.3 ... -1.8).contains(pose.head.x-pose.root.x))
+                let right=pose.frontLeg
+                let bend=(right.upperTurn-right.lowerTurn)*180/Double.pi
+                precondition((4...8).contains(bend))
+                close((right.end-Joint(-13,4.6)).length,0)
+                close((right.joint-idle.frontLeg.joint).length,0)
+                let left=pose.rearLeg
+                let leftBend=(left.upperTurn-left.lowerTurn)*180/Double.pi
+                precondition((2...8).contains(leftBend) && abs(left.lowerTurn)<0.04)
+                close((left.end-Joint(6,4.6)).length,0)
+                close((left.joint-idle.rearLeg.joint).length,0)
+            }
             // A relaxed hold keeps the fist ahead of the elbow without
             // changing the arm lengths or popping at the start of a swing.
             let arm=idle.frontArm
             let bend=arm.lowerTurn-arm.upperTurn
             precondition((0.60...0.80).contains(bend) && arm.end.x>arm.joint.x)
             for style in styles[job] {
-                for t in [0.0,1.0] {
-                    let pose=HeroPose(job:job,motion:HeroMotion(attack:t,style:style))
-                    close((pose.frontArm.end-arm.end).length,0)
-                    close((pose.rearArm.end-idle.rearArm.end).length,0)
+                if style == .shoot {
+                    // The legs follow locomotion only, including at the handoff
+                    // to another shot or during the transition out of a stride.
+                    let chained=AttackStep(.shoot,HeroMotion(attack:0.78,style:.shoot))
+                    for i in 0...120 {
+                        let t=Double(i)/120
+                        for gait in [Gait(),Gait(phase:t,weight:0.5),Gait(phase:t,weight:1)] {
+                            for air in [0.0,0.5,1] {
+                                let standing=HeroMotion(gait:gait,airborne:air,idleTime:5*t)
+                                let rest=HeroPose(job:job,motion:standing)
+                                var shot=standing
+                                shot.attack=t;shot.style=style;shot.aim=t-0.45;shot.previousStep=chained
+                                let pose=HeroPose(job:job,motion:shot)
+                                close(pose.heelRoll,0)
+                                for (a,b) in [(pose.frontLeg,rest.frontLeg),(pose.rearLeg,rest.rearLeg)] {
+                                    close((a.start-b.start).length,0)
+                                    close((a.joint-b.joint).length,0)
+                                    close((a.end-b.end).length,0)
+                                }
+                                if i==0 || i==120 {
+                                    close((pose.head-rest.head).length,0)
+                                    close((pose.palm-rest.palm).length,0)
+                                    close((pose.rearArm.end-rest.rearArm.end).length,0)
+                                    close(pose.weaponAngle,rest.weaponAngle)
+                                }
+                            }
+                        }
+                    }
+                    continue
                 }
+                // Keep the follow-through and front leg. The back foot now pivots on its toe.
+                let bottom=style.isCut ? Cut.bottom:AttackStyle.contact
+                let hit=HeroPose(job:job,motion:HeroMotion(attack:bottom,style:style))
+                close((hit.root-Joint(8,style.isCut ? 26.5:28)).length,0)
+                let plantedToe=hit.frontLeg.end+AttackStep.toe.rotated(hit.heelRoll)
+                close((plantedToe-Joint(-5.5,0)).length,0)
+                let hitBend=hit.frontLeg.upperTurn-hit.frontLeg.lowerTurn
+                precondition((0.68...0.85).contains(hitBend))
+                close((hit.rearLeg.end-Joint(28,4.6)).length,0)
+                var previous=hit,backLift=false,leadLift=false
+                for i in 0...120 {
+                    let t=Double(i)/120,clock=0.55+0.4*t
+                    let pose=HeroPose(job:job,motion:HeroMotion(attack:t,style:style,idleTime:clock))
+                    let toe=pose.frontLeg.end+AttackStep.toe.rotated(pose.heelRoll)
+                    let bend=pose.frontLeg.upperTurn-pose.frontLeg.lowerTurn
+                    precondition(toe.x >= -5.50001 && toe.y >= -1e-6 && bend<0.88)
+                    if (0.20...bottom).contains(t) {close((toe-plantedToe).length,0)}
+                    // Do not fold the knee again while collecting the back foot.
+                    if t>=bottom {precondition(bend<hitBend+0.035)}
+                    if t>=bottom {
+                        let back=pose.frontLeg.end,lead=pose.rearLeg.end
+                        close(min(back.y,lead.y),4.6)
+                        precondition(back.x>=previous.frontLeg.end.x-1e-6 && lead.x<=previous.rearLeg.end.x+1e-6)
+                        if back.y>4.7 {backLift=true;close(lead.x,hit.rearLeg.end.x)}
+                        if lead.y>4.7 {leadLift=true;close(back.x,idle.frontLeg.end.x)}
+                        for (leg,last) in [(pose.frontLeg,previous.frontLeg),(pose.rearLeg,previous.rearLeg)] {
+                            close((leg.start-leg.joint).length,16.9)
+                            close((leg.joint-leg.end).length,16.7)
+                            precondition(leg.upperTurn>=leg.lowerTurn && (leg.joint-last.joint).length<1.3)
+                            if i==120 {precondition((leg.joint-last.joint).length<0.1)}
+                        }
+                        previous=pose
+                    }
+                    if i==0 || i==120 {
+                        let rest=HeroPose(job:job,motion:HeroMotion(idleTime:clock))
+                        close((pose.root-rest.root).length,0)
+                        close((pose.head-rest.head).length,0)
+                        close(pose.lean,rest.lean)
+                        close(pose.heelRoll,0)
+                        for (a,b) in [(pose.frontLeg,rest.frontLeg),(pose.rearLeg,rest.rearLeg),
+                                      (pose.frontArm,rest.frontArm),(pose.rearArm,rest.rearArm)] {
+                            close((a.start-b.start).length,0)
+                            close((a.joint-b.joint).length,0)
+                            close((a.end-b.end).length,0)
+                        }
+                    }
+                }
+                precondition(backLift && leadLift)
             }
             let hand=idle.frontArm.end
             if job==2 {
@@ -1134,6 +1261,7 @@ extension Checks {
         }
         print("Point-blank shots and fitting room arrow flight passed in both directions.")
         print("Two-handed sword cuts and one-handed lunges passed while standing, running, jumping and dashing.")
+        print("Base SPD, duel SPD, boots and archer leg invariance across aim, stride and air blends passed.")
         print("Low guard, overhead cut, 10 gear tiers, mirrored grips and ranged release passed.")
         print("Thrust reach, alternating hands, bowstring tips, arrow nock, eye timing and VFX alignment passed.")
         print("Rigid layers and mirrors passed for 4 jobs × 6 looks and 30 foes at 120 samples each.")

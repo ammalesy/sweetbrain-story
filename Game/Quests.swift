@@ -27,8 +27,8 @@ struct ClassTrial {
               objective:.hunt(species:Stage(map).boss!,count:count),prize:.advance(self))
     }
     static let all=[
-        ClassTrial(tier:1,zone:0,map:20,count:5,fee:100_000),
-        ClassTrial(tier:2,zone:2,map:30,count:10,fee:300_000),
+        ClassTrial(tier:1,zone:0,map:20,count:5,fee:2_000),
+        ClassTrial(tier:2,zone:2,map:30,count:10,fee:20_000),
         ClassTrial(tier:3,zone:2,map:40,count:30,fee:1_000_000)
     ]
 }
@@ -284,7 +284,7 @@ extension Profile {
                 unlockedClass=trial.tier
             case .box:break
             }
-            if q.baseEXP>0 {gain(q.baseEXP)}
+            if q.baseEXP>0 {gain(boostedEXP(q.baseEXP))}
             log.finish(q)
         }
         quests=log

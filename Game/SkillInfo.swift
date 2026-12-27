@@ -29,32 +29,46 @@ extension Game {
         return press.skill
     }
     func buffStrip() {
-        var x=inset+28
+        var left=inset
         let y=462.0
+        if let watch=p.watch,watch.remaining>0 {
+            box(inset+59,y,116,46,14,0x1c4766,0x0e192f,0xddb973)
+            art("engineerWatch",inset+23,y,40)
+            label("EXP ×\(watch.multiplier)",inset+76,y+10,15,0x80ffde,true,70)
+            label(watch.time,inset+76,y-10,15,gold,true,70)
+            left+=119
+        }
+        // Even with both elixirs and boss cards, keep every badge left of the minimap.
+        let elixirs=(Supply.attack...Supply.armor).filter{p.elixirTime($0)>0 && p.supplies.counts[$0]==0}
+        let healing=b.camp==nil && p.bossRank(25)>0 ? p.book.healing:nil
+        let veil=b.camp==nil && p.bossRank(28)>0
+        let count=b.buffs.filter{$0>0}.count+elixirs.count+(b.shield>0 ? 1:0)+(healing==nil ? 0:1)+(veil ? 1:0)
+        guard count>0 else {return}
+        let step=min(55,(mid-145-left)/Double(count)),scale=step/55
+        var x=left+step/2
         func badge(_ code:Int,_ duration:Double) {
-            if code==25 || code==28 {cardPortrait(code,x,y,40)}
-            else {art("skill\(p.skill(code==12 ? 6:code).icon)",x,y,43)}
+            if code==25 || code==28 {cardPortrait(code,x,y,40*scale)}
+            else {art("skill\(p.skill(code==12 ? 6:code).icon)",x,y,43*scale)}
             let seconds=Int(ceil(duration-1e-9))
-            let width=seconds>=100 ? 41.0:35.0
-            box(x+12,y-14,width,21,8,0x19223c,0x0c132b,0x7182a8)
+            let width=min(step,seconds>=100 ? 41.0:35.0),center=x+max(0,(step-41)/2)
+            box(center,y-14,width,21,8,0x19223c,0x0c132b,0x7182a8)
             let waiting=(code==28 && !p.veiled) || (code==25 && (p.book.healing?.remaining ?? 0)<=1e-9)
-            label("\(seconds)",x+12,y-14,15,waiting ? pale:gold,true,width-3)
-            button(.inspectBuff(code),x,y,53,54)
-            x+=55
+            label("\(seconds)",center,y-14,15,waiting ? pale:gold,true,width-3)
+            button(.inspectBuff(code),x,y,step-2,54)
+            x+=step
         }
         for i in b.buffs.indices where b.buffs[i]>0 {badge(i,b.buffs[i])}
         if b.shield>0 {badge(12,b.shield)}
-        for id in Supply.attack...Supply.armor where p.elixirTime(id)>0 && p.supplies.counts[id]==0 {
-            art("potion\(id)",x,y,40)
-            box(x+9,y-14,48,21,8,0x19223c,0x0c132b,Supply.colour(id))
-            label(Supply.time(p.elixirTime(id)),x+9,y-14,14,gold,true,45)
-            x+=55
+        for id in elixirs {
+            art("potion\(id)",x,y,40*scale)
+            box(x,y-14,min(48,step),21,8,0x19223c,0x0c132b,Supply.colour(id))
+            label(Supply.time(p.elixirTime(id)),x,y-14,14,gold,true,min(45,step-2))
+            x+=step
         }
-        guard b.camp==nil else {return} // Passive card effects pause in town.
-        if p.bossRank(25)>0,let heal=p.book.healing {
+        if let heal=healing {
             badge(25,heal.remaining>1e-9 ? heal.remaining:heal.wait)
         }
-        if p.bossRank(28)>0 {badge(28,p.veiled ? p.book.veilTime:p.book.veilWait)}
+        if veil {badge(28,p.veiled ? p.book.veilTime:p.book.veilWait)}
     }
     func skillInspection() {
         let holding=heldSkill

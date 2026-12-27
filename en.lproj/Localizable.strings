@@ -1,8 +1,9 @@
 "settings" = "Settings";
 "language" = "Settings language";
-"mission" = "Defeat 1 monster to open the portal to the next map.";
-"portal.objective" = "Defeat 1 monster to open the portal";
-"portal.locked" = "Defeat 1 to open";
+"mission" = "Portals are always open. Fast travel requires a prior visit.";
+"atlas.visited" = "Visited %d / 50 maps";
+"atlas.travel" = "Travel  ›";
+"atlas.unvisited" = "Visit this map first";
 "portal.finalBoss" = "Defeat the final boss";
 "controls" = "Tap to cast, hold to inspect a skill, or tap a buff to see its effects.";
 "audio.music" = "Music (BGM)";
@@ -430,9 +431,9 @@
 "tip.active.title" = "Activate card powers";
 "tip.active.body" = "Activate up to 10 cards at once.|Your selection applies to every hero.";
 "tip.map.title" = "Travel to the next map";
-"tip.map.body" = "Defeat 1 monster to open the portal, even on boss maps.|Find a diamond on the mini-map and approach it.";
+"tip.map.body" = "Walk to any portal to explore a new map.|Use the world map to revisit places you’ve been.";
 "tip.warp.title" = "Enter a portal";
-"tip.warp.body" = "Stand near an open portal and tap Warp.|Check the map number before traveling.";
+"tip.warp.body" = "Stand near a portal and tap Warp.|Check the map number before traveling.";
 "tip.danger.title" = "Watch the boss";
 "tip.danger.body" = "Dash out of the marked area before the boss attacks.|At half HP, the boss attacks twice as fast.";
 "tip.pursuit.title" = "Chase the boss";
@@ -868,7 +869,6 @@
 "quest.guiding" = "On route";
 "quest.toNPC" = "Walk to recipient";
 "quest.toMonster" = "Walk to target";
-"quest.locked" = "Unlock map %d first";
 
 /* Mali · Chai · Fah · Kwan · Kla · Bua-Thong · Thui */
 "quest.105.title" = "Silver Bananas";
@@ -1354,3 +1354,18 @@
 "quest.603.title" = "The rift to Class 4";
 "quest.603.start" = "Last night I saw my desk through a crack in the sky.\nRift Ryujin guards the opening on Map 40.\nDefeat it thirty times to unlock your final class.";
 "quest.603.end" = "Thirty victories! The rift has finally closed.\nPay the final assembly fee and I'll fit your emblem.\nI like it here. Come visit me in Japan Camp anytime.";
+
+"watch.price" = "Buy • %@ G";
+"watch.sold" = "Bought today";
+"watch.sync" = "Checking time…";
+"watch.stock" = "%d in bag";
+"watch.daily" = "1 per account daily • Resets at midnight ICT";
+"watch.bonus" = "2× EXP and Job EXP for 2 hours";
+"watch.duration" = "2 hours of play time. The timer pauses when you leave.";
+"watch.stack" = "Each extra watch adds 2 to the multiplier and resets the timer to 2 hours.";
+"watch.reset" = "Restarts at 2 hours. The timer pauses when you leave.";
+"watch.time" = "Time left   %@  →  2:00:00";
+"watch.funds" = "Not enough gold to buy an Engineer Watch.";
+"watch.use" = "Use one • ×%d";
+"watch.bought" = "Engineer Watch purchased • Use it in Bag › Items";
+"watch.active" = "EXP and Job EXP ×%d • 2 hours of play time left";

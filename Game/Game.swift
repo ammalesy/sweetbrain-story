@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 
 enum Action:Equatable {
+    case watch(WatchAction)
     case account,rank(RankAction)
     case quest(QuestAction)
     case duel(DuelCommand)
@@ -64,6 +65,7 @@ final class Game {
     var language:Language
     var words:Bundle
     var ordering:Int?
+    var watchPrompt:WatchAction?
     var gemMenu=DiamondMenu()
     var gemResult:DiamondResult?
     let gemStore=DiamondStore()
@@ -104,7 +106,7 @@ final class Game {
         gemStore.attach(self)
     }
     func play(_ hero:Int) {
-        entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
+        watchPrompt=nil;entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         var profile=saves.loadOrCreate(hero)
         let previousGold=profile.coins,previousGems=profile.walkBag.diamonds
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger,owner:saves.accountID)}
@@ -250,10 +252,16 @@ final class Game {
                 }
             }
         }
+        if watchPrompt != nil {
+            if case .watch(let command)=a {watchAction(command)}
+            else if a == .resume {watchAction(.cancel)}
+            return
+        }
         var eventGems=0
         var adjustedAP=false
         var persist=true
         switch a {
+        case .watch(let command):watchAction(command);return
         case .rank(let command):rankingAction(command);return
         case .account:if old == .select {clear();accountPanel?()};return
         case .quest(let action):questAction(action);return
@@ -443,7 +451,7 @@ final class Game {
         case .map(let n):location=n;persist=false
         case .zone(let n):zone=n;location=zone*10+1;persist=false
         case .travel:
-            guard old == .atlas,location<=p.highest else {return}
+            guard old == .atlas,p.hasVisited(location) else {return}
             b.load(location);last = .field
         case .speak(let i):
             guard old == .field,let city=b.camp,city.nearby(b.x,b.y)==i else {return}
@@ -479,7 +487,10 @@ final class Game {
         case .motion:b.p.reduced.toggle()
         case .again:b.load(b.stage.id,visit:b.p.campVisit,secret:b.p.secretVisit);last = .field
         case .next:
-            if b.stage.id<50 {b.load(b.stage.id+1)}
+            if b.stage.hasNext {
+                guard old == .clear,p.hasVisited(b.stage.id+1) else {return}
+                b.load(b.stage.id+1)
+            }
             else {location=50;zone=4;last = .clear;b.screen = .atlas}
         case .heroes:
             saves.write(p);profiles=(0...3).map{saves.load($0)};b.screen = .select;persist=false

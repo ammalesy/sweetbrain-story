@@ -99,7 +99,7 @@ import Foundation
         bag.trialDiamonds=5000
         #endif
         first.eventItems=bag
-        first.stage=10;first.highest=10;first.secretPass=true
+        first.enterMap(10,town:false);first.secretPass=true
         first.secretVisit=SecretVisit(map:10,regularKills:1,bossSlain:false)
         first.bossFields=[10:.defeated(until:1234,previousHome:670,id:UUID())]
         source.write(first)
@@ -112,6 +112,7 @@ import Foundation
         let fresh=try CloudSave.restore(exported,to:other,revision:4)
         precondition(fresh.recipient(recipient)==0)
         let hero0=fresh.load(0)!
+        precondition(hero0.hasVisited(10) && !hero0.hasVisited(9) && !fresh.loadOrCreate(3).hasVisited(10))
         precondition(hero0.secretVisit?.map==10 && fresh.loadOrCreate(3).hasSecretPass)
         precondition(hero0.walkBag.diamonds==930 && hero0.walkBag.count(.box)==1)
         precondition(hero0.walkBag.wallet.transactions==[UInt64.max-1])

@@ -4,15 +4,16 @@ struct Job {
     let hero, title, weapon, trait: String
     let hue: Int
     let speed, reach, delay: Double
+    private static let agileSpeed=350.0
     static let all: [Job] = [
         Job(hero:"Roux", title:"นักดาบเพลิง", weapon:"ดาบ", trait:"เกราะหนา • ประชิดเป้าหมายเดียว", hue:0xff7143,
             speed:315,reach:155,delay:0.4),
         Job(hero:"Lumi", title:"จอมเวทดารา", weapon:"คทา", trait:"โจมตีหมู่ • มีสกิลฟื้น MP", hue:0xd695ff,
             speed:295,reach:390,delay:0.55),
         Job(hero:"Fern", title:"นักธนูวายุ", weapon:"ธนู", trait:"ยิงไกล • เคลื่อนที่ไว", hue:0x5bf8ad,
-            speed:350,reach:580,delay:0.3),
+            speed:agileSpeed,reach:580,delay:0.3),
         Job(hero:"Nyx", title:"นักฆ่าสายฟ้า", weapon:"มีดคู่", trait:"คริติคอลสูง • หลบหลีกไว", hue:0x57dfff,
-            speed:370,reach:128,delay:0.15)
+            speed:agileSpeed,reach:128,delay:0.15)
     ]
 }
 
@@ -167,7 +168,7 @@ struct Stage {
     var count:Int { Self.enemyLimit-(boss == nil ? 0:1) }
     // The last map has a campaign objective instead of a forward gate.
     var hasNext:Bool {id<50}
-    var goal:Int {hasNext ? 1:25}
+    static let finalKillGoal=25
     // Staggered climbing routes have an overlapping landing strip at every
     // transition. No speed buff or double jump is needed to reach a summit.
     var platforms:[Ledge] {

@@ -95,17 +95,17 @@ extension Game {
         let mission:String
         if b.camp != nil {mission=st.id==1 ? tr("camp.firstRoute"):tr("camp.route",st.id-1,st.id)}
         else if b.inSecret {mission=tr("secret.name")}
-        else if st.hasNext && !b.objectiveMet {mission=tr("portal.objective")}
         else if b.waitingForBoss && (b.bossDeadline==nil || b.now()<=0 || (b.bossDeadline ?? 0)<=b.now()) {
             mission=tr("boss.checkTime")
         }
-        else if let until=b.bossDeadline,b.objectiveMet {
+        else if let until=b.bossDeadline,st.hasNext || p.finished {
             let left=Int(ceil((until-b.now()).clamped(0,BossRecord.cooldown)))
             mission=tr("boss.respawn",left/60,left%60)
         }
-        else if b.objectiveMet {mission=st.hasNext ? "วาร์ปเปิดแล้ว  "+hint:"พิชิตครบ 50 แมป"}
-        else if b.regularKills>=st.goal {mission=tr("portal.finalBoss")}
-        else {mission="กำจัด \(b.regularKills) / \(st.goal)"}
+        else if st.hasNext {mission="วาร์ปเปิดแล้ว  "+hint}
+        else if p.finished {mission="พิชิตครบ 50 แมป"}
+        else if b.regularKills>=Stage.finalKillGoal {mission=tr("portal.finalBoss")}
+        else {mission="กำจัด \(b.regularKills) / \(Stage.finalKillGoal)"}
         #if DEBUG
         if p.debugRates != nil {
             label("TEST  •  "+mission,mid,538,16,gold,false,266)
@@ -164,16 +164,14 @@ extension Game {
         } else {fieldStatus(st)}
         button(.menu(.atlas),mid,552,290,69)
         if let gate=b.nearGate {
-            let locked=gate.to>p.highest
             let title:String
-            if locked {title=tr("portal.locked")}
-            else if gate.passage == .entrance {title=tr("secret.enter")}
+            if gate.passage == .entrance {title=tr("secret.enter")}
             else if gate.passage == .exit {title=tr("secret.return",st.id)}
             else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}
             else if let first=gate.campMap {title=tr("camp.name.\(Stage(first).zone)")}
             else {title="วาร์ป  •  "+gate.name}
             let buttonY=gate.passage==nil ? bottom+84:max(53,bottom+25)
-            pill(.warp,title,mid,buttonY,204,true,!locked,49)
+            pill(.warp,title,mid,buttonY,204,true,true,49)
         }
         let pitch=min(70,(right-mid-148)/5)
         let diameter=min(58,pitch-9),start=right-pitch/2

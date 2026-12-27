@@ -21,6 +21,9 @@ struct HeroMotion {
     var gait=Gait()
     var airborne=0.0, dash=0.0
     var attack:Double?
+    // Both alternating dagger cuts share one stance.
+    var doubleCutProgress:Double?
+    var previousStep:AttackStep?
     var heavy=false
     var style=AttackStyle.slash,aim=0.0
     var idleTime=0.0,hurt=0.0
@@ -165,8 +168,86 @@ enum SwordGrip {
     }
 }
 
+// The weapon and the hips share the original wind-up and impact timing.
+// During a double cut the hands swap while the feet keep their stance.
+struct AttackStep {
+    let wind,drive,recover,weight:Double
+    let hips,backFoot,leadFoot:Joint
+    let trailingSocket:Joint
+    let heelRoll:Double
+    static let toe=Joint(11.5,-4.6)
+    static func ankleOffset(_ roll:Double)->Joint {
+        roll==0 ? .zero:toe-toe.rotated(roll)
+    }
+    var ready:Double {wind-recover}
+    var pull:Double {wind-drive}
+    var push:Double {drive-recover}
+
+    init(_ action:AttackStyle,_ motion:HeroMotion) {
+        let t=motion.attack ?? 0
+        let bow=action == .shoot,cut=action.isCut
+        let wind=eased(t,0,bow ? 0.16:0.20)
+        self.wind=wind
+        drive=cut ? eased(t,0.27,Cut.bottom):eased(t,0.23,AttackStyle.contact)
+        recover=eased(t,cut ? 0.72:0.61,1)
+
+        // Drawing and releasing an arrow only moves the upper body.
+        // Keep the underlying idle, stride or jump in charge of both legs.
+        if bow {
+            weight=0
+            hips = .zero
+            backFoot = .zero
+            leadFoot = .zero
+            trailingSocket = .zero
+            heelRoll=0
+            return
+        }
+
+        // Keep the stance through a change of hands. The lower body
+        // samples a single strike even when the weapon swings twice.
+        let hold=motion.doubleCutProgress.map { $0>=Cut.bottom/2 && $0<(1+Cut.bottom)/2 } ?? false
+        let plant=hold ? 1:wind,reach=hold ? 1:drive
+        let phase=hold ? Cut.bottom:t
+        // More braking at the end than a cubic smoothstep. Near straight
+        // knees a tiny late change in hip height makes a large angular change.
+        func settle(_ start:Double,_ end:Double)->Double {
+            let u=((phase-start)/(end-start)).clamped(0,1)
+            return u*u*(6+u*(3*u-8))
+        }
+        let rise=settle(cut ? 0.71:0.61,1)
+        let load=plant-rise,pull=plant-reach,push=reach-rise
+        let prior=motion.attack == nil ? nil:motion.previousStep
+        weight=load+(prior?.weight ?? 0)*(1-plant)
+        let transfer = -pull*3+push*8
+        let drop=pull*(action == .thrust ? 6:1.2)+push*(cut ? 8.5:7)
+        hips=Joint(transfer,-drop)+(prior?.hips ?? .zero)*(1-plant)
+
+        // Offsets from the idle soles (-13, +6). Bring the short step
+        // home first. Transfer weight before lifting the leading boot.
+        func foot(_ start:Joint?,_ distance:Double,_ progress:Double,_ lift:Double)->Joint {
+            let offset=(start ?? .zero).toward(Joint(distance,0),plant)
+            return offset*(1-progress)+Joint(0,4*lift*progress*(1-progress))
+        }
+        let landing=cut ? 0.74:0.68
+        let collect=eased(phase,cut ? Cut.bottom:AttackStyle.contact,landing)
+        backFoot=foot(prior?.backFoot,-4,collect,0.35)
+        // Roll onto the toe as the body drives forward. Release the heel
+        // as the rear boot returns, before the other foot lifts.
+        heelRoll = -0.13*(reach-collect)+(prior?.heelRoll ?? 0)*(1-plant)
+        // Rotate the rear hip up under the tunic as weight shifts onto
+        // the front leg. Otherwise the returning ankle folds the knee
+        // a second time while the torso is still low.
+        // Both attacks share the same leg depth at extension. Limit
+        // the chamber crouch independently of the weapon animation.
+        let tuck=drop-pull*(cut ? 0.2:0.6)-5.3*push+2.1*(collect-rise)
+        trailingSocket=Joint(load,tuck)+(prior?.trailingSocket ?? .zero)*(1-plant)
+        leadFoot=foot(prior?.leadFoot,13+9*reach,settle(landing,1),1.8)
+    }
+}
+
 struct HeroPose {
     let root,torso,head,back:Joint
+    let heelRoll:Double
     let frontLeg,rearLeg,frontArm,rearArm:Chain
     let lean,headTurn,weaponAngle,guardAngle,backTurn:Double
     let style:AttackStyle,slash:Cut?,eyesClosed:Bool
@@ -188,49 +269,58 @@ struct HeroPose {
         let t=m.attack ?? 0
         let action=m.style.forJob(job)
         style=action
-        // Keep the feet planted, rotating rigid head, arm and weapon joints.
+        // Blend the step away with the standing pose when moving or airborne.
         let atRest=(1-air)*(1-run)*(1-m.dash)*(1-m.hurt)
-        let idle=m.attack==nil ? atRest:0
+        let cut=action.isCut,stab=action == .thrust,bow=action == .shoot
+        let lunge=AttackStep(action,m)
+        let ready=lunge.ready,pull=lunge.pull,push=lunge.push
+        let stance=atRest*(1-lunge.weight)
+        let idle=bow ? stance*(1-ready):stance
         let breath=idle*sin(m.idleTime*2.20)
         let sway=idle*sin(m.idleTime*1.10)
         // The long sword and staff share the entire pose, including the
         // carry angle. WeaponMount compensates for each sprite's native axis.
         let longGrip=job==0 || job==1
-        let cut=action.isCut,stab=action == .thrust,bow=action == .shoot
         let carry=bow ? 0:AttackStyle.rest+0.022*breath+run*(0.095+0.005*sin(step-0.5))+air*0.13
         let far=action == .farCut
-        let wind=eased(t,0,bow ? 0.16:0.20)
-        let drive=cut ? eased(t,0.27,Cut.bottom):eased(t,0.23,AttackStyle.contact)
-        let recover=eased(t,cut ? 0.72:0.61,1)
-        let ready=wind-recover, pull=wind-drive, push=drive-recover
         mount=WeaponMount.resolve(job,tier,ready:ready)
-        let stance=ready*(1-air)*(1-run)
         let shift=run*0.18+m.dash*0.21+air*0.10
-        let bodyLean = 0.018*sway-0.078*m.hurt-shift*(1-0.65*ready)+(bow ? 0.055*ready:pull*0.115-push*(cut ? 0.51:0.38))
+        // Offset the forward pitch painted into the side-view torso.
+        let upright=0.095*idle+0.004*sway
+        let bodyLean = upright-0.078*m.hurt-shift*(1-0.65*ready)+(bow ? 0.055*ready:pull*0.115-push*(cut ? 0.51:0.38))
         lean=bodyLean
-        let drop=bow ? 1.4*ready:pull*(stab ? 6:1.2)+push*(cut ? 8.5:7)
         let bounce=1.1*cos(2*step+0.50)
         // A longer flight at sprint speed needs a little more knee clearance.
         let crouch=min(1,(g.cycle-Gait.heroStride)*2)
-        let hips=Joint(bow ? -ready:-pull*3+push*8,35+0.87*breath-1.7*m.hurt-run*(2.35+crouch+bounce)-drop)
+        let hips=Joint(0,35+0.87*breath-1.7*m.hurt-run*(2.35+crouch+bounce))+lunge.hips
         root=hips
         torso=hips+Joint(0,12).rotated(bodyLean)
         head=hips+Joint(1,44).rotated(bodyLean*0.73)
         headTurn=bodyLean*0.34+0.015*breath+0.085*m.hurt+(bow ? m.aim*ready*0.32:pull*0.065)
         back=hips+Joint(-7,20).rotated(bodyLean)
         backTurn=bodyLean*0.31-0.032*breath-run*0.37-air*0.25-m.dash*0.32+run*sin(step*2-0.5)*0.065
+        let roll=lunge.heelRoll*atRest
+        heelRoll=roll
         func leg(_ sign:Double)->Chain {
             let foot=g.heroFoot(sign>0 ? 0:0.5)
-            let planted=Joint(sign*12,4.6)
+            // frontLeg/rearLeg refer to drawing order. The near leg (-1)
+            // is the trailing leg, independent of the direction of the sprite.
+            let planted=sign<0 ? Joint(-13,4.6)+lunge.backFoot:Joint(6,4.6)+lunge.leadFoot
             // In side view both steps follow the near (right) foot's track.
             // Blend the hip as well so the trailing ankle stays within reach.
             let stride=Joint(foot.x-4,4.6+foot.y)
-            let socket=Joint(sign*5,0).toward(Joint(-5,0),run)
+            // Keep the leg sockets independent of breathing. Both knees stay
+            // just shy of full extension without sliding a foot to reach it.
+            let support=(sign<0 ? 2.18:3.15)*stance-0.87*breath
+            let socket=Joint(sign*5,0).toward(Joint(-5,0),run)+Joint(0,support)
             let leap=sign>0 ? Joint(12,19):Joint(-19,11)
             var target=planted.toward(stride,g.weight).toward(leap,air)
-            let spread=bow ? 4.5:sign>0 ? 7+9*drive:9
-            target=target+Joint(sign*spread*stance,0)
-            return Chain(hips+socket,target,16.9,16.7,1)
+            var origin=hips+socket
+            if sign<0 {
+                origin=origin+lunge.trailingSocket*atRest
+                target=target+AttackStep.ankleOffset(roll)
+            }
+            return Chain(origin,target,16.9,16.7,1)
         }
         frontLeg=leg(-1);rearLeg=leg(1)
         // Turn the near shoulder forward to present the bow. Leave room
@@ -299,8 +389,8 @@ struct HeroPose {
             frontArm=Chain(front,front+hand,14.6,17,-1)
             // Counterbalance the one-handed lunge, keeping the free
             // wrist below the shaft and behind the torso at extension.
-            let counter=Joint(7,-28).toward(Joint(-28,-10),drive)
-            let free=balance.toward(counter,wind).toward(Joint(7,-28),eased(t,0.59,0.83))
+            let counter=Joint(7,-28).toward(Joint(-28,-10),lunge.drive)
+            let free=balance.toward(counter,lunge.wind).toward(Joint(7,-28),eased(t,0.59,0.83))
                 .toward(balance,eased(t,0.83,1))
             rearArm=Chain(rear,rear+free,14.6,17,-1)
         } else if longGrip {
@@ -326,7 +416,7 @@ struct HeroPose {
             let active=rest.angle+(behind-rest.angle)*ready
                 + (forward-lift)*eased(t,0.20,AttackStyle.contact)
                 + (-0.69-forward)*eased(t,AttackStyle.contact,Cut.bottom)
-                + (0.69+behind)*recover
+                + (0.69+behind)*lunge.recover
             let length=rest.length+(31.3-rest.length)*ready
             let hand=Joint(length,0).rotated(active)
             let support=grip.toward(Joint(13,-15),pull).toward(Joint(-22,-12),push)
@@ -405,10 +495,11 @@ extension Game {
         let base="unit\(job)_"
         let clothes=cloth.map{"dress\($0)_"}
         let accent=model.hero.hue
-        func leg(_ bone:Chain) {
+        func leg(_ bone:Chain,_ roll:Double=0) {
             let family=clothes ?? base
-            let flex=eased(bone.end.y,4.7,15.0)
-            let sole=bone.lowerTurn.clamped(-0.72,0.25)*flex
+            // A lifted heel alone is not a swinging foot.
+            let flex=eased(bone.end.y-AttackStep.ankleOffset(roll).y,4.7,15.0)
+            let sole=roll+bone.lowerTurn.clamped(-0.72,0.25)*flex
             r.part(outfit.starter ? "starterLeg":base+"4",bone.start,20.8,bone.upperTurn,0.5,0.91)
             if outfit.starter {
                 // The boot opening is over the heel, not the centre of the
@@ -482,7 +573,7 @@ extension Game {
             }
         }
         arm(pose.rearArm,false)
-        leg(pose.rearLeg);leg(pose.frontLeg)
+        leg(pose.rearLeg);leg(pose.frontLeg,pose.heelRoll)
         if outfit.starter {
             // Anchor the neckline and preserve shoulder width as the hem drops.
             r.part(outfit.torso,pose.torso+Joint(0,18).rotated(pose.lean),

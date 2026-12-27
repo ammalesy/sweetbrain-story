@@ -140,19 +140,17 @@ extension Game {
             }
         }
         for gate in b.gates {
-            let tx=gate.foot.x-scroll,ty=base+gate.foot.y+62,open=gate.to<=p.highest
+            let tx=gate.foot.x-scroll,ty=base+gate.foot.y+62
             let forward=b.camp==nil ? gate.to>st.id:gate.to==st.id
-            let color=open ? (forward ? 0x5bf7ff:0xd39bff):0x7b83a8
+            let color=forward ? 0x5bf7ff:0xd39bff
             light("haze",0x162247,tx,ty,119,0.94,0,1.34,false,false)
             light("ring",color,tx,ty,92,0.94,0,1.52)
-            light("sigil",color,tx,ty,107,open ? 0.72:0.28,now*0.9)
+            light("sigil",color,tx,ty,107,0.72,now*0.9)
             light("ring",color,tx,ty-59,140,0.82,0,0.2)
-            if open {
-                for n in 0..<6 {
-                    let t=(Double(n)/6+now*0.44).truncatingRemainder(dividingBy:1)
-                    light("star",color,tx+sin(t*9)*35,ty-58+139*t,18,0.9)
-                }
-            } else {symbol("lock.fill",tx,ty,29)}
+            for n in 0..<6 {
+                let t=(Double(n)/6+now*0.44).truncatingRemainder(dividingBy:1)
+                light("star",color,tx+sin(t*9)*35,ty-58+139*t,18,0.9)
+            }
             label(gate.passage == .exit ? tr("secret.exit"):gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
         }
         for event in b.invocations where event.skill.wormhole {

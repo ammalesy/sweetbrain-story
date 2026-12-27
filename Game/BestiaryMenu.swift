@@ -125,7 +125,7 @@ extension Game {
     }
 
     private func fieldNotes(_ f:Foe,_ c:Double) {
-        let reward=Experience.reward(f.level,boss:f.boss)
+        let reward=p.experience(for:f)
         box(c,313,618,187,17,0x192649,0x101932,0x415781)
         sites(c,380,598)
         cardPortrait(f.species,c-233,290,119)

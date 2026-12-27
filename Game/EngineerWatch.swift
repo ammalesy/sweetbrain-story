@@ -1,0 +1,152 @@
+import Foundation
+
+// Stored only on the buyer. Keep the day even after the last watch expires.
+struct EngineerWatch:Codable,Equatable {
+    static let price=1_000, duration=7_200.0
+    static let name="Engineer Watch"
+    private static let calendarEnd=253_402_300_800.0 // 1 January 10000 UTC
+    private(set) var day:Int
+    private(set) var count=1, stacks=0
+    private(set) var remaining=0.0
+
+    // Bangkok has a fixed UTC+7 offset. Do not use the device's time zone.
+    static func day(at timestamp:Double)->Int? {
+        guard timestamp>0,timestamp<calendarEnd else {return nil}
+        return Int((timestamp+7*3600)/86_400)
+    }
+    var valid:Bool {
+        // There cannot be more stored and active watches than purchase days.
+        (0...Int(Self.calendarEnd/86_400)).contains(day) && (0...day+1).contains(count) &&
+        (0...day+1-count).contains(stacks) && (0...Self.duration).contains(remaining) &&
+        (stacks==0)==(remaining==0)
+    }
+    var multiplier:Int {max(1,stacks*2)}
+    var time:String {
+        let seconds=Int(ceil(remaining))
+        return String(format:"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60)
+    }
+    fileprivate mutating func restock(on today:Int) {
+        day=today;count+=1
+    }
+    fileprivate mutating func activate() {
+        count-=1;stacks+=1;remaining=Self.duration
+    }
+    mutating func tick(_ dt:Double) {
+        remaining-=dt
+        if remaining<=1e-6 {remaining=0;stacks=0}
+    }
+}
+
+extension Profile {
+    var expMultiplier:Int {watch?.multiplier ?? 1}
+    func boostedEXP(_ amount:Int)->Int {amount*expMultiplier}
+    func experience(for foe:Foe)->Experience.Reward {
+        let amount=Experience.reward(foe.level,boss:foe.boss)
+        return (boostedEXP(amount.base),boostedEXP(amount.job))
+    }
+    mutating func buyWatch(on day:Int,accountDay:Int)->Bool {
+        guard day>max(accountDay,watch?.day ?? -1),coins>=EngineerWatch.price else {return false}
+        var next=self
+        if next.watch==nil {next.watch=EngineerWatch(day:day)}
+        else {next.watch?.restock(on:day)}
+        next.coins-=EngineerWatch.price
+        guard next.valid else {return false}
+        self=next
+        return true
+    }
+    mutating func useWatch()->Bool {
+        guard let current=watch,current.count>0,current.valid else {return false}
+        watch?.activate()
+        return true
+    }
+}
+
+enum WatchAction:Equatable {case offer,inspect,buy,use,cancel}
+
+extension Game {
+    private var shopDay:Int? {
+        let clock=saves.bossClock
+        if let now=clock.estimate {return EngineerWatch.day(at:now)}
+        if !clock.signedIn {return EngineerWatch.day(at:Date().timeIntervalSince1970)}
+        clock.refresh()
+        return nil
+    }
+    private var watchSold:Bool {
+        guard let day=shopDay else {return false}
+        return day<=saves.lastWatchDay(for:p.job)
+    }
+    func watchAction(_ action:WatchAction) {
+        let buying=b.screen == .shop && gemMenu.page == .potions && ordering==nil
+        let using=b.screen == .bag && consumables && workshop==nil && !detailOpen &&
+            walking.prompt==nil && walking.questBox==nil && walking.resultCard==nil && walking.resultGear==nil
+        guard buying || using else {return}
+        switch action {
+        case .offer:
+            guard buying,watchPrompt==nil,shopDay != nil,!watchSold else {return}
+            watchPrompt = .buy;shopNotice=""
+        case .inspect:
+            guard using,watchPrompt==nil,(p.watch?.count ?? 0)>0 else {return}
+            watchPrompt = .use;walking.notice=nil
+        case .cancel:
+            watchPrompt=nil
+        case .buy,.use:
+            guard watchPrompt==action else {return}
+            watchPrompt=nil
+            var next=p
+            if action == .buy {
+                guard buying,let day=shopDay,next.buyWatch(on:day,accountDay:saves.lastWatchDay(for:p.job)) else {clear();return}
+            } else {
+                guard using,next.useWatch(),next.valid else {clear();return}
+            }
+            saves.write(next)
+            b.p=next
+            if buying {shopNotice=tr("watch.bought")}
+            else {walking.notice=tr("watch.active",p.expMultiplier);b.play(.loot)}
+        }
+        clear()
+    }
+}
+
+extension Game {
+    func watchOffer() {
+        let sold=watchSold,ready=shopDay != nil
+        let price=tr("watch.price",EngineerWatch.price.formatted())
+        let title=sold ? tr("watch.sold"):ready ? price:tr("watch.sync")
+        box(mid,124,878,79,17,0x215470,0x11223b,0xc69b55)
+        light("haze",0x69fbff,mid-391,124,93,0.36)
+        art("engineerWatch",mid-391,124,69)
+        label(EngineerWatch.name,mid-251,139,23,gold,true,188)
+        label(tr("watch.stock",p.watch?.count ?? 0),mid-251,110,16,white,false,183)
+        fill(mid-137,124,1,49,0x7396b0)
+        label(tr("watch.bonus"),mid+40,139,20,0x92ffed,false,329)
+        label(tr("watch.daily"),mid+40,110,16,pale,false,329)
+        pill(.watch(.offer),title,mid+331,124,193,true,ready && !sold,48)
+    }
+
+    func watchSheet() {
+        guard let action=watchPrompt else {return}
+        let buy=action == .buy,stock=p.watch?.count ?? 0
+        let enough=p.coins>=EngineerWatch.price
+        let enabled=buy ? (enough && shopDay != nil && !watchSold):stock>0
+        let active=(p.watch?.stacks ?? 0)>0
+        let next=((p.watch?.stacks ?? 0)+1)*2
+        let change=active ? "×\(p.expMultiplier)  →  ×\(next)":"×2"
+        buttons.removeAll(keepingCapacity:true)
+        fill(mid,300,w,h,0x040920,0.80)
+        box(mid,300,596,452,26,0x2e4b72,0x0d142c,0xeec075)
+        box(mid,300,582,438,21,0x223d65,0x101934,0x507798)
+        label(EngineerWatch.name,mid,481,30,gold,true)
+        light("haze",0x4cf3e9,mid,398,221,0.38)
+        light("sigil",0x98fffc,mid,398,147,0.38,p.reduced ? 0:b.clock*0.3)
+        art("engineerWatch",mid,398,111)
+        label(buy ? tr("watch.bonus"):"EXP + Job EXP   "+change,mid,319,24,0x8affea,true,539)
+        label(tr(buy ? "watch.stack":active ? "watch.reset":"watch.duration"),mid,281,18,white,false,540)
+        label(buy ? tr("watch.daily"):tr("walk.useInfo",stock.formatted(),max(0,stock-1).formatted()),mid,250,17,pale,false,530)
+        let spend=enough ? tr("potion.total",EngineerWatch.price.formatted(),(p.coins-EngineerWatch.price).formatted()):tr("watch.funds")
+        let effect=active ? tr("watch.time",p.watch?.time ?? ""):tr("watch.stack")
+        label(buy ? spend:effect,mid,205,19,enabled ? gold:0xffa3aa,false,533)
+        pill(.watch(.cancel),tr("walk.cancel"),mid-130,140,234,false,true,54)
+        let confirm=buy ? tr("watch.price",EngineerWatch.price.formatted()):tr("watch.use",next)
+        pill(.watch(action),confirm,mid+130,140,234,true,enabled,54)
+    }
+}

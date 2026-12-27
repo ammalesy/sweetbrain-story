@@ -62,11 +62,15 @@ import Foundation
         precondition(b.nearbyQuestNPC==far)
         print("Walked through every chapter in both directions")
         let local=Quest.byID[1]!,parcel=Quest.byID[2]!
-        let hunt=battle()
+        var starter=Profile(job:0)
+        starter.level=100;starter.recommend();starter.nickname="Guide"
+        let hunt=Battle(starter)
+        precondition(hunt.p.transact(Quest.byID[0]!,at:QuestNPC(0,0)))
         precondition(hunt.p.transact(Quest.byID[0]!,at:QuestNPC(0,3)))
         precondition(hunt.p.transact(local,at:local.giver) && hunt.p.transact(parcel,at:parcel.giver))
-        hunt.p.highest=1;hunt.load(1,visit:CampVisit(origin:1,viaGate:true))
-        precondition(!hunt.startRoute(parcel) && hunt.route==nil)
+        hunt.load(1,visit:CampVisit(origin:1,viaGate:true))
+        precondition(!hunt.p.hasVisited(3) && hunt.startRoute(parcel))
+        hunt.manualMovement();precondition(hunt.route==nil)
         precondition(hunt.startRoute(local))
         hunt.manualMovement();precondition(hunt.route==nil)
         precondition(hunt.startRoute(local))
@@ -76,9 +80,8 @@ import Foundation
         for _ in 0..<local.required {hunt.p.quests?.record(local.target!,on:hunt.stage)}
         precondition(hunt.startRoute(local));run(hunt)
         precondition(hunt.nearbyQuestNPC==local.giver && hunt.focusedHandIn==local.id)
-        hunt.p.highest=3
         precondition(hunt.startRoute(parcel));run(hunt)
-        precondition(hunt.nearbyQuestNPC==parcel.recipient)
+        precondition(hunt.nearbyQuestNPC==parcel.recipient && hunt.p.hasVisited(parcel.recipient.map!))
         let boss=Quest.byID[5]!
         hunt.p.highest=10;hunt.load(10)
         precondition(hunt.p.transact(boss,at:boss.giver))
@@ -90,7 +93,7 @@ import Foundation
         hunt.enemies.append(target)
         run(hunt)
         precondition(hunt.lane(hunt.face).contains(target))
-        print("Locked routes, cancellation, typed monster approach without auto attacks, return, delivery and boss respawn passed")
+        print("Discovery by guided walking, cancellation, typed monster approach without auto attacks, return, delivery and boss respawn passed")
 
         // Both Mali and Kla send parcels to Fah. Select the later parcel
         // without claiming the earlier reward or changing its progress.

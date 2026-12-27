@@ -97,7 +97,7 @@ extension Game {
                     .init("active",.toggleCard(id),area:rect(mid+291,82,291,48))]
         case .journey:
             var steps=[LessonStep("map",.menu(.atlas))]
-            if let gate=b.nearGate,gate.to<=p.highest {steps.append(.init("warp",.warp))}
+            if b.nearGate != nil {steps.append(.init("warp",.warp))}
             return steps
         case .boss:return [.init("danger",.evade),.init("pursuit",.menu(.bestiary))]
         case .tools:return [.init("journal",.menu(.bestiary)),.init("events",.menu(.events)),.init("settings",.menu(.pause))]
@@ -120,7 +120,7 @@ extension Game {
             case .infuse:ready=p.stones.counts.contains{$0>0}
             case .potions:ready=b.hp<=p.maxHP*0.6 || b.mp<p.maxMP*0.25
             case .cards:ready=p.cardBook?.collected ?? 0 > 0
-            case .journey:ready=b.objectiveMet && b.stage.id<50
+            case .journey:ready=b.stage.hasNext && (b.stage.id>1 || b.nearGate?.to==b.stage.id+1)
             case .boss:ready=b.enemies.contains{$0.boss}
             case .tools:ready=p.level>=5
             case .style:ready = !p.looks.owned.isEmpty

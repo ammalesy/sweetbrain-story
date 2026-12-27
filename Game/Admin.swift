@@ -112,6 +112,7 @@ extension Saves {
                 defaults.set(prior,forKey:"admin.backup.\(profile.job)")
             }
             defaults.set(data,forKey:"admin.slot.\(profile.job)")
+            resetTrialWatchDay()
             defaults.set(true,forKey:"admin.enabled.\(profile.job)")
         } else {write(profile)}
     }

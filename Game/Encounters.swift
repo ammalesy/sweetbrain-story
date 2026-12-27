@@ -72,24 +72,20 @@ struct Respawn {
 }
 
 extension Battle {
-    var objectiveMet:Bool {stage.id<p.highest || (stage.id==50 && p.finished)}
     var nearGate:Gate? {
         if let gate=gates.first(where:{abs($0.foot.x-x)<92 && abs($0.foot.y-y)<68}) {return gate}
         guard grounded,y==0,let hidden=secretEntrance,abs(hidden.foot.x-x)<92 else {return nil}
         return hidden
     }
     func warp() {
-        guard screen == .field,let gate=nearGate,gate.to<=p.highest else {return}
+        guard screen == .field,let gate=nearGate else {return}
+        // Preserve the one-time potion on the first crossing to a new area.
+        if gate.to>p.highest {p.supplies.add(0)}
         if gate.passage == .entrance {
             load(stage.id,secret:SecretVisit(map:stage.id,regularKills:min(regularKills,SecretVisit.savedKillLimit),bossSlain:bossSlain))
         } else if gate.passage == .exit,let visit=p.secretVisit {
             load(visit.map)
             regularKills=visit.regularKills;bossSlain=bossSlain || visit.bossSlain
-            // A pre-104 save may have met the new requirement before the detour.
-            if stage.hasNext && !objectiveMet && (regularKills>0 || visit.bossSlain) {
-                completeStage()
-                save?(p)
-            }
             if let back=secretEntrance {
                 x=back.foot.x;face=x<worldWidth/2 ? 1:-1
                 cam=FieldCamera.left(at:x,viewWidth:viewWidth,worldWidth:worldWidth)
@@ -178,16 +174,12 @@ extension Battle {
             if inSecret {return}
             regularKills+=1
         }
-        guard camp==nil,!inSecret,!objectiveMet else {return}
-        // Any first defeat opens a forward gate, even on a boss map.
-        if stage.hasNext || (regularKills>=stage.goal && bossSlain) {completeStage()}
-    }
-    private func completeStage() {
-        if stage.hasNext {p.highest=stage.id+1}
-        else {p.finished=true}
+        guard !stage.hasNext,camp==nil,!inSecret,!p.finished,
+              regularKills>=Stage.finalKillGoal,bossSlain else {return}
+        p.finished=true
         p.supplies.add(0)
         play(.win)
-        toast(stage.hasNext ? "เปิดวาร์ปไปยัง "+Stage(stage.id+1).name:"พิชิตครบ 50 แผนที่แล้ว")
+        toast("พิชิตครบ 50 แผนที่แล้ว")
     }
     func slotID(_ slot:Int)->Int {
         guard p.mastery.slots.indices.contains(slot) else {return -1}
@@ -251,15 +243,17 @@ extension Battle {
         }
     }
     func timers(_ dt:Double) {
-        if p.attackTime != nil || p.armorTime != nil {
+        let watchActive=(p.watch?.remaining ?? 0)>0
+        if watchActive || p.attackTime != nil || p.armorTime != nil {
             func remaining(_ time:Double?)->Double? {
                 guard let time,time>dt+1e-8 else {return nil}
                 return time-dt
             }
             let expired=(p.attackTime ?? .infinity)<=dt+1e-8 || (p.armorTime ?? .infinity)<=dt+1e-8
             p.attackTime=remaining(p.attackTime);p.armorTime=remaining(p.armorTime)
+            if watchActive {p.watch?.tick(dt)}
             elixirCheckpoint+=dt
-            if expired || elixirCheckpoint>=10 {elixirCheckpoint=0;save?(p)}
+            if expired || (watchActive && p.watch?.remaining==0) || elixirCheckpoint>=10 {elixirCheckpoint=0;save?(p)}
         }
         cardTimers(dt)
         if p.job==0 && buffs[10]>0 {hp=min(p.maxHP,hp+min(dt,buffs[10])*p.maxHP*0.02)}

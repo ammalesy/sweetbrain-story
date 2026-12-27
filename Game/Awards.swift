@@ -33,7 +33,7 @@ extension Game {
         if adminDraft != nil {n+=1}
         #endif
         if showingTitles || formulaPage != nil || enlargedCard != nil {n+=1}
-        if ordering != nil || gemMenu.order != nil {n+=1}
+        if ordering != nil || gemMenu.order != nil || watchPrompt != nil {n+=1}
         if b.screen == .quests && questView.page == .story {n+=1}
         if b.screen == .ranking && ranking.focus != nil {n+=1}
         if b.screen == .bag {

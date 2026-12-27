@@ -92,7 +92,7 @@ import ImageIO
                 hunt.tick(dt)
                 if frame==1200 {precondition(hunt.contacts>0 && !runner.recovering && runner.fleeWait>0)}
             }
-            precondition(hunt.bossSlain && hunt.objectiveMet && runner.fleeWait>0 && !runner.recovering,
+            precondition(hunt.bossSlain && (hunt.stage.hasNext || hunt.p.finished) && runner.fleeWait>0 && !runner.recovering,
                          "boss \(runner.info.name) job \(fighter.job) HP \(runner.hp) wait \(runner.fleeWait) hits \(hunt.contacts)")
         }
         let b=Battle(character(1))

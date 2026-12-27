@@ -29,10 +29,9 @@ extension Battle {
     func destination(_ q:Quest)->QuestDestination {
         if q.trial != nil && p.journal.available(q) {return .person(q.giver)}
         if let species=q.target,!p.journal.ready(q) {
-            // Unlocked maps form a contiguous prefix. Prefer the current
-            // field if it contains the target, then the nearest open one.
+            // Guidance walks through real gates and can discover new fields.
             let maps=MonsterCard.sources[species].map(\.map)
-            let best=maps.filter{$0<=p.highest}.min{abs(2*$0-routePosition)<abs(2*$1-routePosition)}
+            let best=maps.min{abs(2*$0-routePosition)<abs(2*$1-routePosition)}
             return .monster(species,map:best ?? maps[0])
         }
         return .person(q.recipient)
@@ -43,7 +42,6 @@ extension Battle {
     func startRoute(_ q:Quest)->Bool {
         guard canGuide(q),hp>0 else {return false}
         let goal=destination(q)
-        guard goal.field<=p.highest else {return false}
         stopHunt();release();camp?.speaking=nil
         focusedHandIn=nil
         route=QuestRoute(q.id,goal)
@@ -60,7 +58,7 @@ extension Battle {
             guard let gate=gates.first(where:{gate in
                 if inSecret {return gate.passage == .exit}
                 let position=gate.campMap.map{2*$0-1} ?? 2*gate.to
-                return (forward ? position>routePosition:position<routePosition) && gate.to<=p.highest
+                return forward ? position>routePosition:position<routePosition
             }) else {stopRoute();return}
             if grounded,let nearGate,nearGate.foot==gate.foot {
                 // Use normal map entry, spawn and save behavior. Only an

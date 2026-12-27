@@ -27,21 +27,50 @@ import ImageIO
             if action == .warp {precondition(hit.bounds==rect(game.mid,game.bottom+84,204,53))}
             game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
         }
-        tap(.menu(.atlas));tap(.zone(1));game.render()
-        precondition(!game.buttons.contains{$0.action == .travel})
-        tap(.resume)
+        func checkPreviewOnly(_ n:Int) {
+            game.render()
+            precondition(game.location==n && !b.p.hasVisited(n))
+            precondition(!game.buttons.contains{$0.action == .travel})
+            game.act(.travel)
+            precondition(b.screen == .atlas && !b.p.hasVisited(n))
+        }
+        var old=Profile(job:0)
+        old.highest=11;old.stage=11;old.campVisit=CampVisit(origin:10,viaGate:true)
+        precondition(Battle(old).p.visitedFields==Array(1...10))
+        old.campVisit=nil;old.stage=3
+        precondition(Battle(old).p.visitedFields==Array(1...10))
+        old.stage=11
+        precondition(Battle(old).p.visitedFields==Array(1...11))
+
+        precondition(b.camp?.zone==0 && b.p.visitedFields.isEmpty)
+        b.p.lessons=LessonRecord(muted:true)
+        tap(.menu(.atlas));checkPreviewOnly(1)
+        tap(.zone(1));checkPreviewOnly(11)
+        tap(.resume);tap(.warp)
+        precondition(b.p.visitedFields==[1] && game.saves.load(b.p.job)?.visitedFields==[1])
+        tap(.menu(.atlas));tap(.map(2));checkPreviewOnly(2);tap(.resume)
         var warpCount=0
         let prior=b.audio
         b.audio={if $0 == .event(.warp) {warpCount+=1}}
         defer {b.audio=prior}
         for last in [10,20,30,40] {
-            b.p.highest=last;b.load(last)
-            let locked=b.gates.first{$0.to==last+1}!
-            b.x=locked.foot.x;b.y=locked.foot.y;game.render()
-            precondition(!game.buttons.contains{$0.action == .warp})
-            b.warp();precondition(b.camp==nil && b.stage.id==last && warpCount==0)
+            b.load(last)
+            let gate=b.gates.first{$0.to==last+1}!
+            b.x=gate.foot.x;b.y=gate.foot.y
+            let before=warpCount
+            tap(.warp)
+            precondition(b.camp != nil && warpCount==before+1 && b.p.hasVisited(last))
+            tap(.menu(.atlas));checkPreviewOnly(last+1);tap(.resume)
+            let resumed=Battle(game.saves.load(b.p.job)!)
+            precondition(resumed.camp != nil && !resumed.p.hasVisited(last+1))
+            resumed.warp()
+            precondition(resumed.stage.id==last && !resumed.p.hasVisited(last+1))
+            let exit=b.gates.first{$0.to==last+1}!
+            b.x=exit.foot.x;b.y=exit.foot.y;tap(.warp)
+            precondition(b.camp==nil && b.stage.id==last+1 && b.p.hasVisited(last+1))
+            precondition(game.saves.load(b.p.job)?.hasVisited(last+1)==true)
         }
-        b.p.highest=50
+        precondition(!b.p.hasVisited(2))
         let entrances=[1,10,11,20,21,30,31,40,41]
         for map in 1...50 {
             b.load(map)
@@ -91,7 +120,7 @@ import ImageIO
         tap(.speak(0));precondition(b.camp?.line==1)
         tap(.menu(.atlas));tap(.zone(4));tap(.map(48));tap(.travel)
         precondition(b.camp==nil && b.stage.id==48 && b.p.highest==50)
-        print("9 physical entrances, 4 locked gates, U-turns, saved arrivals, atlas, next and chat passed")
+        print("9 physical entrances, 4 open camp gates, visit-only atlas, U-turns, saved arrivals, atlas, next and chat passed")
     }
 
     static func enter(_ b:Battle,_ first:Int) {

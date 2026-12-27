@@ -70,7 +70,12 @@ import ImageIO
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),Saves(d))
         game.play(0)
         let b=game.b
-        b.p.coins=400_000
+        b.p.coins=1_999
+        for id in [Supply.attack,Supply.armor] {
+            precondition(Supply.cost(id)==2_000 && b.p.buyLimit(id)==0 && !b.p.purchase(id,1))
+            precondition(b.p.coins==1_999)
+        }
+        b.p.coins=8_000
         precondition(!b.p.purchase(6,5) && b.p.buyLimit(6)==4)
         precondition(b.p.purchase(6,2) && b.p.purchase(7,2) && b.p.coins==0 && !b.p.purchase(7,1))
         let base=b.p,peer=DuelHero(base)
@@ -101,7 +106,142 @@ import ImageIO
         precondition(reload.buttons.filter{$0.action == .menu(.shop)}.count==3)
         print("PASS shop, active timers after last dose, old stock, suspend/reload, PvP and automatic slots")
     }
+    static func engineerWatch() throws {
+        let suite=UUID().uuidString
+        let store=try CloudSave.open(suite)
+        defer {CloudSave.erase(store)}
+        var elapsed=0.0
+        let midnight=20_800.0*86400-7*3600
+        store.bossClock=BossClock(signedIn:true,elapsed:{elapsed})
+        var hero=Profile(job:2)
+        hero.coins=4_000;hero.lessons=LessonRecord(muted:true)
+        store.write(hero)
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
+        game.play(2)
+        let b=game.b
+        func tap(_ action:Action) {
+            game.render()
+            guard let pt=game.buttons.first(where:{$0.action==action})?.bounds else {fatalError("Missing \(action)")}
+            game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
+        }
+        func checkBounds() {
+            for width in [1067.0,1300,1440] {
+                game.w=width;game.render()
+                for (index,button) in game.buttons.enumerated() {
+                    precondition(button.bounds.minX>=0 && button.bounds.maxX<=width)
+                    for other in game.buttons.dropFirst(index+1) {
+                        let r=button.bounds.intersection(other.bounds)
+                        precondition(r.width<=0.5 || r.height<=0.5,"\(button.action) overlaps \(other.action)")
+                    }
+                }
+            }
+            game.w=1300
+        }
+        tap(.menu(.shop))
+        game.render()
+        precondition(!game.buttons.contains{$0.action == .watch(.offer)})
+        store.bossClock.accept(midnight-1)
+        precondition(EngineerWatch.day(at:b.now())==20799)
+        checkBounds()
+        snapshot(game,"EngineerShop")
+        tap(.watch(.offer));checkBounds();tap(.watch(.cancel))
+        game.act(.watch(.buy))
+        precondition(b.p.watch==nil && b.p.coins==4000)
+        b.p.coins=999
+        tap(.watch(.offer));game.act(.watch(.buy))
+        precondition(b.p.watch==nil && b.p.coins==999)
+        b.p.coins=4000
+        tap(.watch(.offer));snapshot(game,"EngineerBuy");tap(.watch(.buy))
+        game.act(.watch(.buy));game.render()
+        precondition(b.p.watch?.count==1 && b.p.coins==3000 && b.p.expMultiplier==1)
+        precondition(!game.buttons.contains{$0.action == .watch(.offer)})
+        snapshot(game,"EngineerSold")
+        var other=store.loadOrCreate(1)
+        other.coins=1_000
+        precondition(!other.buyWatch(on:20799,accountDay:store.lastWatchDay(for:1)) && !other.useWatch())
+        precondition(try! CloudSave.open(suite).lastWatchDay(for:3)==20799)
+        elapsed=1
+        precondition(EngineerWatch.day(at:b.now())==20800)
+        tap(.watch(.offer));tap(.watch(.buy));tap(.resume)
+        tap(.menu(.bag));tap(.category(true));checkBounds()
+        snapshot(game,"EngineerBag")
+        tap(.watch(.inspect));tap(.watch(.cancel))
+        game.act(.watch(.use))
+        precondition(b.p.watch?.count==2 && b.p.expMultiplier==1)
+        tap(.watch(.inspect));tap(.watch(.use));game.act(.watch(.use))
+        precondition(b.p.expMultiplier==2 && b.p.watch?.time=="2:00:00" && b.p.watch?.count==1)
+        b.tick(60);precondition(b.p.watch?.remaining==7200)
+        tap(.resume);b.timers(5400);precondition(b.p.watch?.time=="0:30:00")
+        game.suspend()
+        let reopened=try CloudSave.open(suite)
+        precondition(reopened.load(2)?.watch==b.p.watch)
+        tap(.resume);tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect))
+        checkBounds();snapshot(game,"EngineerUse")
+        tap(.watch(.use));tap(.resume)
+        precondition(b.p.expMultiplier==4 && b.p.watch?.remaining==7200 && b.p.watch?.count==0)
+        precondition(!game.stockedItems.contains(.watch))
+        snapshot(game,"EngineerHUD")
+        let clean=b.p
+        b.p.attackTime=600;b.p.armorTime=600;b.shield=1
+        for i in [3,7,10] {b.buffs[i]=120}
+        for i in [25,28] {b.p.book.collect(i,MonsterCard(id:i).minimum);b.p.book.toggle(i)}
+        b.p.book.healing=CardHealing(duration:5)
+        game.w=1067;game.render()
+        let badges=game.buttons.filter{if case .inspectBuff=$0.action {return true};return false}
+        precondition(badges.count==6 && badges.allSatisfy{$0.bounds.minX>=game.inset+117 && $0.bounds.maxX<game.mid-138})
+        snapshot(game,"EngineerBuffs")
+        game.w=1300;b.p=clean;b.shield=0
+        for i in [3,7,10] {b.buffs[i]=0}
+        b.timers(7.5);elapsed+=86400
+        game.words=Language.en.resources(game.paint.root)
+        tap(.menu(.shop));tap(.watch(.offer));snapshot(game,"EngineerBuyEN");tap(.watch(.buy));tap(.resume)
+        precondition(b.p.watch?.remaining==7192.5 && b.p.coins==1000)
+        tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect));tap(.watch(.use));tap(.resume)
+        precondition(b.p.expMultiplier==6 && b.p.watch?.remaining==7200)
+        let restore=try CloudSave.open(UUID().uuidString)
+        defer {CloudSave.erase(restore)}
+        let cloud=try CloudSave.restore(CloudSave(store).encode(),to:restore,revision:1)
+        precondition(cloud.load(2)?.watch==b.p.watch && cloud.lastWatchDay(for:0)==20801)
+        precondition(cloud.loadOrCreate(0).watch==nil && cloud.loadOrCreate(0).expMultiplier==1)
+        precondition(!other.buyWatch(on:20801,accountDay:cloud.lastWatchDay(for:1)))
+        precondition(other.buyWatch(on:20802,accountDay:cloud.lastWatchDay(for:1)) && other.coins==0)
+        var saved=b.p
+        saved.level=40;saved.mastery.level=45
+        func base(_ p:Profile)->Int {Experience.base[..<p.level].reduce(0,+)+p.xp}
+        func job(_ p:Profile)->Int {Experience.job[..<p.mastery.level].reduce(0,+)+p.mastery.xp}
+        for id in [0,25,29] {
+            let field=Battle(saved,seed:34)
+            let f=Foe(id,id==29 ? 100:20,1000,0,0)
+            let amount=Experience.reward(f.level,boss:f.boss)
+            field.reward(f,persist:false)
+            precondition(field.exp==6*amount.base && field.jobExp==6*amount.job)
+            precondition(base(field.p)-base(saved)==field.exp && job(field.p)-job(saved)==field.jobExp)
+            precondition(field.gold==f.goldReward)
+        }
+        var rewards=saved
+        let q=Quest.all[0]
+        precondition(rewards.transact(q,at:q.giver) && rewards.transact(q,at:q.recipient))
+        precondition(base(rewards)-base(saved)==q.baseEXP*6 && job(rewards)==job(saved))
+        var bag=WalkBag()
+        bag.delivered[0]=1;bag.delivered[1]=1;rewards.eventItems=bag
+        precondition(rewards.useReward(.base) != nil && rewards.useReward(.job) != nil)
+        precondition(base(rewards)-base(saved)==q.baseEXP*6+60000 && job(rewards)-job(saved)==60000)
+        rewards.level=99;rewards.mastery.level=119
+        rewards.xp=rewards.need-1;rewards.mastery.xp=rewards.mastery.need-1
+        let capped=Battle(rewards,seed:5)
+        capped.reward(Foe(0,1,1200,0,0),persist:false)
+        precondition(capped.p.level==100 && capped.p.mastery.level==120 && capped.p.valid)
+        b.timers(7199.75);precondition(b.p.expMultiplier==6)
+        b.timers(0.25);precondition(b.p.expMultiplier==1 && b.p.watch?.stacks==0 && b.p.watch?.day==20801)
+        precondition(store.load(2)?.expMultiplier==1 && store.lastWatchDay(for:3)==20801)
+        precondition(b.p.buyWatch(on:20802,accountDay:20801) && b.p.useWatch() && b.p.expMultiplier==2)
+        var countdown=b.p.watch!
+        for _ in 0..<864000 {countdown.tick(1.0/120)}
+        precondition(countdown.remaining==0 && countdown.multiplier==1 && countdown.valid)
+        print("PASS Engineer Watch: Bangkok midnight, four slots, cloud, price, double taps, pause, 30 min ×2 → 2 h ×4 → ×6, expiry, kills, quests, bottles, level caps")
+    }
     static func main() {
+        try! engineerWatch()
         elixirs()
         setbuf(stdout,nil)
         buffTimings()
@@ -194,7 +334,7 @@ import ImageIO
             }
             game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
         }
-        game.b.p.coins=200_000
+        game.b.p.coins=4_000
         tap(.menu(.shop));tap(.openOrder(6));tap(.purchase(6));tap(.openOrder(7));tap(.purchase(7))
         precondition(game.b.p.coins==0)
         tap(.resume)

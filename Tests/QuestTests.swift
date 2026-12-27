@@ -76,6 +76,7 @@ import ImageIO
         game.play(0)
         let b=game.b,role=CityCamp.engineerIndex
         precondition(ClassTrial.all.map(\.level)==[20,45,80])
+        precondition(ClassTrial.all.map(\.fee)==[2_000,20_000,1_000_000])
         for trial in ClassTrial.all {
             let q=trial.quest,first=trial.zone*10+1,skill=trial.tier*3
             game.words=(trial.tier==2 ? Language.en:Language.th).resources(game.paint.root)
@@ -132,6 +133,9 @@ import ImageIO
             game.act(.speak(role));game.act(.quest(.commit(q.id)))
             precondition(b.p.classIndex==trial.tier-1 && b.p.coins==trial.fee-1)
             capture(game,"TrialPay\(trial.tier+1)")
+            var exact=b.p
+            exact.coins=trial.fee
+            precondition(exact.transact(q,at:q.giver) && exact.coins==0 && exact.classIndex==trial.tier)
             b.p.coins=trial.fee+12
             precondition(!b.p.transact(q,at:other))
             game.act(.quest(.commit(q.id)));game.act(.quest(.commit(q.id)))

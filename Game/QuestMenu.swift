@@ -56,7 +56,7 @@ extension Game {
             saves.write(p)
             if sending {
                 let remaining=Experience.base[before.level...].reduce(0,+)-before.xp
-                questView.earnedEXP=min(q.baseEXP,remaining)
+                questView.earnedEXP=min(before.boostedEXP(q.baseEXP),remaining)
                 if p.level>before.level {questView.levelUpFromClass=before.classIndex}
                 questView.page = .result;questView.resultAt=b.clock
                 questView.milestone=p.journal.milestone(for:q)
@@ -109,7 +109,11 @@ extension Game {
             let paid=p.journal.finished.contains(q.id)
             label(tr(paid ? "advance.paid":"advance.fee",trial.fee.formatted()),x,187,18,
                   paid || p.coins>=trial.fee ? QuestView.green:0xffab98,false,width)
-        } else {label("+\(q.baseEXP.formatted()) EXP",x,187,18,QuestView.green,false,width)}
+        } else {
+            let boosted=p.expMultiplier>1 && !p.journal.finished.contains(q.id)
+            let exp=boosted ? p.boostedEXP(q.baseEXP):q.baseEXP
+            label("+\(exp.formatted()) EXP"+(boosted ? "  (×\(p.expMultiplier))":""),x,187,18,QuestView.green,false,width)
+        }
     }
     private func prizeArt(_ q:Quest,_ x:Double,_ y:Double,_ size:Double) {
         switch q.prize {
@@ -270,13 +274,10 @@ extension Game {
         prizeLabels(q,r+84,274)
         orb(.quest(.read),"text.bubble.fill",history ? r:r+173,111,54,gold,1)
         if !history {
-            let target=b.destination(q)
-            let unlocked=target.field<=p.highest
-            let locked=tr("quest.locked",target.field)
             let go=tr(log.ready(q) || p.classOffer?.id==q.id ? "quest.toNPC":"quest.toMonster")
             let text=b.route?.id==q.id ? tr("quest.guiding"):go
-            pill(.quest(.guide(q.id)),unlocked ? text:locked,r-40,111,327,true,unlocked,53)
-            if unlocked {symbol("location.fill",r-174,111,22,navy)}
+            pill(.quest(.guide(q.id)),text,r-40,111,327,true,true,53)
+            symbol("location.fill",r-174,111,22,navy)
         }
     }
 
