@@ -90,12 +90,12 @@ extension Game {
     private func fieldStatus(_ st:Stage) {
         let heading=b.camp==nil ? String(format:"%02d",st.id)+"   \(st.name)":tr("camp.name.\(st.zone)")
         label(heading,mid,565,20,gold,false,273)
-        let progress=b.regularKills>=st.goal && st.boss != nil && !b.bossSlain ? "กำจัดบอสเพื่อเปิดวาร์ป":"กำจัด \(min(st.goal,b.regularKills)) / \(st.goal)"
         let destination=b.gates.first{$0.to>st.id}
         let hint=destination.map{($0.foot.x>b.x ? "→":"←")+($0.foot.y>0 ? " ด้านบน":" พื้นล่าง")} ?? ""
         let mission:String
         if b.camp != nil {mission=st.id==1 ? tr("camp.firstRoute"):tr("camp.route",st.id-1,st.id)}
         else if b.inSecret {mission=tr("secret.name")}
+        else if st.hasNext && !b.objectiveMet {mission=tr("portal.objective")}
         else if b.waitingForBoss && (b.bossDeadline==nil || b.now()<=0 || (b.bossDeadline ?? 0)<=b.now()) {
             mission=tr("boss.checkTime")
         }
@@ -103,7 +103,9 @@ extension Game {
             let left=Int(ceil((until-b.now()).clamped(0,BossRecord.cooldown)))
             mission=tr("boss.respawn",left/60,left%60)
         }
-        else {mission=b.objectiveMet ? (st.id==50 ? "พิชิตครบ 50 แมป":"วาร์ปเปิดแล้ว  "+hint):progress}
+        else if b.objectiveMet {mission=st.hasNext ? "วาร์ปเปิดแล้ว  "+hint:"พิชิตครบ 50 แมป"}
+        else if b.regularKills>=st.goal {mission=tr("portal.finalBoss")}
+        else {mission="กำจัด \(b.regularKills) / \(st.goal)"}
         #if DEBUG
         if p.debugRates != nil {
             label("TEST  •  "+mission,mid,538,16,gold,false,266)
@@ -164,7 +166,7 @@ extension Game {
         if let gate=b.nearGate {
             let locked=gate.to>p.highest
             let title:String
-            if locked {title="วาร์ปยังล็อก"}
+            if locked {title=tr("portal.locked")}
             else if gate.passage == .entrance {title=tr("secret.enter")}
             else if gate.passage == .exit {title=tr("secret.return",st.id)}
             else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}

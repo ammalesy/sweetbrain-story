@@ -91,6 +91,8 @@ struct BossSnapshot:Codable {
 }
 
 struct SecretVisit:Codable {
+    // Existing saves can contain up to 25 kills from the main field.
+    static let savedKillLimit=25
     let map:Int,regularKills:Int,bossSlain:Bool
 }
 

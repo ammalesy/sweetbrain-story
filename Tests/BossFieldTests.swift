@@ -77,7 +77,7 @@ import Foundation
             b.p.piles=[GearPile(x:200,y:0,items:[secret])]
             let mob=b.enemies.first!
             b.resolve(strike(mob,2000000))
-            precondition(b.enemies.count==39 && b.regularKills==0)
+            precondition(b.enemies.count==39 && b.regularKills==0 && !b.objectiveMet)
             b.advanceSpawns(3.51)
             precondition(b.enemies.count==40 && Set(b.enemies.map(\.spawnID)).count==40 && b.p.valid)
             b=Battle(saves.load(0)!,now:{time});g.b=b;b.save=saves.write
@@ -86,6 +86,7 @@ import Foundation
             precondition(b.inSecret && b.ledges.isEmpty)
             g.act(.warp)
             precondition(!b.inSecret && b.x==hidden.x && !b.ledges.isEmpty && b.regularKills==13)
+            precondition(b.objectiveMet==(map<50) && saves.load(0)!.highest==min(50,map+1))
             precondition(b.p.piles[0].items[0].id==ordinary.id)
             let victim=b.enemies.first{$0.boss}!
             precondition(victim.hp==resumed.hp && victim.revealed && victim.x==resumed.x)

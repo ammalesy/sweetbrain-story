@@ -165,7 +165,9 @@ struct Stage {
     static let enemyLimit=40
     // The last slot stays reserved while a defeated boss is on cooldown.
     var count:Int { Self.enemyLimit-(boss == nil ? 0:1) }
-    var goal:Int { 25 }
+    // The last map has a campaign objective instead of a forward gate.
+    var hasNext:Bool {id<50}
+    var goal:Int {hasNext ? 1:25}
     // Staggered climbing routes have an overlapping landing strip at every
     // transition. No speed buff or double jump is needed to reach a summit.
     var platforms:[Ledge] {

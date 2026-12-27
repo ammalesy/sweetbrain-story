@@ -14,7 +14,7 @@ extension Stage {
         var result=[Gate]()
         // Keep the reciprocal field number even on a camp edge. Map 01
         // has a single-ended path to its town instead of a previous map.
-        if id<50 {result.append(Gate(to:id+1,foot:places[(id-1)%4],campMap:id%10==0 ? id+1:nil))}
+        if hasNext {result.append(Gate(to:id+1,foot:places[(id-1)%4],campMap:id%10==0 ? id+1:nil))}
         result.append(Gate(to:max(1,id-1),foot:places[(id+1)%4],campMap:id%10==1 ? id:nil))
         return result
     }
@@ -81,10 +81,15 @@ extension Battle {
     func warp() {
         guard screen == .field,let gate=nearGate,gate.to<=p.highest else {return}
         if gate.passage == .entrance {
-            load(stage.id,secret:SecretVisit(map:stage.id,regularKills:min(regularKills,stage.goal),bossSlain:bossSlain))
+            load(stage.id,secret:SecretVisit(map:stage.id,regularKills:min(regularKills,SecretVisit.savedKillLimit),bossSlain:bossSlain))
         } else if gate.passage == .exit,let visit=p.secretVisit {
             load(visit.map)
             regularKills=visit.regularKills;bossSlain=bossSlain || visit.bossSlain
+            // A pre-104 save may have met the new requirement before the detour.
+            if stage.hasNext && !objectiveMet && (regularKills>0 || visit.bossSlain) {
+                completeStage()
+                save?(p)
+            }
             if let back=secretEntrance {
                 x=back.foot.x;face=x<worldWidth/2 ? 1:-1
                 cam=FieldCamera.left(at:x,viewWidth:viewWidth,worldWidth:worldWidth)
@@ -173,13 +178,16 @@ extension Battle {
             if inSecret {return}
             regularKills+=1
         }
-        if !objectiveMet && regularKills>=stage.goal && (stage.boss==nil || bossSlain) {
-            if stage.id==50 {p.finished=true}
-            p.highest=min(50,stage.id+1)
-            p.supplies.add(0)
-            play(.win)
-            toast(stage.id==50 ? "พิชิตครบ 50 แผนที่แล้ว":"เปิดวาร์ปไปยัง "+Stage(stage.id+1).name)
-        }
+        guard camp==nil,!inSecret,!objectiveMet else {return}
+        // Any first defeat opens a forward gate, even on a boss map.
+        if stage.hasNext || (regularKills>=stage.goal && bossSlain) {completeStage()}
+    }
+    private func completeStage() {
+        if stage.hasNext {p.highest=stage.id+1}
+        else {p.finished=true}
+        p.supplies.add(0)
+        play(.win)
+        toast(stage.hasNext ? "เปิดวาร์ปไปยัง "+Stage(stage.id+1).name:"พิชิตครบ 50 แผนที่แล้ว")
     }
     func slotID(_ slot:Int)->Int {
         guard p.mastery.slots.indices.contains(slot) else {return -1}

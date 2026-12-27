@@ -412,7 +412,7 @@ struct Profile: Codable {
         (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
-        (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...Stage(stage).goal).contains($0.regularKills)} ?? true) &&
+        (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...SecretVisit.savedKillLimit).contains($0.regularKills)} ?? true) &&
         (bossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&

@@ -1,6 +1,9 @@
 "settings" = "Settings";
 "language" = "Settings language";
-"mission" = "Defeat 25 monsters and any stage boss, then approach the portal.";
+"mission" = "Defeat 1 monster to open the portal to the next map.";
+"portal.objective" = "Defeat 1 monster to open the portal";
+"portal.locked" = "Defeat 1 to open";
+"portal.finalBoss" = "Defeat the final boss";
 "controls" = "Tap to cast, hold to inspect a skill, or tap a buff to see its effects.";
 "audio.music" = "Music (BGM)";
 "audio.effects" = "Sound Effects";
@@ -427,7 +430,7 @@
 "tip.active.title" = "Activate card powers";
 "tip.active.body" = "Activate up to 10 cards at once.|Your selection applies to every hero.";
 "tip.map.title" = "Travel to the next map";
-"tip.map.body" = "Complete the objective above to open a portal.|Find a diamond on the mini-map and approach it.";
+"tip.map.body" = "Defeat 1 monster to open the portal, even on boss maps.|Find a diamond on the mini-map and approach it.";
 "tip.warp.title" = "Enter a portal";
 "tip.warp.body" = "Stand near an open portal and tap Warp.|Check the map number before traveling.";
 "tip.danger.title" = "Watch the boss";
