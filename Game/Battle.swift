@@ -61,7 +61,7 @@ final class Foe {
     var escaping:Bool {boss && hp>0 && hp<=full*0.10}
     let reference:ClassicEnemy
     static func maxHealth(species:Int,level:Int)->Int {
-        Experience.health(level,boss:species>=25)
+        LiveRules.current.scaled(Experience.health(level,boss:species>=25),species,"hp")
     }
     var hp,x,y:Double
     var face = -1.0, timer=1.0, cast=0.0, charge=0.0, target=0.0, aimY=0.0
@@ -71,7 +71,8 @@ final class Foe {
         self.species=species;self.level=level;home=x;self.x=x;self.base=base;self.range=range
         y=base+(Species.all[species].air ? 37:0)
         pattern=Species.all[species].style
-        reference=ClassicEnemy.lookup(level,boss:species>=25)
+        reference=LiveRules.current.enemy(ClassicEnemy.lookup(level,boss:species>=25),species)
+        paceScale=Double(LiveRules.current.rate(species,"speed"))/100
         full=Double(reference.hp)
         hp=full; timer=0.45+Double(species%4)*0.15
     }
@@ -79,7 +80,8 @@ final class Foe {
     var damage:Double {Double(reference.physical)}
     var spell:Bool {reference.magic>0}
     var projectile:Double {spell ? Double(reference.magic):damage}
-    var pace:Double {reference.speed.map{120*Double(100+$0)/100} ?? info.pace}
+    let paceScale:Double
+    var pace:Double {(reference.speed.map{120*Double(100+$0)/100} ?? info.pace)*paceScale}
     var bounds:ClosedRange<Double> { (home-range)...(home+range) }
 }
 struct ImpactRoll {
@@ -664,7 +666,10 @@ final class Battle {
         else if hunter.enabled {hunt(dt)}
         move(dt)
         if let city=camp {
-            city.tick(dt,age,Joint(x,y),p.reduced)
+            let guiding:Bool
+            if case .person(let target)=route?.destination {guiding=target.engineer}
+            else {guiding=false}
+            city.tick(dt,age,Joint(x,y),p.reduced,guiding:guiding)
             updateCampStones(city)
         } else {
             collectGear()

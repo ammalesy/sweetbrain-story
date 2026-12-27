@@ -31,6 +31,7 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
     }
     func sceneDidBecomeActive(_ scene:UIScene) {
         accounts.mixer.resume()
+        accounts.refreshPolicy(force:true)
         accounts.refreshClock()
         if let scene=(window?.rootViewController as? GameController)?.level {
             scene.previous=0

@@ -4,6 +4,8 @@ import CoreGraphics
 struct NameEntry {
     let hero:Int,creating:Bool
     var text:String
+    var checking=false
+    var notice=""
     static let limit=14
     var clean:String? {
         let value=text.trimmingCharacters(in:.whitespacesAndNewlines).precomposedStringWithCanonicalMapping
@@ -25,7 +27,7 @@ extension Profile {
 extension Game {
     func startSelected() {
         guard b.screen == .select,entry==nil else {return}
-        if saves.sharedName != nil {
+        if saves.sharedName != nil && !needsName {
             var model=saves.loadOrCreate(selected)
             if model.lessons==nil {
                 model.lessons=LessonRecord()
@@ -33,7 +35,7 @@ extension Game {
             }
             play(selected);return
         }
-        entry=NameEntry(hero:selected,creating:true,text:"")
+        entry=NameEntry(hero:selected,creating:true,text:"",notice:needsName ? tr("name.taken"):"")
         clear()
     }
     func renameHero() {
@@ -42,7 +44,22 @@ extension Game {
         clear()
     }
     func endName(_ save:Bool) {
-        guard let draft=entry else {return}
+        guard let draft=entry,!draft.checking else {return}
+        if save,let checkName,let name=draft.clean {
+            entry?.checking=true;entry?.notice=""
+            clear()
+            checkName(draft.hero,name) { [weak self] error in
+                guard let self,self.entry?.checking==true else {return}
+                self.entry?.checking=false
+                if let error {self.entry?.notice=self.tr(error);return}
+                self.needsName=false
+                self.completeName(true,draft)
+            }
+            return
+        }
+        completeName(save,draft)
+    }
+    private func completeName(_ save:Bool,_ draft:NameEntry) {
         if save {
             guard let name=draft.clean else {return}
             if draft.creating {
@@ -78,9 +95,9 @@ extension Game {
         fill(mid,300,w,h,0x110f34,0.58)
         let target=nameRect
         let title=tr(draft.creating ? "name.first":"name.change")
-        let valid=draft.clean != nil
-        let showHint=valid || draft.text.isEmpty
-        let hint=tr(showHint ? "name.hint":"name.invalid",NameEntry.limit)
+        let valid=draft.clean != nil && !draft.checking
+        let showHint=(valid && draft.notice.isEmpty) || draft.text.isEmpty || draft.checking
+        let hint=draft.checking ? tr("name.checking"):!draft.notice.isEmpty ? draft.notice:tr(showHint ? "name.hint":"name.invalid",NameEntry.limit)
         let caption=tr(draft.creating ? "name.begin":"name.save")
         let count="\(draft.text.trimmingCharacters(in:.whitespacesAndNewlines).count) / \(NameEntry.limit)"
         if keyboardEdge<=90 {
@@ -147,6 +164,8 @@ final class NameField:UITextField,UITextFieldDelegate {
     }
     required init?(coder:NSCoder) {fatalError("Programmatic field")}
     @objc private func changed() {
+        guard game?.entry?.checking != true else {return}
+        game?.entry?.notice=""
         // While composing, prevent a tap on Save from committing an older value.
         // UIKit retains the full composition and will report its committed text.
         game?.entry?.text=markedTextRange==nil ? (text ?? ""):""
@@ -168,6 +187,7 @@ extension StoryScene {
             let field=NameField(game)
             sk.addSubview(field);nameField=field
         }
+        nameField?.isUserInteractionEnabled=game.entry?.checking != true
         let k=sk.keyboardLayoutGuide.layoutFrame
         game.keyboardEdge=k.height>0 ? (Double(sk.bounds.height-k.minY)/ratio).clamped(0,475):0
         let r=game.nameRect

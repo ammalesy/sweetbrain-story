@@ -1369,3 +1369,12 @@
 "watch.use" = "Use one • ×%d";
 "watch.bought" = "Engineer Watch purchased • Use it in Bag › Items";
 "watch.active" = "EXP and Job EXP ×%d • 2 hours of play time left";
+
+"name.taken" = "Name already taken. Try another.";
+"name.checking" = "Checking name…";
+"name.retry" = "Unable to verify. Try again.";
+"name.conflict" = "Save changed. Please sign in again.";
+"engineer.chat.0" = "Think I’ll get a 12-month bonus?";
+"engineer.chat.1" = "Paying for GPT every month is bankrupting meeee!";
+"engineer.chat.2" = "Made it myself. Playing it myself. So much fun!";
+"engineer.chat.3" = "Bet you wonder how you got here. Hehe!";

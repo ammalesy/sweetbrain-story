@@ -7,6 +7,8 @@ import SwiftUI
 
 private struct AccountReply:Decodable {
     var ranking:RankPage?
+    var config:LiveRules?
+    var needsName:Bool?,adminRevision:Int?
     var serverTime:Double?,bossTimes:[String:BossTime]?
     var token:String?, id:String?, username:String?, linked:Bool?
     var revision:Int?, save:String?, nonce:String?, error:String?, ok:Bool?
@@ -87,6 +89,19 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     private var appleFlow:ASAuthorizationController?
     private var nonce:String?
     private var generation=0
+    private var naming=false,needsRename=false,importingName=false
+    private var policyTask:Task<Void,Never>?
+    private var blocker:UIWindow?
+    private var policyTime=Date.distantPast
+    private let policyCache="astra.policy.v1"
+    private let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0"
+    private var guestKey:String {
+        let d=UserDefaults.standard,k="astra.guestNameOwner"
+        if let existing=d.string(forKey:k) {return existing}
+        let value=(UUID().uuidString+UUID().uuidString).replacingOccurrences(of:"-",with:"").lowercased()
+        d.set(value,forKey:k)
+        return value
+    }
     private weak var window:UIWindow?
     private weak var current:GameController?
     var signedIn:Bool {store?.accountID != nil}
@@ -99,6 +114,70 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         NotificationCenter.default.addObserver(self,selector:#selector(credentialRevoked),
             name:ASAuthorizationAppleIDProvider.credentialRevokedNotification,object:nil)
         show()
+        if let data=UserDefaults.standard.data(forKey:policyCache),let config=try? JSONDecoder().decode(LiveRules.self,from:data),config.valid { applyPolicy(config) }
+        refreshPolicy(force:true)
+    }
+    func refreshPolicy(force:Bool=false){
+        guard policyTask==nil,force || Date().timeIntervalSince(policyTime)>120 else {return}
+        policyTime=Date()
+        policyTask=Task {
+            defer {policyTask=nil}
+            guard let reply=try? await AccountAPI.call("policy"),let config=reply.config,config.valid else {return}
+            UserDefaults.standard.set(try? JSONEncoder().encode(config),forKey:policyCache)
+            applyPolicy(config)
+        }
+    }
+    private func applyPolicy(_ rules:LiveRules){
+        LiveRules.current=rules
+        guard rules.requiresUpdate(installed) else {
+            if let blocker {blocker.isHidden=true;self.blocker=nil;window?.makeKey()}
+            return
+        }
+        guard let scene=window?.windowScene else {return}
+        current?.level.game.suspend()
+        current?.level.game.duel?.suspend()
+        flush(priority:true)
+        let overlay=blocker ?? UIWindow(windowScene:scene)
+        overlay.windowLevel = .alert + 1
+        overlay.rootViewController=UIHostingController(rootView:UpdateRequired(installed:installed,minimum:rules.minimum,english:english){ [weak self] in self?.refreshPolicy(force:true) })
+        blocker=overlay
+        overlay.makeKeyAndVisible()
+    }
+
+    // The name and the complete candidate save are committed as one revision.
+    // Do not change the displayed name until the server grants the claim.
+    private func nameHero(_ job:Int,_ name:String,_ done:@escaping (String?)->Void) {
+        guard let target=store,!naming else {done("name.retry");return}
+        naming=true
+        Task {
+            defer {naming=false}
+            do {
+                if let session=ticket {
+                    await uploading?.value
+                    guard self.store===target else {return}
+                    let snapshot=CloudSave(target,naming:job,name:name)
+                    var request:[String:Any]=["revision":target.defaults.integer(forKey:CloudSave.revisionKey),
+                         "save":try snapshot.encode(),"clientBuild":116]
+                    if importingName {request["guestKey"]=guestKey}
+                    let reply=try await AccountAPI.call("save",request,token:session.token)
+                    guard self.store===target,let revision=reply.revision else {throw AccountIssue("network")}
+                    target.defaults.set(revision,forKey:CloudSave.revisionKey)
+                    target.defaults.set(2,forKey:CloudSave.formatKey)
+                    setClock(reply,target)
+                    needsRename=false;importingName=false
+                    target.defaults.removeObject(forKey:"guest.pendingName")
+                } else {
+                    let reply=try await AccountAPI.call("guestName",["name":name,"guestKey":guestKey])
+                    guard reply.ok==true else {throw AccountIssue("network")}
+                    target.defaults.set(name,forKey:"guest.confirmedName")
+                }
+                done(nil)
+                if signedIn {syncSoon()}
+            } catch {
+                let code=(error as? AccountIssue)?.code
+                done(code=="duplicateName" ? "name.taken":code=="conflict" ? "name.conflict":"name.retry")
+            }
+        }
     }
     @objc private func credentialRevoked(){
         guard ticket?.apple != nil || LoginTicket.read()?.apple != nil else {return}
@@ -124,6 +203,12 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         let controller=GameController(store:store,mixer:mixer)
         controller.level.game.accountPanel={ [weak self] in self?.menu() }
         current=controller
+        let game=controller.level.game
+        game.needsName=needsRename
+        game.checkName={ [weak self] job,name,done in self?.nameHero(job,name,done) }
+        if needsRename {
+            game.entry=NameEntry(hero:game.selected,creating:true,text:"",notice:game.tr("name.taken"))
+        }
         inMenu=false;notice=""
         window?.rootViewController=controller
         if signedIn {
@@ -160,6 +245,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         store.bossClock.accept(seconds,revision:reply.revision ?? 0,times:reply.bossTimes ?? [:])
     }
     func refreshClock() {
+        refreshPolicy()
         guard let target=store,pending==nil,clockTask==nil else {return}
         let session=ticket
         clockTask=Task {
@@ -299,6 +385,11 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         canResume=true;ticket=session;store=target;pending=reply
         accountName=reply.username ?? "Apple";linked=reply.linked ?? false;needsCredentials=reply.username==nil
         let local=CloudSave(target)
+        if (reply.adminRevision ?? 0)>localRev {
+            do {try enter(useRemote:true)}
+            catch {cancelChoice();throw error}
+            return
+        }
         if rev>localRev && d.bool(forKey:CloudSave.dirtyKey) && !local.empty {
             conflict=true;return
         }
@@ -320,6 +411,9 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         if !useRemote && !copyGuest && rev>0 && actual.defaults.integer(forKey:CloudSave.formatKey)<2 {
             actual.defaults.set(true,forKey:CloudSave.dirtyKey)
         }
+        needsRename=reply.needsName==true
+        if copyGuest {actual.defaults.set(true,forKey:"guest.pendingName")}
+        importingName=actual.defaults.bool(forKey:"guest.pendingName")
         setClock(reply,actual)
         actual.defaults.set(true,forKey:"guest.declined")
         pending=nil;importer=false;conflict=false
@@ -361,7 +455,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     func flush(priority:Bool=false){
         if uploading != nil && priority {priorityPending=true}
-        guard let target=store,let session=ticket,uploading==nil,pending==nil,
+        guard !naming,!needsRename,let target=store,let session=ticket,uploading==nil,pending==nil,
               target.defaults.bool(forKey:CloudSave.dirtyKey) else {return}
         let version=generation
         let revision=target.defaults.integer(forKey:CloudSave.revisionKey)
@@ -380,8 +474,12 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 guard !snap.empty else {return}
                 syncText=t("กำลังซิงก์…","Syncing…")
                 let data=try snap.encode()
-                let result=try await AccountAPI.call("save",["revision":revision,"save":data],token:session.token)
+                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":116]
+                if importingName {body["guestKey"]=guestKey}
+                let result=try await AccountAPI.call("save",body,token:session.token)
                 guard store===target,let rev=result.revision else {return}
+                importingName=false
+                target.defaults.removeObject(forKey:"guest.pendingName")
                 target.defaults.set(rev,forKey:CloudSave.revisionKey)
                 target.defaults.set(snap.format,forKey:CloudSave.formatKey)
                 setClock(result,target)
@@ -391,7 +489,17 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             } catch {
                 guard store===target else {return}
                 let code=(error as? AccountIssue)?.code
-                if code=="conflict" || code=="session" {
+                if code=="duplicateName" || code=="invalidName" {
+                    needsRename=true
+                    if let g=current?.level.game {
+                        g.needsName=true
+                        if g.entry==nil {
+                            if g.b.screen != .select {g.suspend();g.b.screen = .select}
+                            g.entry=NameEntry(hero:g.selected,creating:true,text:"",notice:g.tr("name.taken"))
+                        }
+                    }
+                    syncText=t("กรุณาเลือกชื่อใหม่","Choose a new name")
+                } else if code=="conflict" || code=="session" {
                     syncText=t("กรุณาเข้าสู่ระบบใหม่","Please sign in again")
                     notice=t("เก็บเซฟในเครื่องแล้ว กรุณาเข้าสู่ระบบใหม่","Saved locally. Please sign in again.")
                 } else {
@@ -428,6 +536,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         clockTask?.cancel();clockTask=nil;priorityPending=false
         timer?.cancel();timer=nil;uploading?.cancel();uploading=nil
         LoginTicket.clear()
+        needsRename=false;importingName=false
         store=nil;ticket=nil;pending=nil;canResume=false;inMenu=false;needsCredentials=false;addingCredentials=false;linked=false
         importer=false;conflict=false;notice="";syncText=""
         current?.dismiss(animated:false);current=nil

@@ -10,15 +10,16 @@ struct CloudSave:Codable {
     let heroes:[Profile?]
     enum Failure:Error {case invalid,conflict}
 
-    init(_ saves:Saves,importGuest:Bool=false) {
+    init(_ saves:Saves,importGuest:Bool=false,naming:Int?=nil,name:String?=nil) {
         format=2
         language=saves.defaults.string(forKey:Language.preference).flatMap{Language(rawValue:$0)?.rawValue}
         recipients=importGuest ? nil:(0...3).map {job in
             saves.defaults.string(forKey:"shop.recipient.\(job)").flatMap(UUID.init(uuidString:))
         }
-        selected=saves.defaults.integer(forKey:"lastHero").clamped(0,3)
+        selected=naming ?? saves.defaults.integer(forKey:"lastHero").clamped(0,3)
         heroes=(0...3).map { slot in
-            guard var p=saves.realHero(slot) else {return nil}
+            guard var p=saves.realHero(slot) ?? (naming==slot ? saves.loadOrCreate(slot):nil) else {return nil}
+            if let name {p.nickname=name;if p.lessons==nil && naming==slot {p.lessons=LessonRecord()}}
             // Store the actual default cut rather than relying on the
             // server's legacy mapping of job numbers to hairstyle IDs.
             p.style=p.appearance
@@ -135,6 +136,7 @@ struct CloudSave:Codable {
         }
         next.removeValue(forKey:"cards.shared.v1")
         if decoded.heroes.contains(where:{$0?.secretPass==true}) {next["shop.secret.v1"]=true}
+        else if !legacy && !upgrading {next.removeValue(forKey:"shop.secret.v1")}
         next[formatKey]=decoded.format
         next["lastHero"]=decoded.selected
         next[revisionKey]=revision

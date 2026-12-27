@@ -40,6 +40,8 @@ final class Game {
     var fetchRanking:((String,Int,@escaping (RankPage?)->Void)->Void)?
     let saves:Saves
     var entry:NameEntry?
+    var needsName=false
+    var checkName:((Int,String,@escaping (String?)->Void)->Void)?
     var keyboardEdge=0.0
     var lesson:LessonRun?
     var lessonList=false

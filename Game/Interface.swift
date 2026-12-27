@@ -99,7 +99,7 @@ extension Game {
             mission=tr("boss.checkTime")
         }
         else if let until=b.bossDeadline,st.hasNext || p.finished {
-            let left=Int(ceil((until-b.now()).clamped(0,BossRecord.cooldown)))
+            let left=Int(ceil((until-b.now()).clamped(0,86400)))
             mission=tr("boss.respawn",left/60,left%60)
         }
         else if st.hasNext {mission="วาร์ปเปิดแล้ว  "+hint}

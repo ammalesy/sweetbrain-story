@@ -6,7 +6,7 @@ enum Supply {
     static let percent=[20,35,50],price=[15,28,42]
     static let attack=6,armor=7
     static let duration=600.0,boost=300.0
-    static func cost(_ id:Int)->Int {id<attack ? price[id%3]:2_000}
+    static func cost(_ id:Int)->Int {id<attack ? price[id%3]:LiveRules.current.elixirPrice}
     static func colour(_ id:Int)->Int {
         if id>=attack {return id==attack ? 0xffb454:0x69ffb4}
         return id<3 ? 0xff7d96:0x6ecbff

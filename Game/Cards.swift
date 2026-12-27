@@ -332,7 +332,8 @@ enum LootKind:Int,CaseIterable {
     case gear,star,bossGear,bossStar,monsterCard,bossCard
     case smallHP,mediumHP,largeHP,smallMP,mediumMP,largeMP,fashion
     case stoneOne,stoneTen,optionStone,bossOption
-    var base:Int {
+    var base:Int {LiveRules.current.drops[rawValue]}
+    var factoryRate:Int {
         switch self {
         case .gear,.bossGear:return 200
         case .star,.bossStar:return 25

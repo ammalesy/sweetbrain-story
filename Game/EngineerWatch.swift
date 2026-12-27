@@ -2,7 +2,8 @@ import Foundation
 
 // Stored only on the buyer. Keep the day even after the last watch expires.
 struct EngineerWatch:Codable,Equatable {
-    static let price=1_000, duration=7_200.0
+    static var price:Int {LiveRules.current.watchPrice}
+    static let duration=7_200.0
     static let name="Engineer Watch"
     private static let calendarEnd=253_402_300_800.0 // 1 January 10000 UTC
     private(set) var day:Int
@@ -42,7 +43,8 @@ extension Profile {
     func boostedEXP(_ amount:Int)->Int {amount*expMultiplier}
     func experience(for foe:Foe)->Experience.Reward {
         let amount=Experience.reward(foe.level,boss:foe.boss)
-        return (boostedEXP(amount.base),boostedEXP(amount.job))
+        let r=LiveRules.current
+        return (boostedEXP(r.scaled(amount.base,foe.species,"exp",r.exp)),boostedEXP(r.scaled(amount.job,foe.species,"job",r.job)))
     }
     mutating func buyWatch(on day:Int,accountDay:Int)->Bool {
         guard day>max(accountDay,watch?.day ?? -1),coins>=EngineerWatch.price else {return false}

@@ -48,18 +48,19 @@ final class BossClock {
 }
 
 enum BossRecord:Codable {
-    static let cooldown:TimeInterval=10*60
+    static var cooldown:TimeInterval {Double(LiveRules.current.bossSeconds)}
     case alive(BossSnapshot)
     case defeated(until:TimeInterval,previousHome:Double,id:UUID? = nil)
 
     func valid(on map:Int)->Bool {
-        guard (1...50).contains(map),let species=Stage(map).boss else {return false}
+        guard (1...50).contains(map),Stage(map).boss != nil else {return false}
         let width=Stage(map).width
         switch self {
         case .defeated(let until,let home,_):return until.isFinite && (0...width).contains(home)
         case .alive(let state):
-            let full=Foe.maxHealth(species:species,level:map*2)
-            return state.hp>0 && state.hp<=Double(full) && (0...width).contains(state.x)
+            let base=Double(Experience.health(map*2,boss:true))
+            let full=state.savedMaximum ?? base
+            return full>=1 && full<=base*10 && state.hp>0 && state.hp<=full && (0...width).contains(state.x)
                 && (0...width).contains(state.home) && (0..<Int.max).contains(state.seq)
                 && (state.flight.map{(0...width).contains($0.destination)} ?? true)
         }
@@ -69,12 +70,14 @@ enum BossRecord:Codable {
 // Do not restart an escape, wind-up, leap or recovery by crossing a portal.
 // Stats and art still come from the field's current species definition.
 struct BossSnapshot:Codable {
+    let savedMaximum:Double?
     let hp,home,x,y,face,patrolTime,timer,cast,charge,target,aimY:Double
     let moveAge,takeoff,origin,duration,fleeWait:Double
     let seq:Int,pattern:Pattern,active:Bool,revealed:Bool
     let flight:BossFlight?,recoveryClock:Double?
 
     init(_ f:Foe) {
+        savedMaximum=f.full
         hp=f.hp;home=f.home;x=f.x;y=f.y;face=f.face;patrolTime=f.patrolTime
         timer=f.timer;cast=f.cast;charge=f.charge;target=f.target;aimY=f.aimY
         moveAge=f.moveAge;takeoff=f.takeoff;origin=f.origin;duration=f.duration
@@ -82,7 +85,9 @@ struct BossSnapshot:Codable {
         flight=f.flight;fleeWait=f.fleeWait;recoveryClock=f.recoveryClock
     }
     func restore(_ f:Foe) {
-        f.hp=hp;f.home=home;f.x=x;f.y=y;f.face=face;f.patrolTime=patrolTime
+        let original=savedMaximum ?? Double(Experience.health(f.level,boss:true))
+        f.hp=original==f.full ? hp:min(f.full,hp/original*f.full)
+        f.home=home;f.x=x;f.y=y;f.face=face;f.patrolTime=patrolTime
         f.timer=timer;f.cast=cast;f.charge=charge;f.target=target;f.aimY=aimY
         f.moveAge=moveAge;f.takeoff=takeoff;f.origin=origin;f.duration=duration
         f.seq=seq;f.pattern=pattern;f.active=active;f.revealed=revealed
