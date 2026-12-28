@@ -546,6 +546,55 @@ import ImageIO
         let mine=TownPerson(id:me,presence:UUID().uuidString,pose:TownPose(x:400,y:0,face:1,air:false),hero:nil,speech:nil,remaining:0,mine:true)
         let peer=TownPerson(id:friend,presence:UUID().uuidString,pose:TownPose(x:720,y:0,face:-1,air:false),
                           hero:h,speech:TownSpeech(text:"ทักทายจากแคมป์"),remaining:9,mine:nil)
+        do {
+            final class Link:CampLink {
+                var event:((CampEvent)->Void)?
+                var writes=[(TownPose,Int?)]()
+                var didStop=false
+                func identify(_ pass:CampPass,_ zone:Int,_ emit:@escaping (CampEvent)->Void){
+                    event=emit;emit(.identity("proof"))
+                }
+                func listen(){event?(.connected)}
+                func send(_ pose:TownPose,_ emote:Int?){writes.append((pose,emote))}
+                func stop(){didStop=true}
+            }
+            let room=SocialCamp(),link=Link(),session=UUID().uuidString
+            room.joined=true
+            room.bridge.makeLink={link}
+            let pass=CampPass(projectID:"freitag-radar",appID:"1:388907590280:ios:ba6e1413c43ddfaaa7f53d",apiKey:"test",
+                              databaseURL:"https://freitag-radar-default-rtdb.asia-southeast1.firebasedatabase.app",session:room.visit,seat:1)
+            room.bridge.accept(SocialReply(campPass:pass,mixed:false),renewing:false)
+            var body=[String:Any]()
+            room.bridge.request(&body,entering:false)
+            precondition(body["proof"] as? String=="proof" && !room.bridge.connected)
+            room.bridge.accept(SocialReply(mixed:false,renewed:true),renewing:true)
+            let guest=TownPerson(id:friend,presence:peer.presence,pose:TownPose(x:1,y:0,face:-1,air:false,session:session,ready:true),seat:2,hero:h,speech:nil,remaining:0,mine:nil)
+            room.apply([mine,guest])
+            for _ in 0..<50 {room.bridge.tick(0.02,mine.pose)}
+            precondition(room.bridge.active && link.writes.count==1)
+            for i in 1...50 {room.bridge.tick(0.02,TownPose(x:i,y:i,face:1,air:true))}
+            precondition((6...8).contains(link.writes.count))
+            precondition(room.bridge.react(1,2))
+            room.bridge.tick(0.25,mine.pose)
+            precondition(link.writes.last?.1==10)
+            var frame=CampFrame(session:session,x:130,y:200,face:1,air:true,t:8000,e:4,at:7500)
+            link.event?(.frame(2,frame,8000))
+            room.apply([mine,guest])
+            precondition(room.guests.first?.pose.x==130 && room.guests.first?.speech?.emoji==4)
+            frame=CampFrame(session:session,x:222,y:0,face:-1,air:false,t:7900)
+            link.event?(.frame(2,frame,8000))
+            precondition(room.guests.first?.pose.x==130)
+            link.event?(.removed(2,"previous"));precondition(room.guests.count==1)
+            link.event?(.removed(2,session));room.apply([mine,guest]);precondition(room.guests.isEmpty)
+            link.event?(.offline);room.apply([mine,guest])
+            precondition(!room.bridge.connected && room.guests.count==1)
+            link.event?(.connected);room.bridge.accept(SocialReply(mixed:true),renewing:false)
+            precondition(!room.bridge.active && room.bridge.connected)
+            room.bridge.accept(SocialReply(renewed:false),renewing:true)
+            link.event?(.connected)
+            precondition(!room.bridge.connected && link.didStop && room.bridge.proof==nil)
+            print("PASS realtime camp grants, idle suppression, movement, reactions, stale packets, disconnect and mixed versions")
+        }
         let future="""
         {"people":[{"id":"\(me)","presence":"\(mine.presence)","mine":true,"remaining":0,
           "pose":{"x":400,"y":0,"face":1,"air":false},"hero":{"worn":"future"}}]}

@@ -6,13 +6,15 @@ enum TownAction:Equatable {
 struct TownSpeech:Decodable {
     var text:String?,emoji:Int?,motion:Int?
 }
-struct TownPose:Decodable {
+struct TownPose:Decodable,Equatable {
     let x,y,face:Int
     let air:Bool
+    var session:String?,ready:Bool?
 }
 struct TownPerson:Decodable {
     let id,presence:String
     let pose:TownPose
+    var seat:Int?
     var hero:RankedHero?,speech:TownSpeech?,remaining:Double,mine:Bool?
 }
 // A public profile from a newer client can include an unfamiliar equipment
@@ -23,15 +25,17 @@ extension TownPerson {
         id=try data.decode(String.self,forKey:.id)
         presence=try data.decode(String.self,forKey:.presence)
         pose=try data.decode(TownPose.self,forKey:.pose)
+        seat=try data.decodeIfPresent(Int.self,forKey:.seat)
         mine=try data.decodeIfPresent(Bool.self,forKey:.mine)
         hero=try? data.decode(RankedHero.self,forKey:.hero)
         speech=try? data.decode(TownSpeech.self,forKey:.speech)
         remaining=try data.decode(Double.self,forKey:.remaining)
     }
-    private enum CodingKeys:String,CodingKey {case id,presence,pose,mine,hero,speech,remaining}
+    private enum CodingKeys:String,CodingKey {case id,presence,pose,seat,mine,hero,speech,remaining}
 }
 final class Visitor {
     let id,presence:String,hero:RankedHero
+    var seat:Int?,session:String?
     var model:Profile
     var pose:TownPose
     var x,y:Double
@@ -57,6 +61,8 @@ final class Visitor {
     }
 }
 final class SocialCamp {
+    let bridge=CampBridge()
+    init(){bridge.room=self}
     weak var city:CityCamp?
     let visit=UUID().uuidString.lowercased()
     var zone=0,joined=false,solo=false,waiting=false
@@ -97,6 +103,7 @@ final class SocialCamp {
             guard last.time>current.time || (last.time==current.time && last.id>current.id) else {return}
         }
         latest=last;sentText=nil
+        if bridge.connected && !last.mine {next=min(next,0.1)}
     }
     func beginRead() {chatReads+=1}
     func finishRead(_ result:SocialReply) {
@@ -123,13 +130,15 @@ final class SocialCamp {
     func packet(_ op:String)->[String:Any] {["op":op,"zone":zone,"visit":visit]}
     func apply(_ rows:[TownPerson]) {
         guests=rows.prefix(20).compactMap{row in
-            guard row.mine != true,UUID(uuidString:row.id) != nil,UUID(uuidString:row.presence) != nil else {return nil}
+            guard row.mine != true,!bridge.hidden(row),UUID(uuidString:row.id) != nil,UUID(uuidString:row.presence) != nil else {return nil}
             let item:Visitor
             if let prior=guests.first(where:{$0.id==row.id && $0.presence==row.presence}) {item=prior}
             else if let hero=row.hero,hero.valid {item=Visitor(row,hero)}
             else {return nil}
+            item.seat=row.seat;item.session=row.pose.session
             item.pose=row.pose;item.remaining=min(10,row.remaining)
             item.speech=row.remaining>0 ? row.speech:nil
+            if row.pose.ready==true {bridge.overlay(item)}
             return item
         }
     }
@@ -155,9 +164,12 @@ extension Game {
     func leaveTown() {
         let room=town
         guard room.joined || room.waiting || room.city != nil || room.solo else {return}
+        var departure=room.packet("campLeave")
+        departure["proof"]=room.bridge.proof
+        room.bridge.stop()
         town=SocialCamp()
         if b.screen == .visitor {b.screen = .field;clear()}
-        if room.joined || room.waiting {friends.api?(room.packet("campLeave")){_ in}}
+        if room.joined || room.waiting {friends.api?(departure){_ in}}
     }
     func updateTown(_ dt:Double) {
         guard let city=b.camp,duel==nil,b.screen != .select,
@@ -181,16 +193,20 @@ extension Game {
         if room.remaining<=0 {room.speech=nil}
         room.next-=dt;room.lastSeen+=dt
         if room.lastSeen>=18 && room.joined {
-            room.guests=[];room.joined=false;room.tray=nil
+            room.bridge.stop();room.guests=[];room.joined=false;room.tray=nil
             if b.screen == .visitor {act(.resume)}
         }
         if b.screen == .field {room.updatePreview(dt,api)}
         let x=Int(b.x.clamped(0,CityCamp.width)),y=Int(b.y.clamped(0,1500))
         let moving=x != room.lastX || y != room.lastY
-        if moving && room.online && !room.guests.isEmpty {room.next=min(room.next,0.14)}
+        let pose=TownPose(x:x,y:y,face:b.face<0 ? -1:1,air:!b.grounded)
+        room.bridge.tick(dt,pose)
+        if !room.bridge.active && moving && room.online && !room.guests.isEmpty {room.next=min(room.next,0.14)}
         guard !room.waiting,room.next<=0 else {return}
         let entering = !room.joined
         var data=room.packet(entering ? "campJoin":"campMove")
+        room.bridge.request(&data,entering:entering)
+        let renewing=data["renew"] as? Bool==true
         data["job"]=p.job;data["x"]=x;data["y"]=y;data["face"]=b.face<0 ? -1:1
         data["air"] = !b.grounded
         if entering {
@@ -208,7 +224,7 @@ extension Game {
                 return
             }
             if reply.solo==true {
-                room.solo=true;room.guests=[];room.joined=false
+                room.bridge.stop();room.solo=true;room.guests=[];room.joined=false
                 self.b.toast(self.language == .th ? "แคมป์เต็ม  •  เล่นในแคมป์ส่วนตัว":"Camp full  •  Private visit")
                 return
             }
@@ -219,16 +235,17 @@ extension Game {
                 if reply.error=="otherVisit" {room.superseded=true}
                 if reply.error=="expired" || reply.error=="session" || room.superseded {
                     if reply.error=="expired" {room.next=0}
-                    room.joined=false;room.guests=[];room.tray=nil
+                    room.bridge.stop();room.joined=false;room.guests=[];room.tray=nil
                     if self.b.screen == .visitor {self.act(.resume)}
                 }
                 return
             }
             room.lastSeen=0;room.joined=true;room.issue=nil;room.failures=0
+            room.bridge.accept(reply,renewing:renewing)
             room.apply(rows)
             if entering,self.b.screen == .field {room.updatePreview(0,api)}
             let active=room.guests.contains{$0.pose.x != Int($0.x) || $0.pose.y != Int($0.y)}
-            room.next=room.guests.isEmpty ? 1.85:(moving || active ? 0.19:0.65)
+            room.next=room.bridge.active ? 6:(room.guests.isEmpty ? 1.85:(moving || active ? 0.19:0.65))
         }
     }
     func townAction(_ action:TownAction) {
@@ -287,6 +304,11 @@ extension Game {
         case .react(let kind,let icon):
             guard b.screen == .field,room.tray==kind else {return}
             room.tray=nil;clear()
+            if room.bridge.react(kind,icon) {
+                room.speech=kind==0 ? TownSpeech(emoji:icon):TownSpeech(motion:icon)
+                room.remaining=4
+                if room.bridge.active {return}
+            }
             var data=room.packet(kind==0 ? "campEmoji":"campMotion")
             data["icon"]=icon
             api(data){ [weak self] result in

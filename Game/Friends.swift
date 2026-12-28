@@ -18,6 +18,7 @@ struct SocialReply:Decodable {
     var cooldown:Double?,owner:String?,lease:String?,life:Double?,seq:Int?,build:PartyBuild?
     var messages:[DirectMessage]?
     var unread:Bool?,unreadID:String?,cleared:Bool?
+    var campPass:CampPass?,mixed:Bool?,renewed:Bool?
     var people:[TownPerson]?,solo:Bool?,relation:String?,speech:TownSpeech?,remaining:Double?
 }
 typealias SocialCall=([String:Any],@escaping (SocialReply)->Void)->Void
