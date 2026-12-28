@@ -587,6 +587,11 @@ import ImageIO
                 p.level=lv;p.unlockedClass=i;p.looks.owned=Set(Wardrobe.names.indices)
                 let before=Regalia(p)
                 precondition(before.tier==i)
+                precondition((before.collarLift>0)==(job==0 && i>=2))
+                if i>=2 {
+                    let low=Regalia(p,previewClass:1)
+                    precondition(low.collarLift==0)
+                }
                 func checkBackAndSleeves(_ hero:Profile) {
                     var linings=0
                     game.draw={key,_,_,_,_,_,_ in
@@ -603,7 +608,7 @@ import ImageIO
                 if i>0 {precondition(before.torso=="regalia\(job)_\(i)")}
                 for k in Wardrobe.colors.indices {
                     p.looks.toggle(3*k+2)
-                    precondition(Regalia(p).torso=="dress\(k)_0")
+                    precondition(Regalia(p).torso=="dress\(k)_0" && Regalia(p).collarLift==0)
                     checkBackAndSleeves(p)
                     p.looks.toggle(3*k+2)
                     precondition(Regalia(p).torso==before.torso)

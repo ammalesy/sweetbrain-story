@@ -660,7 +660,8 @@ extension Game {
             light("star",outfit.tier==3 ? outfit.metal:outfit.hue,gem.x,gem.y,h*(outfit.tier==3 ? 0.27:0.16),opacity*0.72,b.clock*0.7)
         }
         // The bow is in the near hand, in front of the face during the lift.
-        headLayers(model,r,pose.head,pose.headTurn,motion,pose.eyesClosed)
+        let head=pose.head+Joint(0,outfit.collarLift).rotated(pose.lean)
+        headLayers(model,r,head,pose.headTurn,motion,pose.eyesClosed)
         if job==2,let g=weapon {
             let bow=Bow.design(g.set,g.royal)
             for sign in [-1.0,1] {
