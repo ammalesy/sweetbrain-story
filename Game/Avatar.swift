@@ -29,6 +29,16 @@ struct HeroMotion {
     var idleTime=0.0,hurt=0.0
     var blinkEyes=false
     var emotion:Int?
+    mutating func strike(_ id:Int,_ progress:Double,_ hand:AttackStyle,_ aim:Double,_ finisher:Bool) {
+        let double=id==9
+        let t=double ? progress*2:progress
+        let second=double && t>=1
+        attack=second ? t-1:t
+        doubleCutProgress=double ? progress:nil
+        heavy=id==0 || double || finisher
+        style=second ? hand.otherHand:hand
+        self.aim=aim
+    }
     static func running(_ phase:Double)->Self {
         Self(gait:Gait(phase:phase,weight:1))
     }

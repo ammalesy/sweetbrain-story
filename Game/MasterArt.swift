@@ -258,6 +258,7 @@ extension Game {
                 light("star",hue,head.x,head.y,(27+43*u)*zoom,fade,a+spin*6)
             }
             if event.field != nil {
+                if let target=event.beamTarget {beam(centre+(target-origin)*zoom,0)}
                 for (n,target) in event.beams.enumerated() where target.hp>0 {
                     beam(centre+Joint(target.x-origin.x,target.mid-origin.y)*zoom,n)
                 }

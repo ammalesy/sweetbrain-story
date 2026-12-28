@@ -115,6 +115,18 @@ struct Skill {
         default:return nil
         }
     }
+    // The field uses an animation index separate from the hotbar ID.
+    var strikeID:Int {id==0 ? -1:id==1 ? job*3:id==2 ? job*3+1:id==6 ? job*3+2:12+job}
+    var swingTime:Double {id==0 ? min(0.40,Job.all[job].delay-0.01):strikeID==9 ? 0.36:0.34}
+    func bowAim(_ dx:Double,_ dy:Double)->Double {
+        guard job==2,id==1 || id==2 else {return 0}
+        return atan2(dy-5,max(1,abs(dx))).clamped(-0.45,0.54)
+    }
+    func contactTime(_ phase:Int=0)->Double {
+        if strikeID==9 {return swingTime*(AttackStyle.contact+Double(phase))*0.5}
+        return swingTime*AttackStyle.contact
+    }
+    var projectile:Bool {(job==1 || job==2) && (id==0 || id==1 || (id==2 && job==2))}
     var meteor:Bool {job==1 && id==6}
     var wormhole:Bool {job==1 && id==9}
     var impactCount:Int {id==6 ? 3:id==9 ? [1,3,1,4][job]:1}

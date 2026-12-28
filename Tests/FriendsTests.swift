@@ -284,7 +284,7 @@ import ImageIO
             precondition(body["lease"] as? String==lease)
             ops.append(op)
             if op=="report" {precondition((body["kills"] as? [[Int]])==[[0,1]])}
-            if op=="disband" {precondition(body["clientBuild"] as? Int==138)}
+            if op=="disband" {precondition(body["clientBuild"] as? Int==Game.clientBuild && Game.clientBuild>=138)}
             if ops.count==2 {reply(SocialReply(error:"network"))}
             else {reply(SocialReply(ok:true))}
         }
@@ -304,7 +304,7 @@ import ImageIO
         g.sendPartyReport()
         let restored=Friends();restored.restore(g.saves)
         precondition(restored.inbox.count==1 && restored.inbox.first?.disband==true)
-        precondition(restored.inbox.first?.confirmedBuild==138)
+        precondition(restored.inbox.first?.confirmedBuild==Game.clientBuild)
         g.sendPartyReport()
         stale?(SocialReply(cooldown:0,owner:id,lease:lease))
         precondition(ops==["report","disband","disband"] && f.inbox.isEmpty && f.membership==nil && f.remaining==0)

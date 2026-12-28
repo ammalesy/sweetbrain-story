@@ -39,7 +39,13 @@ final class DuelLink {
         return params
     }
     private var listener:NWListener?,browser:NWBrowser?,peer:NWConnection?
-    private var stream=DuelStream()
+    // Only the serial reader touches its stream. A new connection gets a
+    // fresh reader, so an old callback cannot feed bytes into a new room.
+    private final class Reader {
+        var stream=DuelStream()
+        let queue=DispatchQueue(label:"astra.duel.read",qos:.userInitiated)
+    }
+    private var reader=Reader()
     private var endpoints=[String:NWEndpoint]()
     var rooms:[String] {endpoints.keys.sorted()}
     private(set) var code=""
@@ -114,16 +120,20 @@ final class DuelLink {
     private func receive(_ c:NWConnection) {
         c.receive(minimumIncompleteLength:1,maximumLength:16384) { [weak self,weak c] data,_,done,error in
             guard let self,let c,self.peer===c else {return}
-            if let data {
-                do {
-                    for value in try self.stream.read(data) {
+            let reader=self.reader,ended=done || error != nil
+            reader.queue.async { [weak self,weak c] in
+                let packets=try? reader.stream.read(data ?? Data())
+                DispatchQueue.main.async {
+                    guard let self,let c,self.peer===c else {return}
+                    guard let packets else {self.fail();return}
+                    for value in packets {
                         guard self.peer===c else {return}
                         self.packet?(value)
                     }
-                } catch {self.fail();return}
+                    guard self.peer===c else {return}
+                    if ended {self.fail()} else {self.receive(c)}
+                }
             }
-            guard self.peer===c else {return}
-            if done || error != nil {self.fail()} else {self.receive(c)}
         }
     }
     func send(_ packet:DuelPacket) {
@@ -137,7 +147,7 @@ final class DuelLink {
     private func fail() {close();failed?()}
     func close() {
         listener?.cancel();browser?.cancel();peer?.cancel()
-        listener=nil;browser=nil;peer=nil;stream=DuelStream()
+        listener=nil;browser=nil;peer=nil;reader=Reader()
         running=false;endpoints.removeAll();code=""
     }
     deinit {close()}

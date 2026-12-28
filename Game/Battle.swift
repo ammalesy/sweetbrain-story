@@ -30,6 +30,110 @@ struct Effect {
     var kind:VFX, x:Double, y:Double, color:Int, size:Double, life:Double
     var age=0.0, vx=0.0, vy=0.0, angle=0.0, text=""
     var t:Double { max(0,age/life) }
+    func sample(_ elapsed:Double)->Effect? {
+        var e=self
+        e.age+=elapsed
+        guard e.age>=0,e.age<life else {return nil}
+        e.x+=vx*e.age;e.y+=vy*e.age
+        return e
+    }
+    static func sparks(_ x:Double,_ y:Double,_ color:Int,_ count:Int,_ reduced:Bool,_ clock:Double,
+                       _ emit:(Effect)->Void) {
+        for n in 0..<(reduced ? count/3:count) {
+            let angle=Double(n)*2.4+clock,v=Double(100+n*73%460)
+            emit(Effect(kind:.spark,x:x,y:y,color:n%3==1 ? 0xfff5c6:color,size:Double(8+n%7*4),
+                        life:0.19+Double(n%6)*0.047,vx:cos(angle)*v,vy:sin(angle)*v,angle:angle))
+        }
+    }
+    static func impact(_ x:Double,_ y:Double,_ hue:Int,_ critical:Bool,_ amount:Int,_ dx:Double,_ vx:Double,
+                       _ emit:(Effect)->Void) {
+        emit(Effect(kind:.burst,x:x,y:y,color:hue,size:critical ? 157:101,life:0.23))
+        emit(Effect(kind:.number,x:x+dx,y:y+42,color:critical ? 0xffcf54:0xffffff,size:critical ? 39:29,
+                    life:0.71,vx:vx,vy:93,text:String(amount)+(critical ? "!":"")))
+    }
+    static func passive(_ job:Int,_ id:Int,_ px:Double,_ py:Double,_ d:Double,_ emit:(Effect)->Void) {
+        func fx(_ kind:VFX,_ x:Double,_ y:Double,_ color:Int,_ size:Double,_ life:Double,
+                _ vx:Double=0,_ vy:Double=0,_ angle:Double=0,delay:Double=0) {
+            emit(Effect(kind:kind,x:x,y:y,color:color,size:size,life:life,age:-delay,vx:vx,vy:vy,angle:angle))
+        }
+        switch (job,id) {
+        case (0,28):
+            for n in -1...1 {fx(.star,px+Double(n*24),py,0xff7325,69,0.36,Double(n*84),240,1.57)}
+        case (0,_):fx(.columns,px,py-39,0xffdc66,255,0.4)
+        case (1,28):fx(.meteor,px+48,py+129,0x95f5ff,96,0.24,-200,-538,-1.93)
+        case (1,_):
+            for n in [-1.0,1] {fx(.burst,px+n*57,py,n<0 ? 0xfe73ff:0x72bcff,211,0.46)}
+        case (2,28):fx(.arrow,px-90*d,py,0x9dffd6,142,0.28,720*d,0,d<0 ? .pi:0)
+        case (2,_):
+            for n in -2...2 {fx(.arrow,px+Double(n*21),py+150,0x8bcfff,97,0.29,0,-635,-1.57,delay:Double(n+2)*0.028)}
+        case (3,28):
+            for n in [-1.0,1] {fx(.wave,px,py,0xcf87ff,148,0.24,0,0,n)}
+        default:fx(.lightning,px,py,0xff548a,299,0.32)
+        }
+    }
+    static func onHit(_ id:Int,_ x:Double,_ y:Double,_ feet:Double,_ hue:Int)->Effect? {
+        switch id {
+        case 12:return Effect(kind:.columns,x:x,y:y,color:hue,size:196,life:0.33)
+        case 14:return Effect(kind:.beam,x:x,y:y,color:hue,size:215,life:0.24,angle:-1.16)
+        case 13:return Effect(kind:.star,x:x,y:y+55,color:hue,size:101,life:0.23,vy:-266)
+        case 15:return Effect(kind:.lightning,x:x,y:y,color:hue,size:257,life:0.22)
+        case 7:return Effect(kind:.root,x:x,y:feet+16,color:hue,size:155,life:0.5)
+        default:return nil
+        }
+    }
+}
+
+extension Effect {
+    // Build cosmetic events once at cast time. Use the same target as an
+    // untargeted cast in Battle and never call Battle.cast for another player.
+    static func castEffects(_ model:Profile,_ skill:Skill,_ style:AttackStyle,_ feet:Joint,_ dir:Double,
+                            target destination:Joint?=nil,aim:Double=0)->[Effect] {
+        var result=[Effect]()
+        let center=feet+Joint(0,50),target=destination ?? center+Joint(dir*min(model.hero.reach,275),0)
+        let color=model.hero.hue,contact=skill.contactTime()
+        func emit(_ kind:VFX,_ at:Joint,_ tint:Int,_ size:Double,_ life:Double,
+                  _ delay:Double=0,_ angle:Double=0,_ velocity:Joint = .zero) {
+            result.append(Effect(kind:kind,x:at.x,y:at.y,color:tint,size:size,life:life,age: -delay,
+                                 vx:velocity.x,vy:velocity.y,angle:angle))
+        }
+        if skill.id==Skill.teleport {emit(.portal,feet+Joint(0,51),skill.color,162,0.44,0,dir)}
+        else if skill.id==Skill.seeker {
+            emit(.seal,feet+Joint(0,54),skill.color,145,0.4)
+            emit(.scan,feet+Joint(0,54),skill.color,0,0.48,0,dir)
+        } else if skill.buff {emit(.smoke,center,0x928eff,169,0.38)}
+        else {
+            let id=skill.strikeID
+            if skill.id != 0 {emit(.seal,center,color,182,0.51)}
+            switch id {
+            case 0:emit(.wave,center+Joint(dir*64,0),color,169,0.22,contact,dir,Joint(dir*232,0))
+            case 1:emit(.columns,target,0xffd045,260,0.52)
+            case 4:emit(.whirl,target,color,338,0.95)
+            case 9:
+                for n in 0...1 {
+                    emit(.wave,target,n==0 ? 0x958bff:0xff568c,140,0.19,
+                         skill.contactTime(n),n==0 ? 1:-1)
+                }
+            default:
+                if skill.job==1 || skill.job==2 {
+                    let launch=HeroMotion(attack:AttackStyle.contact,style:style,aim:aim)
+                    let shot=ShotArt(model,launch,feet,dir,id,target)
+                    for n in 0..<shot.count {
+                        var fx=shot.projectile(n)
+                        fx.age-=contact;result.append(fx)
+                    }
+                    if id==7 {emit(.root,target,color,389,0.6,contact+shot.flight)}
+                    if id==3 {
+                        emit(.burst,target,0x88dfff,295,0.36,contact+shot.flight)
+                        for n in 0..<6 {
+                            let ray=Joint(285,0).rotated(Double(n)*Double.pi/3)
+                            emit(.star,target,0xfdb5ff,55,0.36,contact+shot.flight,ray.angle,ray)
+                        }
+                    }
+                }
+            }
+        }
+        return result
+    }
 }
 
 // The shared projectile geometry has no combat or network side effects.
@@ -38,7 +142,8 @@ struct ShotArt {
     let job,id,color:Int
     let dir,angle:Double
     var count:Int {id==6 ? 3:1}
-    var flight:Double {id==3 ? 0.19:id==6 ? 0.15:0.115}
+    static func flight(_ id:Int)->Double {id==3 ? 0.19:id==6 ? 0.15:0.115}
+    var flight:Double {Self.flight(id)}
     init(_ model:Profile,_ motion:HeroMotion,_ feet:Joint,_ dir:Double,_ id:Int,_ target:Joint) {
         let weapon=model.worn.first{$0.slot==0}
         let pose=HeroPose(job:model.job,motion:motion,tier:weapon?.set ?? 0,royal:weapon?.royal==true)
@@ -162,6 +267,7 @@ struct Invocation {
     var field:MasterField?=nil
     var beams:[Foe]=[]
     var companion=false
+    var beamTarget:Joint?
     var duration:Double {
         if skill.meteor {return 1.48}
         if skill.wormhole {return 1.31}
@@ -298,10 +404,7 @@ final class Battle {
         effects.append(Effect(kind:kind,x:px,y:py,color:color,size:size,life:life,age:-delay,vx:dx,vy:dy,angle:angle,text:name))
     }
     func sparks(_ px:Double,_ py:Double,_ color:Int,_ count:Int) {
-        for n in 0..<(p.reduced ? count/3:count) {
-            let angle=Double(n)*2.4+clock, v=Double(100+n*73%460)
-            fx(.spark,px,py,n%3==1 ? 0xfff5c6:color,Double(8+n%7*4),0.19+Double(n%6)*0.047,cos(angle)*v,sin(angle)*v,angle)
-        }
+        Effect.sparks(px,py,color,count,p.reduced,clock){effects.append($0)}
     }
     func descend(guided:Bool=false) {
         if !guided {stopRoute()}
@@ -399,13 +502,13 @@ final class Battle {
         let previousFace=face
         if !basic && code != 6 && code != 9,let f=foe {face=f.x>=x ? 1:-1}
         let tx=foe?.x ?? x+face*min(range,275),ty=basic ? y+50:(foe?.contactY(y+50) ?? y+50)
-        let id=basic ? -1:code==1 ? j*3:code==2 ? j*3+1:code==6 ? j*3+2:12+j
+        let id=skill.strikeID
         // A chained skill can begin before both feet have returned.
         previousStep=swing>0 && previousFace==face ? AttackStep(strikeStyle,heroMotion):nil
         switch j {
         case 2:
             strikeStyle = .shoot
-            aim=basic || code==6 || code==9 ? 0:atan2(ty-y-55,max(1,abs(tx-x))).clamped(-0.45,0.54)
+            aim=skill.bowAim(tx-x,ty-y-50)
         case 3:
             strikeStyle=nextKnife
             if id != 9 {nextKnife=nextKnife.otherHand}
@@ -416,7 +519,7 @@ final class Battle {
             } else {strikeStyle=id==3 ? .thrust:.slash}
         }
         swingID=id
-        swingDuration=basic ? min(0.40,p.hero.delay-0.01):id==9 ? 0.36:0.34
+        swingDuration=skill.swingTime
         swing=swingDuration
         if camp != nil {campAction=CampAction.encode(code,strikeStyle)}
         attack=basic ? p.hero.delay:max(attack,0.20)
@@ -435,7 +538,7 @@ final class Battle {
         let factor=skill.multiplier
         func book(_ count:Int=1,_ interval:Double=0,_ launch:Bool=false) {
             for n in 0..<count {
-                let time=id==9 ? swingDuration*(AttackStyle.contact+Double(n))*0.5:contact+interval*Double(n)
+                let time=skill.contactTime(n)+interval*Double(n)
                 queue.append(Strike(id:id,x:tx,y:ty,direction:face,delay:time,
                     factor:factor/Double(count),phase:n,launch:launch,lane:basicLane))
             }
@@ -444,20 +547,16 @@ final class Battle {
         case 4:fx(.whirl,tx,ty,color,338,0.95);book(4,0.18)
         case 9:book(2)
         case 1:fx(.columns,tx,ty,0xffd045,260,0.52);book()
-        default:book(1,0,j==1 || j==2)
+        default:book(1,0,skill.projectile)
         }
     }
     var heroMotion:HeroMotion {
-        let t=swingID==9 ? swingProgress*2:swingProgress
-        let second=swingID==9 && t>=1
-        return HeroMotion(gait:gait,airborne:airBlend,dash:dashBlend,
-                          attack:swing>0 ? (second ? t-1:t):nil,
-                          doubleCutProgress:swingID==9 && swing>0 ? swingProgress:nil,
-                          previousStep:previousStep,
-                          heavy:swingID==0 || swingID==9 || chain==2,
-                          style:second ? strikeStyle.otherHand:strikeStyle,aim:aim,
-                          idleTime:p.reduced ? 0:age, hurt:blink>0.65 ? (blink-0.65)/0.35:0,
-                          blinkEyes:age<eyesUntil && swing<=0 && grounded)
+        var motion=HeroMotion(gait:gait,airborne:airBlend,dash:dashBlend,previousStep:previousStep,
+                              heavy:swingID==0 || swingID==9 || chain==2,style:strikeStyle,aim:aim,
+                              idleTime:p.reduced ? 0:age,hurt:blink>0.65 ? (blink-0.65)/0.35:0,
+                              blinkEyes:age<eyesUntil && swing<=0 && grounded)
+        if swing>0 {motion.strike(swingID,swingProgress,strikeStyle,aim,chain==2)}
+        return motion
     }
     private func launch(_ s:Strike) {
         let shot=ShotArt(p,heroMotion,Joint(x,y),s.direction,s.id,Joint(s.x,s.y))
@@ -532,14 +631,8 @@ final class Battle {
         let bossFight=stage.boss != nil && !inSecret && !bossSlain
         var firstBossHit=false
         for f in connected {
-            if s.id==12 {fx(.columns,f.x,f.mid,hue,196,0.33)}
-            if s.id==14 {fx(.beam,f.x,f.mid,hue,215,0.24,0,0,-1.16)}
-            if s.id==13 {fx(.star,f.x,f.mid+55,hue,101,0.23,0,-266)}
-            if s.id==15 {fx(.lightning,f.x,f.mid,hue,257,0.22)}
-            if s.id==7 {
-                fx(.root,f.x,f.y+16,hue,155,0.5)
-                if !f.boss {f.stun=2}
-            }
+            if let effect=Effect.onHit(s.id,f.x,f.mid,f.y,hue) {effects.append(effect)}
+            if s.id==7 && !f.boss {f.stun=2}
             if s.id==4 && !f.boss {f.x=(f.x+(s.x-f.x)*0.31).clamped(f.bounds.lowerBound,f.bounds.upperBound)}
             let hit=s.plan?[ObjectIdentifier(f)]?[s.phase] ?? rollDamage(f,s.factor)
             let critical=hit.critical,amount=Double(hit.amount)
@@ -563,8 +656,9 @@ final class Battle {
             if !master && !f.boss && f.duration<=0 {f.x=(f.x+s.direction*6).clamped(max(44,f.bounds.lowerBound),min(stage.width-44,f.bounds.upperBound))}
             combo=window>0 ? combo+1:1;window=1.8
             let impactY=f.contactY(y+50)
-            fx(.burst,f.x,impactY,hue,critical ? 157:101,0.23)
-            fx(.number,f.x+Double(random(37)-18),impactY+42,critical ? 0xffcf54:0xffffff,critical ? 39:29,0.71,Double(random(80)-40),93,0,"\(Int(amount))"+(critical ? "!":""))
+            Effect.impact(f.x,impactY,hue,critical,Int(amount),Double(random(37)-18),Double(random(80)-40)) {
+                effects.append($0)
+            }
             sparks(f.x,impactY,hue,master ? 2:critical ? 11:6)
             shake=max(shake,critical ? 5:2)
             if !bossFight && !f.boss && s.id == -1 && !p.reduced {freeze=max(freeze,0.008)}
@@ -580,21 +674,7 @@ final class Battle {
         if killed != previousKills || firstBossHit {save?(p)}
     }
     private func autoSpell(_ s:Strike) {
-        let px=s.x,py=s.y,d=s.direction
-        switch (p.job,s.id) {
-        case (0,28):
-            for n in -1...1 {fx(.star,px+Double(n*24),py,0xff7325,69,0.36,Double(n*84),240,1.57)}
-        case (0,_):fx(.columns,px,py-39,0xffdc66,255,0.4)
-        case (1,28):fx(.meteor,px+48,py+129,0x95f5ff,96,0.24,-200,-538,-1.93)
-        case (1,_):
-            for n in [-1.0,1] {fx(.burst,px+n*57,py,n<0 ? 0xfe73ff:0x72bcff,211,0.46)}
-        case (2,28):fx(.arrow,px-90*d,py,0x9dffd6,142,0.28,720*d,0,d<0 ? .pi:0)
-        case (2,_):
-            for n in -2...2 {fx(.arrow,px+Double(n*21),py+150,0x8bcfff,97,0.29,0,-635,-1.57,delay:Double(n+2)*0.028)}
-        case (3,28):
-            for n in [-1.0,1] {fx(.wave,px,py,0xcf87ff,148,0.24,0,0,n)}
-        default:fx(.lightning,px,py,0xff548a,299,0.32)
-        }
+        Effect.passive(p.job,s.id,s.x,s.y,s.direction){effects.append($0)}
     }
     func awardFashion(_ f:Foe,_ roll:Int) {
         guard f.boss,(0..<odds(.fashion)).contains(roll) else {return}

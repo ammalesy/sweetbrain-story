@@ -157,13 +157,18 @@ extension Game {
         }
     }
     private func duelField(_ room:DuelRoom,_ match:DuelMatch) {
-        let frame=match.frame,scale=w/DuelMatch.viewWidth
+        let frame=room.display(match),scale=w/DuelMatch.viewWidth
         let clock=p.reduced ? 0:room.clock
         let positions=(0...1).map{room.position($0)}
         let ground = -DuelMatch.viewBottom(at:positions[room.side].y)
         let offset = -room.viewLeft*scale
         let protection=frame.protectionOpacity(reduced:p.reduced)
         duelPlatforms(offset,ground,scale)
+        // As in the field, seals and spell backgrounds go behind the rigs.
+        var foreground=[Effect]()
+        for e in frame.effects where e.id>=0 {
+            duelCast(e,room,match,frame,ground,scale,offset,&foreground)
+        }
         // Draw the local hero in front when both occupy the same point.
         for i in [1-room.side,room.side] {
             let s=frame.players[i],hero=match.heroes[i],c=i==0 ? ruby:ice
@@ -181,20 +186,20 @@ extension Game {
             let opacity=(s.hidden ? 0.28:Dash.protected(s.dodge) ? 0.64:1)*protection
             var motion=HeroMotion(gait:room.gaits[i],
                                   airborne:s.motion.grounded ? 0:1,dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
-            if s.swing>0 {
-                motion.attack=(1-s.swing/s.swingLength).clamped(0,1)
-                motion.style=s.attackStyle(job:hero.job)
+            if let strike=frame.effects.last(where:{
+                $0.side==i && $0.id>=0 && !Skill.card($0.id) && !hero.skill($0.id).buff
+            }) {
+                strike.motion(hero,scale,&motion)
             }
             if s.motion.grounded {
                 light("haze",0x311734,px,py,163,0.77*opacity,0,0.17,false,false)
                 light("ring",c,px,py,148,opacity,0,0.22)
             }
             if s.root>0 {light("sigil",0x40ff9a,px,py+12,153,1,clock,0.37)}
-            avatar(room.models[i],px,py,DuelRoom.heroHeight,s.face,opacity,motion)
-            if s.shield>0 {shieldArt(px,py+61,s.shield)}
-            if s.flinch>0,frame.effects.last(where:{$0.id<0 && $0.side==i})?.skillImpact==true {
-                light("haze",ruby,px,py+64,163,s.flinch*4)
-            }
+            var model=room.models[i]
+            model.reduced=p.reduced
+            avatar(model,px,py,DuelRoom.heroHeight,s.face,opacity,motion)
+            if s.shield>0 {shieldArt(px,py+54,s.shield)}
             if !s.hidden {
                 let name=hero.name
                 let separation=frame.players[1-i].hidden ? 180:abs(positions[0].x-positions[1].x)*scale
@@ -205,14 +210,11 @@ extension Game {
                 titlePlate(HeroTitle(rawValue:hero.title) ?? .rookie,px,py-44,min(space,145),23)
             }
         }
-        for e in frame.effects where e.id>=0 {duelEffect(e,room,match,ground,scale,offset)}
+        for fx in foreground {effect(fx,0,0)}
         for e in frame.effects where e.id<0 {
-            let px=offset+e.x*scale,py=ground+e.y+68
-            if e.skillImpact==true && e.age<0.22 {light("star",e.critical ? gold:white,px,py,132,1-e.age/0.22,clock*5)}
-            label(String(e.amount)+(e.critical ? "!":""),px+e.dir*e.age*64,py+72+e.age*114,
-                  e.critical ? 37:28,e.critical ? gold:white,true,182,min(1,(0.68-e.age)*5))
+            duelHit(e,match.heroes[1-e.side],offset+e.x*scale,ground+e.y,frame.time-e.age)
         }
-        duelMeters(room,match)
+        duelMeters(room,match,frame)
         if let winner=frame.winner {
             fill(mid,300,w,h,0x0d1027,0.65)
             box(mid,301,576,320,27,0x42315a,0x121633,gold)
@@ -246,11 +248,11 @@ extension Game {
             pill(.duel(.back),tr("arena.exit"),mid+123,260,213)
         }
     }
-    private func duelMeters(_ room:DuelRoom,_ match:DuelMatch) {
+    private func duelMeters(_ room:DuelRoom,_ match:DuelMatch,_ frame:DuelFrame) {
         let len=mid-inset-52
         for i in 0...1 {
             let dir=i==0 ? 1.0:-1,edge=i==0 ? inset:right
-            let s=match.frame.players[i],hero=match.heroes[i],c=i==0 ? ruby:ice
+            let s=frame.players[i],hero=match.heroes[i],c=i==0 ? ruby:ice
             let cx=edge+dir*len/2,px=cx+dir*44
             box(cx,544,len,92,20,0x333451,0x0d142d,c,0.97)
             light("haze",c,edge+dir*46,544,96,0.44)
@@ -269,8 +271,8 @@ extension Game {
                 chip+=dir*57
             }
         }
-        if match.frame.protected {
-            let remaining=Int(ceil(DuelFrame.protectionDuration-match.frame.time-1e-9))
+        if frame.protected {
+            let remaining=Int(ceil(DuelFrame.protectionDuration-frame.time-1e-9))
             symbol("shield.fill",mid,500,46,ice)
             label(String(remaining),mid,501,23,navy)
         } else {label("VS",mid,500,29,gold,true)}
@@ -301,38 +303,86 @@ extension Game {
             }
         }
     }
-    private func duelEffect(_ e:DuelEffect,_ room:DuelRoom,_ match:DuelMatch,_ floor:Double,_ scale:Double,_ offset:Double) {
-        let hero=match.heroes[e.side],skill=hero.skill(e.id),color=Job.all[hero.job].hue
-        let origin=Joint(offset+e.x*scale,floor+e.y+61),target=Joint(offset+e.targetX*scale,floor+e.targetY+61)
-        let melee=hero.job==0 || hero.job==3
-        if e.id==Skill.seeker {
-            if e.age<0.48 {seekerPulse(origin.x,origin.y,e.dir,e.age/0.48)}
+    private func duelCast(_ e:DuelEffect,_ room:DuelRoom,_ match:DuelMatch,_ frame:DuelFrame,
+                          _ floor:Double,_ scale:Double,_ offset:Double,_ front:inout [Effect]) {
+        let hero=match.heroes[e.side],skill=hero.skill(e.id)
+        let feet=Joint(offset+e.x*scale,floor+e.y),dir=e.dir
+        let caster=frame.players[e.side],foe=frame.players[1-e.side]
+        let current=Joint(offset+caster.x*scale,floor+caster.y)
+        let target=Joint(offset+e.targetX*scale,floor+e.targetY+50)
+        let hue=Job.all[hero.job].hue,time=frame.time-e.age
+        var model=room.models[e.side]
+        model.reduced=p.reduced
+        func emit(_ fx:Effect) {
+            guard let sample=fx.sample(e.age) else {return}
+            if sample.kind == .seal {effect(sample,0,0)} else {front.append(sample)}
+        }
+        if e.id>0 && !skill.buff && !Skill.card(e.id) && e.age<0.44 {
+            let master=e.id==6
+            Effect.sparks(feet.x,feet.y+(master ? 54:48),hue,master ? 15:16,p.reduced,time,emit)
+        }
+        if skill.spell != nil {
+            let center=feet+Joint(0,54)
+            var cast=Invocation(skill:skill,origin:center,target:center,dir:dir,age:e.age)
+            if e.id==6 || e.id==9 {
+                let field=MasterField(origin:feet+Joint(0,60),dir:dir,left:offset+e.viewLeft*scale,
+                                      bottom:floor+DuelMatch.viewBottom(at:e.y),width:w)
+                let end=e.id==6 ? Joint(field.edge,field.origin.y):field.supremeFocus(skill)
+                cast=Invocation(skill:skill,origin:field.origin,target:end,dir:dir,age:e.age,field:field)
+                if skill.wormhole && !foe.hidden && DuelMatch.inView(foe.x,left:e.viewLeft)
+                    && DuelMatch.inView(height:foe.y,from:e.y) {
+                    cast.beamTarget=Joint(offset+foe.x*scale,floor+foe.y+50)
+                }
+                if e.id==9 && e.age<0.68 {
+                    light("sigil",hue,current.x,current.y+49,302,0.94,p.reduced ? 0:frame.time*2)
+                }
+                if e.id==6 && hero.job==0 && caster.shield>0 {
+                    emit(Effect(kind:.seal,x:current.x,y:current.y+54,color:0x70f8ff,size:212,life:0.44,age: -(skill.contactTime()+0.20+2*skill.impactInterval)))
+                }
+            }
+            if e.age<cast.duration {
+                invocation(cast,skill.buff ? current+Joint(0,54):cast.origin,cast.target)
+            }
             return
         }
-        if melee && e.id==0 {return} // Basic swings already come from the shared avatar rig.
-        if skill.spell != nil {
-            let castLeft=offset+e.viewLeft*scale
-            let bottom=floor+DuelMatch.viewBottom(at:e.y)
-            let field=MasterField(origin:origin,dir:e.dir,left:castLeft,bottom:bottom,width:w)
-            let pos=room.position(e.side)
-            let start=skill.buff ? Joint(offset+pos.x*scale,floor+pos.y+61):origin
-            var end=target
-            if e.id==9 {
-                let sweep=field.supremeSweep(hero.job)
-                end=Joint((sweep.start+sweep.end)*0.5,bottom+294)
+        guard e.age<1 else {return}
+        let aim=skill.bowAim(target.x-feet.x,e.targetY-e.y)
+        for fx in Effect.castEffects(model,skill,e.style(skill),feet,dir,target:target,aim:aim) {emit(fx)}
+        if e.id==Skill.teleport {
+            let dest=(e.x+dir*DuelMatch.viewWidth*Skill.travelFraction).clamped(56,DuelMatch.width-56)
+            let end=offset+dest*scale
+            emit(Effect(kind:.portal,x:end,y:feet.y+51,color:skill.color,size:162,life:0.44,angle:dir))
+            if !p.reduced {
+                Effect.sparks(end,feet.y+40,0x7dffeb,14,false,time,emit)
+                for i in 1...6 {
+                    let fraction=Double(i)/7
+                    let life=0.09+fraction*0.13
+                    if e.age<life {
+                        avatar(model,feet.x+(end-feet.x)*fraction,feet.y,HeroPose.height,dir,
+                               (1-e.age/life)*0.32,HeroMotion(dash:1))
+                    }
+                }
             }
-            let event=Invocation(skill:skill,origin:origin,target:end,dir:e.dir,age:e.age,field:field)
-            if e.age<event.duration {invocation(event,start,end,0.94)}
-        } else if e.age<0.36 {
-            let t=e.age/0.36,a=1-t*t
-            if skill.buff || e.id==Skill.teleport {
-                light("sigil",color,origin.x,origin.y,135+60*t,a,t*4)
-            } else if melee {
-                light("blade",color,origin.x+e.dir*89,origin.y,211,a,e.dir*(t*2-1),0.94,e.dir<0)
-            } else {
-                let at=origin.toward(target,min(1,t*2.2))
-                light(hero.job==1 ? "star":"ray",color,at.x,at.y,hero.job==1 ? 89:130,a,hero.job==1 ? t*4:0,hero.job==1 ? 1:0.13)
+        } else if skill.buff && e.age<0.34 {
+            avatar(model,feet.x-dir*114*e.age,feet.y,HeroPose.height,dir,(1-e.age/0.34)*0.32,HeroMotion(dash:1))
+        }
+    }
+    private func duelHit(_ e:DuelEffect,_ attacker:DuelHero,_ x:Double,_ feet:Double,_ time:Double) {
+        let hue=Job.all[attacker.job].hue,y=feet+50
+        let source=e.source ?? 0
+        func emit(_ fx:Effect) {
+            if let sample=fx.sample(e.age) {effect(sample,0,0)}
+        }
+        if let fx=Effect.onHit(attacker.skill(source).strikeID,x,y,feet,hue) {emit(fx)}
+        for (flag,id) in [(1,8),(2,11)] where (e.passives ?? 0)&flag != 0 {
+            let passive=attacker.skill(id)
+            emit(Effect(kind:.number,x:x,y:y+82,color:passive.color,size:19,life:0.62,vy:38,text:passive.name))
+            Effect.passive(attacker.job,20+id,x,y,e.dir) { fx in
+                var delayed=fx;delayed.age-=0.05;emit(delayed)
             }
         }
+        Effect.impact(x,y,hue,e.critical,e.amount,18*sin(time*61),40*cos(time*47),emit)
+        let count=source==6 || source==9 ? 2:e.critical ? 11:6
+        if e.age<0.44 {Effect.sparks(x,y,hue,count,p.reduced,time,emit)}
     }
 }

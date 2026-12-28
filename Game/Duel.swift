@@ -92,10 +92,6 @@ struct DuelFighter:Codable {
     var cooldown=Array(repeating:0.0,count:Skill.seeker+1),buff=Array(repeating:0.0,count:11)
     var swing=0.0,swingLength=0.34,attack=0.0,flinch=0.0,dodge=0.0,dash=0.0,shield=0.0,root=0.0
     var stride=0.0,walking=false,swings=0
-    func attackStyle(job:Int)->AttackStyle {
-        if job==3 {return swings%2==0 ? .nearCut:.farCut}
-        return swings%2==0 ? .slash:.thrust
-    }
     var motion=PlatformMotion()
     var scroll:Double?
     var viewLeft:Double {scroll ?? DuelMatch.viewLeft(at:x)}
@@ -118,6 +114,19 @@ struct DuelEffect:Codable {
     var age=0.0,amount=0,critical=false
     // Damage numbers outlive the cast, including delayed and multi-hit skills.
     var skillImpact:Bool?
+    // Optional presentation metadata keeps earlier local peers compatible.
+    var alternate:Bool?,finisher:Bool?,source:Int?,passives:Int?
+    func style(_ skill:Skill)->AttackStyle {
+        if skill.job==3 {return alternate==true ? .farCut:.nearCut}
+        let thrust=(id==0 && alternate==true) || skill.strikeID==3
+        return (thrust ? AttackStyle.thrust:.slash).forJob(skill.job)
+    }
+    func motion(_ hero:DuelHero,_ scale:Double,_ pose:inout HeroMotion) {
+        let skill=hero.skill(id)
+        guard age<skill.swingTime else {return}
+        let aim=skill.bowAim((targetX-x)*scale,targetY-y)
+        pose.strike(skill.strikeID,age/skill.swingTime,style(skill),aim,finisher==true)
+    }
     // Keep screen-sized spells anchored to the view at cast time on both phones.
     var fieldLeft:Double?
     var viewLeft:Double {fieldLeft ?? DuelMatch.viewLeft(at:x)}
@@ -126,7 +135,7 @@ struct DuelEffect:Codable {
         (0...DuelMatch.width-DuelMatch.viewWidth).contains(viewLeft) &&
         (0...DuelMatch.width).contains(x) && (0...Stage.ceiling).contains(y) && (0...Stage.ceiling).contains(targetY) &&
         (-DuelMatch.viewWidth...DuelMatch.width+DuelMatch.viewWidth).contains(targetX) &&
-        (0...2).contains(age) && (0...100_000_000_000_000).contains(amount)
+        (0...2).contains(age) && (0...3).contains(passives ?? 0) && Skill.active(source ?? 0) && (0...100_000_000_000_000).contains(amount)
     }
 }
 // A guest cannot tell a miss from an in-flight attack by comparing HP.
@@ -212,6 +221,7 @@ final class DuelMatch {
         var cast:DuelEffect,delay:Double,scale:Double,first:Bool
     }
     private var hits=[Impact]()
+    private var nextKnife=[false,false],chain=[0,0],lastHit=[-10.0,-10.0]
     var cue:((Cue)->Void)?
     init(_ left:DuelHero,_ right:DuelHero,bot:DuelDifficulty?=nil) {
         heroes=[left,right];self.bot=bot
@@ -261,8 +271,16 @@ final class DuelMatch {
             Self.inView(height:foe.y,from:s.y)
         let tx=aimed ? foe.x:(s.x+s.face*range)
         let ty=aimed && id != 0 ? foe.y:s.y
-        let event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face,
+        var event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face,
                              fieldLeft:id==6 || id==9 ? s.viewLeft:nil)
+        if !skill.buff && !Skill.card(id) {
+            if id==0 {chain[side]=frame.time-lastHit[side]<1.8 ? (chain[side]+1)%3:0}
+            if chain[side]==2 {event.finisher=true}
+            if hero.job==3 {
+                event.alternate=nextKnife[side]
+                if skill.strikeID != 9 {nextKnife[side].toggle()}
+            } else if id==0 && hero.job != 2 {event.alternate=Bool.random()}
+        }
         frame.effects.append(event)
         if id==Skill.seeker {
             // Follow the caster's facing across the entire lane, even offscreen.
@@ -281,14 +299,20 @@ final class DuelMatch {
             s.buff[id]=skill.duration
         } else {
             let job=Job.all[hero.job]
-            s.swingLength=id==0 ? min(0.34,job.delay):0.34
+            s.swingLength=skill.swingTime
             s.swing=s.swingLength;s.swings+=1
             s.attack=id==0 ? job.delay:max(s.attack,0.20)
             let pull=hero.job==1 && id==2
             let count=pull ? 4:hero.job==3 && id==1 ? 2:skill.impactCount
-            let delay=skill.meteor || skill.wormhole ? skill.spellImpact:id==6 ? 0.35:s.swing*AttackStyle.contact
+            // Match the map's time of contact without multiplying PvP damage
+            // for the extra visual arrows of a single volley.
             for n in 0..<count {
-                hits.append(Impact(cast:event,delay:delay+Double(n)*(pull ? 0.18:skill.impactInterval),
+                var delay=skill.contactTime(n)
+                if skill.meteor || skill.wormhole {delay=skill.spellImpact}
+                else if id==6 {delay+=0.20}
+                else if skill.projectile {delay+=ShotArt.flight(skill.strikeID)}
+                if skill.strikeID != 9 {delay+=Double(n)*(pull ? 0.18:skill.impactInterval)}
+                hits.append(Impact(cast:event,delay:delay,
                                    scale:skill.multiplier/Double(count),first:n==0))
             }
         }
@@ -336,8 +360,10 @@ final class DuelMatch {
         let pace=e.id==0 ? Job.all[h.job].delay/0.35:1
         let strength=base*pace*power*protection*(critical ? h.critFactor:1)/(1+defense/3200)
         var amount=strength*hit.scale*(i==1 ? bot?.damage ?? 1:1)
-        contacts[i]+=1
+        contacts[i]+=1;lastHit[i]=frame.time
+        var passives=0
         for passive in [8,11] where h.ranks[passive]>0 && contacts[i]%(passive==8 ? 5:9)==0 {
+            passives |= passive==8 ? 1:2
             amount+=strength*h.skill(passive).multiplier
         }
         amount=max(1,amount.rounded())
@@ -348,7 +374,7 @@ final class DuelMatch {
         target.flinch=0.14;target.hp=max(0,target.hp-amount)
         frame.players[i]=a;frame.players[k]=target
         frame.effects.append(DuelEffect(side:k,id:-1,x:target.x,y:target.y,targetX:0,targetY:0,dir:e.dir,
-                                        amount:Int(amount),critical:critical,skillImpact:e.id>0))
+                                        amount:Int(amount),critical:critical,skillImpact:e.id>0,source:e.id,passives:passives==0 ? nil:passives))
         landed=true
     }
     // Pick a landing above the bot. For the high balconies, climb via
@@ -464,7 +490,7 @@ final class DuelMatch {
             if held[i] && s.attack==0 {cast(i,0)}
         }
         for n in frame.effects.indices {frame.effects[n].age+=dt}
-        frame.effects.removeAll{$0.age>=($0.id<0 ? 0.68:$0.id==0 ? 0.35:1.5)}
+        frame.effects.removeAll{$0.age>=($0.id<0 ? 0.71:$0.id==0 ? 0.40:1.5)}
         for n in hits.indices {hits[n].delay-=dt}
         for hit in hits where hit.delay<=0 {resolve(hit)}
         hits.removeAll{$0.delay<=0}

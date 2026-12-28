@@ -95,7 +95,6 @@ final class Visitor {
         let start,duration:Double
         let invocation:Invocation?
         let effects:[Effect]
-        var double:Bool {skill.job==3 && skill.id==1}
         var strike:Bool {!skill.buff && !Skill.card(skill.id)}
     }
     private(set) var shows=[Show]()
@@ -144,7 +143,7 @@ final class Visitor {
         let alternate=action>=16
         let thrust=(skill.id==0 && alternate) || (skill.id==1 && model.job==1)
         let style:AttackStyle=model.job==3 && alternate ? .farCut:(thrust ? AttackStyle.thrust:.slash).forJob(model.job)
-        let duration=skill.id==0 ? min(0.40,model.hero.delay-0.01):(model.job==3 && skill.id==1 ? 0.36:0.34)
+        let duration=skill.swingTime
         if shows.count>=4 {shows.removeFirst()}
         let dir=Double(next.face),feet=Joint(fx,fy)
         let origin=feet+Joint(0,54)
@@ -160,59 +159,10 @@ final class Visitor {
         } else if skill.spell != nil {
             cast=Invocation(skill:skill,origin:origin,target:origin,dir:dir)
         } else {
-            effects=castEffects(skill,style,feet,dir,duration)
+            effects=Effect.castEffects(model,skill,style,feet,dir)
         }
         shows.append(Show(skill:skill,style:style,dir:dir,start:end,duration:duration,
                           invocation:cast,effects:effects))
-    }
-    // Build cosmetic events once at cast time. Use the same target as an
-    // untargeted cast in Battle and never call Battle.cast for another player.
-    private func castEffects(_ skill:Skill,_ style:AttackStyle,_ feet:Joint,_ dir:Double,_ duration:Double)->[Effect] {
-        var result=[Effect]()
-        let center=feet+Joint(0,50),target=center+Joint(dir*min(model.hero.reach,275),0)
-        let color=model.hero.hue,contact=duration*AttackStyle.contact
-        func emit(_ kind:VFX,_ at:Joint,_ tint:Int,_ size:Double,_ life:Double,
-                  _ delay:Double=0,_ angle:Double=0,_ velocity:Joint = .zero) {
-            result.append(Effect(kind:kind,x:at.x,y:at.y,color:tint,size:size,life:life,age: -delay,
-                                 vx:velocity.x,vy:velocity.y,angle:angle))
-        }
-        if skill.id==Skill.teleport {emit(.portal,feet+Joint(0,51),skill.color,162,0.44,0,dir)}
-        else if skill.id==Skill.seeker {
-            emit(.seal,feet+Joint(0,54),skill.color,145,0.4)
-            emit(.scan,feet+Joint(0,54),skill.color,0,0.48,0,dir)
-        } else if skill.buff {emit(.smoke,center,0x928eff,169,0.38)}
-        else {
-            let id=skill.id==0 ? -1:skill.job*3+skill.id-1
-            if skill.id != 0 {emit(.seal,center,color,182,0.51)}
-            switch id {
-            case 0:emit(.wave,center+Joint(dir*64,0),color,169,0.22,contact,dir,Joint(dir*232,0))
-            case 1:emit(.columns,target,0xffd045,260,0.52)
-            case 4:emit(.whirl,target,color,338,0.95)
-            case 9:
-                for n in 0...1 {
-                    emit(.wave,target,n==0 ? 0x958bff:0xff568c,140,0.19,
-                         duration*(AttackStyle.contact+Double(n))*0.5,n==0 ? 1:-1)
-                }
-            default:
-                if skill.job==1 || skill.job==2 {
-                    let launch=HeroMotion(attack:AttackStyle.contact,style:style)
-                    let shot=ShotArt(model,launch,feet,dir,id,target)
-                    for n in 0..<shot.count {
-                        var fx=shot.projectile(n)
-                        fx.age-=contact;result.append(fx)
-                    }
-                    if id==7 {emit(.root,target,color,389,0.6,contact+shot.flight)}
-                    if id==3 {
-                        emit(.burst,target,0x88dfff,295,0.36,contact+shot.flight)
-                        for n in 0..<6 {
-                            let ray=Joint(285,0).rotated(Double(n)*Double.pi/3)
-                            emit(.star,target,0xfdb5ff,55,0.36,contact+shot.flight,ray.angle,ray)
-                        }
-                    }
-                }
-            }
-        }
-        return result
     }
     func advance(_ dt:Double) {
         age+=dt;remaining-=dt
@@ -238,14 +188,7 @@ final class Visitor {
         var motion=HeroMotion(gait:gait,airborne:air,idleTime:model.reduced ? 0:age,emotion:speech?.motion)
         guard let show=shows.last(where:{$0.strike && $0.start<=age && age-$0.start<$0.duration}) else {return motion}
         let phase=(age-show.start)/show.duration
-        motion.style=show.style
-        motion.attack=phase
-        motion.heavy=show.skill.id==1 && (model.job==0 || model.job==3)
-        if show.double {
-            motion.doubleCutProgress=phase
-            motion.attack=phase<0.5 ? phase*2:phase*2-1
-            if phase>=0.5 {motion.style=show.style.otherHand}
-        }
+        motion.strike(show.skill.strikeID,phase,show.style,0,false)
         return motion
     }
 }
@@ -641,11 +584,8 @@ extension Game {
                 let start=event.skill.buff ? Joint(guest.x,guest.y+54):event.origin
                 invocation(event,start+shift,event.target+shift)
             }
-            for var fx in show.effects {
-                fx.age+=elapsed
-                guard fx.age>=0,fx.age<fx.life else {continue}
-                fx.x+=fx.vx*fx.age;fx.y+=fx.vy*fx.age
-                effect(fx,scroll,base)
+            for fx in show.effects {
+                if let current=fx.sample(elapsed) {effect(current,scroll,base)}
             }
         }
     }

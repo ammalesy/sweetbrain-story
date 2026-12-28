@@ -12,6 +12,100 @@ import Network
         p.worn=[Gear(slot:0,level:100,rarity:4)]
         return p
     }
+    static func playback() {
+        let player=DuelHero(hero(0))
+        for fps in [60,120] {
+            let room=DuelRoom(hero(0)),match=DuelMatch(player,player)
+            room.page = .playing;room.side=1;room.match=match
+            var prior:DuelFrame?,pending=[DuelFrame]()
+            let dt=1.0/Double(fps)
+            for tick in 0...fps*3 {
+                let t=Double(tick)*dt
+                if tick%(fps/30)==0 {
+                    var frame=match.frame
+                    frame.time=t
+                    frame.players[1].x=900+240*t;frame.players[1].y=50+80*t
+                    frame.players[1].scroll=300+180*t
+                    frame.players[0].x=1800-120*t
+                    frame.players[1].swing=max(0,0.39-t)
+                    frame.effects=[DuelEffect(side:1,id:1,x:900,y:50,targetX:1020,targetY:50,dir:1,age:t.truncatingRemainder(dividingBy:1))]
+                    pending.append(frame)
+                    // Delay alternate packets and then deliver a pair together.
+                    if (tick/(fps/30))%3 != 1 {
+                        for frame in pending {room.receive(.state(frame))}
+                        pending.removeAll()
+                    }
+                }
+                room.tick(dt)
+                let value=room.display(match)
+                if t>0.20,let prior {
+                    let step=value.time-prior.time
+                    precondition((0.94*dt...1.06*dt).contains(step))
+                    precondition(abs(room.position(1).x-900-240*value.time)<1e-6)
+                    precondition(abs(room.position(1).y-50-80*value.time)<1e-6)
+                    precondition(abs(room.position(0).x-1800+120*value.time)<1e-6)
+                    precondition(abs(room.viewLeft-300-180*value.time)<1e-6)
+                    precondition(abs(value.players[1].swing-max(0,0.39-value.time))<1e-6)
+                    if value.time.truncatingRemainder(dividingBy:1)>0.05 {
+                        precondition(abs(value.effects[0].age-value.time.truncatingRemainder(dividingBy:1))<1e-6)
+                    }
+                    precondition(value.time<=match.frame.time && t-value.time<0.15)
+                }
+                prior=value
+            }
+            var jump=match.frame
+            let start=jump.players[1].x
+            jump.players[1].x+=756;jump.time+=1.0/30
+            room.receive(.state(jump))
+            for _ in 0..<fps/4 {
+                room.tick(dt)
+                let x=room.position(1).x
+                precondition(x<=start+1e-6 || x==start+756)
+            }
+            precondition(room.position(1).x==start+756)
+            jump.time+=1;jump.players[1].x+=10;room.receive(.state(jump))
+            room.tick(dt);precondition(room.position(1).x==jump.players[1].x)
+            jump.time+=dt;jump.players[1].hp=0;room.receive(.state(jump))
+            precondition(room.display(match).winner==0)
+            room.reset();precondition(room.position(1).x==0)
+        }
+        print("PASS paired 30 Hz snapshots, smooth 60/120 Hz guest, camera, teleport, resync, results")
+    }
+    static func artwork() {
+        for job in 0...3 {
+            let model=hero(job),player=DuelHero(model)
+            for id in [0,1,2,3,6,7,9,10,Skill.teleport,Skill.seeker] {
+                let skill=player.skill(id)
+                var event=DuelEffect(side:0,id:id,x:80,y:0,targetX:220,targetY:0,dir:1)
+                if !skill.buff && !Skill.card(id) {
+                    for progress in [0.21,0.45,0.65,0.90] {
+                        event.age=progress*skill.swingTime
+                        var motion=HeroMotion()
+                        event.motion(player,1,&motion)
+                        let double=job==3 && id==1
+                        let phase=double ? (2*progress).truncatingRemainder(dividingBy:1):progress
+                        precondition(abs(motion.attack!-phase)<1e-6)
+                        precondition((motion.doubleCutProgress != nil)==double)
+                        if job==2 {precondition(motion.style == .shoot)}
+                        if double {precondition(motion.style==(progress>=0.5 ? .farCut:.nearCut))}
+                    }
+                }
+                if skill.spell != nil {continue}
+                let effects=Effect.castEffects(model,skill,event.style(skill),Joint(80,0),1,target:Joint(220,50))
+                if id==0 && (job==1 || job==2) {
+                    let shot=ShotArt(model,HeroMotion(attack:AttackStyle.contact,style:event.style(skill)),
+                                     Joint(80,0),1,-1,Joint(220,50)).projectile(0)
+                    let fx=effects.first!
+                    precondition(fx.kind==shot.kind && fx.size==shot.size && fx.life==shot.life)
+                    precondition(fx.x==shot.x && fx.y==shot.y && fx.vx==shot.vx && fx.vy==shot.vy)
+                }
+                if id==1 && job==3 {precondition(effects.filter{$0.kind == .wave}.count==2)}
+                if id==1 && job==2 {precondition(effects.filter{$0.kind == .arrow}.count==3)}
+                if id==Skill.seeker {precondition(effects.map{$0.kind}==[.seal,.scan])}
+            }
+        }
+        print("PASS all four jobs, strike phases, dagger hands, three-arrow spread and field projectiles")
+    }
     static func cadence() {
         let p=hero(0),rival=hero(3)
         for width in [1067.0,1300,1440] {
@@ -453,19 +547,30 @@ import Network
                   let hit=frame.effects.last,hit.id<0,hit.amount>0 else {fatalError("No damage")}
             precondition(frame.valid && frame.players[1].swing>0 && frame.players[0].flinch>0)
             m.frame=frame
-            var flashes=false,blade=false,glow=false,number=false,projectile=false
+            var burst=false,number=false,projectile=false,seal=false,columns=false
             game.draw={ink,_,r,_,_,_,_ in
                 switch ink {
-                case .flare("star",_) where r.width==132:flashes=true
-                case .flare("blade",_):blade=true
-                case .flare("haze",0xff7772) where r.width==163:glow=true
-                case .flare("star",_) where r.width==89,.flare("ray",_) where r.width==130:projectile=true
+                case .flare("haze",let color) where color==rival.hero.hue &&
+                    abs(r.width-(hit.critical ? 157.0:101.0)*1.18)<0.001:burst=true
+                case .flare("sigil",let color) where color==rival.hero.hue:seal=true
+                case .flare("sigil",0xffd045):columns=true
+                case .flare("sun",let color) where color==rival.hero.hue && r.width==70:projectile=true
+                case .shaft where abs(r.width-Bow.arrow*HeroPose.height/100)<0.001:projectile=true
                 case .label(let text,_,_,_) where text==String(hit.amount)+(hit.critical ? "!":""):number=true
                 default:break
                 }
             }
-            game.render();game.draw=nil
-            precondition(number && flashes==(id>0) && blade==(id>0) && glow==(id>0))
+            game.render()
+            if job==1 || job==2 {
+                let skill=rival.skill(id)
+                let impact=skill.contactTime()+ShotArt.flight(skill.strikeID)
+                precondition((impact...impact+dt).contains(m.frame.effects[0].age))
+                // Inspect the actual mid-flight art before the projectile expires.
+                m.frame.effects[0].age=skill.contactTime()+0.055
+                game.render()
+            }
+            game.draw=nil
+            precondition(number && burst && seal==(id>0) && columns==(id==2))
             precondition(projectile==(job==1 || job==2))
             if job==0 && id==0 {snapshot(game,"DuelBasic")}
         }
@@ -639,7 +744,7 @@ import Network
     static func main() throws {
         setbuf(stdout,nil)
         if CommandLine.arguments.contains("--network") {try network();return}
-        cadence();rules();arena();platforms();try wire();try ui()
+        playback();artwork();cadence();rules();arena();platforms();try wire();try ui()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

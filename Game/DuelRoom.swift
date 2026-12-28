@@ -5,6 +5,67 @@ enum DuelCommand:Equatable {
     case host,search,join(String),accept,exit,cancel
 }
 
+// Keep the authoritative state immediate for inputs and results. The guest
+// renders one continuous host timeline even when TCP batches several frames.
+struct DuelPlayback {
+    private var frames=[DuelFrame]()
+    private var cursor:Double?
+    private(set) var visible:DuelFrame?
+    private let delay=2.5/30.0 // 2.5 snapshots at 30 Hz
+    mutating func append(_ frame:DuelFrame) {
+        if let last=frames.last {
+            guard frame.time>=last.time else {return}
+            if frame.time-last.time>0.24 {
+                frames.removeAll(keepingCapacity:true);cursor=nil;visible=nil
+            } else if last.time==frame.time {frames.removeLast()}
+        }
+        frames.append(frame)
+        if frames.count>12 {frames.removeFirst(frames.count-12)}
+        if visible==nil || frame.winner != nil {visible=frame}
+    }
+    mutating func advance(_ dt:Double) {
+        guard let latest=frames.last,latest.winner==nil else {return}
+        let earliest=frames[0].time
+        var t=cursor ?? (latest.time-delay)
+        if cursor==nil && latest.time-earliest<delay-1e-9 {visible=frames[0];return}
+        let lag=latest.time-t
+        if lag>0.24 || t<earliest-1e-9 {
+            t=max(earliest,latest.time-delay)
+        } else {
+            // A dead band lets the clock coast through normal arrival jitter.
+            let rate=lag>delay+0.033 ? 1.04:lag<delay-0.033 ? 0.96:1
+            t=min(latest.time,t+dt*rate)
+        }
+        cursor=t
+        while frames.count>1 && frames[1].time<=t {frames.removeFirst()}
+        var frame=frames[0]
+        guard frames.count>1 else {visible=frame;return}
+        let next=frames[1],elapsed=max(0,t-frame.time)
+        let alpha=elapsed/(next.time-frame.time)
+        frame.time=t
+        for i in frame.players.indices {
+            var a=frame.players[i]
+            let b=next.players[i]
+            if abs(b.x-a.x)<100 && abs(b.y-a.y)<100 {
+                a.scroll=a.viewLeft+(b.viewLeft-a.viewLeft)*alpha
+                a.x+=(b.x-a.x)*alpha;a.y+=(b.y-a.y)*alpha
+                a.vy+=(b.vy-a.vy)*alpha
+            }
+            // Timers only count down. Never blend the end of one attack
+            // toward a later attack, or introduce a buff before it is cast.
+            a.swing=max(0,a.swing-elapsed);a.flinch=max(0,a.flinch-elapsed)
+            a.dash=max(0,a.dash-elapsed);a.dodge=max(0,a.dodge-elapsed)
+            a.shield=max(0,a.shield-elapsed);a.root=max(0,a.root-elapsed)
+            a.attack=max(0,a.attack-elapsed)
+            for k in a.cooldown.indices where a.cooldown[k]>0 {a.cooldown[k]=max(0,a.cooldown[k]-elapsed)}
+            for k in a.buff.indices where a.buff[k]>0 {a.buff[k]=max(0,a.buff[k]-elapsed)}
+            frame.players[i]=a
+        }
+        for i in frame.effects.indices {frame.effects[i].age+=elapsed}
+        visible=frame
+    }
+}
+
 final class DuelRoom {
     enum Page {case lobby,bots,host,search,connecting,approve,waiting,playing,lost}
     var page=Page.lobby
@@ -28,8 +89,12 @@ final class DuelRoom {
     var clock=0.0
     private var silence=0.0,sendIn=0.0,pulse=0.0
     private var linked=false
-    private var previous:DuelFrame?,interpolation=0.0
-    static let heroHeight=128.0
+    private var playback=DuelPlayback()
+    static let heroHeight=HeroPose.height
+    func display(_ match:DuelMatch)->DuelFrame {
+        if side==1,match.frame.winner==nil,let shown=playback.visible {return shown}
+        return match.frame
+    }
     private(set) var gaits=[Gait(),Gait()]
     private var lastX=[Double]()
     private let interval=1.0/30.0
@@ -47,7 +112,7 @@ final class DuelRoom {
         link.failed={ [weak self] in self?.lost() }
     }
     func reset(_ next:Page = .lobby) {
-        link.close();linked=false;guest=nil;match=nil;models=[];previous=nil;result=nil
+        link.close();linked=false;guest=nil;match=nil;models=[];playback=DuelPlayback();result=nil
         silence=0;sendIn=0;pulse=0;side=0;confirmExit=false;page=next
     }
     private func lost() {
@@ -59,7 +124,7 @@ final class DuelRoom {
         let opponent=challenger.model
         models=side==0 ? [model,opponent]:[opponent,model]
         match=side==0 ? DuelMatch(local,challenger,bot:bot):DuelMatch(challenger,local)
-        match?.cue=cue;confirmExit=false;sendIn=0;previous=nil
+        match?.cue=cue;confirmExit=false;sendIn=0;playback=DuelPlayback()
         gaits=[Gait(),Gait()]
         lastX=match?.frame.players.map(\.x) ?? []
     }
@@ -98,19 +163,20 @@ final class DuelRoom {
             match?.input(1,move)
         case .state(let frame) where page == .playing && side==1 && frame.valid:
             guard let match,frame.time>=match.frame.time,match.frame.winner==nil else {return}
-            let last=match.frame
-            if last.time<0 && ceil(-last.time) != ceil(-frame.time) {cue?(frame.time>=0 ? .ultimate:.tap)}
-            let heard=last.sounds?.last?.sequence ?? 0
-            for event in frame.sounds ?? [] where event.sequence>heard {
-                cue?(event.cue(match.heroes))
-            }
-            previous=last;interpolation=0
+            let last=display(match)
+            playback.append(frame)
             match.frame=frame
+            playChanges(last,display(match),match)
             finishIfNeeded()
         case .ping:break
         case .leave:lost()
         default:lost()
         }
+    }
+    private func playChanges(_ last:DuelFrame,_ frame:DuelFrame,_ match:DuelMatch) {
+        if last.time<0 && ceil(-last.time) != ceil(-frame.time) {cue?(frame.time>=0 ? .ultimate:.tap)}
+        let heard=last.sounds?.last?.sequence ?? 0
+        for event in frame.sounds ?? [] where event.sequence>heard {cue?(event.cue(match.heroes))}
     }
     func control(_ move:DuelMove) {
         guard page == .playing,let match,match.fighting else {return}
@@ -118,22 +184,21 @@ final class DuelRoom {
     }
     func position(_ i:Int)->Joint {
         guard let match else {return .zero}
-        let s=match.frame.players[i],point=Joint(s.x,s.y)
-        guard side==1,let old=previous?.players[i],abs(s.x-old.x)<100 else {return point}
-        return Joint(old.x,old.y).toward(point,min(1,interpolation/interval))
+        let s=display(match).players[i]
+        return Joint(s.x,s.y)
     }
     var viewLeft:Double {
-        guard let s=match?.frame.players[side] else {return 0}
-        guard side==1,let old=previous?.players[side],abs(s.x-old.x)<100 else {return s.viewLeft}
-        return old.viewLeft+(s.viewLeft-old.viewLeft)*min(1,interpolation/interval)
+        guard let match else {return 0}
+        return display(match).players[side].viewLeft
     }
     // The arena scales horizontally with each phone. Follow the same
     // interpolated world positions as the renderer, before camera panning.
     private func walk(_ dt:Double,_ width:Double) {
         guard page == .playing,let match else {return}
-        if lastX.isEmpty {lastX=match.frame.players.map(\.x)}
+        let frame=display(match)
+        if lastX.isEmpty {lastX=frame.players.map(\.x)}
         for i in gaits.indices {
-            let fighter=match.frame.players[i],x=position(i).x
+            let fighter=frame.players[i],x=fighter.x
             let dx=x-lastX[i]
             lastX[i]=x
             let walking=fighter.walking && fighter.motion.grounded && fighter.dash==0 && abs(dx)<100
@@ -143,7 +208,12 @@ final class DuelRoom {
     }
     func tick(_ dt:Double,width:Double=DuelMatch.viewWidth) {
         defer {walk(dt,width)}
-        clock+=dt;interpolation+=dt
+        clock+=dt
+        if side==1,let match {
+            let last=display(match)
+            playback.advance(dt)
+            playChanges(last,display(match),match)
+        }
         if linked || page == .connecting {
             silence+=dt;pulse+=dt
             if silence>10 {lost();return}
@@ -154,8 +224,8 @@ final class DuelRoom {
         finishIfNeeded()
         guard linked else {return}
         sendIn-=dt
-        if sendIn<=0 || match.frame.winner != nil || match.frame.time==0 {
-            send(.state(match.frame));sendIn=interval
+        if sendIn<=1e-9 || match.frame.winner != nil || match.frame.time==0 {
+            send(.state(match.frame));sendIn=sendIn>0 || sendIn <= -interval ? interval:sendIn+interval
         }
     }
     func suspend() {

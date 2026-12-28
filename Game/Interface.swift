@@ -187,8 +187,7 @@ extension Game {
         if recall {
             let x=frame.maxX-69
             box(x,y,39,37,12,0x267d95,0x173c62,0x77ffed)
-            symbol("person.fill",x,y+3,21,mint)
-            light("ring",mint,x,y-8,28,0.95,0,0.23)
+            symbol("megaphone.fill",x,y,24,mint)
             button(.recallParty,x,y,44,46)
         }
         disbandButton(frame.maxX-24,y,44,37)
