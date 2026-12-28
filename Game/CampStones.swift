@@ -197,21 +197,22 @@ extension Game {
         }
     }
 
-    func campStoneHUD(_ rain:CampStoneRain,_ mapX:Double) {
+    func campStoneHUD(_ rain:CampStoneRain,_ map:MiniMap) {
         guard rain.remaining>0 || (rain.lastPickup.map{b.age-$0<2} ?? false) else {return}
         let cyan=SmithArt.colors[0]
         // Reveal stragglers on the minimap without covering the quest pins.
         if rain.remaining<=30 {
             for i in rain.sites.indices where rain.stock.piles[i]>0 {
                 let point=rain.sites[i].foot
-                fill(mapX+point.x/CityCamp.width*250,470+point.y/CityCamp.top*37,4,4,cyan)
+                fill(map.x(point.x),map.y(point.y)-1,4,4,cyan)
             }
         }
         let full=(p.stockStones?.stones ?? 0)==StonePouch.limit
         let caption=rain.remaining==0 ? tr("camp.stonesDone"):
             full ? tr("camp.stonesFull"):tr("camp.stonesLeft",rain.remaining)
-        box(mid,440,177,33,15,0x1b4162,0x111938,cyan,0.94)
-        send(.jewel(0),mid-66,440,26,26)
-        label(caption,mid+13,440,17,full && rain.remaining>0 ? gold:white,false,132)
+        let y=map.frame.minY-22
+        box(mid,y,177,33,15,0x1b4162,0x111938,cyan,0.94)
+        send(.jewel(0),mid-66,y,26,26)
+        label(caption,mid+13,y,17,full && rain.remaining>0 ? gold:white,false,132)
     }
 }

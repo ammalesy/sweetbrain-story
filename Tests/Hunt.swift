@@ -189,6 +189,10 @@ import ImageIO
         game.w=1067;game.render()
         let badges=game.buttons.filter{if case .inspectBuff=$0.action {return true};return false}
         precondition(badges.count==6 && badges.allSatisfy{$0.bounds.minX>=game.inset+117 && $0.bounds.maxX<game.mid-138})
+        precondition(Set(badges.map{$0.bounds.midY}).count==2)
+        for item in badges {
+            precondition(!game.buttons.contains{$0.action != item.action && $0.bounds.intersects(item.bounds)})
+        }
         snapshot(game,"EngineerBuffs")
         game.w=1300;b.p=clean;b.shield=0
         for i in [3,7,10] {b.buffs[i]=0}

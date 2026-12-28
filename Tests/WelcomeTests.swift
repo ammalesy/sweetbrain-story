@@ -161,6 +161,21 @@ import CoreGraphics
                 }
             }
         }
+        func checkEntryLabel() {
+            let original=game.language
+            defer {game.language=original;game.words=original.resources(art)}
+            for (lang,expected) in [(Language.th,"เข้าเกมส์"),(.en,"Enter Game")] {
+                game.language=lang;game.words=lang.resources(art)
+                var labels=[(String,CGPoint)]()
+                game.draw={key,_,r,_,_,_,_ in
+                    if case .label(let text,_,_,_)=key {labels.append((text,CGPoint(x:r.midX,y:r.midY)))}
+                }
+                game.render();game.draw=nil
+                let button=game.buttons.first{$0.action == .start}!.bounds
+                precondition(labels.filter{button.contains($0.1)}.map{$0.0}==[expected])
+            }
+        }
+        checkEntryLabel()
         tap(.job(1));tap(.start);precondition(saves.load(1)==nil)
         tap(.closeName);precondition(saves.load(1)==nil && game.entry==nil)
         tap(.start)
@@ -179,7 +194,7 @@ import CoreGraphics
         precondition(game.b.camp?.zone==0 && game.b.stage.id==1 && game.b.enemies.isEmpty)
         precondition(game.lesson==nil && game.b.nearGate?.to==1 && saves.load(1)?.campVisit != nil)
         snapshot(game,"FirstCamp")
-        game=Game(art,saves);tap(.start);check()
+        game=Game(art,saves);checkEntryLabel();snapshot(game,"CampSelection");tap(.start);check()
         precondition(game.b.camp?.zone==0 && game.b.nearGate?.to==1 && game.lesson==nil)
         tap(.warp)
         precondition(game.b.camp==nil && game.b.stage.id==1 && saves.load(1)?.campVisit==nil)
@@ -196,7 +211,7 @@ import CoreGraphics
         game.entry?.text="discard";tap(.closeName);precondition(game.p.displayName=="น้องสมองหวาน")
         tap(.changeName);game.entry?.text="  Light ๙  ";tap(.saveName);tap(.resume)
         precondition(saves.load(1)?.displayName=="Light ๙")
-        game=Game(art,saves);tap(.start);game.render()
+        game=Game(art,saves);checkEntryLabel();tap(.start);game.render()
         precondition(game.entry==nil && game.lesson==nil && game.p.displayName=="Light ๙" && game.b.camp==nil)
         precondition(saves.load(0)==nil)
         print("First entry, cancel, Unicode validation, Thai name, keyboard bounds, rename, restart and per-slot storage passed")
@@ -293,7 +308,7 @@ import CoreGraphics
         precondition(saves.load(1)?.lessons?.muted==false)
         print("Continuous attacks defer lessons briefly, release controls, and keep Skip All isolated across relaunches")
         for slot in [0,3] {
-            game=Game(art,saves);tap(.job(slot));tap(.start)
+            game=Game(art,saves);tap(.job(slot));checkEntryLabel();tap(.start)
             precondition(game.entry==nil && game.b.camp?.zone==0 && game.b.enemies.isEmpty)
             precondition(game.p.displayName=="Light ๙" && game.b.nearGate?.to==1)
             tap(.warp);precondition(game.b.camp==nil && game.b.stage.id==1)

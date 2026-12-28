@@ -690,15 +690,15 @@ extension Checks {
         }
         // The overlapped ends must keep their centre but lose the square
         // corners that used to project past the bent knee.
-        for name in ["starterLeg","starterShin"] {
-            let piece=game.paint.fetch(.art(name))
-            let data=piece.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
-            let y=name=="starterShin" ? 2:piece.height-3
-            func alpha(_ x:Int)->UInt8 {pixels[y*piece.bytesPerRow+x*4+3]}
-            precondition(alpha(piece.width/2)>200)
-            precondition(alpha(5)==0 && alpha(piece.width-6)==0)
-        }
         for job in 0..<4 {
+            for part in ["Leg","Shin"] {
+                let piece=game.paint.fetch(.art("starter\(job)"+part))
+                let data=piece.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
+                let y=part=="Shin" ? 2:piece.height-3
+                func alpha(_ x:Int)->UInt8 {pixels[y*piece.bytesPerRow+x*4+3]}
+                precondition(alpha(piece.width/2)>200)
+                precondition(alpha(5)==0 && alpha(piece.width-6)==0)
+            }
             let expected=[0,1,1,0][job]
             var player=Profile(job:job)
             precondition(player.appearance==Appearance(hair:expected))
@@ -708,7 +708,7 @@ extension Checks {
                 precondition(player.appearance==Appearance(hair:expected,photo:id))
             }
             let field=Battle(Profile(job:job))
-            let baseSpeed=[315.0,295,350,350][job]
+            let baseSpeed=[315.0,295,330,330][job]
             close(field.p.speed,baseSpeed)
             close(DuelHero(field.p).speed,baseSpeed)
             var equipped=field.p
@@ -768,19 +768,27 @@ extension Checks {
                 let motion=i==0 ? HeroMotion():.running(Double(i)/60)
                 for dir in [-1.0,1] {
                     let layers=measure {game.avatar(model,x0,y0,100,dir,1,motion)}
-                    let shins=layers.filter{$0.key == .art("starterShin")}
-                    let boots=layers.filter{$0.key == .art("starterFoot")}
+                    let skin=layers.filter{$0.key == .art("starterArm")}
+                    let pose=HeroPose(job:job,motion:motion)
+                    precondition(skin.count==2)
+                    for (arm,bone) in zip(skin,[pose.shirtArm(near:false),pose.shirtArm(near:true)]) {
+                        let elbow=Joint(arm.frame.midX,arm.frame.midY)+Joint(0,-0.32*arm.frame.height).rotated(arm.angle)
+                        close(elbow.x,x0+dir*bone.joint.x)
+                        close(elbow.y,y0+bone.joint.y)
+                    }
+                    let shins=layers.filter{$0.key == .art("starter\(job)Shin")}
+                    let boots=layers.filter{$0.key == .art("starter\(job)Foot")}
                     precondition(shins.count==2 && boots.count==2)
                     if i>0 {
                         let next=HeroMotion.running(Double(i)/60+0.5)
-                        let other=measure {game.avatar(model,x0,y0,100,dir,1,next)}.filter{$0.key == .art("starterFoot")}
+                        let other=measure {game.avatar(model,x0,y0,100,dir,1,next)}.filter{$0.key == .art("starter\(job)Foot")}
                         // Compare the rendered toe, including the boot pivot and tilt.
                         func toe(_ foot:Part)->Joint {
                             Joint(foot.frame.midX,foot.frame.midY)+Joint(dir*foot.frame.width/2,0).rotated(foot.angle)
                         }
                         close((toe(boots[0])-toe(other[1])).length,0)
                     }
-                    let sleeves=layers.indices.filter{layers[$0].key == .art("starterSleeve")}
+                    let sleeves=layers.indices.filter{layers[$0].key == .art("starter\(job)Sleeve")}
                     let gloves=layers.indices.filter{layers[$0].key == .art("starterGlove") || layers[$0].key == .art("starterPalm")}
                     precondition(gloves.count==2 && sleeves.count==2)
                     precondition(gloves[0]<sleeves[0] && gloves[1]<sleeves[1])
@@ -789,10 +797,10 @@ extension Checks {
                     let shirt=layers.first{$0.key == .art("starter\(job)")}!
                     close(shirt.frame.height,42)
                     // Test the socket independently of the wrist and elbow.
-                    let sleeve=layers[sleeves[1]],pose=HeroPose(job:job,motion:motion)
+                    let sleeve=layers[sleeves[1]]
                     let anchor=Joint(sleeve.frame.midX,sleeve.frame.midY)
                         + Joint(0,0.15*sleeve.frame.height).rotated(sleeve.angle)
-                    let hole=pose.torso+Joint(-9.5,6.8).rotated(pose.lean)
+                    let hole=pose.torso+Joint(-7.8,4.3).rotated(pose.lean)
                     close(anchor.x,x0+dir*hole.x)
                     close(anchor.y,y0+hole.y)
                     precondition(boots.allSatisfy{$0.frame.width<15})
@@ -805,6 +813,68 @@ extension Checks {
                 }
             }
         }
+        // In short sleeves the same shoulder and elbow must drive the fabric,
+        // exposed skin and wrist, including a moving bow shoulder and a two-hand grip.
+        for (job,style) in [(0,AttackStyle.slash),(0,.thrust),(1,.slash),(1,.thrust),(2,.shoot),(3,.nearCut),(3,.farCut)] {
+            let model=Profile(job:job)
+            for aim in (job==2 ? [-0.45,0,0.54]:[0]) {
+                for running in [false,true] {
+                    var previous=[Joint]()
+                    for i in 0...240 {
+                        let t=Double(i)/240
+                        var motion=running ? HeroMotion.running(t):HeroMotion()
+                        motion.attack=t;motion.style=style;motion.aim=aim
+                        let pose=HeroPose(job:job,motion:motion,starter:true)
+                        let arms=[pose.shirtArm(near:false),pose.shirtArm(near:true)]
+                        if style == .thrust {
+                            let arm=arms[1]
+                            let elbow=(arm.joint-arm.start).rotated(-pose.lean)
+                            // While pulling back to the belt, keep the elbow below
+                            // the socket. The wrist must never pass through it.
+                            if elbow.x<0 {precondition(elbow.y < -3)}
+                            precondition((arm.end-arm.start).length>13)
+                            if t==0 || t==1 || t==AttackStyle.contact {
+                                let original=HeroPose(job:job,motion:motion)
+                                close((pose.weaponTip-original.weaponTip).length,0)
+                            }
+                        }
+                        for (side,arm) in arms.enumerated() {
+                            let wrist=(side==0 ? pose.rearArm:pose.frontArm).end
+                            close((wrist-arm.end).length,0)
+                            close((arm.joint-arm.start).length,12.6)
+                            close((arm.end-arm.joint).length,14.6)
+                            if !previous.isEmpty {precondition((arm.joint-previous[side]).length<5)}
+                        }
+                        previous=arms.map(\.joint)
+                        if i%4 != 0 {continue}
+                        for dir in [-1.0,1] {
+                            let layers=measure {game.avatar(model,x0,y0,100,dir,1,motion)}
+                            let sleeves=layers.filter{$0.key == .art("starter\(job)Sleeve")}
+                            let skin=layers.filter{$0.key == .art("starterArm")}
+                            precondition(sleeves.count==2 && skin.count==2)
+                            for (index,arm) in arms.enumerated() {
+                                let sleeve=sleeves[index],upper=skin[index]
+                                let anchor=Joint(sleeve.frame.midX,sleeve.frame.midY)+Joint(0,0.15*sleeve.frame.height).rotated(sleeve.angle)
+                                let elbow=Joint(upper.frame.midX,upper.frame.midY)+Joint(0,-0.32*upper.frame.height).rotated(upper.angle)
+                                close(anchor.x,x0+dir*arm.start.x);close(anchor.y,y0+arm.start.y)
+                                close(elbow.x,x0+dir*arm.joint.x);close(elbow.y,y0+arm.joint.y)
+                                close(sleeve.angle,dir*arm.upperTurn);close(upper.angle,sleeve.angle)
+                            }
+                            if job==2 && i==96 {precondition((arms[1].start-pose.torso).rotated(-pose.lean).x > -3)}
+                            let forearms=layers.indices.filter{layers[$0].key == .art("starterForearm")}
+                            precondition(forearms.count==(job==3 ? 0:1))
+                            if let arm=forearms.first {
+                                let shirt=layers.firstIndex{$0.key == .art("starter\(job)")}!
+                                let palm=layers.firstIndex{$0.key == .art("starterPalm")}!
+                                precondition(arm<shirt && (palm>shirt)==pose.braced)
+                                precondition(layers[arm].frame==layers[palm].frame && layers[arm].angle==layers[palm].angle)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        print("Short-sleeve shoulders, elbow continuity, mirrored grip and support-hand depth passed")
         // Compare draw calls by layer, since the far limb can share a texture
         // with the near one and have a different, fixed size.
         func verify(job:Int?=nil,glove:Ink?=nil,costume:Int?=nil,_ render:(Double,Double)->Void) {
@@ -1167,7 +1237,7 @@ extension Checks {
                     for dir in [-1.0,1] {
                         for t in [0.0,0.20,0.33,0.45,0.565,1] {
                             let motion=HeroMotion(attack:t,style:style,aim:0.26)
-                            let pose=HeroPose(job:job,motion:motion,tier:tier)
+                            let pose=HeroPose(job:job,motion:motion,tier:tier,starter:true)
                             let layers=measure {game.avatar(model,x0,y0,100,dir,1,motion)}
                             let weapons=layers.filter { part in
                                 if case .bow=part.key {return true}

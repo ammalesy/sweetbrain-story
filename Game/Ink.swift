@@ -17,6 +17,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
     case stickPlate,stickKnob
+    case campSticker(CampSticker,Int)
     case focus(Int,Int)
     case resident(TownSprite,ResidentPart)
     case art(String),head(Appearance),forged(String,Int,Bool,Bool)
@@ -99,6 +100,15 @@ final class Paint {
             NSAttributedString.Key(kCTFontAttributeName as String):font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String):true])
     }
+    static func chatPreview(_ text:String,width:Double)->String {
+        let value=labelText(text,16)
+        let typesetter=CTTypesetterCreateWithAttributedString(value)
+        let available=max(0,width-12)
+        if CTTypesetterSuggestClusterBreak(typesetter,0,available)>=value.length {return text}
+        let count=CTTypesetterSuggestClusterBreak(typesetter,0,max(0,available-18))
+        let head=(text as NSString).substring(to:count)
+        return head.trimmingCharacters(in:.whitespacesAndNewlines)+"…"
+    }
     // Use the same fonts and padding as label rendering. CoreText handles Thai
     // word boundaries, combining marks, and emoji in the UTF-16 input.
     static func chatLines(_ text:String)->[String] {
@@ -118,6 +128,7 @@ final class Paint {
         switch ink {
         case .resident(let sprite,let part):
             return sprite.layer(part,from:fetch(.art(sprite.asset)))
+        case .campSticker(let icon,let phase):return icon.texture(phase)
         case .stickPlate:return Self.stickPlate()
         case .stickKnob:return Self.stickKnob()
         case .focus(let width,let height):
@@ -173,17 +184,6 @@ final class Paint {
             let url=root.appendingPathComponent(name+".png")
             guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {
                 fatalError("Missing game texture \(name)")
-            }
-            if name=="starterLeg" || name=="starterShin" {
-                // The two pieces of the trousers were cut straight across.
-                // Round only the overlapping ends, once when caching the art.
-                let w=Double(im.width),h=Double(im.height),shin=name=="starterShin"
-                return canvas(w,h,1) {ctx,bounds in
-                    let end=CGRect(x:0,y:shin ? -h:0,width:w,height:2*h)
-                    ctx.addPath(CGPath(roundedRect:end,cornerWidth:w/2,cornerHeight:shin ? 26:19,transform:nil))
-                    ctx.clip()
-                    ctx.draw(im,in:bounds)
-                }
             }
             if let staff=WeaponMount.Staff.design(name) {return staff.elongated(im)}
             return im

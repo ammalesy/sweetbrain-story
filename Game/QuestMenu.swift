@@ -1,7 +1,7 @@
 import Foundation
 
 enum QuestAction:Equatable {
-    case notice,meet(Int),commit(Int),tab(Bool),select(Int),read,back,guide(Int),stop
+    case notice,meet(Int),commit(Int),tab(Bool),select(Int),read,back,guide(Int),warp(Int),stop
 }
 struct QuestView {
     enum Page:Equatable {case list,contact,story,result}
@@ -44,6 +44,10 @@ extension Game {
         guard b.screen == .quests else {return}
         switch action {
         case .meet,.stop,.notice:return
+        case .warp(let id):
+            guard questView.page == .list,!questView.history,questView.selected==id,
+                  let q=Quest.byID[id],b.warpToQuest(q) else {return}
+            last = .field;clear();return
         case .guide(let id):
             guard questView.page == .list,!questView.history,questView.selected==id,
                   let q=Quest.byID[id],b.startRoute(q) else {return}
@@ -152,28 +156,27 @@ extension Game {
 
     // The tracker always follows acceptance order. Browsing older entries
     // never pins one over the latest job or changes an objective.
-    var questY:Double {351}
     func questHUD(_ contact:Quest?) {
         let latest=p.journal.latest
-        let full=latest != nil,wide=full ? 196.0:106.0
-        let x=inset+wide/2,y=questY
+        let frame=sidebarFrame(.quests)
+        let x=frame.midX,y=frame.midY,wide=frame.width
         let ready=latest.map{p.journal.ready($0)} ?? false
         let color=ready ? 0x72ffda:gold
-        box(x,y,wide,full ? 47:40,14,0x313957,0x11162e,ready ? color:0xc49967,0.91)
-        symbol("scroll.fill",inset+19,y,22,color)
-        symbol("chevron.right",inset+wide-12,y,12,pale)
+        box(x,y,wide,frame.height,14,0x313957,0x11162e,ready ? color:0xc49967,0.96)
+        symbol("scroll.fill",inset+22,y,22,color)
+        symbol("chevron.right",frame.maxX-16,y,14,pale)
         if let q=latest {
-            label(questTitle(q),x+7,y+10,15,color,false,139)
-            label(task(q,compact:true),x+7,y-9,14,white,false,139)
+            label(questTitle(q),x+5,y+10,15,color,false,132)
+            label(task(q,compact:true),x+5,y-9,14,white,false,132)
             if q.target != nil {
                 let progress=Double(p.journal.progress(q))/Double(q.required)
                 let length=(wide-28)*progress.clamped(0,1)
                 if length>0 {fill(inset+14+length/2,y-21,length,2,color)}
             }
         } else {
-            label(tr("quest.menu"),x+6,y,16,gold,false,54)
+            label(tr("quest.menu"),x,y,17,gold,false,65)
         }
-        button(.menu(.quests),x,y,wide,58)
+        button(.menu(.quests),x,y,wide,frame.height)
         if let offer=p.classOffer,let trial=offer.trial,b.route==nil {
             let cx=inset+wide+103
             box(cx,y,191,47,14,0x634873,0x292044,gold)
@@ -273,12 +276,18 @@ extension Game {
         prizeArt(q,r-204,200,58)
         label(tr("quest.reward"),r-118,201,18,pale,false,106)
         prizeLabels(q,r+84,274)
-        orb(.quest(.read),"text.bubble.fill",history ? r:r+173,111,54,gold,1)
-        if !history {
-            let go=tr(log.ready(q) || p.classOffer?.id==q.id ? "quest.toNPC":"quest.toMonster")
-            let text=b.route?.id==q.id ? tr("quest.guiding"):go
+        if history {orb(.quest(.read),"text.bubble.fill",r,111,54,gold,1);return}
+        let go=tr(log.ready(q) || p.classOffer?.id==q.id ? "quest.toNPC":"quest.toMonster")
+        let text=b.route?.id==q.id ? tr("quest.guiding"):go
+        if let goal=b.questWarpDestination(q) {
+            pill(.quest(.guide(q.id)),text,r-158,111,181,false,true,53)
+            let warp=log.ready(q) ? tr("quest.warpNPC"):tr("quest.warpField",goal.field)
+            pill(.quest(.warp(q.id)),warp,r+56,111,217,true,true,53)
+            orb(.quest(.read),"text.bubble.fill",r+218,111,54,gold,1)
+        } else {
             pill(.quest(.guide(q.id)),text,r-40,111,327,true,true,53)
             symbol("location.fill",r-174,111,22,navy)
+            orb(.quest(.read),"text.bubble.fill",r+173,111,54,gold,1)
         }
     }
 

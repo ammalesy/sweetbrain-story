@@ -317,14 +317,45 @@ struct Profile: Codable {
         return result
     }
     func hasVisited(_ number:Int)->Bool {visitedFields.contains(number)}
+    // Camps and fields have separate destinations, even though they share a stage ID.
+    private var campVisits:[Int]?
+    private var legacyCamps:[Int] {
+        // Recover actual routes from pre-133 saves. A high-water mark or an
+        // isolated field visit alone does not establish a camp crossing.
+        var zones=Set<Int>()
+        if let first=campVisit?.firstMap(saved:stage) {zones.insert((first-1)/10)}
+        if let fields=mapVisits {
+            if fields.contains(1) {zones.insert(0)} // Heroes start in the first camp.
+            for zone in 1..<Stage.chapters.count where fields.contains(zone*10) && fields.contains(zone*10+1) {
+                zones.insert(zone)
+            }
+        }
+        if let log=quests {
+            for id in log.active+log.finished {
+                if let npc=Quest.byID[id]?.giver,npc.map==nil {zones.insert(npc.zone)}
+            }
+        }
+        return zones.sorted()
+    }
+    func hasVisitedCamp(_ zone:Int)->Bool {
+        Stage.chapters.indices.contains(zone) && (campVisits ?? legacyCamps).contains(zone)
+    }
     mutating func enterMap(_ number:Int,town:Bool) {
         // Infer legacy visits from the old location before replacing it.
+        if campVisits==nil {campVisits=legacyCamps}
         if mapVisits==nil {mapVisits=visitedFields}
         stage=number
         highest=max(highest,number)
-        if !town && !hasVisited(number) {mapVisits?.append(number)}
+        if town {
+            let zone=(number-1)/10
+            if !hasVisitedCamp(zone) {campVisits?.append(zone)}
+        } else if !hasVisited(number) {mapVisits?.append(number)}
     }
     private var validVisits:Bool {
+        if let camps=campVisits {
+            guard camps.count<=Stage.chapters.count,camps.allSatisfy({Stage.chapters.indices.contains($0)}),
+                  Set(camps).count==camps.count else {return false}
+        }
         guard let visits=mapVisits else {return true}
         return visits.count<=50 && visits.allSatisfy{(1...highest).contains($0)} &&
             Set(visits).count==visits.count

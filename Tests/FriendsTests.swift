@@ -178,6 +178,35 @@ import ImageIO
         precondition(!f.exhausted && f.remaining==0 && f.reset==nil)
         print("PASS Duo freezes on disband, expires without a network response and resets by character")
     }
+    static func sidebar(_ game:Game,_ name:String,tracking:Bool=false) {
+        let b=game.b,before=b.p
+        defer {b.p=before}
+        b.p.watch=EngineerWatch(day:20801)
+        precondition(b.p.useWatch())
+        if tracking {
+            let q=Quest.byID[1]!
+            precondition(b.p.transact(q,at:q.giver))
+        }
+        let rows:[Game.SidebarRow]=[.watch,.duo,.quests,.hunt]
+        let frames=rows.map(game.sidebarFrame)
+        var visible=[CGRect]()
+        game.draw={ink,_,r,_,_,_,_ in
+            if case .panel=ink,frames.contains(r) {visible.append(r)}
+        }
+        game.render();game.draw=nil
+        precondition(visible==frames)
+        precondition(frames.map(\.width)==[136,game.activeParty != nil || game.friends.remaining>0 ? 196:136,tracking ? 196:136,136])
+        for (upper,lower) in zip(frames,frames.dropFirst()) {
+            precondition(upper.height==lower.height && upper.minX==lower.minX && upper.minY-lower.maxY==8)
+        }
+        for key in [Action.party,.menu(.quests),.toggleHunt] {
+            let hit=game.buttons.first{$0.action==key}!.bounds
+            precondition(frames.contains(where:{$0.contains(hit)}))
+            precondition(!game.buttons.contains{$0.action != key && $0.bounds.intersects(hit)})
+        }
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {snapshot(game,name)}
+    }
+
     static func partyPanel(_ g:Game,_ model:Profile) {
         let f=g.friends,b=g.b
         let id=UUID().uuidString,lease=UUID().uuidString
@@ -190,11 +219,26 @@ import ImageIO
         for width in [1067.0,1300,1410] {
             g.w=width;g.inset=width==1067 ? 20:80;g.render()
             let pt=g.partyMapPoint!
-            precondition(abs(pt.x-g.mid-75)<0.001 && pt.y==489.5)
+            precondition(abs(pt.x-g.mid-75)<0.001 && pt.y==g.mapPanel.frame.minY+31.5 && g.mapPanel.frame.contains(pt))
             let button=g.buttons.first{$0.action == .disbandParty}!
             precondition(!g.buttons.contains{$0.action != button.action && $0.bounds.intersects(button.bounds)})
         }
         g.w=1300
+        sidebar(g,"LeftDuo")
+        sidebar(g,"LeftActive",tracking:true)
+        let previousBuffs=b.buffs,previousWatch=b.p.watch
+        g.w=1067
+        for watch in [false,true] {
+            if watch {b.p.watch=EngineerWatch(day:20801);precondition(b.p.useWatch())}
+            let count=watch ? 6:9
+            b.buffs=previousBuffs
+            for i in 0..<count {b.buffs[i]=60}
+            g.render()
+            let badges=g.buttons.filter{if case .inspectBuff=$0.action {return true};return false}
+            precondition(badges.count==count && Set(badges.map{$0.bounds.midY}).count==2)
+            precondition(!badges.contains{g.sidebarFrame(.duo).intersects($0.bounds)})
+        }
+        b.buffs=previousBuffs;b.p.watch=previousWatch;g.w=1300
         if ProcessInfo.processInfo.environment["SNAP"] != nil {
             snapshot(g,"party")
             ally.enter();ally.model.worn=[Gear(slot:0,level:1,rarity:0)]
@@ -338,8 +382,45 @@ import ImageIO
         tap(.resume)
         print("PASS Party shortcut in camp and field, direct borrow, disband, cooldown, friend chat and pending requests")
     }
+    static func readReceipts() {
+        let f=Friends(),peer=UUID().uuidString
+        let row=FriendRow(id:peer,name:"Bee",state:"friend",level:32,job:1,unread:true)
+        let other=FriendRow(id:UUID().uuidString,name:"May",state:"friend",level:46,job:0,unread:true)
+        let message=DirectMessage(id:"1700000000000-000000000000000000000000",text:"Hello",time:1,mine:false)
+        let mine=DirectMessage(id:"1700000000001-000000000000000000000001",text:"Hi",time:2,mine:true)
+        var callbacks=[(SocialReply)->Void]()
+        f.api={body,reply in
+            precondition(body["op"] as? String=="read" && body["peer"] as? String==peer)
+            precondition(body["messageID"] as? String==message.id)
+            callbacks.append(reply)
+        }
+        f.results=[row];let before=f.readRevision
+        let stale=SocialReply(pending:true,rows:[row,other],unread:true)
+        f.syncInbox(stale,revision:before)
+        f.displayed(peer,SocialReply(error:"network"),after:nil)
+        f.displayed(peer,SocialReply(messages:[mine]),after:nil)
+        precondition(callbacks.isEmpty && f.rows[0].unread==true)
+        // The inbox write can lag the Firebase delivery. Only the incoming
+        // message is eligible and repeated windows do not duplicate the read.
+        let window=SocialReply(messages:[message,mine])
+        f.displayed(peer,window,after:nil);f.displayed(peer,window,after:message.id)
+        precondition(callbacks.count==1 && f.rows[0].unread==false && f.results[0].unread==false)
+        precondition(f.pending && f.unread && f.rows[1].unread==true)
+        f.syncInbox(stale,revision:f.readRevision)
+        callbacks.removeFirst()(SocialReply(ok:true,cleared:true))
+        f.syncInbox(stale,revision:before)
+        precondition(f.rows[0].unread==false && f.unread && f.pending)
+        f.syncInbox(SocialReply(pending:false,rows:[row],unread:true),revision:f.readRevision)
+        f.displayed(peer,SocialReply(messages:[message],unreadID:message.id),after:nil)
+        precondition(!f.hasAlerts)
+        callbacks.removeFirst()(SocialReply(ok:true,cleared:false))
+        precondition(f.refreshIn==0)
+        f.syncInbox(SocialReply(unread:true),revision:f.readRevision)
+        precondition(f.hasAlerts)
+        print("PASS DM cursor, duplicate delivery, old polls, pending requests and newer messages")
+    }
     static func main()throws {
-        heads();try debt();partyCombat();duoSkills();duoClock()
+        readReceipts();heads();try debt();partyCombat();duoSkills();duoClock()
         let key="PartyFixture."+UUID().uuidString
         let d=UserDefaults(suiteName:key)!
         defer {d.removePersistentDomain(forName:key)}
@@ -357,7 +438,7 @@ import ImageIO
         let stats=PartyBuild(attributes:[10,190,0,0],ranks:Mastery().ranks,milestones:Array(repeating:0,count:30),
           cards:[PartyCard(id:29,rank:3,level:100),PartyCard(id:26,rank:3,level:40)],vitality:nil,attackTime:0,armorTime:0,bonusHP:1,bonusAP:0)
         guard let m=stats.model(h) else {fatalError("bad model")}
-        precondition(m.speed==700 && m.dex==243 && m.bossRank(26)==3 && m.critFactor==2.04)
+        precondition(m.speed==660 && m.dex==243 && m.bossRank(26)==3 && m.critFactor==2.04)
         var hero=Profile(job:0);hero.nickname="Nui";hero.lessons=LessonRecord(muted:true);hero.loseExperience()
         saves.write(hero);g.play(0);g.b.load(1)
         let balance=g.p.balanceXP,diamonds=g.p.walkBag.diamonds
@@ -366,6 +447,8 @@ import ImageIO
         g.creditDuo([4,0,0,0]);g.creditDuo([2,0,0,0])
         precondition(g.p.walkBag.diamonds==diamonds+4 && g.gemResult?.amount==4)
         g.dismissDiamondResult()
+        sidebar(g,"LeftDefault")
+        sidebar(g,"LeftQuest",tracking:true)
         partyPanel(g,m)
         partyRecovery(g,row,h,stats)
         let lease=UUID().uuidString
@@ -419,9 +502,10 @@ import ImageIO
         precondition(g.friends.visible.first?.state=="incoming")
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"invite")}
         g.act(.friend(.tab(0)))
-        g.friends.conversation={recipient,api in
+        g.friends.conversation={ [weak f=g.friends] recipient,_ in
             precondition(recipient.id==friend)
-            api(["op":"read","peer":friend,"messageID":"1700000000000-000000000000000000000000"]){_ in}
+            let message=DirectMessage(id:"1700000000000-000000000000000000000000",text:"Hi",time:1,mine:false)
+            f?.displayed(friend,SocialReply(messages:[message],unreadID:message.id),after:nil)
         }
         g.act(.friend(.chat(friend)))
         precondition(!g.friends.unread && g.friends.visible.first?.unread==false && g.friends.hasAlerts)
@@ -469,6 +553,9 @@ import ImageIO
         let decoded=try! JSONDecoder().decode(SocialReply.self,from:Data(future.utf8))
         precondition(decoded.people?.first?.mine==true && decoded.people?.first?.hero==nil)
         var full=false,visits=0,leaves=0,send=false
+        let previous=DirectMessage(id:"earlier",text:"Old",time:100,mine:false,name:"Other")
+        let latest=DirectMessage(id:"latest",text:"ไปล่าบอสกันไหม",time:101,mine:false,name:"Astra")
+        var delayed:((SocialReply)->Void)?
         g.friends.api={body,reply in
             switch body["op"] as? String {
             case "campJoin":
@@ -482,10 +569,17 @@ import ImageIO
                 var cached=peer;cached.hero=nil
                 reply(SocialReply(people:[mine,cached]))
             case "campInspect":reply(SocialReply(hero:h,relation:"new"))
+            case "campChat":
+                precondition(body["zone"] as? Int==b.camp?.zone && body["peer"]==nil)
+                if visits==1 {delayed=reply}
+                else if let after=body["after"] as? String {
+                    precondition(after==latest.id || after=="sent")
+                    reply(SocialReply(messages:[DirectMessage(id:"sent",text:"สวัสดี",time:102,mine:true,name:"Nui")]))
+                } else {reply(SocialReply(messages:[previous,latest]))}
             case "campSend":
                 precondition(body["text"] as? String=="สวัสดี" && body["peer"]==nil)
                 send=true;reply(SocialReply(ok:true,speech:TownSpeech(text:"สวัสดี"),remaining:10))
-            case "campEmoji":reply(SocialReply(ok:true,speech:TownSpeech(emoji:2),remaining:4))
+            case "campEmoji":reply(SocialReply(ok:true,speech:TownSpeech(emoji:body["icon"] as? Int),remaining:4))
             case "campMotion":reply(SocialReply(ok:true,speech:TownSpeech(motion:body["icon"] as? Int),remaining:4))
             case "campLeave":leaves+=1;reply(SocialReply(ok:true))
             case "request":precondition(body["peer"] as? String==friend);reply(SocialReply(ok:true))
@@ -494,6 +588,7 @@ import ImageIO
         }
         g.friends.conversation={row,call in
             precondition(row.state=="camp" && row.level==2)
+            call(["op":"chat","peer":"camp"]){reply in precondition(reply.messages?.count==2)}
             call(["op":"send","peer":"camp","text":"สวัสดี"]){_ in}
         }
         for first in [1,11,21,31,41] {
@@ -501,6 +596,10 @@ import ImageIO
             g.updateTown(0.01);g.updateTown(2.1)
             precondition(g.town.online && g.town.guests.count==1)
         }
+        delayed?(SocialReply(messages:[DirectMessage(id:"old camp",text:"Wrong zone",time:200,mine:false)]))
+        precondition(g.town.latest?.id==latest.id && g.town.previewText("Nui")=="Astra  ·  ไปล่าบอสกันไหม")
+        g.town.beginRead();g.town.finishRead(SocialReply(messages:[previous]))
+        precondition(g.town.latest?.id==latest.id)
         b.x=518;b.cam=0
         func snapshot(_ name:String) {
             if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,name)}
@@ -510,16 +609,22 @@ import ImageIO
             g.render()
             precondition(g.buttons.contains{$0.action == .town(.view(friend))})
             let button=g.buttons.first{$0.action == .town(.chat)}!
+            precondition(button.bounds.width>200 && button.bounds.minX==g.stickCenter.x+WalkStick.radius+12)
             let overlaps=g.buttons.filter{$0.action != button.action && $0.bounds.intersects(button.bounds.insetBy(dx:3,dy:3))}
             precondition(overlaps.isEmpty,"\(overlaps)")
         }
         g.w=1300
-        g.act(.town(.chat))
+        g.render();snapshot("CampPreview")
+        let chat=g.buttons.first{$0.action == .town(.chat)}!.bounds
+        g.touch(1,CGPoint(x:chat.minX+12,y:chat.midY),true);g.touch(1,nil)
         precondition(send && g.town.speech?.text=="สวัสดี")
+        precondition(g.town.previewText("Nui")=="Nui  ·  สวัสดี")
         snapshot("town")
         let samples=[String(repeating:"สวัสดีเพื่อน ๆ วันนี้ไปล่าบอสกันไหม 😃 ",count:3),
                      String(repeating:"W",count:160),String(repeating:"👩🏻‍🚀",count:30)]
         for text in samples {
+            let line=g.town.previewLine(text,width:152)
+            precondition(line.hasSuffix("…") && !line.contains("�") && !line.contains("\n"))
             let lines=g.town.lines(text)
             precondition(lines.count>1 && lines.joined()==text)
         }
@@ -541,14 +646,59 @@ import ImageIO
         g.town.speech=short
         g.updateTown(9.99);precondition(g.town.speech != nil)
         g.updateTown(0.02);precondition(g.town.speech==nil)
+        precondition(g.town.latest?.id=="sent" && g.town.previewText("Nui")=="Nui  ·  สวัสดี")
+        print("PASS single-line camp preview, late reply, room isolation, send, expiry and full bar tap")
+        func reactions()->[CampSticker:Int] {
+            var icons=[CampSticker:Int]()
+            g.draw={ink,_,r,_,_,_,_ in
+                // Exclude the permanent tray button.
+                if case .campSticker(let id,let frame)=ink,r.width>36 {icons[id]=frame}
+            }
+            g.render();g.draw=nil
+            return icons
+        }
         g.act(.town(.tray(0)));snapshot("emoji")
-        g.act(.town(.react(0,2)));precondition(g.town.speech?.emoji==2)
+        for (width,inset) in [(1067.0,80.0),(1300,80),(1410,94)] {
+            g.w=width;g.inset=inset
+            precondition(reactions().count==8)
+            let items=g.buttons.filter{if case .town(.react)=$0.action {return true};return false}
+            precondition(items.count==8)
+            for item in items {
+                precondition(item.bounds.width>=44)
+                for button in g.buttons where button.action != item.action {
+                    if case .town(.view)=button.action {continue}
+                    precondition(!button.bounds.intersects(item.bounds.insetBy(dx:0.1,dy:0.1)),"\(button.action) obstructs stickers")
+                }
+            }
+            if width==1067 {snapshot("emoji-compact")}
+        }
+        g.w=1300;g.inset=80
+        for icon in CampSticker.allCases {
+            if g.town.tray==nil {g.act(.town(.tray(0)))}
+            g.act(.town(.react(0,icon.rawValue)))
+            precondition(g.town.speech?.emoji==icon.rawValue && reactions()==[icon:0])
+            g.town.remaining=3.65
+            precondition(reactions()[icon] != nil && reactions()[icon] != 0)
+            snapshot("sticker-\(icon.rawValue)")
+            b.p.reduced=true
+            precondition(reactions()==[icon:0])
+            b.p.reduced=false
+        }
+        let visitor=g.town.guests[0]
+        visitor.speech=TownSpeech(emoji:0);visitor.remaining=2.92
+        precondition(reactions().count==2)
+        visitor.speech=TownSpeech(motion:0)
         for i in 0...2 {
             g.act(.town(.tray(1)));g.render()
             precondition(g.buttons.contains{$0.action == .town(.react(1,i))})
+            if i==0 {snapshot("faces")}
             g.act(.town(.react(1,i)));precondition(g.town.speech?.motion==i)
+            precondition(reactions().isEmpty)
             snapshot("motion\(i)")
         }
+        visitor.speech=TownSpeech(emoji:8)
+        precondition(reactions().isEmpty)
+        print("PASS aligned HUD, eight animated camp stickers and face-only motions for host and guest")
         let otherID=UUID().uuidString.lowercased()
         let other=TownPerson(id:otherID,presence:UUID().uuidString,pose:peer.pose,hero:h,speech:nil,remaining:0,mine:false)
         g.town.apply([mine,peer,other])
@@ -566,7 +716,7 @@ import ImageIO
         full=true
         b.load(1,visit:CampVisit(origin:1,viaGate:true))
         g.updateTown(1);g.updateTown(40);g.render()
-        precondition(visits==6 && g.town.solo && g.town.guests.isEmpty && b.screen == .field)
+        precondition(visits==6 && g.town.solo && g.town.guests.isEmpty && b.screen == .field && g.town.latest==nil)
         b.load(1,visit:CampVisit(origin:1,viaGate:true))
         var old:((SocialReply)->Void)?
         var joins=0
@@ -578,6 +728,7 @@ import ImageIO
                 if joins==1 {old=done;return}
                 done(SocialReply(people:[mine,overlap]))
             } else if body["op"] as? String=="campMove" {done(SocialReply(error:"expired"))}
+            else if body["op"] as? String=="campChat" {done(SocialReply(messages:[]))}
         }
         g.updateTown(0.1);g.updateTown(13)
         old?(SocialReply(error:"network"))

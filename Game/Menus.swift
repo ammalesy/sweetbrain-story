@@ -9,15 +9,23 @@ extension Game {
             let x=mid+Double(i-2)*174
             pill(.zone(i),Stage.chapters[i],x,430,161,i==zone)
         }
+        let campX=mid-387,here=b.camp?.zone==zone,visited=p.hasVisitedCamp(zone)
+        let tint=visited ? 0x93fff3:0x9baac7
+        box(campX,347,88,66,16,visited ? 0x246370:0x34425f,visited ? 0x103547:0x162039,
+            here ? gold:visited ? 0x70dcd5:0x546882)
+        symbol(visited ? "tent.fill":"lock.fill",campX,359,23,here ? gold:tint)
+        label(tr("camp.gate"),campX,334,17,here ? gold:tint,false,77)
+        if here {symbol("diamond.fill",campX,311,13,gold)}
+        if visited {button(.travelCamp(zone),campX,347,94,75)}
         for i in 0..<10 {
-            let n=zone*10+i+1,x=mid+Double(i-4)*87-43.5
+            let n=zone*10+i+1,x=mid-299+Double(i)*77.5
             let pick=n==location,open=p.hasVisited(n)
             let c=Stage(n).boss != nil ? 0xff7f96:pick ? gold:0x8eabd2
-            box(x,347,76,66,16,pick ? 0x995e54:0x34486a,pick ? 0x693444:0x14203b,c,open || pick ? 1:0.65)
+            box(x,347,67,66,16,pick ? 0x995e54:0x34486a,pick ? 0x693444:0x14203b,c,open || pick ? 1:0.65)
             label(String(format:"%02d",n),x,351,23,c)
             if !open {symbol("lock.fill",x,328,13,pale)}
             if b.camp==nil && n==b.stage.id {symbol("diamond.fill",x,311,13,gold)}
-            button(.map(n),x,347,83,75)
+            button(.map(n),x,347,75,75)
         }
         let cx=mid-224
         box(cx,218,415,147,15,0x334674,0x0f1429,0x6984b1)

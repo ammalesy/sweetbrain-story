@@ -84,100 +84,143 @@ extension Game {
         label(hero.trait,mid-33,110,21,white,false,353)
         let progress=profiles[selected].map{"Lv. \($0.level)   •   Job Lv. \($0.mastery.level)"} ?? (th ? "อาชีพใหม่":"New class")
         label(progress,mid-33,79,17,accent,false,348)
-        let text=profiles[selected].map{profile in
-            if let first=profile.campVisit?.firstMap(saved:profile.stage) {return tr("camp.name.\(Stage(first).zone)")}
-            return "เล่นต่อ  •  แมป \(profile.stage)"
-        } ?? "เริ่มผจญภัย  ›"
-        let next=saves.sharedName==nil ? (th ? "ตั้งชื่อ  ›":"Set name  ›"):text
-        pill(.start,next,mid+326,96,253,true,true,74)
+        pill(.start,tr("hero.enter"),mid+326,96,253,true,true,74)
     }
-    private func fieldStatus(_ st:Stage) {
-        let heading=b.camp==nil ? String(format:"%02d",st.id)+"   \(st.name)":tr("camp.name.\(st.zone)")
-        label(heading,mid,565,20,gold,false,273)
-        let destination=b.gates.first{$0.to>st.id}
-        let hint=destination.map{($0.foot.x>b.x ? "→":"←")+($0.foot.y>0 ? " ด้านบน":" พื้นล่าง")} ?? ""
-        let mission:String
-        if b.camp != nil {mission=st.id==1 ? tr("camp.firstRoute"):tr("camp.route",st.id-1,st.id)}
-        else if b.inSecret {mission=tr("secret.name")}
+    // The plot, marker coordinates, and atlas hit area all belong to one card.
+    struct MiniMap {
+        let frame:CGRect
+        let worldWidth,ceiling:Double
+        init(_ center:Double,_ battle:Battle,expanded:Bool) {
+            let height=expanded ? 111.0:87.0
+            frame=rect(center,586-height/2,286,height)
+            worldWidth=battle.worldWidth
+            ceiling=battle.camp==nil ? Stage.ceiling:CityCamp.top
+        }
+        var ground:Double {frame.minY+9}
+        var width:Double {250}
+        func x(_ px:Double)->Double {frame.midX-width/2+px/worldWidth*width}
+        func y(_ py:Double)->Double {ground+4+(py/ceiling).clamped(0,1)*37}
+        func point(_ x:Double,_ y:Double)->CGPoint {CGPoint(x:self.x(x),y:self.y(y))}
+    }
+    private func fieldStatus(_ st:Stage,_ map:MiniMap) {
+        let heading=b.camp==nil ? String(format:"%02d  ",st.id)+st.name:tr("camp.name.\(st.zone)")
+        let th=language == .th
+        var mission:String
+        if b.camp != nil {
+            mission=st.id==1 ? tr("camp.firstRoute"):String(format:"← %02d   ·   %02d →",st.id-1,st.id)
+        } else if b.inSecret {mission=tr("secret.name")}
         else if b.waitingForBoss && (b.bossDeadline==nil || b.now()<=0 || (b.bossDeadline ?? 0)<=b.now()) {
             mission=tr("boss.checkTime")
-        }
-        else if let until=b.bossDeadline,st.hasNext || p.finished {
+        } else if let until=b.bossDeadline,st.hasNext || p.finished {
             let left=Int(ceil((until-b.now()).clamped(0,86400)))
             mission=tr("boss.respawn",left/60,left%60)
-        }
-        else if st.hasNext {mission="วาร์ปเปิดแล้ว  "+hint}
-        else if p.finished {mission="พิชิตครบ 50 แมป"}
+        } else if let gate=b.gates.first(where:{$0.to>st.id}) {
+            let east=gate.foot.x>b.x
+            let arrow=gate.foot.y>0 ? (east ? "↗":"↖"):(east ? "→":"←")
+            mission=String(format:th ? "ด่าน %02d  ":"Map %02d  ",gate.to)+arrow
+        } else if p.finished {mission=th ? "ครบ 50 ด่าน":"50 cleared"}
         else if b.regularKills>=Stage.finalKillGoal {mission=tr("portal.finalBoss")}
-        else {mission="กำจัด \(b.regularKills) / \(Stage.finalKillGoal)"}
+        else {mission=(th ? "กำจัด ":"Defeat ")+"\(b.regularKills) / \(Stage.finalKillGoal)"}
         #if DEBUG
-        if p.debugRates != nil {
-            label("TEST  •  "+mission,mid,538,16,gold,false,266)
-        } else {label(mission,mid,538,16,white,false,266)}
-        #else
-        label(mission,mid,538,16,white,false,266)
+        if p.debugRates != nil {mission="TEST  •  "+mission}
         #endif
+        let top=map.frame.maxY-16
+        if map.frame.height>100 {
+            label(heading,mid,top,16,gold,false,259)
+            label(mission,mid,top-23,15,0xaaf2ff,false,259)
+        } else {
+            let tail=min(112,Double(paint.fetch(.label(mission,14,0xaaf2ff,false)).width)/2)
+            let width=253-tail
+            let title=min(width,Double(paint.fetch(.label(heading,16,gold,false)).width)/2)
+            label(heading,mid-130+title/2,top,16,gold,false,width)
+            label(mission,mid+130-tail/2,top,14,0xaaf2ff,false,tail)
+        }
     }
     var partyMapPoint:CGPoint? {
         guard let ally=b.ally,b.camp==nil,!ally.summon,ally.hp>0 else {return nil}
-        return CGPoint(x:mid-125+ally.x/b.worldWidth*250,y:471+ally.y/Stage.ceiling*37)
+        return mapPanel.point(ally.x,ally.y)
     }
-    var partyFrame:CGRect {
-        let width=activeParty != nil ? 292.0:friends.remaining>0 ? 184:124
-        return rect(inset+width/2,408,width,activeParty==nil ? 50:54)
+    var mapPanel:MiniMap {
+        let expanded=b.camp==nil && (b.inSecret || b.waitingForBoss || b.enemies.contains{
+            $0.boss && (b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900))
+        })
+        return MiniMap(mid,b,expanded:expanded)
+    }
+    // Keep rows aligned, but expand only the row with extra information.
+    enum SidebarRow:Int {case watch,duo,quests,hunt}
+    func sidebarFrame(_ row:SidebarRow)->CGRect {
+        let width:Double
+        switch row {
+        case .watch,.hunt:width=136
+        case .duo:width=activeParty != nil || friends.remaining>0 ? 196:136
+        case .quests:width=p.journal.latest != nil ? 196:136
+        }
+        return rect(inset+width/2,462-Double(row.rawValue)*54,width,46)
     }
     private func partyHUD() {
-        let frame=partyFrame,y=frame.midY
+        let frame=sidebarFrame(.duo),y=frame.midY
         let mint=0x93fff3
+        box(frame.midX,y,frame.width,frame.height,14,0x23526a,0x102440,0x70dcd5,0.96)
         guard let member=partyMemberName else {
-            let cooldown=friends.remaining>0
-            box(frame.midX,y,frame.width,44,15,0x23526a,0x102440,0x70dcd5,0.96)
-            symbol("person.2.fill",inset+21,y,23,mint)
-            label("Duo",inset+62,y,18,white,true,55)
-            if cooldown {label(friends.exhausted ? (language == .th ? "พรุ่งนี้":"Tomorrow"):friends.timer,inset+132,y,16,gold,true,84)}
-            else {symbol("plus.circle.fill",inset+106,y,20,mint)}
+            symbol("person.2.fill",inset+22,y,23,mint)
+            if friends.remaining>0 {
+                label("Duo",inset+65,y,18,white,true,52)
+                label(friends.exhausted ? (language == .th ? "พรุ่งนี้":"Tomorrow"):friends.timer,frame.maxX-55,y,16,gold,true,88)
+            } else {
+                label("Duo",frame.midX,y,18,white,true,58)
+                symbol("plus.circle.fill",frame.maxX-20,y,19,mint)
+            }
             button(.party,frame.midX,y,frame.width,frame.height)
             return
         }
-        box(frame.midX,y,frame.width,54,14,0x243854,0x10182f,0x698cab,0.96)
-        label("Duo",inset+25,y+12,16,mint,true,40)
-        label(member,inset+120,y+12,17,white,true,137)
+        let info=frame.width-78
+        label(member,inset+info/2,y+10,16,white,true,info-12)
         if let ally=b.ally {
-            label("HP",inset+20,y-10,13,0x8dfada,true,23)
-            bar(ally.hp/ally.maxHP,inset+62,y-10,62,13,0x38db9a)
-            label("MP",inset+111,y-10,13,0x88d8ff,true,24)
-            bar(ally.mp/ally.maxMP,inset+156,y-10,63,13,0x388cff)
-        } else {label(language == .th ? "รอข้อมูลตัวละคร":"Waiting for hero",inset+95,y-10,14,pale,true,178)}
-        button(.party,inset+96,y,192,54)
-        disbandButton(inset+239,y,90,38)
+            label("HP",inset+16,y-10,12,0x8dfada,true,20)
+            bar(ally.hp/ally.maxHP,inset+42,y-10,32,11,0x38db9a)
+            label("MP",inset+71,y-10,12,0x88d8ff,true,20)
+            bar(ally.mp/ally.maxMP,inset+98,y-10,32,11,0x388cff)
+        } else {label(language == .th ? "รอข้อมูลตัวละคร":"Waiting for hero",inset+info/2,y-10,14,pale,true,info-10)}
+        button(.party,inset+info/2,y,info,frame.height)
+        disbandButton(frame.maxX-40,y,70,36)
     }
-    private func minimap(_ st:Stage,_ boss:Foe?) {
-        let mapX=mid-125.0,worldWidth=b.worldWidth,ceiling=b.camp==nil ? Stage.ceiling:CityCamp.top
-        box(mid,486,276,49,13,0x1b2a4b,0x111938,0x536589,0.85)
+    private func minimap(_ st:Stage,_ boss:Foe?,nearBoss:Bool) {
+        let map=mapPanel,frame=map.frame
+        box(mid,frame.midY,frame.width,frame.height,17,0x23385c,0x0b1530,0x869fc6,0.94)
+        if let f=boss,nearBoss {
+            let state=f.flight != nil ? "   •   "+tr("boss.flight"):f.fury ? "   •   ATK SPD ×2":""
+            let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
+            let charging=f.species==Species.axiom && f.cast>0
+            let caption=charging ? f.info.name+" • "+tr("hunt.pattern.\(f.pattern.rawValue)"):f.info.name+state+recovery
+            label(caption,mid,570,17,charging ? gold:f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,259)
+            bar(f.hp/f.full,mid,547,256,18,0xe73261)
+            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,547,13,white,true,245)
+        } else {fieldStatus(st,map)}
+        fill(mid,frame.minY+57,250,1,0x91b4da,0.42)
         for ledge in b.ledges {
-            let lx=mapX+ledge.x/worldWidth*250
-            fill(lx,468+ledge.y/ceiling*37,ledge.w/worldWidth*250,1.3,0x91accb,0.77)
+            fill(map.x(ledge.x),map.y(ledge.y)-3,ledge.w/map.worldWidth*map.width,1.4,0x91accb,0.83)
         }
-        fill(mid,467,252,1.4,0x9cb7d1)
-        if let rain=b.camp?.stoneRain {campStoneHUD(rain,mapX)}
+        fill(mid,map.ground,252,1.4,0x9cb7d1)
+        if let rain=b.camp?.stoneRain {campStoneHUD(rain,map)}
         for gate in b.gates {
-            symbol("diamond.fill",mapX+gate.foot.x/worldWidth*250,471+gate.foot.y/ceiling*37,10,(b.camp==nil ? gate.to>st.id:gate.to==st.id) ? 0x79f6ff:0xdba9ff)
+            symbol("diamond.fill",map.x(gate.foot.x),map.y(gate.foot.y),10,(b.camp==nil ? gate.to>st.id:gate.to==st.id) ? 0x79f6ff:0xdba9ff)
         }
         if let f=boss,f.revealed {
-            symbol("crown.fill",mapX+f.x/worldWidth*250,483+f.y/ceiling*37,19,0xff768b)
+            symbol("crown.fill",map.x(f.x),min(map.y(f.y)+12,frame.minY+47),19,0xff768b)
         }
         let residents=b.camp?.people.map(\.foot) ?? (b.inSecret ? []:[b.traveler.foot])
         for (i,npc) in residents.enumerated() {
             let address=b.camp==nil ? QuestNPC(field:st.id):QuestNPC(st.zone,i)
             let q=p.contact(address)
             let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
-            symbol(q==nil ? "bubble.left.fill":"diamond.fill",mapX+npc.x/worldWidth*250,475+npc.y/ceiling*37,q==nil ? (b.camp==nil ? 14:10):15,color)
+            symbol(q==nil ? "bubble.left.fill":"diamond.fill",map.x(npc.x),min(map.y(npc.y)+4,frame.minY+49),q==nil ? (b.camp==nil ? 14:10):15,color)
         }
         if let point=partyMapPoint {
             // A red rim remains visible when both markers occupy the same spot.
             box(point.x,point.y,14,14,7,0xff444e,0xea102b,0xffc8bd)
         }
-        symbol("circle.fill",mapX+b.x/worldWidth*250,471+b.y/ceiling*37,10,gold)
+        symbol("circle.fill",map.x(b.x),map.y(b.y),10,gold)
+        button(.menu(.atlas),mid,frame.midY,frame.width,frame.height)
     }
     func hud() {
         let st=b.stage,x=inset+141
@@ -193,17 +236,7 @@ extension Game {
         if p.points>0 {box(x-129,502,35,32,15,0xffe673,0xffa22f);label("+",x-129,502,25,navy)}
         let boss=b.enemies.first{$0.boss}
         let nearBoss=boss.map{b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900)} ?? false
-        box(mid,552,294,71,20,0x222e50,0x111a37,0x9ba6c4,0.92)
-        if let f=boss,nearBoss {
-            let state=f.flight != nil ? "   •   "+tr("boss.flight"):f.fury ? "   •   ATK SPD ×2":""
-            let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
-            let charging=f.species==Species.axiom && f.cast>0
-            let caption=charging ? f.info.name+" • "+tr("hunt.pattern.\(f.pattern.rawValue)"):f.info.name+state+recovery
-            label(caption,mid,566,20,charging ? gold:f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,273)
-            bar(f.hp/f.full,mid,538,265,21,0xe73261)
-            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,538,14,white,true,250)
-        } else {fieldStatus(st)}
-        button(.menu(.atlas),mid,552,290,69)
+        minimap(st,boss,nearBoss:nearBoss)
         if let gate=b.nearGate {
             let title:String
             if gate.passage == .entrance {title=tr("secret.enter")}
@@ -211,37 +244,34 @@ extension Game {
             else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}
             else if let first=gate.campMap {title=tr("camp.name.\(Stage(first).zone)")}
             else {title="วาร์ป  •  "+gate.name}
-            let buttonY=gate.passage==nil ? bottom+84:max(53,bottom+25)
+            let buttonY=b.camp != nil ? campBarY+58:gate.passage==nil ? bottom+84:max(53,bottom+25)
             pill(.warp,title,mid,buttonY,204,true,true,49)
         }
-        let pitch=min(70,(right-mid-148)/6)
-        let diameter=min(58,pitch-9),start=right-pitch/2
-        let guideX=start-2*pitch,duelX=start-3*pitch,rankX=start-4*pitch
+        // Use a common grid for both rows. Preserve the touch margin around each icon.
+        let pitch=min(58,(right-mid-151)/6)
+        let cell=min(54,pitch-1),diameter=cell-8,start=right-cell/2
+        let top=559.0,lower=top-61
         let friendX=start-5*pitch
         let bossWidth=min(407,2*(friendX-40-mid))
         if let f=boss,nearBoss,f.cast>0,f.species != Species.axiom {
             label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)
         }
         let commands:[(Action,String)]=[(.menu(.pause),"pause.fill"),(.menu(.bag),"bag.fill"),(.menu(.atlas),"map.fill"),(.menu(.stats),"person.fill"),(.menu(.album),"book.closed.fill")]
-        // Reserve the map title and the right safe inset, then fit the six shortcuts.
-        let spacing=min(74,(right-mid-156)/Double(commands.count+1))
-        let cell=min(68,spacing),first=right-cell/2
-        eventButton(first,551,cell)
+        eventButton(start,top,cell)
         for (i,item) in commands.enumerated() {
-            orb(item.0,item.1,first-Double(i+1)*spacing,551,cell-8,i==4 ? gold:white)
+            orb(item.0,item.1,start-Double(i+1)*pitch,top,diameter,i==4 ? gold:white)
         }
-        orb(.menu(.skills),"sparkles",start,474,diameter,0x86fff2)
-        if p.mastery.points>0 {label("+\(p.mastery.points)",start-23,453,17,gold,true)}
-        orb(.menu(.shop),"cart.fill",start-pitch,474,diameter,gold)
-        orb(.menu(.bestiary),"book.fill",guideX,474,diameter,gold)
-        orb(.duel(.open),"shield.fill",duelX,474,diameter,gold)
-        orb(.menu(.ranking),"trophy.fill",rankX,474,diameter,gold)
-        orb(.menu(.friends),"person.2.fill",friendX,474,diameter,0x85efef)
+        orb(.menu(.skills),"sparkles",start,lower,diameter,0x86fff2)
+        if p.mastery.points>0 {label("+\(p.mastery.points)",start-diameter*0.35,lower-diameter*0.39,15,gold,true,cell-4)}
+        orb(.menu(.shop),"cart.fill",start-pitch,lower,diameter,gold)
+        orb(.menu(.bestiary),"book.fill",start-2*pitch,lower,diameter,gold)
+        orb(.duel(.open),"shield.fill",start-3*pitch,lower,diameter,gold)
+        orb(.menu(.ranking),"trophy.fill",start-4*pitch,lower,diameter,gold)
+        orb(.menu(.friends),"person.2.fill",friendX,lower,diameter,0x85efef)
         buffStrip()
-        minimap(st,boss)
         if friends.hasAlerts {
             let r=diameter*0.36
-            alertDot(friendX+r,474+r)
+            alertDot(friendX+r,lower+r)
         }
         if let city=b.camp {campDialogue(city)}
         let questContact=b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)}
@@ -254,14 +284,14 @@ extension Game {
             let length=(w-32)*fill
             bar(fill,mid,17,w-32,11,0xff2044)
             light("haze",0xff1039,16+length/2,17,max(45,length*1.2),p.reduced ? 0.5:0.62+0.18*sin(b.clock*4),0,35/max(45,length*1.2))
-            label("\(p.balanceXP.formatted()) EXP",b.camp==nil ? mid:mid-204,33,15,0xff7e90,true,264)
+            label("\(p.balanceXP.formatted()) EXP",b.camp==nil ? mid:stickCenter.x,33,15,0xff7e90,true,b.camp==nil ? 264:188)
         } else {
             bar(p.level==100 ? 1:Double(p.balanceXP)/Double(p.need),mid,17,w-32,11,0xffcf61)
         }
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
-        let combo=b.window>0 && b.combo>=3
+        let auto=sidebarFrame(.hunt),combo=b.window>0 && b.combo>=3
         if combo {
-            label("\(b.combo)  COMBO",inset+178,autoY,23,gold,true,158)
+            label("\(b.combo)  COMBO",auto.maxX+81,auto.midY,22,gold,true,146)
         }
         if questContact != nil || b.nearGate?.passage != nil || b.camp != nil {
             if b.messageTime>0 && b.banner<=0 {label(b.message,mid,410,18,gold,true,401)}
@@ -287,10 +317,9 @@ extension Game {
             }
         } else if let target=b.nearest(5000,visibleOnMap:true),target.x<b.cam+22 || target.x>b.cam+w-22 {
             let dir=target.x<b.x
-            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? inset+(combo ? 311:153):right-53,dir ? autoY:382,18,gold,true)
+            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? auto.maxX+(combo ? 205:53):right-53,dir ? auto.midY:382,18,gold,true)
         }
     }
-    var autoY:Double {min(290,stickCenter.y+146)}
     // Both modes share the same safe-area offsets, art and touch bounds.
     func combatPad(_ fighter:DuelFighter?=nil) {
         let low=min(bottom+68,103)
@@ -306,11 +335,13 @@ extension Game {
         quickPotion(0,lastSkillX-spacing,potionY,locked:fighter != nil)
         quickPotion(1,lastSkillX,potionY,locked:fighter != nil)
         if fighter==nil && b.camp==nil {
-            let x=inset+46,y=autoY,auto=b.hunter.enabled
-            box(x,y,74,38,18,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae)
-            symbol(auto ? "pause.fill":"play.fill",x-23,y,12,auto ? navy:0x83ffe1)
-            label("AUTO",x+8,y,15,auto ? navy:white,false,45)
-            button(.toggleHunt,x,y,88,60)
+            let frame=sidebarFrame(.hunt),auto=b.hunter.enabled
+            let x=frame.midX,y=frame.midY
+            box(x,y,frame.width,frame.height,14,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae,0.96)
+            symbol(auto ? "pause.fill":"play.fill",inset+22,y,17,auto ? navy:0x83ffe1)
+            label("AUTO",x,y,17,auto ? navy:white,false,61)
+            box(frame.maxX-20,y,10,10,5,auto ? navy:0x8299bc,auto ? navy:0x42516e,auto ? 0xbaffea:0x94accb)
+            button(.toggleHunt,x,y,frame.width,frame.height)
         }
         orb(.jump,"arrow.up",jumpX,low,primarySize)
         orb(.evade,"forward.fill",firstSkillX,low,68,0x95edff)

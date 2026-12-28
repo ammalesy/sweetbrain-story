@@ -47,6 +47,62 @@ final class Friends {
     var membership:PartyMembership?
     var unread=false,partyMode=false
     var hasAlerts:Bool {pending || unread}
+    // A read can outlive its chat sheet. Keep its lifetime independent of
+    // profile requests, Duo leases and the currently selected friend tab.
+    private(set) var readRevision=0
+    private var reading=[String:String]()
+    func displayed(_ peer:String,_ data:SocialReply,after:String?) {
+        guard data.error==nil,let messages=data.messages,!messages.isEmpty else {return}
+        // Firebase can deliver the new text just before the inbox write.
+        // The server only clears an exact match for this peer and message.
+        let incoming=messages.last{!$0.mine}?.id
+        let changed=after != nil && messages.last?.id != after
+        let flagged=rows.contains{$0.id==peer && $0.unread==true}
+        guard let cursor=data.unreadID ?? (flagged || changed ? incoming:nil),
+              !cursor.isEmpty,reading[peer] != cursor,api != nil else {return}
+        reading[peer]=cursor
+        readRevision+=1
+        if flagged {clearMessage(peer)}
+        acknowledge(peer,cursor,retries:2)
+    }
+    private func clearMessage(_ peer:String) {
+        if let i=rows.firstIndex(where:{$0.id==peer}) {rows[i].unread=false}
+        if let i=results.firstIndex(where:{$0.id==peer}) {results[i].unread=false}
+        unread=rows.contains{$0.unread==true}
+    }
+    private func acknowledge(_ peer:String,_ cursor:String,retries:Int) {
+        guard reading[peer]==cursor,let api else {return}
+        api(["op":"read","peer":peer,"messageID":cursor]){[weak self] reply in
+            guard let self,self.reading[peer]==cursor else {return}
+            if reply.ok != true,retries>0 {
+                DispatchQueue.main.asyncAfter(deadline:.now()+1) { [weak self] in
+                    self?.acknowledge(peer,cursor,retries:retries-1)
+                }
+                return
+            }
+            self.reading[peer]=nil
+            self.readRevision+=1
+            if reply.cleared==true {self.clearMessage(peer)}
+            // A different device may have read it, or a newer message arrived.
+            self.refreshIn=0
+        }
+    }
+    func syncInbox(_ data:SocialReply,revision:Int) {
+        if let pending=data.pending {self.pending=pending}
+        let fresh=revision==readRevision
+        if let list=data.rows {
+            receivedPresence()
+            let previous=rows
+            rows=list.filter{$0.valid}.map { row in
+                var item=row
+                if reading[row.id] != nil {item.unread=false}
+                else if !fresh {item.unread=previous.first{$0.id==row.id}?.unread}
+                return item
+            }
+            results=results.map{r in rows.first{$0.id==r.id} ?? r}
+            unread=rows.contains{$0.unread==true}
+        } else if fresh,reading.isEmpty,let unread=data.unread {self.unread=unread}
+    }
     var epoch=0
     var busy=false,checking=false,sending=false
     var refreshIn=0.0,sendIn=0.0
@@ -192,7 +248,7 @@ extension Game {
         if !f.inbox.isEmpty && f.sendIn<=0 {sendPartyReport()}
         guard f.refreshIn<=0,!f.busy,!f.checking else {return}
         f.checking=true
-        let epoch=f.epoch,start=f.elapsed
+        let epoch=f.epoch,start=f.elapsed,revision=f.readRevision
         // Keep the authenticated session visible during PvP and hero selection,
         // but never apply party rewards to a duel or a preview hero.
         let open=b.screen == .friends && f.detail==nil && duel==nil
@@ -201,18 +257,12 @@ extension Game {
             f.checking=false
             guard let self,!f.busy,f.epoch==epoch,reply.error==nil,
                   self.b.screen != .select,self.duel==nil else {return}
-            self.syncFriends(reply,at:start)
+            self.syncFriends(reply,at:start,revision:revision)
         }
     }
-    private func syncFriends(_ data:SocialReply,at start:Double) {
+    private func syncFriends(_ data:SocialReply,at start:Double,revision:Int) {
         let f=friends
-        if let rows=data.rows {
-            f.receivedPresence()
-            f.rows=rows.filter{$0.valid}
-            f.results=f.results.map{r in f.rows.first{$0.id==r.id} ?? r}
-        }
-        if let pending=data.pending {f.pending=pending}
-        if let unread=data.unread {f.unread=unread}
+        f.syncInbox(data,revision:revision)
         if let gems=data.duoGems {creditDuo(gems)}
         if let cooldown=data.cooldown,f.inbox.isEmpty {
             f.acceptTime(data,at:start)
@@ -254,12 +304,12 @@ extension Game {
         let f=friends
         guard let api=f.api,!f.busy else {return}
         f.epoch+=1;f.busy=true;f.refreshIn=5
-        let epoch=f.epoch,start=f.elapsed
+        let epoch=f.epoch,start=f.elapsed,revision=f.readRevision
         api(["op":"state","borrower":p.job]){[weak self] reply in
             f.busy=false
             guard epoch==f.epoch else {return}
             guard let self,reply.error==nil else {f.notice="โหลดข้อมูลไม่สำเร็จ";return}
-            self.syncFriends(reply,at:start)
+            self.syncFriends(reply,at:start,revision:revision)
             if opening && !f.partyMode {f.tab=f.pending && !f.unread ? 1:0}
         }
     }
@@ -315,20 +365,7 @@ extension Game {
         case .chat(let id):
             guard let row=f.visible.first(where:{$0.id==id && $0.state=="friend"}) else {return}
             clear()
-            f.conversation?(row,{[weak f] packet,done in
-                api(packet){reply in
-                    if let f,packet["op"] as? String=="read",reply.ok==true {
-                        // Ignore an older badge response that was in flight during acknowledgement.
-                        f.epoch+=1;f.refreshIn=0
-                        if reply.cleared==true {
-                            if let i=f.rows.firstIndex(where:{$0.id==id}) {f.rows[i].unread=false}
-                            if let i=f.results.firstIndex(where:{$0.id==id}) {f.results[i].unread=false}
-                            f.unread=f.rows.contains{$0.unread==true}
-                        }
-                    }
-                    done(reply)
-                }
-            })
+            f.conversation?(row,api)
         case .search:
             f.prompt?(f.query){value in
                 let name=value.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -492,9 +529,11 @@ extension GameController {
             })
             self.present(alert,animated:true)
         }
-        social.conversation={ [weak self] row,call in
+        social.conversation={ [weak self,weak social] row,call in
             guard let self,self.presentedViewController==nil else {return}
-            let view=PartyChat(friend:row,api:call,thai:self.level.game.language == .th)
+            let view=PartyChat(friend:row,api:call,thai:self.level.game.language == .th,
+                foreground:{ [weak self] in self?.view.window?.windowScene?.activationState == .foregroundActive },
+                displayed:{ [weak social] data,after in social?.displayed(row.id,data,after:after) })
             let chat=UIHostingController(rootView:view)
             chat.modalPresentationStyle = .overFullScreen
             chat.modalTransitionStyle = .crossDissolve
@@ -515,10 +554,10 @@ private final class ChatState:ObservableObject {
 }
 private struct PartyChat:View {
     let friend:FriendRow,api:SocialCall,thai:Bool
+    let foreground:()->Bool,displayed:(SocialReply,String?)->Void
     @Environment(\.dismiss) var dismiss
     @StateObject private var chat=ChatState()
     @FocusState private var typing:Bool
-    @Environment(\.scenePhase) var phase
     private var isTown:Bool {friend.state=="camp"}
     private var limit:Int {isTown ? 160:500}
     private let gold=Color(red:1,green:0.84,blue:0.54)
@@ -530,7 +569,7 @@ private struct PartyChat:View {
                 HStack(spacing:10) {
                     Image(systemName:"bubble.left.and.bubble.right.fill").foregroundColor(sky)
                     Text(friend.name).font(.headline).foregroundColor(gold)
-                    Text(isTown ? "\(friend.level) / 20":"Lv. \(friend.level)").foregroundColor(sky).font(.caption)
+                    if !isTown {Text("Lv. \(friend.level)").foregroundColor(sky).font(.caption)}
                     Spacer()
                     if !chat.notice.isEmpty {Text(chat.notice).font(.caption).foregroundColor(.pink)}
                     SwiftUI.Button{chat.live=false;chat.run=UUID();dismiss()} label:{
@@ -578,7 +617,8 @@ private struct PartyChat:View {
         }.foregroundColor(.white).preferredColorScheme(.dark)
         .onAppear{chat.live=true;begin()}
         .onDisappear{chat.live=false;chat.run=UUID()}
-        .onChange(of:phase){value in if value == .active {begin()} else {chat.run=UUID()}}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)){_ in chat.run=UUID()}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)){_ in begin()}
     }
     private var trimmed:String {chat.draft.components(separatedBy:.newlines).joined(separator:" ").trimmingCharacters(in:.whitespacesAndNewlines)}
     private func begin() {
@@ -587,22 +627,17 @@ private struct PartyChat:View {
         read(key)
     }
     private func read(_ key:UUID) {
-        guard chat.live,chat.run==key else {return}
+        guard chat.live,chat.run==key,foreground() else {return}
         var body:[String:Any]=["op":"chat","peer":friend.id]
         if !isTown {body["receipts"]=true}
         if chat.loaded {body["after"]=chat.history.last?.id ?? ""}
         api(body){data in
-            guard chat.live,chat.run==key else {return}
+            guard chat.live,chat.run==key,foreground() else {return}
             if isTown && data.error=="expired" {chat.live=false;dismiss();return}
             if let messages=data.messages {
+                let after=chat.loaded ? chat.history.last?.id ?? "":nil
                 chat.history=messages;chat.loaded=true
-                if !isTown,let cursor=data.unreadID {
-                    // Only acknowledge a delivered window of the visible conversation.
-                    DispatchQueue.main.async {
-                        guard chat.live,chat.run==key,phase == .active else {return}
-                        api(["op":"read","peer":friend.id,"messageID":cursor]){_ in}
-                    }
-                }
+                if !isTown {displayed(data,after)}
             }
             let retry=data.error != nil
             chat.notice=retry ? (thai ? "กำลังเชื่อมต่ออีกครั้ง…":"Reconnecting…"):""

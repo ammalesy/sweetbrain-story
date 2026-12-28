@@ -150,28 +150,44 @@ extension Game {
         }
     }
 
+    private func settingRow(_ action:Action,_ title:String,_ icon:String,_ tint:Int,_ x:Double,_ y:Double) {
+        let down=pressed.values.contains(action)
+        box(x,y,412,62,16,down ? 0x152444:0x354d76,0x162444,down ? tint:0x617fab)
+        symbol(icon,x-165,y,27,tint)
+        label(title,x-5,y,20,white,false,258)
+        if action == .motion {
+            box(x+159,y,58,30,15,p.reduced ? 0x4edec2:0x121f3b,p.reduced ? 0x208879:0x213154,p.reduced ? 0x94ffe1:0x6985b0)
+            box(x+(p.reduced ? 172:146),y,22,22,11,white,p.reduced ? 0xc7fff1:0xb2c8e3)
+        } else {
+            symbol("chevron.right",x+165,y,17,pale)
+        }
+        button(action,x,y,412,62)
+    }
+
     func settings() {
+        let area=Self.gameTitle+"   •   "+b.stage.area
+        #if DEBUG
         frame(tr("settings"),"")
-        label(Self.gameTitle+"   /   "+b.stage.area,mid-60,519,18,pale,false,343)
-        pill(.tutorial(.open),tr("guide.library"),mid+255,519,231,false,true,47)
-        box(mid,426,842,70,17,0x283b61,0x111930,0x5e7ba7)
-        menuArt(0,mid-364,426,48)
-        label(tr("language"),mid-193,426,21,gold,false,266)
-        pill(.language(.th),"ไทย",mid+85,426,169,language == .th,true,47)
-        pill(.language(.en),"English",mid+281,426,181,language == .en,true,47)
-        label(tr("mission"),mid-157,354,19,white,false,536)
-        label(tr("controls"),mid-157,320,16,pale,false,536)
-        pill(.autoConfig(.open),tr("auto.title"),mid+277,338,279,true,true,55)
+        label(area,mid-45,517,18,pale,false,360)
+        pill(.admin(.open),tr(saves.inTrial(p.job) ? "admin.test":"admin.open"),mid+268,518,218,false,true,44)
+        #else
+        frame(tr("settings"),area)
+        #endif
+
+        let left=mid-215,right=mid+215
+        box(mid,425,842,72,17,0x2c4068,0x131e39,0x627ead)
+        symbol("globe",left-165,425,29,gold)
+        label(tr("language"),left-5,425,21,white,false,265)
+        pill(.language(.th),"ไทย",right-99,426,187,language == .th,true,46)
+        pill(.language(.en),"English",right+99,426,187,language == .en,true,46)
         volumeControl(.music)
         volumeControl(.effects)
-        pill(.motion,tr(p.reduced ? "motion.full":"motion.low"),mid-286,171,270)
-        pill(.heroes,tr("heroes"),mid,171,270)
-        pill(.again,tr("again"),mid+286,171,270)
-        #if DEBUG
-        pill(.admin(.open),tr(saves.inTrial(p.job) ? "admin.test":"admin.open"),mid-200,96,343)
-        pill(.resume,tr("resume"),mid+200,96,343,true)
-        #else
-        pill(.resume,tr("resume"),mid,96,320,true)
-        #endif
+        settingRow(.autoConfig(.open),tr("auto.title"),"slider.horizontal.3",0x89f6df,left,246)
+        settingRow(.motion,tr("motion.low"),"sun.max.fill",gold,right,246)
+
+        fill(mid,199,842,1,0x7e95bf,0.62)
+        settingRow(.tutorial(.open),tr("guide.library"),"book.fill",gold,left,151)
+        settingRow(.heroes,tr("heroes"),"person.2.fill",0x90deff,right,151)
+        pill(.resume,tr("resume"),mid,82,412,true,true,54)
     }
 }

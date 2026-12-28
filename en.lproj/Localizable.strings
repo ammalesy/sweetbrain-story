@@ -10,6 +10,7 @@
 "audio.effects" = "Sound Effects";
 "motion.full" = "Full effects";
 "motion.low" = "Reduce flashes and shake";
+"hero.enter" = "Enter Game";
 "heroes" = "Switch hero";
 "again" = "Restart stage";
 "resume" = "Resume";
@@ -872,6 +873,8 @@
 "quest.guiding" = "On route";
 "quest.toNPC" = "Walk to recipient";
 "quest.toMonster" = "Walk to target";
+"quest.warpField" = "Warp to map %d";
+"quest.warpNPC" = "Warp to NPC";
 
 /* Mali · Chai · Fah · Kwan · Kla · Bua-Thong · Thui */
 "quest.105.title" = "Silver Bananas";

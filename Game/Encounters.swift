@@ -98,6 +98,9 @@ extension Battle {
             load(gate.to)
             arrive(from:source)
         }
+        showWarpArrival()
+    }
+    func showWarpArrival() {
         fx(.columns,x,y+57,0x7bf5ff,253,0.63)
         play(.event(.warp))
     }

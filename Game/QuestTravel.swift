@@ -11,8 +11,11 @@ enum QuestDestination:Equatable {
         }
     }
     var position:Int {
-        if case .person(let npc)=self,npc.map==nil {return field*2-1}
-        return field*2
+        field*2-(isCamp ? 1:0)
+    }
+    var isCamp:Bool {
+        if case .person(let npc)=self {return npc.map==nil}
+        return false
     }
 }
 
@@ -26,15 +29,67 @@ final class QuestRoute {
 
 extension Battle {
     private var routePosition:Int {2*stage.id-(camp==nil ? 0:1)}
+    private func isHere(_ goal:QuestDestination)->Bool {
+        guard routePosition==goal.position else {return false}
+        if !inSecret {return true}
+        // The secret room shares the field's ordinary monsters, but has no traveller or boss.
+        if case .monster(let species,_)=goal {return stage.pair.contains(species)}
+        return false
+    }
+    private func huntingMap(_ q:Quest,_ species:Int,visitedOnly:Bool)->Int? {
+        let maps=MonsterCard.sources[species].map(\.map).filter { map in
+            let counts=q.trial.map{$0.map==map} ?? (Stage(map).zone==q.giver.zone)
+            return counts && (!visitedOnly || p.hasVisited(map))
+        }
+        return maps.min{abs(2*$0-routePosition)<abs(2*$1-routePosition)}
+    }
     func destination(_ q:Quest)->QuestDestination {
         if q.trial != nil && p.journal.available(q) {return .person(q.giver)}
         if let species=q.target,!p.journal.ready(q) {
             // Guidance walks through real gates and can discover new fields.
-            let maps=MonsterCard.sources[species].map(\.map)
-            let best=maps.min{abs(2*$0-routePosition)<abs(2*$1-routePosition)}
-            return .monster(species,map:best ?? maps[0])
+            let best=huntingMap(q,species,visitedOnly:false)
+            return .monster(species,map:best ?? stage.id)
         }
         return .person(q.recipient)
+    }
+    func questWarpDestination(_ q:Quest)->QuestDestination? {
+        guard hp>0,p.journal.active.contains(q.id) else {return nil}
+        let goal:QuestDestination
+        if let species=q.target,!p.journal.ready(q) {
+            guard let map=huntingMap(q,species,visitedOnly:true) else {return nil}
+            goal = .monster(species,map:map)
+        } else {
+            goal = .person(q.recipient)
+            // Camp visits don't unlock the adjoining field. An accepted job
+            // from this camp proves the visit even before entering that field.
+            if goal.isCamp {
+                guard q.giver.map==nil,q.giver.zone==q.recipient.zone else {return nil}
+            } else if !p.hasVisited(goal.field) {return nil}
+        }
+        return isHere(goal) ? nil:goal
+    }
+    func warpToQuest(_ q:Quest)->Bool {
+        guard let goal=questWarpDestination(q) else {return false}
+        let visit=goal.isCamp ? CampVisit(origin:goal.field,viaGate:true):nil
+        load(goal.field,visit:visit)
+        route=QuestRoute(q.id,goal)
+        if case .person(let npc)=goal {
+            let foot=camp?.people[npc.role].foot ?? traveler.foot
+            // Land beside the actual resident or newly placed field traveller,
+            // including on roofs. Keep the selected parcel until the player talks.
+            for offset in [-74.0,74,-40,40,0] {
+                let px=foot.x+offset
+                guard foot.y==0 || ledges.contains(where:{$0.y==foot.y && $0.supports(px)}) else {continue}
+                if let camp,camp.nearby(px,foot.y) != npc.role {continue}
+                x=px;y=foot.y;face=offset>0 ? -1:1
+                cam=FieldCamera.left(at:x,viewWidth:viewWidth,worldWidth:worldWidth)
+                camY=(y-71).clamped(camY,Stage.ceiling-150)
+                focusedHandIn=q.id;route=nil
+                break
+            }
+        }
+        showWarpArrival()
+        return true
     }
     private func canGuide(_ q:Quest)->Bool {
         p.journal.active.contains(q.id) || (p.classQuest?.id==q.id && p.journal.available(q))
@@ -53,7 +108,7 @@ extension Battle {
         guard let job=Quest.byID[path.id],canGuide(job) else {stopRoute();return}
         if case .monster=path.destination,p.journal.ready(job) {stopRoute();return}
         path.axis=0
-        if inSecret || routePosition != path.destination.position {
+        if !isHere(path.destination) {
             let forward=path.destination.position>routePosition
             guard let gate=gates.first(where:{gate in
                 if inSecret {return gate.passage == .exit}

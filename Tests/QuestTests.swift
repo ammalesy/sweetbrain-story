@@ -158,7 +158,62 @@ import ImageIO
         }
         print("PASS legacy skills, Engineer routes, 3 trials, fees, class gates, persistence and permanent NPC")
     }
+    static func questWarps() {
+        let key="Astra.Warp."+UUID().uuidString,db=UserDefaults(suiteName:key)!
+        defer {db.removePersistentDomain(forName:key)}
+        let saves=Saves(db),game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        var player=Profile(job:0)
+        player.nickname="Guide";player.lessons=LessonRecord(muted:true)
+        player.campVisit=CampVisit(origin:1,viaGate:true)
+        saves.write(player);game.play(0)
+        let b=game.b,q=Quest.byID[1]!,parcel=Quest.byID[2]!
+        let warp=Action.quest(.warp(q.id))
+        func pressWarp() {
+            game.render()
+            let hit=game.buttons.first{$0.action==warp}!
+            precondition(game.buttons.filter{$0.bounds.intersects(hit.bounds)}.count==1)
+            game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
+        }
+        precondition(b.p.transact(q,at:q.giver))
+        game.act(.menu(.quests));game.render()
+        precondition(!game.buttons.contains{$0.action==warp} && b.questWarpDestination(q)==nil)
+        game.act(warp);precondition(b.screen == .quests && b.camp != nil)
+        game.act(.resume)
+        // The nearest field (1) has not been entered. A visited alternate
+        // (4) is eligible, even though map 1 shares its number with the camp.
+        b.load(4);b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        precondition(!b.p.hasVisited(1) && b.questWarpDestination(q) == .monster(q.target!,map:4))
+        game.act(.menu(.quests))
+        for language in Language.allCases {
+            game.words=language.resources(game.paint.root)
+            game.w=1067;game.inset=20
+            capture(game,"QuestWarp_\(language)")
+        }
+        pressWarp()
+        precondition(b.stage.id==4 && b.camp==nil && b.screen == .field && b.route?.id==q.id)
+        precondition(saves.load(0)?.stage==4 && b.p.journal.progress(q)==0)
+        b.x=1100;game.act(.menu(.quests));game.render()
+        precondition(!game.buttons.contains{$0.action==warp})
+        game.act(warp);precondition(b.screen == .quests && b.x==1100)
+        game.act(.quest(.guide(q.id)));precondition(b.route?.id==q.id && b.x==1100)
+        for _ in 0..<q.required {b.p.quests?.record(q.target!,on:b.stage)}
+        game.act(.menu(.quests));capture(game,"QuestReturn")
+        pressWarp()
+        precondition(b.nearbyQuestNPC==q.recipient && b.focusedHandIn==q.id && b.p.journal.ready(q))
+        precondition(b.camp != nil && !b.p.hasVisited(1) && !b.warpToQuest(q))
+        precondition(saves.load(0)?.campVisit != nil)
+        precondition(b.p.transact(q,at:q.recipient) && !b.warpToQuest(q))
+        let first=Quest.byID[0]!
+        precondition(b.p.transact(first,at:first.giver) && b.p.transact(first,at:first.recipient))
+        precondition(b.p.transact(parcel,at:parcel.giver) && !b.warpToQuest(parcel))
+        b.load(3);b.load(4)
+        precondition(b.warpToQuest(parcel) && b.nearbyQuestNPC==parcel.recipient && b.focusedHandIn==parcel.id)
+        precondition(b.y==0 || b.ledges.contains{$0.y==b.y && $0.supports(b.x)})
+        precondition(!b.warpToQuest(parcel) && b.p.journal.ready(parcel))
+        print("PASS visited-only warp, same-field walking, camp return, parcel landing and explicit hand-in")
+    }
     static func main() throws {
+        questWarps()
         try classTrials()
         rewards()
         let key="Astra.Quest."+UUID().uuidString,db=UserDefaults(suiteName:key)!

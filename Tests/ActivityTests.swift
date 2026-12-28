@@ -263,7 +263,7 @@ import ImageIO
             let events=game.buttons.filter{$0.action == .menu(.events)}
             precondition(events.count==1)
             let target=events[0].bounds
-            precondition(abs(target.maxX-game.right)<0.01 && target.midY==551 && target.width>=49)
+            precondition(abs(target.maxX-game.right)<0.01 && target.midY==559 && (49...54).contains(target.width) && target.height==target.width)
             for button in game.buttons where button.action != .menu(.events) {
                 let overlap=target.intersection(button.bounds)
                 precondition(overlap.width<0.01 || overlap.height<0.01)

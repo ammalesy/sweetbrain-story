@@ -24,7 +24,7 @@ import ImageIO
         func tap(_ action:Action) {
             game.render()
             guard let hit=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}
-            if action == .warp {precondition(hit.bounds==rect(game.mid,game.bottom+84,204,53))}
+            if action == .warp {precondition(hit.bounds==rect(game.mid,b.camp==nil ? game.bottom+84:game.campBarY+58,204,53))}
             game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
         }
         func checkPreviewOnly(_ n:Int) {
@@ -42,11 +42,36 @@ import ImageIO
         old.stage=11
         precondition(Battle(old).p.visitedFields==Array(1...11))
 
-        precondition(b.camp?.zone==0 && b.p.visitedFields.isEmpty)
+        precondition(b.camp?.zone==0 && b.p.visitedFields.isEmpty && b.p.hasVisitedCamp(0))
+        precondition(!Battle(old).p.hasVisitedCamp(1)) // Stage alone is not a camp.
+        old.campVisit=CampVisit(origin:10,viaGate:true)
+        precondition(Battle(old).p.hasVisitedCamp(1))
+        func legacy(_ fields:[Int],_ camps:[Int]?=nil)->Profile {
+            var raw=try! JSONSerialization.jsonObject(with:JSONEncoder().encode(Profile(job:2))) as! [String:Any]
+            raw["highest"]=50;raw["mapVisits"]=fields;raw["campVisits"]=camps
+            return try! JSONDecoder().decode(Profile.self,from:JSONSerialization.data(withJSONObject:raw))
+        }
+        let veteran=Battle(legacy([1,10,11,20,21,31,40]))
+        precondition((0..<5).filter(veteran.p.hasVisitedCamp)==[0,1,2])
+        veteran.load(30);veteran.load(31)
+        precondition(!veteran.p.hasVisitedCamp(3) && !veteran.p.hasVisitedCamp(4))
+        precondition(!legacy([],[0,0]).valid && !legacy([],[5]).valid && !legacy([],[-1]).valid)
+        var accepted=legacy([])
+        let job=Quest.byID[20]!
+        precondition(accepted.transact(job,at:job.giver) && Battle(accepted).p.hasVisitedCamp(2))
         b.p.lessons=LessonRecord(muted:true)
         tap(.menu(.atlas));checkPreviewOnly(1)
+        let button=game.buttons.first{$0.action == .travelCamp(0)}!.bounds
+        precondition(button.maxX<game.buttons.first{$0.action == .map(1)}!.bounds.minX)
+        capture(game,"AtlasCamp")
         tap(.zone(1));checkPreviewOnly(11)
-        tap(.resume);tap(.warp)
+        precondition(!game.buttons.contains{$0.action == .travelCamp(1)})
+        game.act(.travelCamp(1));game.act(.travelCamp(0))
+        precondition(b.screen == .atlas && b.camp?.zone==0 && !b.p.hasVisitedCamp(1))
+        capture(game,"AtlasLocked")
+        tap(.zone(0));tap(.travelCamp(0))
+        precondition(b.camp?.zone==0 && b.p.visitedFields.isEmpty)
+        tap(.warp)
         precondition(b.p.visitedFields==[1] && game.saves.load(b.p.job)?.visitedFields==[1])
         tap(.menu(.atlas));tap(.map(2));checkPreviewOnly(2);tap(.resume)
         var warpCount=0
@@ -63,6 +88,16 @@ import ImageIO
             tap(.menu(.atlas));checkPreviewOnly(last+1);tap(.resume)
             let resumed=Battle(game.saves.load(b.p.job)!)
             precondition(resumed.camp != nil && !resumed.p.hasVisited(last+1))
+            let zone=last/10
+            precondition(resumed.p.hasVisitedCamp(zone))
+            b.load(1)
+            tap(.menu(.atlas));tap(.zone(zone));checkPreviewOnly(last+1)
+            precondition(game.buttons.first{$0.action == .travelCamp(zone)}!.bounds.maxX <
+                         game.buttons.first{$0.action == .map(last+1)}!.bounds.minX)
+            if zone==2 {capture(game,"AtlasTravel")}
+            tap(.travelCamp(zone))
+            precondition(b.screen == .field && b.camp?.zone==zone && !b.p.hasVisited(last+1))
+            precondition(game.saves.load(b.p.job)?.campVisit?.firstMap(saved:last+1)==last+1)
             resumed.warp()
             precondition(resumed.stage.id==last && !resumed.p.hasVisited(last+1))
             let exit=b.gates.first{$0.to==last+1}!
@@ -71,6 +106,9 @@ import ImageIO
             precondition(game.saves.load(b.p.job)?.hasVisited(last+1)==true)
         }
         precondition(!b.p.hasVisited(2))
+        let copy=try! JSONDecoder().decode(CloudSave.self,from:Data(CloudSave(game.saves).encode().utf8))
+        precondition(copy.valid && (0..<5).allSatisfy(copy.heroes[0]!.hasVisitedCamp))
+        precondition(!game.saves.loadOrCreate(1).hasVisitedCamp(4))
         let entrances=[1,10,11,20,21,30,31,40,41]
         for map in 1...50 {
             b.load(map)
@@ -271,7 +309,7 @@ import ImageIO
             }
             for width in [1067.0,1300,1440] {
                 game.w=width;game.render()
-                precondition(game.buttons.first{$0.action == .warp}?.bounds==rect(game.mid,game.bottom+84,204,53))
+                precondition(game.buttons.first{$0.action == .warp}?.bounds==rect(game.mid,game.campBarY+58,204,53))
                 for (i,button) in game.buttons.enumerated() {
                     let r=button.bounds
                     precondition(r.minX>=0 && r.minY>=0 && r.maxX<=width && r.maxY<=600)

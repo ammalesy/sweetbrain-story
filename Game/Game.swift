@@ -25,7 +25,7 @@ enum Action:Equatable {
     case hairGroup(Int),hair(Int),tint(Int),camera,album,removePhoto
     case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
     case previewPose(FittingRoom.Pose),turnPreview,clearPreview
-    case job(Int),start,joystick,hit,jump,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,speak(Int),
+    case job(Int),start,joystick,hit,jump,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,travelCamp(Int),speak(Int),
          attribute(Int,Int),recommend,best,sell,equip,gear(Int),page(Int),volume(SoundChannel),toggleAudio(SoundChannel),motion,again,next,heroes,off(Int),reset
 }
 struct Button {
@@ -476,6 +476,11 @@ final class Game {
             else {b.screen=last;last = .field}
         case .map(let n):location=n;persist=false
         case .zone(let n):zone=n;location=zone*10+1;persist=false
+        case .travelCamp(let target):
+            guard old == .atlas,target==zone,p.hasVisitedCamp(target) else {return}
+            let first=target*10+1
+            b.load(first,visit:CampVisit(origin:first,viaGate:true))
+            b.showWarpArrival();last = .field
         case .travel:
             guard old == .atlas,p.hasVisited(location) else {return}
             b.load(location);last = .field

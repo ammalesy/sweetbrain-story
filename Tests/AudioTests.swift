@@ -330,7 +330,9 @@ import Foundation
             for w in [1067.0,1300,1440] {
                 game.w=w
                 game.render()
-                for action in [Action.volume(.music),.volume(.effects),.toggleAudio(.music),.toggleAudio(.effects)] {
+                precondition(!game.buttons.contains{$0.action == .again})
+                for action in [Action.volume(.music),.volume(.effects),.toggleAudio(.music),.toggleAudio(.effects),
+                               .language(.th),.language(.en),.autoConfig(.open),.motion,.tutorial(.open),.heroes,.resume] {
                     let rect=game.buttons.first(where:{$0.action==action})!.bounds
                     precondition(!game.buttons.contains{$0.action != action && $0.bounds.intersects(rect)})
                 }

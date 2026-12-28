@@ -18,12 +18,12 @@ extension Game {
         send(.panel(88,88,44,0x392043,0x150e2e,0x815142),x,y-3,diameter,diameter)
         send(.panel(88,88,44,0x15a3aa,0x122e58,0xffda85),x,y,diameter,diameter)
         light("haze",0x44faff,x,y,cell,0.37)
-        send(.walkIcon(0),x,y+6+1.4*sin(t*3.6),diameter*0.83,diameter*0.83)
+        send(.walkIcon(0),x,y+4+sin(t*3.6),diameter*0.83,diameter*0.83)
         let baseline=y-diameter*0.38
-        box(x,baseline,cell-2,21,10,0x137783,0x143257,0xffda85)
-        label(tr("walk.menu"),x,baseline,15,0xffedbc,true,cell-7)
-        light("star",0xfff4a1,x-diameter*0.32,y+diameter*0.37,21,0.63+0.36*sin(t*4),t)
-        button(.menu(.events),x,y,cell,68)
+        box(x,baseline,cell-2,17,8,0x137783,0x143257,0xffda85)
+        label(tr("walk.menu"),x,baseline,13,0xffedbc,true,cell-5)
+        light("star",0xfff4a1,x-diameter*0.32,y+diameter*0.37,17,0.63+0.36*sin(t*4),t)
+        button(.menu(.events),x,y,cell,cell)
     }
 
     func currency(_ x:Double,_ y:Double,_ width:Double,_ stacked:Bool) {

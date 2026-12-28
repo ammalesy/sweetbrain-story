@@ -168,23 +168,23 @@ extension Game {
     var musicTrack:String {b.screen == .select ? MapMusic.menuTrack:b.stage.bgm}
 
     private func volumeTrack(_ channel:SoundChannel)->CGRect {
-        rect(mid+channel.offset+32,239,294,14)
+        rect(mid+channel.offset+32,317,294,14)
     }
     func volumeControl(_ channel:SoundChannel) {
-        let cx=mid+channel.offset,track=volumeTrack(channel)
+        let cx=mid+channel.offset,track=volumeTrack(channel),y=track.midY+15
         let value=p.levels[channel].value,ratio=Double(value)/100
         let color=channel == .music ? gold:0x77e1ff
-        box(cx,254,412,84,17,0x2c4068,0x131e39,0x627ead)
+        box(cx,y,412,84,17,0x2c4068,0x131e39,0x627ead)
         let icon=value==0 ? "speaker.slash.fill":(channel == .music ? "music.note":"speaker.wave.2.fill")
-        orb(.toggleAudio(channel),icon,cx-164,254,56,value==0 ? pale:color)
-        label(tr(channel == .music ? "audio.music":"audio.effects"),track.minX+85,271,19,white,false,180)
-        label("\(value)%",track.maxX-31,271,20,color,false,75)
+        orb(.toggleAudio(channel),icon,cx-164,y,56,value==0 ? pale:color)
+        label(tr(channel == .music ? "audio.music":"audio.effects"),track.minX+85,y+17,19,white,false,180)
+        label("\(value)%",track.maxX-31,y+17,20,color,false,75)
         bar(ratio,track.midX,track.midY,track.width+4,track.height,color)
         let x=track.minX+ratio*track.width
         let size=pressed.values.contains(.volume(channel)) ? 31.0:26.0
         box(x,track.midY-2,size,size,Int(size/2),navy,navy)
         box(x,track.midY,size,size,Int(size/2),0xffffff,color,0xffffff)
-        button(.volume(channel),track.midX,254,320,82)
+        button(.volume(channel),track.midX,y,320,82)
     }
     func adjustVolume(_ channel:SoundChannel,_ x:Double) {
         let track=volumeTrack(channel)

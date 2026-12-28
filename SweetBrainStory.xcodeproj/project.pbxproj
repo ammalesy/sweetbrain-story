@@ -63,6 +63,7 @@
 		DA13550A0895AAA0BEE17A21 /* DuelRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */; };
 		ED84550A0895AAA0BEE17A21 /* Ranking.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A22 /* Ranking.swift */; };
 		ED84550A0895AAA0BEE12021 /* SocialCamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12022 /* SocialCamp.swift */; };
+		19B8BC1C6833444A152A5211 /* CampSticker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B8BC1C6833444A152A5212 /* CampSticker.swift */; };
 		ED84550A0895AAA0BEE12001 /* Friends.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12002 /* Friends.swift */; };
 		ED84550A0895AAA0BEE12011 /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12012 /* Companion.swift */; };
 		ED84550A0895AAA0BEE17A31 /* Awards.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A32 /* Awards.swift */; };
@@ -128,6 +129,7 @@
 		DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelRoom.swift; sourceTree = "<group>"; };
 		ED84550A0895AAA0BEE17A22 /* Ranking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ranking.swift; sourceTree = "<group>"; };
 		ED84550A0895AAA0BEE12022 /* SocialCamp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialCamp.swift; sourceTree = "<group>"; };
+		19B8BC1C6833444A152A5212 /* CampSticker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampSticker.swift; sourceTree = "<group>"; };
 		ED84550A0895AAA0BEE12002 /* Friends.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Friends.swift; sourceTree = "<group>"; };
 		ED84550A0895AAA0BEE12012 /* Companion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Companion.swift; sourceTree = "<group>"; };
 		ED84550A0895AAA0BEE17A32 /* Awards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Awards.swift; sourceTree = "<group>"; };
@@ -281,6 +283,7 @@
 				DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */,
 				ED84550A0895AAA0BEE17A22 /* Ranking.swift */,
 				ED84550A0895AAA0BEE12022 /* SocialCamp.swift */,
+				19B8BC1C6833444A152A5212 /* CampSticker.swift */,
 				ED84550A0895AAA0BEE12002 /* Friends.swift */,
 				ED84550A0895AAA0BEE12012 /* Companion.swift */,
 				ED84550A0895AAA0BEE17A32 /* Awards.swift */,
@@ -441,6 +444,7 @@
 				DA13550A0895AAA0BEE17A21 /* DuelRoom.swift in Sources */,
 				ED84550A0895AAA0BEE17A21 /* Ranking.swift in Sources */,
 				ED84550A0895AAA0BEE12021 /* SocialCamp.swift in Sources */,
+				19B8BC1C6833444A152A5211 /* CampSticker.swift in Sources */,
 				ED84550A0895AAA0BEE12001 /* Friends.swift in Sources */,
 				ED84550A0895AAA0BEE12011 /* Companion.swift in Sources */,
 				ED84550A0895AAA0BEE17A31 /* Awards.swift in Sources */,
@@ -480,7 +484,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 125;
+				CURRENT_PROJECT_VERSION = 133;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -506,7 +510,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 125;
+				CURRENT_PROJECT_VERSION = 133;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;

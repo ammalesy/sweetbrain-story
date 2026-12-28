@@ -332,7 +332,7 @@ import ImageIO
             let outfit=Regalia(archer)
             let cuff=outfit.glove(palm:false),palm=outfit.glove(palm:true)
             precondition(cuff != palm)
-            let sleeve=outfit.limb(outfit.starter ? "starterSleeve":outfit.costume.map{"dress\($0)_sleeve"} ?? "unit2_2")
+            let sleeve=outfit.limb(outfit.starter ? outfit.torso+"Sleeve":outfit.costume.map{"dress\($0)_sleeve"} ?? "unit2_2")
             let string=Ink.panel(4,4,0,0xfff7ca,0x97ffe7,-1)
             for i in 0..<5 {
                 archer.worn=[Gear(slot:0,level:i*20+1,rarity:0)]
@@ -425,7 +425,7 @@ import ImageIO
                     b.promotion=nil
                     var feet=[CGRect](),ground=0
                     g.draw={key,_,bounds,angle,_,_,_ in
-                        if key == .art("starterFoot") {feet.append(bounds)}
+                        if key == .art("starter0Foot") {feet.append(bounds)}
                         if key == .flare("sigil",color) {
                             precondition(angle==0 && abs(bounds.height/bounds.width-0.30)<0.0001)
                             ground+=1

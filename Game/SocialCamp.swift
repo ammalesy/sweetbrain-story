@@ -57,8 +57,6 @@ final class Visitor {
     }
 }
 final class SocialCamp {
-    static let icons=["👋","❤️","👍","🎉","😆","😮","🔥","🙏"]
-    static let faces=["😂","😭","😡"]
     weak var city:CityCamp?
     let visit=UUID().uuidString.lowercased()
     var zone=0,joined=false,solo=false,waiting=false
@@ -71,6 +69,57 @@ final class SocialCamp {
     var speech:TownSpeech?,remaining=0.0
     var tray:Int?,selected:Visitor?,relation="",busy=false
     var online:Bool {joined && !solo}
+    // The strip belongs to one camp visit. Keep the last line after its
+    // ten-second speech bubble expires, even if the speaker leaves.
+    private(set) var latest:DirectMessage?
+    private var sentText:String?
+    private var previewCache:(text:String,width:Double,line:String)?
+    private var previewWaiting=false,previewLoaded=false
+    private var previewDelay=0.0
+    private var chatReads=0
+    func previewLine(_ text:String,width:Double)->String {
+        if let cached=previewCache,cached.width==width,cached.text==text {return cached.line}
+        let line=Paint.chatPreview(text,width:width)
+        previewCache=(text,width,line)
+        return line
+    }
+    func previewText(_ player:String)->String? {
+        if let sentText {return player+"  ·  "+sentText}
+        guard let latest else {return nil}
+        let sender=latest.name ?? (latest.mine ? player:"")
+        return (sender.isEmpty ? "":sender+"  ·  ")+latest.text
+    }
+    private func receive(_ result:SocialReply) {
+        guard result.error==nil,let messages=result.messages else {return}
+        previewLoaded=true
+        guard let last=messages.last else {return}
+        if let current=latest {
+            guard last.time>current.time || (last.time==current.time && last.id>current.id) else {return}
+        }
+        latest=last;sentText=nil
+    }
+    func beginRead() {chatReads+=1}
+    func finishRead(_ result:SocialReply) {
+        chatReads-=1
+        receive(result)
+        previewDelay=1
+    }
+    func updatePreview(_ dt:Double,_ api:SocialCall) {
+        previewDelay-=dt
+        guard online,chatReads==0,!previewWaiting,previewDelay<=0 else {return}
+        var query=packet("campChat")
+        if previewLoaded {query["after"]=latest?.id ?? ""}
+        previewWaiting=true
+        // A single long poll uses the same authenticated room as the sheet.
+        // Throttle busy rooms so previews leave room for sends and reactions.
+        api(query){[weak self] result in
+            guard let self else {return}
+            self.previewWaiting=false
+            self.previewDelay=result.error==nil ? 5:15
+            guard self.online else {return}
+            self.receive(result)
+        }
+    }
     func packet(_ op:String)->[String:Any] {["op":op,"zone":zone,"visit":visit]}
     func apply(_ rows:[TownPerson]) {
         guests=rows.prefix(20).compactMap{row in
@@ -95,6 +144,10 @@ final class SocialCamp {
     func announce(_ reply:SocialReply) {
         guard reply.ok==true else {return}
         speech=reply.speech;remaining=reply.remaining ?? 0
+        if let text=reply.speech?.text {
+            if latest?.mine != true || latest?.text != text {sentText=text}
+            previewDelay=0
+        }
     }
 }
 
@@ -131,6 +184,7 @@ extension Game {
             room.guests=[];room.joined=false;room.tray=nil
             if b.screen == .visitor {act(.resume)}
         }
+        if b.screen == .field {room.updatePreview(dt,api)}
         let x=Int(b.x.clamped(0,CityCamp.width)),y=Int(b.y.clamped(0,1500))
         let moving=x != room.lastX || y != room.lastY
         if moving && room.online && !room.guests.isEmpty {room.next=min(room.next,0.14)}
@@ -172,6 +226,7 @@ extension Game {
             }
             room.lastSeen=0;room.joined=true;room.issue=nil;room.failures=0
             room.apply(rows)
+            if entering,self.b.screen == .field {room.updatePreview(0,api)}
             let active=room.guests.contains{$0.pose.x != Int($0.x) || $0.pose.y != Int($0.y)}
             room.next=room.guests.isEmpty ? 1.85:(moving || active ? 0.19:0.65)
         }
@@ -248,7 +303,9 @@ extension Game {
                 let sending=body["op"] as? String=="send"
                 var packet=room.packet(sending ? "campSend":"campChat")
                 for key in ["messageID","text","after"] {packet[key]=body[key]}
+                if !sending {room.beginRead()}
                 api(packet){ [weak self] result in
+                    if !sending {room.finishRead(result)}
                     guard self?.town===room,room.online else {done(SocialReply(error:"expired"));return}
                     if sending {room.announce(result)}
                     done(result)
@@ -280,32 +337,54 @@ extension Game {
         pill(.town(.invite),title,x,145,258,true,ready,54)
         pill(.town(.duel),"PvP Co-op",x,79,258,false,true,54)
     }
+    var campBarY:Double {max(48,bottom+30)}
     func townBar() {
-        let y=bottom+30,dim=town.online ? 0.94:0.55
-        orb(.town(.chat),"bubble.left.and.bubble.right.fill",mid-62,y,44,blue,dim)
-        orb(.town(.tray(0)),"face.smiling",mid,y,44,gold,dim)
-        orb(.town(.tray(1)),"figure.dance",mid+62,y,44,0xbfffea,dim)
-        if town.online {
-            box(mid-130,y,67,29,12,0x1f4564,0x162342,0x7399bc)
-            label("\(town.guests.count+1)/20",mid-130,y,15,0x99f6e1)
-        } else {
-            let icon=town.solo ? "person.fill":(friends.api==nil || town.issue=="session" ? "person.crop.circle.badge.exclamationmark":"arrow.triangle.2.circlepath")
-            symbol(icon,mid-130,y,23,town.issue==nil ? pale:gold)
-        }
+        let y=campBarY,dim=town.online ? 0.94:0.55
+        let smileX=min(mid+110,right-420)
+        let left=stickCenter.x+WalkStick.radius+12
+        let width=smileX-34-left
+        let chat=Action.town(.chat),center=left+width/2
+        box(center,y,width,42,17,0x080c16,0x02040a,0x526481,pressed.values.contains(chat) ? 0.94:0.78)
+        let icon=town.online ? "bubble.left.and.bubble.right.fill":
+            town.solo ? "person.fill":(friends.api==nil || town.issue=="session" ? "person.crop.circle.badge.exclamationmark":"arrow.triangle.2.circlepath")
+        symbol(icon,left+23,y,21,town.online ? 0x90e3ff:pale)
+        let th=language == .th
+        let message=town.online ? town.previewText(p.displayName):nil
+        let hint=town.solo ? (th ? "แคมป์ส่วนตัว":"Private camp"):(th ? "แชตแคมป์":"Camp chat")
+        let line=town.previewLine(message ?? hint,width:width-68)
+        let color=message==nil ? pale:white
+        let textWidth=min(width-68,Double(paint.fetch(.label(line,16,color,false)).width)/2)
+        label(line,left+40+textWidth/2,y,16,color,false,width-68)
+        symbol("chevron.right",left+width-16,y,12,pale)
+        button(chat,center,y,width,48)
+        let smile=Action.town(.tray(0))
+        let size=pressed.values.contains(smile) ? 40.0:44.0
+        box(smileX,y,size,size,Int(size/2),0x343e68,0x111630,town.tray==0 ? gold:0xb3d0fc,dim)
+        send(.campSticker(.laugh,0),smileX,y,36,36,dim)
+        button(smile,smileX,y,52,52)
+        orb(.town(.tray(1)),"figure.dance",smileX+60,y,44,0xbfffea,dim)
         guard let tray=town.tray,town.online else {return}
-        let icons=tray==0 ? SocialCamp.icons:SocialCamp.faces
-        let pitch=tray==0 ? min(52.0,(right-mid-348)/4):114.0
+        let titles=language == .th ? ["หัวเราะ","ร้องไห้","โมโห"]:["Laugh","Cry","Angry"]
+        let count=tray==0 ? CampSticker.allCases.count:titles.count
         let quest=b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)} != nil
-        let cy=y+68+(b.nearGate==nil ? 0:64)+(quest ? 64:0)
-        box(mid,cy,Double(icons.count)*pitch+16,66,24,0x314673,0x111a38,0xb0c9f3)
-        for (i,icon) in icons.enumerated() {
-            let x=mid+(Double(i)-Double(icons.count-1)/2)*pitch
-            label(icon,x,cy+(tray==0 ? 0:9),29,white,false,44)
-            if tray==1 {
-                let titles=language == .th ? ["หัวเราะ","ร้องไห้","โมโห"]:["Laugh","Cry","Angry"]
-                label(titles[i],x,cy-17,15,gold,false,106)
+        let space=2*(right-mid-344)
+        let rows=tray==0 && space<8*48+16 ? 2:1
+        let columns=count/rows
+        let pitch=min(tray==0 ? 58.0:114.0,(space-16)/Double(columns))
+        let step=tray==0 ? 56.0:70.0
+        let height=step*Double(rows)+12
+        let cy=y+35+height/2+(b.nearGate==nil ? 0:64)+(quest ? 64:0)
+        box(mid,cy,Double(columns)*pitch+16,height,20,0x314673,0x111a38,0xb0c9f3)
+        for i in 0..<count {
+            let x=mid+(Double(i%columns)-Double(columns-1)/2)*pitch
+            let py=cy+(Double(rows-1)/2-Double(i/columns))*step
+            if tray==0 {
+                sticker(CampSticker.allCases[i],x,py,min(51,pitch-3),b.clock+Double(i)*0.17)
+            } else {
+                hudHead(p,x,py+10,size:43,emotion:i)
+                label(titles[i],x,py-23,15,gold,false,pitch-4)
             }
-            button(.town(.react(tray,i)),x,cy,pitch,60)
+            button(.town(.react(tray,i)),x,py,pitch,step)
         }
     }
     func townArt(_ scroll:Double,_ base:Double) {

@@ -4,7 +4,7 @@ struct Job {
     let hero, title, weapon, trait: String
     let hue: Int
     let speed, reach, delay: Double
-    private static let agileSpeed=350.0
+    private static let agileSpeed=330.0
     static let all: [Job] = [
         Job(hero:"Roux", title:"นักดาบเพลิง", weapon:"ดาบ", trait:"เกราะหนา • ประชิดเป้าหมายเดียว", hue:0xff7143,
             speed:315,reach:155,delay:0.4),

@@ -372,9 +372,9 @@ extension Game {
         var placed=[CGRect]()
         if let npc=residentDialogue(city) {placed.append(npc)}
         let base=145-b.camY
-        townBubble(town.speech,p.displayName,b.x-b.cam,base+b.y,true,&placed)
+        townBubble(town.speech,p.displayName,b.x-b.cam,base+b.y,town.remaining,&placed)
         for visitor in town.guests {
-            townBubble(visitor.speech,visitor.hero.name,visitor.x-b.cam,base+visitor.y,false,&placed)
+            townBubble(visitor.speech,visitor.hero.name,visitor.x-b.cam,base+visitor.y,visitor.remaining,&placed)
         }
     }
     private func residentDialogue(_ city:CityCamp)->CGRect? {
@@ -388,7 +388,7 @@ extension Game {
         let text=idle ? tr("engineer.chat.\(city.engineer.chat)"):npc.sprite.engineer ? engineerDialogue(in:city.zone):
             tr(city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)")
         let proposed=rect(bx,by,332,63)
-        let frame=proposed.intersects(partyFrame) ? chatFrame(x,by,63,[]):proposed
+        let frame=campSidebar.contains(where:proposed.intersects) ? chatFrame(x,by,63,[]):proposed
         speechPanel(tr(npc.sprite.nameKey),[text],x,frame)
         return frame
     }
@@ -402,6 +402,11 @@ extension Game {
             label(line,bx,frame.maxY-41.5-Double(i)*23,17,0x332343,false,308)
         }
     }
+    private var campSidebar:[CGRect] {
+        var frames=[sidebarFrame(.duo),sidebarFrame(.quests)]
+        if (p.watch?.remaining ?? 0)>0 {frames.append(sidebarFrame(.watch))}
+        return frames
+    }
     // Reserve the potion row, Party and quest shortcuts before placing the bubbles.
     // Only the labels move when speakers cross or stand at the same portal.
     func chatFrame(_ x:Double,_ y:Double,_ height:Double,_ placed:[CGRect])->CGRect {
@@ -409,9 +414,7 @@ extension Game {
         let by=min(438-height/2,max(245,y+(height-63)/2))
         let baseline=by-height/2
         let potions=CGRect(x:right-325,y:0,width:325,height:min(bottom+68,103)+226)
-        let questWidth=p.journal.latest==nil ? 106.0:196.0
-        let quest=rect(inset+questWidth/2,questY,questWidth,58)
-        let obstacles=([potions,quest,partyFrame]+placed).sorted{$0.minY<$1.minY}
+        let obstacles=([potions]+campSidebar+placed).sorted{$0.minY<$1.minY}
         var centers=[bx]
         for r in obstacles {
             if r.maxY<baseline-10 {continue}
@@ -432,7 +435,7 @@ extension Game {
         return best
     }
     private func townBubble(_ speech:TownSpeech?,_ name:String,_ x:Double,_ feet:Double,
-                            _ mine:Bool,_ placed:inout [CGRect]) {
+                            _ remaining:Double,_ placed:inout [CGRect]) {
         guard let speech,x>0,x<w,feet+HeroPose.height>0,feet<h else {return}
         let y=feet+HeroPose.height+56
         if let text=speech.text {
@@ -442,13 +445,15 @@ extension Game {
             let frame=chatFrame(x,y,height,placed)
             placed.append(frame)
             speechPanel(name,lines,x,frame)
-        } else {
-            let icon=speech.emoji.flatMap{SocialCamp.icons.indices.contains($0) ? SocialCamp.icons[$0]:nil}
-                ?? speech.motion.flatMap{SocialCamp.faces.indices.contains($0) ? SocialCamp.faces[$0]:nil}
-            guard let icon else {return}
-            let center=min(436,y)
-            box(x,center,53,52,22,0x344c78,0x111e3e,mine ? gold:0x8bf6cd,0.96)
-            label(icon,x,center,33,white,false,46)
+        } else if speech.motion==nil,let id=speech.emoji,let icon=CampSticker(rawValue:id),remaining>0 {
+            // Both sides use the same four-second lease from the camp. Face
+            // motions are handled by headLayers and never get an overhead badge.
+            let age=max(0,4-remaining)
+            let enter=p.reduced ? 1:min(1,age/0.22)
+            let pop=1+pow(enter-1,2)*(2.5*enter-1)
+            let center=min(425,y-5)
+            sticker(icon,x,center,72*(0.55+0.45*pop),age,min(1,remaining*5))
+            placed.append(rect(x,center,70,70))
         }
     }
 }

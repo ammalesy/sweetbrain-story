@@ -192,7 +192,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                     guard self.store===target else {return}
                     let snapshot=CloudSave(target,naming:job,name:name)
                     var request:[String:Any]=["revision":target.defaults.integer(forKey:CloudSave.revisionKey),
-                         "save":try snapshot.encode(),"clientBuild":125]
+                         "save":try snapshot.encode(),"clientBuild":133]
                     if importingName {request["guestKey"]=guestKey}
                     let reply=try await AccountAPI.call("save",request,token:session.token)
                     guard self.store===target,let revision=reply.revision else {throw AccountIssue("network")}
@@ -531,7 +531,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 guard !snap.empty else {return}
                 syncText=t("กำลังซิงก์…","Syncing…")
                 let data=try snap.encode()
-                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":125]
+                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":133]
                 if importingName {body["guestKey"]=guestKey}
                 let result=try await AccountAPI.call("save",body,token:session.token)
                 guard store===target,let rev=result.revision else {return}
