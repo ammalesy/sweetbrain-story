@@ -5,7 +5,7 @@ enum Action:Equatable {
     case watch(WatchAction)
     case account,rank(RankAction),friend(FriendAction),party,disbandParty,town(TownAction)
     case recallParty,cancelDisband,confirmDisband
-    case quest(QuestAction)
+    case quest(QuestAction),daily(DailyAction)
     case duel(DuelCommand)
     #if DEBUG
     case admin(AdminCommand)
@@ -15,6 +15,7 @@ enum Action:Equatable {
     case activity(EventAction),diamonds(DiamondAction)
     case autoConfig(AutoCommand)
     case guide(GuideAction)
+    case equipment(EquipmentAction)
     case smith(SmithAction),formula(Int?)
     case bulk(SaleAction),language(Language)
     case openOrder(Int),cancelOrder
@@ -42,7 +43,7 @@ struct GameViewport:Equatable {
 
     init(size:CGSize,side:Double=0,top:Double=0,bottom:Double=0,tablet:Bool=false) {
         // The largest common panel is 966 wide. Leave room for margins,
-        // six menu columns, the minimap and the stats panel on a tablet.
+        // seven menu columns, the minimap and the stats panel on a tablet.
         let available=max(1,size.width-2*side)
         let scale=min(max(1,size.height)/Self.menuHeight,available/(tablet ? 1152:990),
                       max(1,size.height-top-bottom)/554)
@@ -67,7 +68,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 150
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 162
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
@@ -101,7 +102,9 @@ final class Game {
     var showingTitles=false
     var apFeedback:String?
     var guide=GuideSelection()
+    lazy var equipmentBook=EquipmentBook()
     var questView=QuestView()
+    var dailyView=DailyView()
     var sale:BatchSale?
     var language:Language
     var words:Bundle
@@ -174,7 +177,7 @@ final class Game {
         gemStore.attach(self)
     }
     func play(_ hero:Int) {
-        purchaseResult=nil;disbandPrompt=nil
+        purchaseResult=nil;disbandPrompt=nil;dailyView=DailyView()
         watchPrompt=nil;entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         saves.startGuestPass()
         var profile=saves.loadOrCreate(hero)
@@ -230,7 +233,7 @@ final class Game {
             b.tick(dt)
             // An attack held while approaching a resident must not turn into
             // a conversation or fire on release after the button changes.
-            if b.camp != nil,!skillPress.isEmpty,b.camp?.nearby(b.x,b.y) != nil {
+            if b.camp != nil,!skillPress.isEmpty,b.nearQA || b.camp?.nearby(b.x,b.y) != nil {
                 for (finger,press) in skillPress where press.action == .hit {cancelTouch(finger)}
             }
         }
@@ -294,6 +297,7 @@ final class Game {
             return
         }
         let action=buttons.reversed().first{$0.bounds.contains(pt)}?.action
+        if b.screen == .more && began && action==nil {act(.resume);return}
         if !began {
             if let press=skillPress[id],action != press.action {cancelTouch(id);return}
             sync();return
@@ -345,6 +349,24 @@ final class Game {
             return
         }
         if b.screen == .field && a != .skipDrop && (b.cleared>0 || b.cardDrops.requiresClose) {return}
+        // Dispatch the selected shortcut exactly like a field tap, including
+        // the field-only checks for friends, the equipment book and PvP.
+        if b.screen == .more,case .tutorial(let command)=a,lesson != nil {
+            coach(command);return
+        }
+        if b.screen == .more {
+            guard a == .resume || Self.moreItems.contains(where:{$0.action==a}) else {return}
+            b.screen = .field;last = .field;clear()
+            if a == .resume {b.play(.event(.closePage));return}
+        }
+        if b.screen == .daily {
+            switch a {
+            case .resume:dailyAction(.back)
+            case .daily(let command):dailyAction(command)
+            default:break
+            }
+            return
+        }
         let old=b.screen,oldHP=p.maxHP
         let previous=b,depth=windowDepth,coins=p.coins,outer=b.pendingTap==nil
         if outer {b.pendingTap=false}
@@ -383,6 +405,7 @@ final class Game {
             ally.recall(b);return
         case .rank(let command):rankingAction(command);return
         case .account:if old == .select {clear();accountPanel?()};return
+        case .daily(let command):dailyAction(command);return
         case .quest(let action):questAction(action);return
         #if DEBUG
         case .admin(let command):adminAction(command);return
@@ -400,6 +423,9 @@ final class Game {
             formulaPage=tab;clear();b.play(.tap);return
         case .activity(let command):eventAction(command);return
         case .diamonds(let command):diamondAction(command);return
+        case .equipment(let command):
+            guard b.screen == .equipmentBook,equipmentBook.select(command) else {return}
+            clear();b.play(.tap);return
         case .guide(let command):browse(command);return
         case .autoConfig(let command):editAuto(command);return
         case .bulk(let command):sellBatch(command);return
@@ -525,11 +551,19 @@ final class Game {
             fitting.items[id%3]=nil;fitting.selected=nil
         case .backToBag:
             dressing=false;persist=false;clear()
+        case .menu(.more):
+            guard old == .field else {return}
+            town.tray=nil;last = .field;b.screen = .more;persist=false
         case .party,.menu(.friends):
             guard old == .field else {return}
             dressing=false;detailOpen=false;portraitError=""
             last=old;b.screen = .friends;persist=false
             openFriends(party:a == .party)
+        case .menu(.equipmentBook):
+            guard old == .field else {return}
+            equipmentBook=EquipmentBook(job:p.job)
+            b.screen = .equipmentBook;persist=false
+        case .menu(.daily):return
         case .menu(let m):
             dressing=false;detailOpen=false;portraitError=""
             if m == .ranking {
@@ -583,7 +617,8 @@ final class Game {
             #if DEBUG
             if adminDraft != nil {adminDraft=nil;clear();return}
             #endif
-            if old == .shop,let back=shopReturn {b.screen=back;shopReturn=nil}
+            if old == .equipmentBook {b.screen = .field;persist=false}
+            else if old == .shop,let back=shopReturn {b.screen=back;shopReturn=nil}
             else if old == .shop && shopFromBag {b.screen = .bag;shopFromBag=false}
             else {b.screen=last;last = .field}
         case .map(let n):location=n;persist=false
@@ -733,6 +768,7 @@ final class Game {
         shifted(panelOffset) {renderMenu()}
     }
     private func renderMenu() {
+        if b.screen == .more {moreMenu();return}
         cover(0x0a0b22,0.65)
         switch b.screen {
         case .visitor:visitorPanel()
@@ -748,6 +784,8 @@ final class Game {
             album()
             if let id=enlargedCard {fullCard(id)}
         case .bestiary:bestiaryMenu()
+        case .equipmentBook:equipmentMenu()
+        case .daily:dailyMenu()
         case .quests:questMenu()
         case .atlas:atlas()
         case .defeat,.clear:summary()

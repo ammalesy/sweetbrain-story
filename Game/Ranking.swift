@@ -239,8 +239,7 @@ extension Game {
             let key=th ? Gear.slots[slot]:["Weapon","Head","Armor","Gloves","Boots","Ring"][slot]
             guard let g=gear else {label(key+"    —",left,y,17,pale);continue}
             picture(g,left-115,y,41,job:h.job)
-            let name=g.bossID.map{Species.all[$0].name} ?? Gear.sets[g.set]
-            let text=(g.starred ? "★ ":"")+name+" • "+key+"  +\(g.plus)    Lv. \(g.level)"
+            let text=g.name(for:h.job)+"   +\(g.plus)    Lv. \(g.level)"
             label(text,left+23,y+16,15,g.color,false,224)
             let base=g.detailRows.map{$0.name+" "+statText($0.total)}.joined(separator:"   ")
             let options=g.options.map(\.caption).joined(separator:"  ")

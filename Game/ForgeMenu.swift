@@ -239,7 +239,7 @@ extension Game {
         label(tr("forge.variants",ids.count),mid-32,518,18,blue,false,377)
         pager(w,ids.count)
         if let item=w.target.flatMap({p.item($0)}) {
-            label(item.name+item.rankSuffix+"   •   "+tr("forge.socketStep",item.socketCount+1),mid,438,19,gold,false,855)
+            label(item.name(for:p.job)+item.rankSuffix+"   •   "+tr("forge.socketStep",item.socketCount+1),mid,438,19,gold,false,855)
             socketRow(item,mid,391)
         }
         if ids.isEmpty {label(tr("forge.empty"),mid,227,21,pale,false,856)}
@@ -275,8 +275,8 @@ extension Game {
             let selected=w.donors.contains(item.id),equipped=p.worn.contains{$0.id==item.id}
             box(x,y,214,102,15,selected ? 0x2c715e:0x304168,0x0f1a32,item.frameColor)
             gearCell(item,x-61,y,78,84)
-            label(Gear.slots[item.slot],x+40,y+25,17,white,false,111)
-            let sub=w.option != nil ? tr("forge.socketCount",item.socketCount):item.royal ? "BOSS":Gear.sets[item.set]
+            label(item.name(for:p.job),x+40,y+25,17,white,false,111)
+            let sub=w.option != nil ? tr("forge.socketCount",item.socketCount):item.setName
             label(sub,x+40,y,15,item.color,false,115)
             label(selected ? "✓":equipped ? tr("forge.worn"):item.invested ? tr("forge.used"):item.tier,x+40,y-25,15,selected ? 0x7affc3:gold,false,116)
             button(.smith(fixing==nil ? .target(item.id):.toggle(item.id)),x,y,214,102)
@@ -290,7 +290,7 @@ extension Game {
         let sale=w.mode == .sale
         smithFrame(tr(sale ? "sell.confirm":w.option==nil ? "forge.repair":"forge.socket"))
         gearCell(item,mid-212,366,141,146)
-        label(item.name+"  +\(item.plus)",mid+94,417,23,item.color,false,425)
+        label(item.name(for:p.job)+"  +\(item.plus)",mid+94,417,23,item.color,false,425)
         if let opt=w.option {
             send(.jewel(opt.stat+1),mid+10,345,79,79)
             label(opt.caption,mid+144,348,28,SmithArt.colors[opt.stat+1])
@@ -325,7 +325,7 @@ extension Game {
         case .repaired:activity="forge.repairing";headline="forge.repair"
         default:activity="forge.working";headline=pending || w.result==nil ? "forge.title":"forge.result"
         }
-        smithFrame(tr(headline),show.name+"    •    Lv. \(show.level)    •    "+show.tier)
+        smithFrame(tr(headline),show.name(for:p.job)+"    •    Lv. \(show.level)    •    "+show.tier)
         box(x,261,404,402,23,0x1c2c50,0x0c132a,0x42587c)
         box(r,302,461,320,21,0x2a3a60,0x121c35,0x586c93)
         forgeStage(show,x,297,w)
@@ -430,13 +430,14 @@ extension Game {
         box(mid,300,756,488,27,0x314667,0x0f1731,g.frameColor)
         box(mid,300,742,474,22,0x243458,0x101832,0x526487)
         label(tr("forge.worn"),mid-260,495,21,0x86f4cc,false,180)
-        label(g.name+g.rankSuffix,mid+47,495,25,accent,false,406)
+        label(g.name(for:p.job)+g.rankSuffix,mid+47,495,25,accent,false,406)
         orb(.detailsClose,"xmark",mid+321,495,45)
         fill(mid,458,660,1,0x526487)
         let artX=mid-203,x=mid+128
         light("haze",accent,artX,330,245,0.36)
         light("sigil",accent,artX,330,193,0.52,p.reduced ? 0:b.clock*0.13)
         picture(g,artX,330,146)
+        if g.locked {gearRank(g,artX-118,440,scale:1.5)}
         label("Lv. \(g.level)   •   "+g.tier,artX,214,19,accent,false,254)
         let points=g.scoreParts
         label(tr("forge.rating",points.total),artX,186,19,white)
@@ -490,7 +491,7 @@ extension Game {
             return
         }
         gearCell(g,x-142,383,102,106)
-        label(g.name+g.rankSuffix,x+58,410,20,g.color,false,265)
+        label(g.name(for:p.job)+g.rankSuffix,x+58,410,20,g.color,false,265)
         label("Lv. \(g.level)    •    "+g.tier,x+58,380,17,white,false,262)
         label(g.locked ? tr("forge.locked"):g.setName+"    •    "+tr("forge.rating",g.score),x+58,352,16,edge,false,261)
         fill(x,317,381,1,0x53678c)
@@ -517,19 +518,13 @@ extension Game {
 }
 
 extension Game {
-    private func dismantleName(_ item:Gear)->String {
-        if language == .th {return item.name+item.rankSuffix}
-        let slots=["Weapon","Helmet","Armor","Gloves","Boots","Ring"]
-        let name=item.bossID.map{Species.all[$0].name} ?? Gear.sets[item.set]
-        return name+" • "+slots[item.slot]+item.rankSuffix
-    }
     private func dismantlePreview(_ item:Gear) {
         smithFrame(tr("salvage.review"))
         let left=mid-302,right=mid+141
         box(left,308,267,292,20,0x26365a,0x111930,item.frameColor)
         light("haze",item.frameColor,left,343,202,0.26)
         gearCell(item,left,343,145,151)
-        label(dismantleName(item),left,228,21,item.color,true,249)
+        label(item.name(for:p.job)+item.rankSuffix,left,228,21,item.color,true,249)
         label("Lv. \(item.level)    •    "+item.tier,left,194,17,pale,false,240)
 
         box(right,308,588,292,20,0x233862,0x111b34,0x556e94)
@@ -587,7 +582,7 @@ extension Game {
             light("star",0xafffff,mid+side*201,458,14,0.8)
         }
         label(tr("salvage.success"),mid,475,36,0xffe19c,true,303)
-        label(dismantleName(item),mid,430,21,white,true,width-60)
+        label(item.name(for:p.job)+item.rankSuffix,mid,430,21,white,true,width-60)
         for (i,entry) in loot.enumerated() {
             let x=mid-span/2+90+Double(i)*180
             let (art,name,value,tint)=entry

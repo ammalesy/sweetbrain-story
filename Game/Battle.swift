@@ -1,6 +1,6 @@
 import Foundation
 
-enum Screen {case select,field,events,bag,shop,album,bestiary,stats,atlas,pause,defeat,clear,skills,studio,quests,ranking,friends,visitor}
+enum Screen {case select,field,more,events,bag,shop,album,bestiary,equipmentBook,stats,atlas,pause,defeat,clear,skills,studio,quests,daily,ranking,friends,visitor}
 enum CombatSound:Hashable,CaseIterable {
     case miss,impact,skill(String),boss(Int,Pattern)
 
@@ -179,7 +179,7 @@ final class Foe {
     private(set) var level:Int,full:Double
     private(set) var habitat:HabitatStats?
     private var paceScale:Double
-    var gearLevel:Int {boss ? (species-24)*20:level}
+    var gearLevel:Int {boss ? Gear.bossLevel(species):level}
     // A stride spans one complete pair of steps in standing heights.
     static let strides:[Int:Double]=[
         0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.58,11:0.57,12:0.64,
@@ -749,7 +749,10 @@ final class Battle {
         awardCard(f,random(10000))
         stoneLoot(f)
         creditHunt(f)
-        if camp==nil {p.quests?.record(f.species,on:stage)}
+        if camp==nil {
+            p.quests?.record(f.species,on:stage)
+            if p.daily != nil,let day=dailyDay {p.daily?.record(boss:f.boss,on:day)}
+        }
         recordKill(f)
         if persist {save?(p)}
     }

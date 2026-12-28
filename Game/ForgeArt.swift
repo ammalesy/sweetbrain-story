@@ -41,6 +41,24 @@ enum SmithArt {
             face(g,[(28,88),(31,78),(42,75),(31,72),(28,61),(25,72),(14,75),(25,78)],0xffffff)
         }
     }
+    // The two halves of the handle have a wide, jagged break at icon scale.
+    static func brokenHammer()->CGImage {
+        canvas(100,100) {g,b in
+            let shape=CGPath(roundedRect:b.insetBy(dx:4,dy:4),cornerWidth:23,cornerHeight:23,transform:nil)
+            g.saveGState();g.addPath(shape);g.clip()
+            g.drawLinearGradient(gradient(rgb(0x830d29),rgb(0xf13a4b)),start:.zero,end:CGPoint(x:0,y:100),options:[])
+            g.restoreGState()
+            g.setLineWidth(6);g.addPath(shape);g.setStrokeColor(rgb(0xff9991));g.strokePath()
+            g.setLineJoin(.round);g.setLineWidth(4)
+            face(g,[(14,28),(32,45),(37,35),(50,39),(27,14),(18,16)],0xffecac,0x581024)
+            face(g,[(41,57),(55,71),(69,57),(52,43),(50,54),(39,50)],0xffedbc,0x581024)
+            face(g,[(28,75),(42,90),(54,84),(77,61),(84,59),(88,49),(74,35),(63,45),
+                    (64,50),(46,68),(40,65)],0xfff8e8,0x581024)
+            face(g,[(35,75),(43,83),(51,79),(74,56),(70,52),(47,75)],0xffffff)
+            face(g,[(17,55),(29,53),(19,64)],0xffdb64)
+            face(g,[(57,29),(66,16),(65,32)],0xffdb64)
+        }
+    }
     static func anvil()->CGImage {
         canvas(244,114) {g,_ in
             g.setLineWidth(3);g.setLineJoin(.round)
@@ -107,6 +125,6 @@ extension Game {
                 light(good ? "star":"haze",tone,x+dx,y+21+dy,good ? 29:17,1-v,a+t*2)
             }
         }
-        if gear.locked {symbol("lock.fill",x+63,y-13,38,0xff637d)}
+        if gear.locked {gearRank(gear,x-119,y+119,scale:1.6)}
     }
 }

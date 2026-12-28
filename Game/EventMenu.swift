@@ -12,18 +12,13 @@ extension Walking {
 }
 
 extension Game {
-    func eventButton(_ x:Double,_ y:Double,_ cell:Double) {
-        let diameter=cell-8
+    func eventIcon(_ x:Double,_ y:Double,_ diameter:Double) {
         let t=p.reduced ? 0:b.clock
         send(.panel(88,88,44,0x392043,0x150e2e,0x815142),x,y-3,diameter,diameter)
         send(.panel(88,88,44,0x15a3aa,0x122e58,0xffda85),x,y,diameter,diameter)
-        light("haze",0x44faff,x,y,cell,0.37)
-        send(.walkIcon(0),x,y+4+sin(t*3.6),diameter*0.83,diameter*0.83)
-        let baseline=y-diameter*0.38
-        box(x,baseline,cell-2,17,8,0x137783,0x143257,0xffda85)
-        label(tr("walk.menu"),x,baseline,13,0xffedbc,true,cell-5)
+        light("haze",0x44faff,x,y,diameter+8,0.37)
+        send(.walkIcon(0),x,y+2+sin(t*3.6),diameter*0.83,diameter*0.83)
         light("star",0xfff4a1,x-diameter*0.32,y+diameter*0.37,17,0.63+0.36*sin(t*4),t)
-        button(.menu(.events),x,y,cell,cell)
     }
 
     func currency(_ x:Double,_ y:Double,_ width:Double,_ stacked:Bool) {
@@ -179,7 +174,7 @@ extension Game {
             light("haze",g.frameColor,mid,373,337,0.5)
             light("sigil",g.frameColor,mid,373,210,0.53,p.reduced ? 0:b.clock*0.42)
             gearCell(g,mid,372,126,128)
-            label(g.name,mid,270,25,white,true,517)
+            label(g.name(for:p.job),mid,270,25,white,true,517)
             label(g.tier+"    •    "+g.bonuses,mid,232,18,g.frameColor,false,527)
             label(tr("walk.gearStored",p.bag.count,Profile.bagLimit),mid,194,17,pale,false,517)
             pill(.activity(.cancel),tr("walk.done"),mid,134,263,true)
@@ -234,12 +229,14 @@ extension Game {
 
     // Compact before paging. A disappearing stack must not leave an empty page or an invisible tap target.
     enum BagSlot:Equatable {
-        case watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
+        case dailyBottle,dailyGold,watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
         static let perPage=16
     }
     var stockedItems:[BagSlot] {
         var slots=WalkPrize.allCases.filter{p.walkBag.count($0)>0}.map(BagSlot.reward)
         if (p.watch?.count ?? 0)>0 {slots.insert(.watch,at:0)}
+        if (p.dailyBoxes ?? 0)>0 {slots.insert(.dailyGold,at:0)}
+        if (p.dailyBottles ?? 0)>0 {slots.insert(.dailyBottle,at:0)}
         var seen=Set<QuestBox>()
         for id in p.journal.unopened {
             if let box=Quest.byID[id]?.box,seen.insert(box).inserted {slots.append(.quest(box))}
@@ -269,6 +266,12 @@ extension Game {
             }
             let icon:Ink,name:String,tint:Int,count:Int,action:Action,bg:Int
             switch slots[k] {
+            case .dailyBottle:
+                icon = .dailyBottle;name=tr("daily.bottle");tint=0x91f4ff
+                count=p.dailyBottles ?? 0;action = .daily(.bottle);bg=0x50398a
+            case .dailyGold:
+                icon = .dailyBox;name=tr("daily.box");tint=gold
+                count=p.dailyBoxes ?? 0;action = .daily(.box);bg=0x623990
             case .watch:
                 icon = .art("engineerWatch");name=EngineerWatch.name;tint=gold
                 count=p.watch?.count ?? 0;action = .watch(.inspect);bg=0x22556c

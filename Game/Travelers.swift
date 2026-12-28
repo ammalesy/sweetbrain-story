@@ -115,9 +115,9 @@ extension Game {
     }
 
     func menuArt(_ id:Int,_ x:Double,_ y:Double,_ size:Double,_ a:Double=1) {
-        if id==12 {
+        if id==12 || id==15 {
             menuArt(5,x,y-size*0.13,size*0.96,a)
-            art("foe0_0",x,y+size*0.13,size*0.74,a)
+            art(id==12 ? "foe0_0":"gear21",x,y+size*0.13,size*0.74,a)
             return
         }
         if id==14 {
@@ -143,6 +143,7 @@ extension Game {
         case .menu(.stats),.heroes:return 3
         case .menu(.album):return 4
         case .menu(.bestiary):return 12
+        case .menu(.equipmentBook):return 15
         case .duel(.open):return 13
         case .menu(.ranking):return 14
         case .menu(.skills):return 5

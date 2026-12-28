@@ -260,14 +260,18 @@ import ImageIO
         let age=b.age
         for (width,inset) in [(1067.0,16.0),(1067,80),(1300,80),(1440,94)] {
             game.w=width;game.inset=inset;game.render()
+            precondition(!game.buttons.contains{$0.action == .menu(.events)})
+            tap(.menu(.more));game.render()
             let events=game.buttons.filter{$0.action == .menu(.events)}
             precondition(events.count==1)
             let target=events[0].bounds
-            precondition(abs(target.maxX-game.right)<0.01 && target.midY==559 && (49...54).contains(target.width) && target.height==target.width)
+            let cards=game.buttons.first{$0.action == .menu(.album)}!.bounds
+            precondition(target.minX>cards.maxX && target.midY==cards.midY && target.size==cards.size)
             for button in game.buttons where button.action != .menu(.events) {
                 let overlap=target.intersection(button.bounds)
                 precondition(overlap.width<0.01 || overlap.height<0.01)
             }
+            tap(.resume)
         }
         game.w=1300;game.inset=80
         snapshot(game,"EventHUD")
@@ -291,7 +295,7 @@ import ImageIO
         b.p.stones.counts[39]=0;bounds()
         precondition(game.itemPage==0 && game.bagLastPage==0)
         b.p=starter;tap(.resume)
-        tap(.menu(.events));b.tick(0.6)
+        tap(.menu(.more));tap(.menu(.events));b.tick(0.6)
         precondition(b.screen == .events && b.age==age)
         snapshot(game,"WalkConnect")
         tap(.activity(.select(.box)));game.render()
@@ -369,23 +373,23 @@ import ImageIO
         tap(.activity(.select(.job)));tap(.activity(.confirm(.job)));bounds()
         precondition(game.stockedItems.prefix(3).elementsEqual([.reward(.base),.reward(.box),.ore]))
         precondition(!game.buttons.contains{$0.action == .activity(.select(.job))})
-        print("Top-right event shortcut, empty stacks, potion fallback, last item removal and page compaction passed")
+        print("More menu event shortcut, empty stacks, potion fallback, last item removal and page compaction passed")
         tap(.resume);game.play(2)
-        tap(.menu(.events))
+        tap(.menu(.more));tap(.menu(.events))
         precondition(game.walking.balance==13000 && game.p.coins==0 && game.p.walkBag.diamonds==0)
         tap(.resume);game.play(1)
         precondition(game.p.coins==10000 && game.p.walkBag.count(.box)==1 && game.p.walkBag.diamonds==10)
         game.language = .en;game.words=game.language.resources(game.paint.root)
-        tap(.menu(.events));game.b.tick(0.8);snapshot(game,"EventsEN")
+        tap(.menu(.more));tap(.menu(.events));game.b.tick(0.8);snapshot(game,"EventsEN")
         tap(.activity(.select(.gearBox)));bounds();snapshot(game,"GearOfferEN");tap(.activity(.cancel))
         #if DEBUG
-        saves.beginTrial(game.p);game.play(1);tap(.menu(.events))
+        saves.beginTrial(game.p);game.play(1);tap(.menu(.more));tap(.menu(.events))
         tap(.activity(.select(.gold)));game.act(.activity(.confirm(.gold)))
         precondition(game.walking.balance==13000 && game.p.coins==10000)
         let ledgerBefore=game.walking.ledger
         let initial=game.p
         func admin(_ cmd:AdminCommand) {tap(.admin(cmd))}
-        tap(.resume);tap(.menu(.pause));admin(.open);admin(.tab(6))
+        tap(.resume);tap(.menu(.more));tap(.menu(.pause));admin(.open);admin(.tab(6))
         admin(.addReward(.diamond,100));admin(.addReward(.gold,1000000))
         admin(.resetReward(.gold));precondition(game.adminDraft!.rewards == [.diamond:100])
         admin(.clearRewards);precondition(game.adminDraft!.rewards.isEmpty)
@@ -413,7 +417,7 @@ import ImageIO
             if item == .box {tap(.closeCard)}
         }
         let savedTrial=game.p
-        tap(.resume);tap(.menu(.pause));tap(.language(.en));admin(.open);admin(.tab(6))
+        tap(.resume);tap(.menu(.more));tap(.menu(.pause));tap(.language(.en));admin(.open);admin(.tab(6))
         for width in [1067.0,1300,1440] {game.w=width;bounds()}
         game.w=1300
         snapshot(game,"AdminRewardsEN")

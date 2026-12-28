@@ -6,6 +6,7 @@ struct EngineerWatch:Codable,Equatable {
     static let duration=7_200.0
     static let name="Engineer Watch"
     private static let calendarEnd=253_402_300_800.0 // 1 January 10000 UTC
+    static let lastDay=Int(calendarEnd/86_400)
     private(set) var day:Int
     private(set) var count=1, stacks=0
     private(set) var remaining=0.0
@@ -17,7 +18,7 @@ struct EngineerWatch:Codable,Equatable {
     }
     var valid:Bool {
         // There cannot be more stored and active watches than purchase days.
-        (0...Int(Self.calendarEnd/86_400)).contains(day) && (0...day+1).contains(count) &&
+        (0...Self.lastDay).contains(day) && (0...day+1).contains(count) &&
         (0...day+1-count).contains(stacks) && (0...Self.duration).contains(remaining) &&
         (stacks==0)==(remaining==0)
     }

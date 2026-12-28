@@ -47,7 +47,7 @@ extension Game {
     // only opens menus or previews. The player decides whether to spend items.
     func route(_ topic:Lesson)->[LessonStep] {
         if b.camp != nil && (topic == .basics || topic == .potions) {return []}
-        let bag=Action.menu(.bag)
+        let bag=Action.menu(.bag),more=LessonStep("more",.menu(.more),go:true)
         switch topic {
         case .basics:
             let basic=p.mastery.slots.firstIndex(of:0) ?? 0
@@ -64,7 +64,7 @@ extension Game {
         case .skills:
             let available=(0..<12).filter {$0/3<=p.classIndex && p.mastery.ranks[$0]<10}
             let id=available.first(where:{p.mastery.ranks[$0]==0 && Skill.active($0)}) ?? available.first ?? 0
-            var steps=[LessonStep("job",.menu(.skills),go:true),LessonStep("pickSkill",.pickSkill(id),go:true)]
+            var steps=[more,LessonStep("job",.menu(.skills),go:true),LessonStep("pickSkill",.pickSkill(id),go:true)]
             if p.mastery.points>0 && !available.isEmpty {steps.append(.init("upgrade",.upgrade))}
             steps.append(.init("slots",.assignSkill(0),area:rect(mid+254,95,378,91)))
             return steps
@@ -93,14 +93,14 @@ extension Game {
             return [.init("drink",.drink(0),also:[.drink(1)]),.init("shop",.menu(.shop))]
         case .cards:
             guard let id=p.book.ranks.firstIndex(where:{$0>0}) else {return []}
-            return [.init("book",.menu(.album),go:true),.init("pickCard",.pickCard(id),go:true),
+            return [more,.init("book",.menu(.album),go:true),.init("pickCard",.pickCard(id),go:true),
                     .init("active",.toggleCard(id),area:rect(mid+291,82,291,48))]
         case .journey:
             var steps=[LessonStep("map",.menu(.atlas))]
             if b.nearGate != nil {steps.append(.init("warp",.warp))}
             return steps
-        case .boss:return [.init("danger",.evade),.init("pursuit",.menu(.bestiary))]
-        case .tools:return [.init("journal",.menu(.bestiary)),.init("events",.menu(.events)),.init("settings",.menu(.pause))]
+        case .boss:return [.init("danger",.evade),more,.init("pursuit",.menu(.bestiary))]
+        case .tools:return [more,.init("events",.menu(.events)),.init("journal",.menu(.bestiary)),.init("settings",.menu(.pause))]
         case .style:return [.init("closet",bag,go:true),.init("wear",.fashion),.init("hair",.menu(.studio))]
         }
     }
@@ -148,7 +148,7 @@ extension Game {
         record.seen.insert(run.topic.rawValue)
         if mute {record.muted=true}
         b.p.lessons=record
-        if skip {
+        if skip || b.screen == .more {
             // Skip is always safe, including on the permanent infusion review.
             workshop=nil;detailOpen=false;consumables=false;chosenSlot=nil
             b.screen = .field;last = .field
@@ -174,7 +174,7 @@ extension Game {
             if run.final {finishLesson(run,skip:false);return}
             if let target=run.step.navigate {
                 switch target {
-                case .menu(.bag),.menu(.stats),.menu(.skills),.menu(.album),.category(true),
+                case .menu(.more),.menu(.bag),.menu(.stats),.menu(.skills),.menu(.album),.category(true),
                      .gear,.pickSkill,.pickCard,.smith(.pick),.smith(.target):
                     act(target)
                 default:break

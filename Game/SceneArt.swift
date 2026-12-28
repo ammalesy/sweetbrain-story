@@ -87,8 +87,7 @@ extension Game {
             picture(pickup.gear,x,y,size,1-t*t*t)
         }
     }
-    // Street markers can reach a roof above. Draw all NPC names last, at
-    // the same point below their feet regardless of player proximity.
+    // NPC plates stay anchored to their feet, behind player plates.
     private func npcNames(_ scroll:Double,_ base:Double) {
         func drawName(_ sprite:TownSprite,_ foot:Joint,_ tint:Int) {
             let plate=sprite.nameplate(at:foot).offsetBy(dx:-scroll,dy:base)
@@ -98,23 +97,12 @@ extension Game {
         }
         if let city=b.camp {
             for npc in city.people {drawName(npc.sprite,npc.foot,city.tint)}
-        } else if !b.inSecret {drawName(b.traveler.sprite,b.traveler.foot,b.traveler.tint)}
-    }
-
-    // Only the player's name moves aside. Keep the title at its usual height.
-    private func playerNameX(_ width:Double)->Double {
-        let player=rect(b.x,b.y-16,width,24)
-        func beside(_ npc:CGRect)->Double? {
-            guard player.intersects(npc.insetBy(dx:-4,dy:0)) else {return nil}
-            let spacing=width/2+4
-            return b.x<npc.midX ? npc.minX-spacing:npc.maxX+spacing
-        }
-        if let city=b.camp {
-            for npc in city.people {
-                if let x=beside(npc.sprite.nameplate(at:npc.foot)) {return x}
+            let r=city.qaPlate.offsetBy(dx:-scroll,dy:base)
+            if r.maxX>0,r.minX<w,r.maxY>0 {
+                box(r.midX,r.midY,r.width,r.height,11,0x3e2a58,0x1c163b,0xc18bf3)
+                label(QualityAssurance.name,r.midX,r.midY,15,0xecd1ff,false,r.width-9)
             }
-        } else if !b.inSecret,let x=beside(b.traveler.sprite.nameplate(at:b.traveler.foot)) {return x}
-        return b.x
+        } else if !b.inSecret {drawName(b.traveler.sprite,b.traveler.foot,b.traveler.tint)}
     }
 
     func world() {
@@ -145,14 +133,15 @@ extension Game {
             let forward=b.camp==nil ? gate.to>st.id:gate.to==st.id
             let color=forward ? 0x5bf7ff:0xd39bff
             light("haze",0x162247,tx,ty,119,0.94,0,1.34,false,false)
-            light("ring",color,tx,ty,92,0.94,0,1.52)
             light("sigil",color,tx,ty,107,0.72,now*0.9)
             light("ring",color,tx,ty-59,140,0.82,0,0.2)
             for n in 0..<6 {
                 let t=(Double(n)/6+now*0.44).truncatingRemainder(dividingBy:1)
                 light("star",color,tx+sin(t*9)*35,ty-58+139*t,18,0.9)
             }
-            label(gate.passage == .exit ? tr("secret.exit"):gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
+            if b.screen != .field || b.nearGate?.foot != gate.foot {
+                label(gate.passage == .exit ? tr("secret.exit"):gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
+            }
         }
         for event in b.invocations where event.skill.wormhole {
             astralCollapse(event,event.target+Joint(-scroll,base),1)
@@ -196,6 +185,7 @@ extension Game {
             }
         }
         if let city=b.camp {
+            qualityAssurance(city.qa,scroll,base)
             campPeople(city,scroll,base)
             if let rain=city.stoneRain {campStones(rain,scroll,base)}
         }
@@ -221,6 +211,7 @@ extension Game {
             light("ring",0x66e9ff,px,py+4,134,0.92,0,0.29)
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
+        npcNames(scroll,base)
         if b.camp != nil {townArt(scroll,base)}
         companionArt(scroll,base)
         promotionArt(px,py,front:false)
@@ -228,14 +219,17 @@ extension Game {
         if b.camp != nil {pose.emotion=town.speech?.motion}
         avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,pose)
         promotionArt(px,py,front:true)
-        if let city=b.camp {campMarkers(city,scroll,base)}
+        if let city=b.camp {
+            campMarkers(city,scroll,base)
+            if b.screen != .field || !b.nearQA {dailyMarker(city.qa.x-scroll,base+TownSprite.humanHeight)}
+        }
         if b.camp != nil || (!b.concealed && !p.veiled) {
             let name=p.displayName
             let width=min(184,Double(paint.fetch(.label(name,16,white,true)).width)*0.5+20)
             // Both plates follow the feet, even beneath the HUD controls.
-            let nameX=playerNameX(width)-scroll,nameY=py-16
-            box(nameX,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc,0.9)
-            label(name,nameX,nameY,16,white,true,width-12)
+            let nameY=py-16
+            box(px,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc)
+            label(name,px,nameY,16,white,true,width-12)
             titlePlate(p.equippedTitle,px,nameY-28,151,25)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
@@ -248,7 +242,6 @@ extension Game {
         }
         for e in b.effects where e.age>=0 && e.kind != .seal {effect(e,scroll,base)}
         gearFlights(scroll,base)
-        npcNames(scroll,base)
         if b.blink>0.92 && !p.reduced {cover(0xff3151,0.12)}
     }
     func seekerPulse(_ x:Double,_ y:Double,_ dir:Double,_ t:Double) {

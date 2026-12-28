@@ -529,7 +529,7 @@ import ImageIO
         }
         print("All five boss drops pinned through a simulated hour, manual close, AUTO resume, touch and queue tests passed")
         b.p.book=CardBook();b.effects=[]
-        tap(.menu(.album));snapshot(game,"AlbumEmpty")
+        tap(.menu(.more));tap(.menu(.album));snapshot(game,"AlbumEmpty")
         tap(.viewCard(0));precondition(game.enlargedCard==0)
         tap(.viewCard(1));precondition(game.enlargedCard==1)
         tap(.closeCard);precondition(game.enlargedCard==nil)
@@ -542,7 +542,7 @@ import ImageIO
         }
         for _ in 0..<3 {book.collect(0,20)}
         b.p.book=book
-        tap(.menu(.album));snapshot(game,"Album")
+        tap(.menu(.more));tap(.menu(.album));snapshot(game,"Album")
         tap(.starCard(0));precondition(b.p.book.ranks[0]==3 && b.p.book.copies[0]==0)
         tap(.toggleCard(0));tap(.toggleCard(0))
         tap(.pickCard(2));tap(.toggleCard(2));precondition(b.p.book.active.count==10)

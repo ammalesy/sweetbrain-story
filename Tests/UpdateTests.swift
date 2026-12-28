@@ -212,11 +212,13 @@ import ImageIO
                     let item=Gear(slot:0,level:1+tier*10,rarity:0,star:star,bossID:boss)
                     let key=item.texture(name)
                     let im=g.paint.fetch(key)
-                    precondition(Double(im.width)==layout.size.x && Double(im.height)==layout.size.y)
+                    let size=item.royal ? Joint(200,418):layout.size
+                    let orb=item.royal ? Joint(100,351):focus
+                    let axis=item.royal ? Double.pi/2:layout.axis
+                    precondition(Double(im.width)==size.x && Double(im.height)==size.y)
                     model.worn=[item]
                     for motion in samples {
-                        let pose=HeroPose(job:1,motion:motion,tier:tier)
-                        let sword=HeroPose(job:0,motion:motion,tier:tier)
+                        let pose=HeroPose(job:1,motion:motion,tier:tier,royal:item.royal)
                         let mount=pose.mount
                         for sign in [-1.0,1] {
                             var found=0
@@ -225,8 +227,8 @@ import ImageIO
                                 let grip=Joint(sign*(mount.gripX-0.5)*rect.width,(mount.gripY-0.5)*rect.height)
                                 let center=Joint(rect.midX,rect.midY)
                                 let wrist=center+grip.rotated(rotation)
-                                let gem=center+Joint(sign*(focus.x-layout.size.x/2),focus.y-layout.size.y/2).rotated(rotation)*unit
-                                precondition(abs(rotation+sign*layout.axis-sign*sword.weaponAngle)<0.001)
+                                let gem=center+Joint(sign*(orb.x-size.x/2),orb.y-size.y/2).rotated(rotation)*(mount.height/size.y)
+                                precondition(abs(rotation+sign*axis-sign*pose.weaponAngle)<0.001)
                                 precondition(flip==(sign<0) && abs(rect.height-mount.height)<0.001)
                                 precondition((wrist-Joint(400+sign*pose.palm.x,100+pose.palm.y)).length<0.001)
                                 precondition((gem-Joint(400+sign*pose.weaponTip.x,100+pose.weaponTip.y)).length<0.001)
@@ -466,7 +468,7 @@ import ImageIO
                 }
             }
         }
-        tap(.menu(.skills));tap(.pickSkill(tele));tap(.assignSkill(4))
+        tap(.menu(.more));tap(.menu(.skills));tap(.pickSkill(tele));tap(.assignSkill(4))
         tap(.pickSkill(0));tap(.assignSkill(2));tap(.pickSkill(tele))
         precondition(saves.load(1)!.mastery.slots==[2,1,0,3,tele])
         for (width,inset) in [(1067.0,20.0),(1440,92),(1300,80)] {g.w=width;g.inset=inset;bounds()}
@@ -487,7 +489,7 @@ import ImageIO
         precondition(g.heldSkill==tele);g.touch(21,nil);precondition(g.b.x==x)
         tap(.skill(3));precondition(abs(g.b.x-x-910)<0.001 && g.b.remaining(tele)==6,"start \(x) landing \(g.b.x) cd \(g.b.remaining(tele)) width \(g.b.viewWidth) facing \(g.b.face) slot \(g.b.slotID(4))")
         press(.skill(1));precondition(g.b.held);g.touch(21,nil)
-        tap(.menu(.album));g.act(.toggleCard(tako));precondition(g.b.slotID(4) == -1)
+        tap(.menu(.more));tap(.menu(.album));g.act(.toggleCard(tako));precondition(g.b.slotID(4) == -1)
         g.enlargedCard=tako;g.render()
         for source in 0...1 {
             if source==1 {
@@ -507,7 +509,7 @@ import ImageIO
             g.touch(42,nil)
         }
         g.act(.skipDrop)
-        tap(.menu(.skills));g.render()
+        tap(.menu(.more));tap(.menu(.skills));g.render()
         precondition(!g.buttons.contains{$0.action == .pickSkill(tele)})
         tap(.resume)
         snapshot(g,"Expressions"){
@@ -526,7 +528,7 @@ import ImageIO
         let reader:WalkReader={_,_,reply in reply(.days([2000]))}
         g.walking=Walking(disk,reader)
         saves.beginTrial(g.p);g.play(1)
-        tap(.menu(.events));tap(.activity(.sync));tap(.activity(.select(.base)))
+        tap(.menu(.more));tap(.menu(.events));tap(.activity(.sync));tap(.activity(.select(.base)))
         precondition(g.walking.balance==2000 && saves.isPractice(1))
         tap(.activity(.mainSave(.base)))
         precondition(!saves.isPractice(1) && g.walking.prompt == .base && g.walking.balance==2000)

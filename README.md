@@ -1,6 +1,12 @@
 # Astra World
 
-เกมแอ็กชัน RPG มุมมองด้านข้างสำหรับ iPhone บน iOS 16 ขึ้นไป รองรับจอแนวนอนทั้งสองด้าน รุ่นพัฒนา 1.0.1 (115) ใช้ Swift, SpriteKit, Core Graphics, Network, StoreKit และ AVFoundation เล่นโหมดผจญภัยและดวลบอทแบบออฟไลน์ได้
+เกมแอ็กชัน RPG มุมมองด้านข้างสำหรับ iPhone และ iPad บน iOS 16 ขึ้นไป รองรับจอแนวนอนทั้งสองด้าน รุ่นพัฒนา 1.0.4 (162) ใช้ Swift, SpriteKit, Core Graphics, Network, StoreKit และ AVFoundation เล่นโหมดผจญภัยและดวลบอทแบบออฟไลน์ได้
+
+## 1.0.4 บิลด์ 162
+
+- มุมขวาบนมีปุ่มแผนที่ กระเป๋า ร้านค้า และเพิ่มเติม แตะเพิ่มเติมเพื่อเปิดเมนูแถวละสี่ไอคอน กิจกรรมอยู่ท้ายแถวแรก ตั้งค่าอยู่ท้ายสุด แตะพื้นที่ว่างหรือปุ่มปิดเพื่อกลับเข้าเกม เมื่อมีคำขอเพื่อนหรือข้อความที่ยังไม่ได้อ่าน จุดแดงจะขึ้นทั้งที่ปุ่มเพิ่มเติมและเมนูเพื่อน
+- ขยายเฉพาะใบมีดบอสทั้งห้าแบบอีก 20% จากบิลด์ 160 และปรับการซ้อนภาพมีดคู่ให้ด้ามด้านในทับมือ ส่วนมือด้านนอกทับด้าม
+- คทาและธนู AXIOM-Ω ใช้เกราะสีขาว ขอบทอง และอัญมณีสีแดงตามชุดแฟชั่น โดยคงความยาวด้ามเดิม
 
 ## บิลด์ 142
 
@@ -801,6 +807,8 @@ swiftc -swift-version 5 -D DEBUG "${sources[@]}" Tests/AdminTests.swift -o /tmp/
 /tmp/SweetBrainAdmin
 swiftc -swift-version 5 -D DEBUG "${sources[@]}" Tests/BestiaryTests.swift -o /tmp/SweetBrainBestiary
 /tmp/SweetBrainBestiary
+swiftc -swift-version 5 -D DEBUG "${sources[@]}" Tests/DailyQuestTests.swift -o /tmp/SweetBrainDaily
+/tmp/SweetBrainDaily
 swiftc -swift-version 5 -O "${sources[@]}" Tests/Campaign.swift -o /tmp/SweetBrainStoryCampaign
 /tmp/SweetBrainStoryCampaign
 swiftc -swift-version 5 -O "${sources[@]}" Tests/Balance.swift -o /tmp/SweetBrainStoryBalance

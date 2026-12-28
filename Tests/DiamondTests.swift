@@ -149,7 +149,7 @@ import ImageIO
                 }
             }
         }
-        tap(.menu(.skills));tap(.pickSkill(seeker))
+        tap(.menu(.more));tap(.menu(.skills));tap(.pickSkill(seeker))
         if !practice {snapshot(g,"SeekerSkills")}
         tap(.resume);tap(.menu(.shop));bounds()
         if !practice {snapshot(g,"PotionStore")}

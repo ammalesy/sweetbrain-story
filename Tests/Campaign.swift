@@ -75,7 +75,7 @@ import Foundation
                     let midpoint:(Int)->Int={$0/2}
                     let a=Gear.drop(level:level,bossID:boss,roll:25,slot:slot,draw:midpoint)!
                     let b=Gear.drop(level:level,bossID:boss,roll:0,slot:slot,draw:midpoint)!
-                    precondition(a.name==b.name && a.set==b.set && a.royal==(boss != nil))
+                    precondition("Rare "+a.name==b.name && a.set==b.set && a.royal==(boss != nil))
                     precondition([a.atk,a.hp,a.def,a.crit,a.speed].map{$0*1.25}==[b.atk,b.hp,b.def,b.crit,b.speed])
                 }
             }

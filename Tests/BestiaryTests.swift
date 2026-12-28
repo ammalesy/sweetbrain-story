@@ -144,9 +144,96 @@ import ImageIO
         battle.p.highest=50
         battle.p.bestiary=counts([0:6_420,1:101_230,2:347,3:13_907,4:64,25:1_025,28:16_424])
         let data=battle.p.bestiary,seed=battle.seed
+        game.w=1120;game.inset=16
+        let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
+        let before=try! encoder.encode(battle.p)
+        tap(.menu(.more));tap(.menu(.equipmentBook))
+        precondition(battle.screen == .equipmentBook && game.equipmentBook.job==2)
+        let paused=battle.age;battle.tick(5);precondition(battle.age==paused)
+        precondition(EquipmentBook.regular.map(\.level)==[1,10,20,30,40,50,60,70,80,90,100])
+        precondition(EquipmentBook.bosses.compactMap(\.boss)==Array(Species.bosses))
+        var pieces=0,habitats=0
+        for boss in [false,true] {
+            if boss {tap(.equipment(.group(true)))}
+            for page in 0..<game.equipmentBook.pages {
+                if page>0 {tap(.equipment(.page(page)))}
+                for index in game.equipmentBook.visible {
+                    tap(.equipment(.entry(index)))
+                    let book=game.equipmentBook,entry=book.entry
+                    precondition(book.index==index && book.boss==boss)
+                    for site in book.sources {
+                        let matches=MonsterCard.sources[site.id].filter {
+                            let foe=Foe(site.id,$0.level,0,0,0,map:$0.map)
+                            return foe.boss==boss && Gear.equipmentLevel(foe.gearLevel)==entry.level
+                        }
+                        precondition(!matches.isEmpty && matches.map{String(format:"%02d",$0.map)}.sorted().joined(separator:", ")==site.maps)
+                        habitats+=matches.count
+                    }
+                    if book.sources.count>1 {
+                        tap(.equipment(.source(1)));precondition(game.equipmentBook.source==1)
+                    }
+                    for slot in Gear.slots.indices {
+                        tap(.equipment(.slot(slot)))
+                        precondition(game.equipmentBook.slot==slot)
+                        if slot==0 {
+                            for job in Job.all.indices {
+                                tap(.equipment(.weapon(job)));precondition(game.equipmentBook.job==job)
+                            }
+                        }
+                        for (star,preview) in entry.pieces[slot].enumerated() {
+                            let item=preview.item
+                            precondition(item.slot==slot && item.level==entry.level && item.bossID==entry.boss)
+                            precondition(item.starred==(star==1) && item.hasRoyalAP==(boss && slot==0 && star==1))
+                            let high=Gear.loot(level:entry.level,slot:slot,starred:item.starred,bossID:entry.boss){$0-1}
+                            precondition(preview.values.map(\.stat)==high.detailRows.map(\.name))
+                            precondition(preview.values.map(\.range)==zip(item.detailRows,high.detailRows).map{statText($0.base)+"–"+statText($1.base)})
+                            pieces+=1
+                        }
+                    }
+                }
+            }
+        }
+        precondition(pieces==192 && habitats==105)
+        tap(.equipment(.slot(0)));tap(.equipment(.weapon(0)))
+        capture(game,"AstraWorld-BossEquipment-152")
+        tap(.equipment(.group(false)));tap(.equipment(.slot(4)));tap(.equipment(.entry(4)))
+        capture(game,"AstraWorld-Equipment-152")
+        tap(.equipment(.slot(0)));tap(.equipment(.weapon(2)))
+        capture(game,"EquipmentBow")
+        tap(.resume)
+        precondition(battle.screen == .field && battle.seed==seed && (try! encoder.encode(battle.p))==before)
+        game.act(.equipment(.group(true)));precondition(!game.equipmentBook.boss)
+        tap(.menu(.bag));capture(game,"EquipmentBag")
+        precondition(!game.buttons.contains{$0.action == .menu(.equipmentBook)})
+        tap(.category(true));game.render()
+        precondition(!game.buttons.contains{$0.action == .menu(.equipmentBook)})
+        game.act(.menu(.equipmentBook));precondition(battle.screen == .bag && game.consumables)
+        tap(.resume);precondition(battle.screen == .field && battle.seed==seed)
+        print("Equipment book: 192 previews, 105 habitats, four weapon looks, field and both bag tabs passed")
+        for (w,inset) in [(1067.0,16.0),(1067.0,80.0),(1300.0,80.0),(1330.0,103.0)] {
+            game.w=w;game.inset=inset
+            tap(.menu(.more));game.render()
+            let hit=game.buttons.first{$0.action == .menu(.equipmentBook)}!.bounds
+            precondition(hit.minX>=game.inset && hit.maxX<=w-inset)
+            precondition(!game.buttons.contains{$0.action != .menu(.equipmentBook) && $0.bounds.intersects(hit)})
+            tap(.menu(.equipmentBook));precondition(battle.screen == .equipmentBook)
+            tap(.resume)
+        }
+        // Panels use the viewport's scaled safe width, unlike the HUD stress case above.
         for (w,inset) in [(1067.0,16.0),(1300.0,80.0),(1330.0,103.0)] {
             game.w=w;game.inset=inset
-            tap(.menu(.bestiary))
+            tap(.menu(.more));tap(.menu(.equipmentBook))
+            for boss in [false,true] {
+                if boss {tap(.equipment(.group(true)))}
+                game.render()
+                for button in game.buttons {
+                    let r=button.bounds
+                    precondition(r.minX>=inset && r.maxX<=w-inset && r.minY>=0 && r.maxY<=600,"Outside: \(button)")
+                    precondition(!game.buttons.contains{$0.action != button.action && $0.bounds.intersects(r.insetBy(dx:0.01,dy:0.01))},"Overlap: \(button)")
+                }
+            }
+            tap(.resume)
+            tap(.menu(.more));tap(.menu(.bestiary))
             precondition(battle.screen == .bestiary && game.guide.foe.species==0)
             let age=battle.age;battle.tick(5)
             precondition(age==battle.age)
@@ -163,7 +250,7 @@ import ImageIO
         }
         game.w=1300;game.inset=80
         capture(game,"BestiaryHUD")
-        tap(.menu(.bestiary));capture(game,"Bestiary")
+        tap(.menu(.more));tap(.menu(.bestiary));capture(game,"Bestiary")
         tap(.guide(.habitat(10)));precondition(game.guide.foe.level==20)
         tap(.guide(.drops(true)));capture(game,"BestiaryDrops")
         precondition(game.guide.gear[0][0].values.first?.range=="36–54")
@@ -214,8 +301,12 @@ import ImageIO
         tap(.resume);tap(.menu(.atlas));tap(.map(10));tap(.guide(.entry(25)))
         precondition(game.guide.foe.species==25 && game.guide.foe.level==20)
         tap(.resume);precondition(battle.screen == .atlas && game.location==10)
-        tap(.resume);tap(.menu(.pause));tap(.language(.en));tap(.resume)
-        tap(.menu(.bestiary));tap(.guide(.page(5)));tap(.guide(.entry(28)))
+        tap(.resume);tap(.menu(.more));tap(.menu(.pause));tap(.language(.en));tap(.resume)
+        tap(.menu(.bag));capture(game,"EquipmentBagEN");tap(.resume)
+        tap(.menu(.more));tap(.menu(.equipmentBook));tap(.equipment(.group(true)));tap(.equipment(.entry(3)))
+        tap(.equipment(.slot(5)));capture(game,"EquipmentEN")
+        tap(.resume)
+        tap(.menu(.more));tap(.menu(.bestiary));tap(.guide(.page(5)));tap(.guide(.entry(28)))
         capture(game,"BestiaryEN")
         tap(.guide(.drops(true)));capture(game,"BestiaryDropsEN");tap(.guide(.gearSlot(4)));capture(game,"BestiaryBootsEN");tap(.guide(.drops(false)))
         #if DEBUG

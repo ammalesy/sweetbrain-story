@@ -364,6 +364,9 @@ extension Battle {
         return kind.base
     }
     func dropLabel(_ kind:LootKind)->String {LootKind.label(odds(kind))}
+    func gearSlotChance(_ kind:LootKind)->String {
+        String(format:"%.4g%%",Double(odds(kind))/100/Double(Gear.slots.count))
+    }
     func gearLoot(_ f:Foe)->[Gear] {
         let boss=f.boss ? f.species:nil
         #if DEBUG

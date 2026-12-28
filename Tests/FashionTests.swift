@@ -194,12 +194,13 @@ import ImageIO
         }
         let ranks=[14,15,19,20]
         for job in 0..<4 {
-            for boss in [nil,25,26,27,28] {
+            for boss in [nil,25,26,27,28,29] {
                 for rank in ranks {
                     var hero=Profile(job:job)
                     let gear=Gear(slot:0,level:80,rarity:0,star:boss != nil,bossID:boss,upgrade:Upgrade(rank:rank))
                     hero.worn=[gear]
-                    let glow:WeaponGlow?=rank<15 ? nil:rank==20 ? .full:.standard
+                    let glow:WeaponGlow?=rank<15 ? nil:boss==nil
+                        ? (rank==20 ? .full:.standard):(rank==20 ? .crimsonFull:.crimson)
                     precondition(gear.weaponGlow==glow)
                     for sign in [-1.0,1] {
                         var halos=[WeaponGlow]()
@@ -212,7 +213,7 @@ import ImageIO
                                 previous=nil // Each dagger has its own path.
                             } else if case .flare("glint",let color)=ink {
                                 precondition(pendingWeapon != nil,"Glint drawn over the weapon")
-                                precondition(color==0xffbd38)
+                                precondition(color==(boss==nil ? 0xffbd38:0xff1423))
                                 if let last=previous {
                                     let gap=hypot(frame.midX-last.midX,frame.midY-last.midY)
                                     // Each falloff reaches 126 of 256 texture units.
@@ -455,7 +456,7 @@ import ImageIO
         b.x=spot.x-115;b.y=spot.y
         capture(game,"Village")
         b.load(1)
-        tap(.menu(.pause));capture(game,"SettingsTH")
+        tap(.menu(.more));tap(.menu(.pause));capture(game,"SettingsTH")
         precondition(game.tr("settings")=="ตั้งค่า / พักเกม")
         tap(.language(.en));capture(game,"SettingsEN")
         precondition(Game(root,store).tr("settings")=="Settings")

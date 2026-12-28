@@ -24,7 +24,10 @@ import ImageIO
         func tap(_ action:Action) {
             game.render()
             guard let hit=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}
-            if action == .warp {precondition(hit.bounds==rect(game.mid,b.camp==nil ? game.bottom+84:game.campBarY+58,204,53))}
+            if action == .warp {
+                precondition(hit.bounds.width<=164 && hit.bounds.height==48)
+                precondition(game.buttons.filter{$0.bounds.intersects(hit.bounds)}.count==1)
+            }
             game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
         }
         func checkPreviewOnly(_ n:Int) {
@@ -308,8 +311,11 @@ import ImageIO
                 precondition(game.tr(key) != key)
             }
             for width in [1067.0,1300,1440] {
-                game.w=width;game.render()
-                precondition(game.buttons.first{$0.action == .warp}?.bounds==rect(game.mid,game.campBarY+58,204,53))
+                game.w=width
+                b.cam=FieldCamera.left(at:b.x,viewWidth:width,worldWidth:b.worldWidth)
+                game.render()
+                let portal=game.buttons.first{$0.action == .warp}!.bounds
+                precondition(abs(portal.midX-(b.nearGate!.foot.x-b.cam))<50 && portal.minY>=145-b.camY+119)
                 for (i,button) in game.buttons.enumerated() {
                     let r=button.bounds
                     precondition(r.minX>=0 && r.minY>=0 && r.maxX<=width && r.maxY<=600)
@@ -414,17 +420,19 @@ import ImageIO
         for dx in [-152.0,-42,0,42,152] {
             b.x=foot.x+dx;b.y=foot.y
             var npc=[CGRect](),hero=[CGRect]()
+            var order=[String]()
             game.draw={ink,_,r,_,alpha,_,_ in
                 guard case .label(let name,_,_,_)=ink,alpha>0 else {return}
-                if name==npcName {npc.append(r)}
-                if name==playerName {hero.append(r)}
+                if name==npcName {npc.append(r);order.append(name)}
+                if name==playerName {hero.append(r);order.append(name)}
             }
             game.world()
             game.draw=nil
             precondition(npc.count==1 && hero.count==1)
             precondition(abs(npc[0].midX-x)<0.01 && abs(npc[0].midY-y+(sprite.role==7 ? 15:14))<0.01)
-            precondition(!npc[0].intersects(hero[0]) && abs(hero[0].midY-y+16)<0.01)
-            if abs(dx)==152 {precondition(abs(hero[0].midX-x-dx)<0.01)}
+            precondition(order == [npcName,playerName])
+            precondition(abs(hero[0].midX-x-dx)<0.01 && abs(hero[0].midY-y+16)<0.01)
+            if dx==0 {precondition(npc[0].intersects(hero[0]))}
         }
     }
 
@@ -503,7 +511,7 @@ import ImageIO
             checkNames(game,b.traveler.sprite,b.traveler.foot)
             enter(b,target)
             for npc in b.camp!.people {checkNames(game,npc.sprite,npc.foot)}
-            print("Zone \(z): all resident and traveller names stay below feet and clear of the passing player")
+            print("Zone \(z): player name stays centered and in front of resident and traveller names")
             enter(b,target)
             checkTown(game,b.camp!)
             enter(b,target)
@@ -529,10 +537,16 @@ import ImageIO
             if z==3 {capture(game,"CompactEnglish")}
             game.act(.menu(.pause));game.act(.language(.th));game.act(.resume)
             game.w=1300;game.inset=80;game.bottom=25
-            precondition(game.paint.cache.keys.filter{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false}.count==6)
+            let townAssets=game.paint.cache.keys.compactMap {ink -> String? in
+                if case .art(let name)=ink,name.hasPrefix("camp") {return name}
+                return nil
+            }
+            precondition(townAssets.contains("campQualityAssurance"))
+            precondition(townAssets.filter{$0 != "campQualityAssurance"}.count==6)
         }
         b.x=b.gates[0].foot.x;b.y=0;game.act(.warp);game.render()
         precondition(!game.paint.cache.keys.contains{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false})
+        precondition(!game.paint.cache.keys.contains{if case .qa=$0 {return true};return false})
         print("All camps captured, old town art released on zone changes and field entry")
         checkControls(game)
     }

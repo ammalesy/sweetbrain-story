@@ -22,6 +22,7 @@ struct Gear: Codable, Equatable, Identifiable {
     // New loot only stores the tier. Equipping, filtering and repairs always use that tier.
     private let sourceLevel:Int
     var level:Int {Self.equipmentLevel(sourceLevel)}
+    static func bossLevel(_ species:Int)->Int {(species-Species.bosses.lowerBound+1)*20}
     static func equipmentLevel(_ level:Int)->Int {max(1,level.clamped(1,100)/10*10)}
     var rarity:Int
     var star:Bool?
@@ -60,10 +61,9 @@ struct Gear: Codable, Equatable, Identifiable {
     static let sets=["Berry","Honey","Luna","Thorn","Brass","Ember","Frost","Crystal","Dusk","Astral"]
     static let tiers=["Common","Fine","Rare","Epic","Legend"]
     static let colors=[0xdde9ff,0x76f4ae,0x69c6ff,0xea98ff,0xffc45d]
-    var tier:String { (royal ? "BOSS ":"")+(starred ? "★ Rare":Self.tiers[rarity]) }
+    var tier:String { (royal ? "BOSS ":"")+(starred ? "★":Self.tiers[rarity]) }
     var color:Int { starred ? 0xffdb72:bossID.map{Wardrobe.colors[$0-25]} ?? Self.colors[rarity] }
     var set:Int { (sourceLevel-1)/10 }
-    var name:String { (bossID.map{Species.all[$0].name} ?? Self.sets[set])+" • "+Self.slots[slot] }
     private var legacyBudget:Double { (5+Double(sourceLevel)*1.55)*[1,1.18,1.38,1.68,2.04][rarity]*(royal ? 1.50:1) }
     private func component(_ name:String,_ raw:Double,primary:Bool=false)->GearStat {
         let initial=raw.rounded()*(starred ? 1.25:1)
@@ -384,6 +384,9 @@ struct Profile: Codable {
     var testSecretPass:Bool?
     #endif
     var quests:QuestLog?
+    var daily:DailyLog?
+    var dailyBoxes:Int?
+    var dailyBottles:Int?
     var eventItems:WalkBag?
     var cardBook:CardBook?
     // Absent in independent hero saves. Stamped copies are snapshots, never loot.
@@ -501,6 +504,8 @@ struct Profile: Codable {
         (bossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
+        (daily?.valid ?? true) && (0...WalkLedger.upperBound).contains(dailyBoxes ?? 0) &&
+        (0...WalkLedger.upperBound).contains(dailyBottles ?? 0) &&
         validEquipment && (stockStones?.valid ?? true) && (quests?.valid ?? true) && validAdvancement
     }
 }
@@ -674,7 +679,8 @@ final class Saves {
         var priority=false
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
             priority = p.expDebt != last.expDebt || p.partyPaid != last.partyPaid || p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
-                p.eventItems != last.eventItems || p.secretPass != last.secretPass ||
+                p.daily?.day != last.daily?.day || p.daily?.accepted != last.daily?.accepted || p.daily?.claimed != last.daily?.claimed || p.dailyBoxes != last.dailyBoxes ||
+                p.dailyBottles != last.dailyBottles || p.eventItems != last.eventItems || p.secretPass != last.secretPass ||
                 p.bossFields?.contains(where:{ map,record in
                     if case .defeated(_,_,let id)=record {
                         if case .defeated(_,_,let previous)=last.bossFields?[map] {return previous != id}

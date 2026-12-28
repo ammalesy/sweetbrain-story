@@ -88,11 +88,12 @@ extension Game {
     }
     // The plot, marker coordinates, and atlas hit area all belong to one card.
     struct MiniMap {
+        static let panelWidth=286.0
         let frame:CGRect
         let worldWidth,ceiling:Double
         init(_ center:Double,_ battle:Battle,expanded:Bool,rise:Double=0) {
             let height=expanded ? 111.0:87.0
-            frame=rect(center,586+rise-height/2,286,height)
+            frame=rect(center,586+rise-height/2,Self.panelWidth,height)
             worldWidth=battle.worldWidth
             ceiling=battle.camp==nil ? Stage.ceiling:CityCamp.top
         }
@@ -156,7 +157,15 @@ extension Game {
             (activeParty != nil || friends.remaining>0 ? 196:136)
         case .quests:width=p.journal.latest != nil ? 196:136
         }
-        return rect(inset+width/2,462+hudRise-Double(row.rawValue)*54,width,46)
+        let y=462+hudRise-Double(row.rawValue)*54
+        // The leftmost ground gate sits behind AUTO on short displays.
+        // Reserve its prompt for the whole time the player is within reach.
+        var left=inset
+        if row == .hunt,b.camp==nil,let gate=b.nearGate,gate.foot.x<=100,
+           y-23<145+gate.foot.y+151+28 {
+            left=max(inset+4+164,gate.foot.x-b.cam+82)+8
+        }
+        return rect(left+width/2,y,width,46)
     }
     private func partyHUD() {
         let frame=sidebarFrame(.duo),y=frame.midY
@@ -223,6 +232,9 @@ extension Game {
             let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
             symbol(q==nil ? "bubble.left.fill":"diamond.fill",map.x(npc.x),min(map.y(npc.y)+4,frame.minY+49),q==nil ? (b.camp==nil ? 14:10):15,color)
         }
+        if let city=b.camp {
+            symbol("diamond.fill",map.x(city.qa.x),map.ground+11,15,0xe0a2ff)
+        }
         if let camp=b.camp,town.city===camp,town.online {
             // Use the rendered world position, even for guests off camera.
             // The gold local dot goes on top, leaving a rim at a shared spawn.
@@ -251,54 +263,157 @@ extension Game {
         button(.menu(.stats),x,541,286,94)
         if p.points>0 {box(x-129,502,35,32,15,0xffe673,0xffa22f);label("+",x-129,502,25,navy)}
     }
+    var nearbyQuest:Quest? {
+        b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)}
+    }
+
+    // Place prompts after the HUD has registered its touch targets. At a map
+    // edge, prefer moving up over moving away from the door or the speaker.
+    private func fieldPrompt(_ action:Action,_ text:String,_ symbolName:String,_ foot:Joint,
+                             _ clearance:Double,_ top:Int,_ base:Int,_ edge:Int,_ ink:Int) {
+        let labelWidth=Double(paint.fetch(.label(text,17,ink,false)).width)/2
+        let width=(labelWidth+39).clamped(108,164),half=width/2
+        let anchor=foot.x-b.cam
+        let left=inset+half+4,limit=right-half-4
+        let start=anchor.clamped(left,limit)
+        let ceiling=445+hudRise
+        let bottomY=(145+foot.y-b.camY+clearance+32).clamped(bottom+32,ceiling)
+        var frame=rect(start,bottomY,width,48),cost=Double.infinity
+        let occupied=buttons.compactMap { hit -> CGRect? in
+            // The actor itself remains tappable; the floating button takes priority.
+            switch hit.action {
+            case .speak,.town(.view):return nil
+            case .daily(.meetQA) where hit.bounds.height>100:return nil
+            default:return hit.bounds.insetBy(dx:-4,dy:-4)
+            }
+        }.sorted{$0.minY<$1.minY}
+        var centers=[start]
+        for r in occupied where r.maxY>=bottomY-24 && r.minY<=ceiling+24 {
+            if r.minX-half>=left {centers.append(r.minX-half-1)}
+            if r.maxX+half<=limit {centers.append(r.maxX+half+1)}
+        }
+        for cx in centers {
+            var candidate=rect(cx,bottomY,width,48)
+            for r in occupied where candidate.intersects(r) {candidate.origin.y=r.maxY+1}
+            guard candidate.midY<=ceiling else {continue}
+            let distance=abs(cx-start)*1.3+candidate.midY-bottomY
+            if distance<cost {frame=candidate;cost=distance}
+            if cost==0 {break}
+        }
+        let x=frame.midX,y=frame.midY
+        let tail=anchor.clamped(frame.minX+18,frame.maxX-18)
+        box(x,y-3,width,37,16,0x151128,0x151128,-1,0.87)
+        send(.panel(16,16,3,base,base,edge),tail,y-16,15,15,1,.pi/4)
+        box(x,y,width,37,16,top,base,edge)
+        symbol(symbolName,frame.minX+19,y,18,ink)
+        label(text,x+11,y,17,ink,false,width-36)
+        button(action,x,y,width,48)
+    }
+
+    private func fieldPrompts(_ contact:Quest?) {
+        if let q=contact {
+            let ready=p.journal.ready(q),npc=ready ? q.recipient:q.giver
+            let foot=b.camp.map{$0.people[npc.role].foot} ?? b.traveler.foot
+            let height=max(npc.sprite.height,HeroPose.height)+(npc.sprite.performer ? 21:0)
+            fieldPrompt(.quest(.meet(q.id)),tr(ready ? "quest.submit":"quest.accept"),
+                        ready ? "checkmark.seal.fill":"scroll.fill",foot,height,
+                        ready ? 0xb1ffea:0xffefaf,ready ? 0x56d8bd:0xffbb52,ready ? 0xe0fff4:0xfff4be,navy)
+        }
+        if let city=b.camp,b.nearQA {
+            fieldPrompt(.daily(.meetQA),tr("daily.title"),"scroll.fill",Joint(city.qa.x,0),
+                        TownSprite.humanHeight,0x9053cc,0x4b267a,0xe2b1ff,white)
+        }
+        if let gate=b.nearGate {
+            let title:String
+            if gate.passage == .entrance {title=tr("secret.enter")}
+            else if gate.passage == .exit {title=tr("secret.return",b.stage.id)}
+            else if b.camp != nil {title=tr(gate.to==b.stage.id ? "camp.enter":"camp.return",gate.to)}
+            else if let first=gate.campMap {title=tr("camp.name.\(Stage(first).zone)")}
+            else {title=tr("gate.warp",gate.to)}
+            fieldPrompt(.warp,title,"arrow.up.forward.circle.fill",gate.foot,119,
+                        0x9af6ff,0x4cc5ee,0xdaffff,navy)
+        }
+    }
+
+    private func fieldShortcuts() {
+        let cell=54.0,diameter=cell-8,y=559+hudRise
+        let pitch=min(60,(right-mapPanel.frame.maxX-8-cell)/3)
+        let x=right-cell/2
+        orb(.menu(.atlas),"map.fill",x-3*pitch,y,diameter)
+        orb(.menu(.bag),"bag.fill",x-2*pitch,y,diameter)
+        orb(.menu(.shop),"cart.fill",x-pitch,y,diameter)
+        let r=pressed.values.contains(.menu(.more)) ? 42.0:diameter
+        send(.panel(88,88,44,0x402043,0x150e2e,0x815142),x,y-3,r,r)
+        send(.panel(88,88,44,0x634779,0x261d43,0xffdb80),x,y,r,r)
+        for i in 0..<4 {
+            let dx=i%2==0 ? -0.133:0.133,dy=i<2 ? 0.133:-0.133
+            let tile=Ink.panel(22,22,6,i==1 ? 0xcaffff:0xfff7bc,i==1 ? 0x53ddec:0xffb342,-1)
+            send(tile,x+dx*r,y+dy*r,r*0.213,r*0.213,1,i==1 ? .pi/4:0)
+        }
+        button(.menu(.more),x,y,cell,cell)
+        if friends.hasAlerts {alertDot(x+16,y+16)}
+    }
+
+    static let moreItems:[(action:Action,title:String,icon:String)]=[
+        (.menu(.stats),"stats.title","person.fill"),
+        (.menu(.skills),"menu.skills","sparkles"),
+        (.menu(.album),"menu.cards","book.closed.fill"),
+        (.menu(.events),"walk.menu","figure.walk"),
+        (.menu(.friends),"menu.friends","person.2.fill"),
+        (.menu(.ranking),"menu.ranking","trophy.fill"),
+        (.duel(.open),"menu.duel","shield.fill"),
+        (.menu(.bestiary),"hunt.title","book.fill"),
+        (.menu(.equipmentBook),"equipment.title","books.vertical.fill"),
+        (.menu(.pause),"menu.settings","gearshape.fill")
+    ]
+
+    func moreMenu() {
+        // Cover the whole viewport, including the extra height of an iPad.
+        buttons.removeAll(keepingCapacity:true)
+        cover(0x000000,0.77)
+        label(tr("menu.more"),mid,527,29,gold,true)
+        fill(mid-180,527,171,1,0xffdb87,0.46)
+        fill(mid+180,527,171,1,0xffdb87,0.46)
+        orb(.resume,"xmark",right-27,559+hudRise-panelOffset,46)
+        let columns=4
+        for (i,item) in Self.moreItems.enumerated() {
+            let x=mid+Double(i%columns)*156-234,y=412-Double(i/columns)*138
+            let isFriend=item.action == .menu(.friends)
+            if item.action == .menu(.events) {
+                eventIcon(x,y+15,78)
+            } else {
+                orb(item.action,item.icon,x,y+15,78,isFriend ? 0x8ffff2:gold,1,enabled:false)
+            }
+            label(tr(item.title),x,y-43,19,white,true,144)
+            if isFriend && friends.hasAlerts {alertDot(x+28,y+43)}
+            if item.action == .menu(.skills) && p.mastery.points>0 {
+                box(x+31,y+41,52,25,12,0x664321,0x321f16,0xf8c371)
+                label("+\(p.mastery.points)",x+31,y+41,16,gold,true,44)
+            }
+            button(item.action,x,y,148,122)
+        }
+    }
+
     func hud() {
         let st=b.stage
         shifted(hudRise) {heroStatus()}
         let boss=b.enemies.first{$0.boss}
         let nearBoss=boss.map{b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900)} ?? false
         minimap(st,boss,nearBoss:nearBoss)
-        if let gate=b.nearGate {
-            let title:String
-            if gate.passage == .entrance {title=tr("secret.enter")}
-            else if gate.passage == .exit {title=tr("secret.return",st.id)}
-            else if b.camp != nil {title=tr(gate.to==st.id ? "camp.enter":"camp.return",gate.to)}
-            else if let first=gate.campMap {title=tr("camp.name.\(Stage(first).zone)")}
-            else {title="วาร์ป  •  "+gate.name}
-            let buttonY=b.camp != nil ? campBarY+58:gate.passage==nil ? bottom+84:max(53,bottom+25)
-            pill(.warp,title,mid,buttonY,204,true,true,49)
-        }
-        // Use a common grid for both rows. Preserve the touch margin around each icon.
-        let pitch=min(58,(right-mid-151)/6)
-        let cell=min(54,pitch-1),diameter=cell-8,start=right-cell/2
-        let top=559+hudRise,lower=top-61
-        let friendX=start-5*pitch
-        let bossWidth=min(407,2*(friendX-40-mid))
+        let bossWidth=min(407,w-2*inset-40)
         if let f=boss,nearBoss,f.cast>0,f.species != Species.axiom {
             label("\(f.info.attack)  •  \(f.pattern.name)",mid,443+hudRise,21,0xffcc8d,true,bossWidth)
         }
-        let commands:[(Action,String)]=[(.menu(.pause),"pause.fill"),(.menu(.bag),"bag.fill"),(.menu(.atlas),"map.fill"),(.menu(.stats),"person.fill"),(.menu(.album),"book.closed.fill")]
-        eventButton(start,top,cell)
-        for (i,item) in commands.enumerated() {
-            orb(item.0,item.1,start-Double(i+1)*pitch,top,diameter,i==4 ? gold:white)
-        }
-        orb(.menu(.skills),"sparkles",start,lower,diameter,0x86fff2)
-        if p.mastery.points>0 {label("+\(p.mastery.points)",start-diameter*0.35,lower-diameter*0.39,15,gold,true,cell-4)}
-        orb(.menu(.shop),"cart.fill",start-pitch,lower,diameter,gold)
-        orb(.menu(.bestiary),"book.fill",start-2*pitch,lower,diameter,gold)
-        orb(.duel(.open),"shield.fill",start-3*pitch,lower,diameter,gold)
-        orb(.menu(.ranking),"trophy.fill",start-4*pitch,lower,diameter,gold)
-        orb(.menu(.friends),"person.2.fill",friendX,lower,diameter,0x85efef)
+        fieldShortcuts()
         buffStrip()
-        if friends.hasAlerts {
-            let r=diameter*0.36
-            alertDot(friendX+r,lower+r)
-        }
-        if let city=b.camp {campDialogue(city)}
-        let questContact=b.nearbyQuestNPC.flatMap{p.contact($0,preferred:b.focusedHandIn)}
+        let questContact=nearbyQuest
         partyHUD()
-        questHUD(questContact)
+        questHUD()
         combatPad()
         if b.camp != nil {townBar()}
+        let firstPrompt=buttons.count
+        fieldPrompts(questContact)
+        if let city=b.camp {campDialogue(city,avoiding:buttons[firstPrompt...].map(\.bounds))}
         shifted(barOffset) {experienceBars()}
         let auto=sidebarFrame(.hunt),combo=b.window>0 && b.combo>=3
         if combo {
@@ -361,7 +476,7 @@ extension Game {
             let frame=sidebarFrame(.hunt),auto=b.hunter.enabled
             let x=frame.midX,y=frame.midY
             box(x,y,frame.width,frame.height,14,auto ? 0x47eebb:0x354776,auto ? 0x159b85:0x131d3a,auto ? 0xbaffea:0x92adae,0.96)
-            symbol(auto ? "pause.fill":"play.fill",inset+22,y,17,auto ? navy:0x83ffe1)
+            symbol(auto ? "pause.fill":"play.fill",frame.minX+22,y,17,auto ? navy:0x83ffe1)
             label("AUTO",x,y,17,auto ? navy:white,false,61)
             box(frame.maxX-20,y,10,10,5,auto ? navy:0x8299bc,auto ? navy:0x42516e,auto ? 0xbaffea:0x94accb)
             button(.toggleHunt,x,y,frame.width,frame.height)
@@ -371,6 +486,12 @@ extension Game {
         let dodge=fighter?.dodge ?? b.dodge
         if dodge>0 {label(String(format:"%.1f",dodge),firstSkillX,low,20,white,true)}
         for i in 0...4 {
+            if i==0,fighter==nil,b.nearQA,b.camp?.nearby(b.x,b.y)==nil {
+                light("haze",0xba66fc,attackX,low,145,0.65)
+                orb(.daily(.meetQA),"bubble.left.fill",attackX,low,primarySize,0xe3b7ff)
+                label(tr("camp.talk"),attackX,low-30,16,white,true,82)
+                continue
+            }
             if i==0,fighter==nil,let city=b.camp,let person=city.nearby(b.x,b.y) {
                 light("haze",city.tint,attackX,low,147,0.64)
                 orb(.speak(person),"bubble.left.fill",attackX,low,primarySize,city.tint,0.93)
@@ -420,7 +541,7 @@ extension Game {
         } else if let id=b.foundLook {
             art("look\(id)",mid-150,207,52)
             label("แฟชั่นใหม่   •   "+Wardrobe.names[id],mid+26,208,21,Wardrobe.colors[id/3])
-        } else if let g=b.found.max(by:{$0.score<$1.score}) {label("\(g.tier)    \(g.name)   Lv. \(g.level)",mid,208,20,g.color)}
+        } else if let g=b.found.max(by:{$0.score<$1.score}) {label("\(g.tier)    \(g.name(for:p.job))   Lv. \(g.level)",mid,208,20,g.color)}
         pill(.menu(.bag),"กระเป๋า",mid-235,131,188)
         pill(.menu(.stats),"สถานะ",mid-26,131,186)
         pill(win ? .next:.again,finish ? "เลือกแมป":win ? "แมปถัดไป  ›":"ลองอีกครั้ง",mid+202,131,232,true)

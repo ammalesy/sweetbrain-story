@@ -37,7 +37,14 @@ import Foundation
             payload["creatures"]=defs
             return try MonsterIndex(JSONDecoder().decode(MonsterCatalog.self,from:JSONSerialization.data(withJSONObject:payload)))
         }
+        var equipment=EquipmentBook()
+        precondition(equipment.select(.page(1)) && equipment.select(.entry(7)))
+        precondition(!equipment.sources.contains{$0.id==0})
         MonsterIndex.current=try index()
+        equipment.refreshSources()
+        precondition(equipment.entry.level==70 && equipment.sources.contains{$0.id==0 && $0.maps=="01"})
+        precondition(equipment.select(.group(true)) && equipment.select(.entry(4)))
+        precondition(equipment.entry.level==100 && equipment.sources.first?.id==29)
         defer {MonsterIndex.current=nil;LiveRules.current=LiveRules()}
         LiveRules.current.enemies=["0":["hp":150,"exp":50]]
         old.refreshStats()

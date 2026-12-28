@@ -446,6 +446,8 @@ import ImageIO
         store.write(player)
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
         game.play(0)
+        bossBows(game)
+        bossFinishes(game)
         func tap(_ a:Action) {
             game.render()
             guard let pt=game.buttons.first(where:{$0.action==a})?.bounds else {fatalError("Missing \(a), \(game.b.screen)")}
@@ -468,7 +470,7 @@ import ImageIO
         }
         func cmd(_ c:AdminCommand) {tap(.admin(c))}
         func work(_ c:SmithAction) {tap(.smith(c))}
-        tap(.menu(.pause));cmd(.open);cmd(.tab(3));cmd(.modify(13,100))
+        tap(.menu(.more));tap(.menu(.pause));cmd(.open);cmd(.tab(3));cmd(.modify(13,100))
         cmd(.tab(4));cmd(.oreType(1));cmd(.oreValue(15));cmd(.oreCount(100));cmd(.give(false))
         cmd(.clearGifts);cmd(.give(true));cmd(.oreCount(10));cmd(.give(false))
         snapshot(game,"AdminStones")
@@ -537,7 +539,7 @@ import ImageIO
         tap(.formula(nil))
         precondition(game.formulaPage==nil && game.b.screen == .stats && game.p.attributes==beforeGuide)
         tap(.resume)
-        tap(.menu(.pause));cmd(.open);cmd(.tab(5));cmd(.chancePreset(2,1));cmd(.apply);tap(.resume)
+        tap(.menu(.more));tap(.menu(.pause));cmd(.open);cmd(.tab(5));cmd(.chancePreset(2,1));cmd(.apply);tap(.resume)
         tap(.menu(.bag));tap(.off(0))
         snapshot(game,"WornGear")
         let itemText=labels()
@@ -548,7 +550,7 @@ import ImageIO
         snapshot(game,"ForgeMiss")
         precondition(game.workshop?.result?.outcome == .unchanged && game.p.stones.stones==88)
         work(.done);work(.back);tap(.detailsClose);tap(.resume)
-        tap(.menu(.pause));cmd(.open);cmd(.tab(5));cmd(.resetChance);cmd(.apply)
+        tap(.menu(.more));tap(.menu(.pause));cmd(.open);cmd(.tab(5));cmd(.resetChance);cmd(.apply)
         precondition(game.p.rates==rates)
         cmd(.open);cmd(.switchSave)
         precondition(!store.inTrial(0) && game.p.bag==player.bag && game.p.stones.stones==0 && game.b.odds(.stoneOne)==100)
@@ -564,7 +566,7 @@ import ImageIO
                 game.w=width;separateButtons()
                 tap(.formula(0));separateButtons();tap(.formula(1));separateButtons();tap(.formula(nil))
             }
-            game.w=1300;tap(.resume);tap(.menu(.pause))
+            game.w=1300;tap(.resume);tap(.menu(.more));tap(.menu(.pause))
             cmd(.open)
             for tab in [3,4,5] {
                 cmd(.tab(tab))
@@ -634,6 +636,22 @@ import ImageIO
                     precondition(gem.minX>300-w/2 && gem.minY>300-h/2 && !gem.intersects(levelLabel!))
                 }
                 if count==2 {precondition(gems[0].maxX<gems[1].minX && gems[0].midY==gems[1].midY)}
+                var hammer:CGRect?,rank:CGRect?
+                game.draw={ink,_,frame,_,_,_,_ in
+                    switch ink {
+                    case .brokenHammer:precondition(hammer==nil);hammer=frame
+                    case .label("+19",_,_,_):rank=frame
+                    default:break
+                    }
+                }
+                game.gearCell(item,300,300,w,h)
+                precondition(hammer==nil)
+                item.upgrade?.rank=19;item.upgrade?.star20=nil;item.upgrade?.locked=true
+                game.gearCell(item,300,300,w,h);game.draw=nil
+                let icon=hammer!
+                precondition(icon.midX==rank!.midX && icon.maxY<rank!.midY-7)
+                precondition(icon.minX>300-w/2 && icon.maxX<300 && icon.minY>levelLabel!.midY+9)
+                precondition(!gems.contains(where:icon.intersects))
                 layouts+=1
             }
         }
@@ -672,6 +690,140 @@ import ImageIO
         print("Borderless top-left rank, six single-item details, bag comparisons and all three progress labels passed")
         print("TH/EN Admin touch bounds on 3 viewport widths, grant x10,000, reduced motion and gear selection from stones passed")
         print("Touch replay, all 60 stones, grant queue, rate clamps and presets, mid-animation save, no double spending, repair, compare, AP formulas and trial isolation passed")
+    }
+    static func bossFinishes(_ game:Game) {
+        for rank in [0,14,15,19,20] {
+            let gold:WeaponGlow?=rank<15 ? nil:rank==20 ? .full:.standard
+            let red:WeaponGlow?=rank<15 ? nil:rank==20 ? .crimsonFull:.crimson
+            for starred in [false,true] {
+                let item=Gear(slot:0,level:80,rarity:0,star:starred,upgrade:Upgrade(rank:rank))
+                precondition(item.weaponGlow==gold)
+                for id in Species.bosses {
+                    let boss=Gear(slot:0,level:Gear.bossLevel(id),rarity:0,star:starred,bossID:id,upgrade:Upgrade(rank:rank))
+                    precondition(boss.weaponGlow==(starred ? red:gold))
+                }
+            }
+            precondition(gold?.sizeScale==red?.sizeScale && gold?.intensity==red?.intensity)
+        }
+        for job in 0...3 {
+            var designs=Set<Data>()
+            for id in Species.bosses {
+                let level=Gear.bossLevel(id)
+                let name=["sword9","arms0","arms9","arms10"][job]
+                let normal=Gear(slot:0,level:level,rarity:0,bossID:id)
+                let rare=Gear(slot:0,level:level,rarity:0,star:true,bossID:id)
+                for held in job==2 ? [nil,9] as [Int?]:[nil] {
+                    let key=normal.texture(name,held)
+                    precondition(key==rare.texture(name,held))
+                    let image=game.paint.fetch(key)
+                    let data=image.dataProvider!.data!
+                    precondition(designs.insert(data as Data).inserted)
+                    if job==3 || (job==0 && id==Species.axiom) {
+                        let grip=WeaponMount.bossMount(job,ready:0)
+                        let y=Int((1-grip.gripY)*Double(image.height))
+                        let x=Int(grip.gripX*Double(image.width))
+                        let pixels=CFDataGetBytePtr(data)!
+                        precondition(pixels[y*image.bytesPerRow+4*x+3]>200)
+                        // The tip should meet the slash trail in either hand.
+                        precondition((1...7).contains{row in
+                            ((x-2)...(x+2)).contains{col in pixels[row*image.bytesPerRow+4*col+3]>100}
+                        })
+                        if job==0 {
+                            precondition(abs(grip.height-116*0.90)<0.001)
+                            // The gold collar sits just above the other swords' grip line.
+                            let edge=4*(x+9)+3
+                            precondition(pixels[315*image.bytesPerRow+edge]>127)
+                            precondition(pixels[333*image.bytesPerRow+edge]<32)
+                        } else {
+                            // Only the blade grows. Keep both hands at the original
+                            // distance from the pommel and track the new tip.
+                            let unit=62.0/423
+                            precondition(abs(grip.height*grip.gripY-107*unit)<0.001)
+                            precondition(abs(grip.height/Double(image.height)-unit)<0.001)
+                            precondition(abs(grip.reach-(106+207*1.10*1.20)*unit)<0.001)
+                        }
+                    }
+                }
+            }
+        }
+        // Mirroring must keep the inside dagger in front of its glove and
+        // the outside glove in front of the other dagger in both cuts.
+        for boss in [nil,Species.axiom] as [Int?] {
+            let item=Gear(slot:0,level:100,rarity:0,bossID:boss)
+            var rogue=Profile(job:3)
+            rogue.level=100;rogue.unlockedClass=3;rogue.worn=[item]
+            let weapon=item.texture("arms"+String(10+item.set/2))
+            for tier in 0...3 {
+                let glove=Regalia(rogue,previewClass:tier).glove(palm:false)
+                for dir in [-1.0,1] {
+                    for motion in [HeroMotion(),HeroMotion(attack:0.45,style:.nearCut),HeroMotion(attack:0.45,style:.farCut)] {
+                        var order=[Ink]()
+                        game.draw={ink,_,_,_,_,_,_ in if ink==weapon || ink==glove {order.append(ink)}}
+                        game.avatar(rogue,game.mid,120,130,dir,1,motion,previewClass:tier)
+                        game.draw=nil
+                        precondition(order==[glove,weapon,weapon,glove])
+                    }
+                }
+            }
+        }
+        // Oversized art may cross the ground. Never compensate by moving the hands.
+        for job in [0,1,3] {
+            for step in 0...100 {
+                let t=Double(step)/100
+                let samples=[HeroMotion(idleTime:t),.running(t),HeroMotion(airborne:1,dash:t),
+                             HeroMotion(attack:t),HeroMotion(attack:t,style:.thrust),
+                             HeroMotion(attack:t,style:.farCut)]
+                for m in samples {
+                    let regular=HeroPose(job:job,motion:m),boss=HeroPose(job:job,motion:m,royal:true)
+                    precondition(regular.weaponAngle==boss.weaponAngle && regular.guardAngle==boss.guardAngle)
+                    for (a,b) in [(regular.frontArm,boss.frontArm),(regular.rearArm,boss.rearArm)] {
+                        precondition(a.start==b.start && a.joint==b.joint && a.end==b.end)
+                    }
+                }
+            }
+        }
+        print("20 boss weapons share art across rarities, only Rare boss halos are red, regular poses preserved")
+    }
+    static func bossBows(_ game:Game) {
+        let bow=Bow.royal,name="arms\(bow.asset)"
+        var frames=Set<Data>()
+        for id in Species.bosses {
+            let item=Gear(slot:0,level:Gear.bossLevel(id),rarity:0,bossID:id)
+            let held=game.paint.fetch(item.texture(name,bow.asset))
+            let icon=game.paint.fetch(item.texture(name))
+            precondition(icon.width==icon.height && held.height>held.width)
+            let data=held.dataProvider!.data!
+            precondition(frames.insert(data as Data).inserted)
+            let bytes=CFDataGetBytePtr(data)!
+            for point in [bow.lower,bow.upper,bow.grip] {
+                precondition(bytes[(held.height-Int(point.y))*held.bytesPerRow+4*Int(point.x)+3]>128)
+            }
+            var rim=[Joint]()
+            for x in 0..<held.width {
+                let ys=(0..<held.height).filter{bytes[$0*held.bytesPerRow+4*x+3]>96}
+                guard let top=ys.first,let bottom=ys.last else {continue}
+                for y in [top,bottom] {
+                    let p=Joint(Double(x)+0.5,Double(held.height-y)-0.5)-bow.grip
+                    rim.append(Joint(-p.x,p.y).rotated(-bow.axis)*(Bow.height/164))
+                }
+            }
+            let span=rim.map{$0.y}
+            precondition(span.max()!-span.min()!>Bow.height*1.45)
+            for aim in [-0.45,-0.25,0.0,0.24,0.54] {
+                for step in 0...100 {
+                    let t=Double(step)/100
+                    var m=HeroMotion.running(t)
+                    m.aim=aim;m.attack=t
+                    let pose=HeroPose(job:2,motion:m,tier:item.set,royal:true)
+                    let sine=sin(pose.weaponAngle),cosine=cos(pose.weaponAngle)
+                    precondition(rim.allSatisfy{pose.palm.y+$0.x*sine+$0.y*cosine>0})
+                    if (0.16...0.405).contains(t) {
+                        precondition((pose.nock-pose.rearArm.end).length<0.001)
+                    }
+                }
+            }
+        }
+        print("Distinct boss bows, grip and hook coverage, draw and ground clearance passed")
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

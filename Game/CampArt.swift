@@ -364,16 +364,16 @@ extension Game {
 
     // Draw above the avatars but below menus. Keep the bubble inside the safe area
     // even when the camera reaches an edge or the speaker is on the highest roof.
-    func campDialogue(_ city:CityCamp) {
-        var placed=[CGRect]()
-        if let npc=residentDialogue(city) {placed.append(npc)}
+    func campDialogue(_ city:CityCamp,avoiding prompts:[CGRect]=[]) {
+        var placed=prompts
+        if let npc=residentDialogue(city,avoiding:prompts) {placed.append(npc)}
         let base=145-b.camY
         townBubble(town.speech,p.displayName,b.x-b.cam,base+b.y,town.remaining,&placed)
         for visitor in town.guests {
             townBubble(visitor.speech,visitor.hero.name,visitor.x-b.cam,base+visitor.y,visitor.remaining,&placed)
         }
     }
-    private func residentDialogue(_ city:CityCamp)->CGRect? {
+    private func residentDialogue(_ city:CityCamp,avoiding prompts:[CGRect])->CGRect? {
         let idle=city.speaking==nil
         guard let i=city.speaking ?? (b.age<city.engineer.chatUntil && city.people.indices.contains(CityCamp.engineerIndex) ? CityCamp.engineerIndex:nil) else {return nil}
         let npc=city.people[i],x=npc.foot.x-b.cam,y=npc.foot.y+145-b.camY
@@ -386,7 +386,7 @@ extension Game {
         let width=speechWidth(lines,name),height=63+Double(max(0,lines.count-1))*23
         let bx=x.clamped(inset+width/2+7,right-width/2-11)
         let proposed=rect(bx,min(by+(height-63)/2,497+hudRise-height/2),width,height)
-        let frame=campSidebar.contains(where:proposed.intersects) ? chatFrame(x,by,height,[],width:width):proposed
+        let frame=(campSidebar+prompts).contains(where:proposed.intersects) ? chatFrame(x,by,height,prompts,width:width):proposed
         speechPanel(name,lines,x,frame)
         return frame
     }

@@ -199,6 +199,7 @@ struct EngineerMotion {
 }
 
 final class CityCamp {
+    var qa:QualityAssurance
     var engineer=EngineerMotion()
     static let engineerIndex=7
     static let width=3150.0
@@ -220,6 +221,7 @@ final class CityCamp {
     init(_ stage:Stage,_ visit:CampVisit) {
         self.visit=visit
         let z=stage.zone
+        qa=QualityAssurance(zone:z)
         zone=z;skyline=Stage(z*10+1)
         tint=[0xffca63,0x5affff,0xffb8ca,0xff94ed,0x9aeaff][z]
         var exits=[Gate(to:stage.id,foot:Joint(Self.width-403,0))]
@@ -247,6 +249,7 @@ final class CityCamp {
         speaking=index;until=age+6
     }
     func tick(_ dt:Double,_ age:Double,_ hero:Joint,_ reduced:Bool,guiding:Bool=false) {
+        qa.tick(dt,age,hero,reduced)
         for i in people.indices {
             if people[i].sprite.engineer {
                 if reduced {

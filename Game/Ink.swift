@@ -16,6 +16,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
+    case dailyBox,dailyBottle,qa(QAPart)
     case danger(DangerMark)
     case stickPlate,stickKnob
     case campSticker(CampSticker,Int)
@@ -32,7 +33,7 @@ enum Ink:Hashable {
     case label(String,Int,Int,Bool)
     case glyph(String,Int)
     case flare(String,Int)
-    case jewel(Int),anvil,walkIcon(Int),walkBanner
+    case jewel(Int),anvil,brokenHammer,walkIcon(Int),walkBanner
 }
 func canvas(_ w:Double,_ h:Double,_ scale:Double=2,_ body:(CGContext,CGRect)->Void)->CGImage {
     let ctx=CGContext(data:nil,width:Int(ceil(w*scale)),height:Int(ceil(h*scale)),bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -80,7 +81,7 @@ final class Paint {
         if let i=cache[ink] {return i}
         switch ink {
         case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident"):town.append(ink)
-        case .resident:town.append(ink)
+        case .resident,.qa:town.append(ink)
         default:break
         }
         let i=build(ink)
@@ -128,6 +129,8 @@ final class Paint {
     }
     private func build(_ ink:Ink)->CGImage {
         switch ink {
+        case .qa(let part):
+            return fetch(.art("campQualityAssurance")).cropping(to:part.bounds)!
         case .resident(let sprite,let part):
             return sprite.layer(part,from:fetch(.art(sprite.asset)))
         case .campSticker(let icon,let phase):return icon.texture(phase)
@@ -145,6 +148,22 @@ final class Paint {
             }
         case .jewel(let i):return SmithArt.jewel(i)
         case .anvil:return SmithArt.anvil()
+        case .brokenHammer:return SmithArt.brokenHammer()
+        case .dailyBottle:
+            let vial=fetch(.walkIcon(WalkPrize.base.icon))
+            let badge=fetch(.panel(108,47,15,0x603893,0x271346,0xecbbff))
+            let percent=fetch(.label("10%",35,0xffffff,true))
+            return canvas(180,180,1){g,b in
+                g.draw(vial,in:b)
+                g.draw(badge,in:rect(123,28,108,47))
+                g.draw(percent,in:rect(123,28,Double(percent.width)/2,Double(percent.height)/2))
+            }
+        case .dailyBox:
+            let chest=fetch(.walkIcon(2)),coins=fetch(.walkIcon(4))
+            return canvas(180,180,1){g,_ in
+                g.draw(chest,in:rect(83,96,156,156))
+                g.draw(coins,in:rect(124,50,102,102))
+            }
         case .walkIcon(6):
             let blade=fetch(.art("sword0")),gem=fetch(.jewel(1))
             return canvas(180,180,1) {g,_ in
@@ -426,14 +445,16 @@ let icon=image.flatMap { src in
                         }
                     }
                 } else if type=="glint" {
-                    // Let overlapping falloffs form a ribbon of gold. Keep the
-                    // bright part confined to the fine diagonal rays.
+                    // Match the short rays and inner falloff to the weapon halo.
+                    let red=c==WeaponGlow.crimson.color
+                    let core=red ? 0xffaaa1:0xfff9d1,edge=red ? 0xff2130:0xffe58b
+                    let short=red ? 0xff5a58:0xffeb98,long=red ? 0xffe4e0:0xfffdeb
                     g.drawRadialGradient(gradient(rgb(c,0.22),rgb(c,0)),startCenter:mid,startRadius:19,endCenter:mid,endRadius:126,options:[.drawsBeforeStartLocation])
-                    g.drawRadialGradient(gradient(rgb(0xfff9d1,0.13),rgb(0xffe58b,0)),startCenter:mid,startRadius:4,endCenter:mid,endRadius:75,options:[.drawsBeforeStartLocation])
+                    g.drawRadialGradient(gradient(rgb(core,0.13),rgb(edge,0)),startCenter:mid,startRadius:4,endCenter:mid,endRadius:75,options:[.drawsBeforeStartLocation])
                     g.translateBy(x:128,y:128)
                     for i in 0..<8 {
                         let length=i%2==0 ? 47.0:114.0
-                        g.setFillColor(rgb(i%2==0 ? 0xffeb98:0xfffdeb))
+                        g.setFillColor(rgb(i%2==0 ? short:long))
                         g.move(to:CGPoint(x:-6,y:0))
                         g.addLine(to:CGPoint(x:0,y:length))
                         g.addLine(to:CGPoint(x:6,y:0))

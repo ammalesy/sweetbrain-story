@@ -30,7 +30,7 @@ struct GearPickup {
 extension Battle {
     func announceGear(_ item:Gear) {
         found.append(item);play(.loot)
-        toast("\(item.tier)  \(item.name)  Lv.\(item.level)")
+        toast("\(item.tier)  \(item.name(for:p.job))  Lv.\(item.level)")
     }
     func leaveGear(_ item:Gear,at foe:Foe) {
         let px=foe.x.clamped(38,stage.width-38)

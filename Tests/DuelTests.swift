@@ -309,7 +309,7 @@ import Network
             let wire=try! JSONEncoder().encode(DuelHero(equipped))
             var remote=try! JSONDecoder().decode(DuelHero.self,from:wire)
             let visual=remote.model.worn[0]
-            precondition(remote.valid && visual.bossID==28 && visual.starred && visual.weaponGlow == .full)
+            precondition(remote.valid && visual.bossID==28 && visual.starred && visual.weaponGlow == .crimsonFull)
             remote.weaponRank=21;precondition(!remote.valid)
             remote.weaponRank=nil;remote.weaponBoss=29;precondition(remote.valid)
             remote.weaponBoss=30;precondition(!remote.valid)
@@ -823,10 +823,13 @@ import Network
             }
             game.render()
             game.draw=nil
+            precondition(!game.buttons.contains{$0.action == .duel(.open)})
+            tap(.menu(.more));game.render()
             let pvp=shortcut(.duel(.open)),guide=shortcut(.menu(.bestiary))
             let rank=shortcut(.menu(.ranking))
-            precondition(rank.minX>game.mid+138 && rank.maxX<pvp.minX)
+            precondition(rank.midY==pvp.midY && rank.maxX<pvp.minX)
             precondition(pvp.size==guide.size && pvp.midY==guide.midY && (0...10).contains(guide.minX-pvp.maxX))
+            tap(.resume);game.render()
             let auto=shortcut(.toggleHunt),stick=shortcut(.joystick)
             precondition(auto.minY>stick.maxY && auto.maxY<shortcut(.menu(.quests)).minY)
             precondition(auto.minX>=game.inset && stick.maxX<game.mid && stick.width==stick.height)
@@ -856,7 +859,7 @@ import Network
         game.render()
         let narrow=bounds()
         game.w=1300;game.inset=80;game.bottom=25
-        tap(.duel(.open))
+        tap(.menu(.more));tap(.duel(.open))
         snapshot(game,"DuelLobby")
         tap(.duel(.bots));tap(.duel(.choose(1)));tap(.duel(.difficulty(.hard)))
         snapshot(game,"DuelBot")

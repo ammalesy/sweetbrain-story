@@ -21,7 +21,7 @@ import CoreGraphics
         let b=game.b
         let initial=(b.x,b.y,b.cam,b.camY,b.gates,b.traveler)
         defer {(b.x,b.y,b.cam,b.camY,b.gates,b.traveler)=initial;game.draw=nil}
-        // Isolate HUD placement from the intentional NPC name offset covered by CampTests.
+        // Isolate HUD placement from NPC overlaps covered by CampTests.
         b.traveler=Traveler(b.stage,at:Joint(b.stage.width-100,0))
         let title=game.tr("title."+game.p.equippedTitle.rawValue)
         b.cam=250
@@ -258,7 +258,7 @@ import CoreGraphics
         // fixture alive through both three-second menu checks.
         b.inv=10;b.tick(3);game.render()
         precondition(game.lesson==nil && saves.load(1)!.lessons!.muted)
-        tap(.menu(.pause));tap(.tutorial(.open));snapshot(game,"HowToPlay")
+        tap(.menu(.more));tap(.menu(.pause));tap(.tutorial(.open));snapshot(game,"HowToPlay")
         tap(.tutorial(.toggle));tap(.tutorial(.close));tap(.resume)
         b.tick(3);game.render()
         precondition(game.lesson?.topic == .boss)
@@ -268,7 +268,7 @@ import CoreGraphics
             for (w,inset) in [(1067.0,16.0),(1300,81),(1440,99)] {
                 game.w=w;game.inset=inset
                 for topic in Lesson.allCases {
-                    tap(.menu(.pause));tap(.tutorial(.open));check()
+                    tap(.menu(.more));tap(.menu(.pause));tap(.tutorial(.open));check()
                     tap(.tutorial(.replay(topic)))
                     let count=game.lesson!.steps.count
                     for i in 0..<count {

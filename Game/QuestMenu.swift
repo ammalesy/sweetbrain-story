@@ -156,7 +156,7 @@ extension Game {
 
     // The tracker always follows acceptance order. Browsing older entries
     // never pins one over the latest job or changes an objective.
-    func questHUD(_ contact:Quest?) {
+    func questHUD() {
         let latest=p.journal.latest
         let frame=sidebarFrame(.quests)
         let x=frame.midX,y=frame.midY,wide=frame.width
@@ -195,17 +195,10 @@ extension Game {
             symbol("xmark.circle.fill",cx+40,y,22,gold)
             button(.quest(.stop),cx,y,116,56)
         }
-        if let q=contact {
-            let turnIn=p.journal.ready(q)
-            let npc=turnIn ? q.recipient:q.giver
-            let name=tr(npc.sprite.nameKey)
-            let text=tr(turnIn ? "quest.giveTo":"quest.talkTo",name)
-            let promptY=b.camp != nil ? bottom+(b.nearGate==nil ? 94:157):(b.nearGate==nil ? max(55,bottom+29):bottom+147)
-            pill(.quest(.meet(q.id)),text,mid,promptY,208,true,true,49)
-        }
     }
 
     func questMarker(_ q:Quest,_ x:Double,_ base:Double) {
+        if b.screen == .field, nearbyQuest?.id==q.id {return}
         let ready=p.journal.ready(q),ink=ready ? 0x7effda:0xffdf70
         let y=base+(p.reduced ? 0:3*sin(b.age*3))
         light("haze",ink,x,y,63,0.44)
@@ -232,8 +225,9 @@ extension Game {
     private func questList(_ selection:Quest?) {
         let log=p.journal,ids=questIDs,history=questView.history
         frame(tr("quest.journal"),"")
-        pill(.quest(.tab(false)),tr(p.classOffer==nil ? "quest.active":"advance.tab",log.active.count),mid-94,519,210,!history,true,47)
-        pill(.quest(.tab(true)),tr("quest.done",log.finished.count),mid+139,519,220,history,true,47)
+        pill(.quest(.tab(false)),tr(p.classOffer==nil ? "quest.active":"advance.tab",log.active.count),mid-129,519,196,!history,true,47)
+        pill(.quest(.tab(true)),tr("quest.done",log.finished.count),mid+73,519,186,history,true,47)
+        dailyButton(.journal,tr("daily.title"),mid+273,519,187)
         guard let q=selection,let pos=ids.firstIndex(of:q.id) else {
             let z=b.stage.zone
             light("haze",0x498fcf,mid,346,345,0.36)

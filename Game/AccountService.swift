@@ -165,6 +165,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 game.guide=GuideSelection(previous.foe.species,previous.stage.id)
                 game.guide.showDrops=previous.showDrops
                 game.guide.gearSlot=previous.gearSlot
+                if game.b.screen == .equipmentBook {game.equipmentBook.refreshSources()}
             }
         }
     }

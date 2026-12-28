@@ -69,7 +69,7 @@ struct Cut {
 }
 
 // A bow's tips are measured in source pixels from the lower left. Reflect
-// the limbs so their convex side faces forward. Each has the same draw depth.
+// the limbs so their convex side faces forward.
 struct Bow {
     let asset:Int,lower:Joint,upper:Joint
     static let carryAngle = -Double.pi/2
@@ -80,13 +80,15 @@ struct Bow {
         Bow(asset:8,lower:Joint(55,18),upper:Joint(146,143)),
         Bow(asset:9,lower:Joint(56,18),upper:Joint(149,143))
     ]
-    // A longer pair of recurve limbs with the same distance to the nock.
-    static let royal=Bow(asset:9,lower:Joint(76,10),upper:Joint(198,177))
+    // The five boss bows share a vertical mount. Their ornaments extend
+    // beyond the string anchors, making the full bow about one hero tall.
+    static let royal=Bow(asset:9,lower:Joint(110,39),upper:Joint(110,281),brace:25,pull:11)
     static func design(_ tier:Int,_ royal:Bool)->Bow {royal ? self.royal:types[tier/2]}
     static let height=57.0, depth=18.0, arrow=49.0, arrowRest=5.4
+    var brace=Bow.depth,pull=17.0
     var halfSpan:Double {(upper-lower).length*0.5*Self.height/164}
     var axis:Double {Double.pi/2-(upper-lower).angle}
-    var grip:Joint {(lower+upper)*0.5+Joint(-Self.depth*164/Self.height,0).rotated(-axis)}
+    var grip:Joint {(lower+upper)*0.5+Joint(-brace*164/Self.height,0).rotated(-axis)}
 }
 
 // Grip fractions from the bottom left, with the native image's shaft angle
@@ -94,6 +96,26 @@ struct Bow {
 struct WeaponMount {
     let height,gripX,gripY,axis,reach,widthFactor:Double
     static let sword=Self(height:103,gripX:0.50,gripY:0.194,axis:.pi/2,reach:103*(1-0.194),widthFactor:0.60)
+    // Cached dagger coordinates, measured up from the pommel. Preserve the
+    // world scale of the handle when adding space above the guard.
+    enum BossDagger {
+        static let width=140.0,height=423.0,grip=107.0,bladeBase=213.0,scale=1.10*1.20
+        static let extendedWidth=2*ceil(width*scale/2)
+        static let extendedHeight=ceil(bladeBase+(height-bladeBase)*scale)
+    }
+    // Boss sheets are upright. Register the blade point and orb in source
+    // pixels so that the hand, attack trail and emitted spell agree.
+    static func bossMount(_ job:Int,ready:Double)->Self {
+        if job==0 {
+            return mount(104.4,400,836,200,679,200,3)
+        }
+        if job==3 {
+            let h=BossDagger.extendedHeight,w=BossDagger.extendedWidth
+            let tip=BossDagger.bladeBase+(BossDagger.height-3-BossDagger.bladeBase)*BossDagger.scale
+            return mount(62*h/BossDagger.height,w,h,w/2,h-BossDagger.grip,w/2,h-tip)
+        }
+        return mount(112,400,836,200,552+105*ready,200,134)
+    }
     private static let bow=Self(height:Bow.height,gripX:0,gripY:0,axis:0,reach:Bow.arrow-Bow.depth,widthFactor:1)
     // Measure from the middle of the handle to each focus or point in the
     // sprite's own pixel grid. The five silhouettes have different aspect ratios.
@@ -156,7 +178,7 @@ struct WeaponMount {
     func draw(_ r:RigPainter,_ job:Int,_ item:Gear,_ palm:Joint,_ angle:Double,_ reduced:Bool) {
         let asset=job==0 ? "sword\(item.set)":"arms\((job-1)*5+item.set/2)"
         r.layer(item.texture(asset),palm,height,angle-axis,gripX,gripY,1,false,widthFactor,
-                glow:item.weaponGlow,glints:reduced ? nil:job==0 ? .sword:.edge(axis,paired:job==3))
+                glow:item.weaponGlow,glints:reduced ? nil:job==0 && !item.royal ? .sword:.edge(axis,paired:job==3))
     }
 }
 
@@ -317,7 +339,7 @@ struct HeroPose {
         let longGrip=job==0 || job==1
         let carry=bow ? 0:AttackStyle.rest+0.022*breath+run*(0.095+0.005*sin(step-0.5))+air*0.13
         let far=action == .farCut
-        mount=WeaponMount.resolve(job,tier,ready:ready)
+        mount=royal && !bow ? WeaponMount.bossMount(job,ready:ready):WeaponMount.resolve(job,tier,ready:ready)
         let shift=run*0.18+m.dash*0.21+air*0.10
         // The plated sword tunics have a straighter neckline than the base shirt.
         // Fade the correction with the idle pose so no attack or stride snaps.
@@ -385,6 +407,7 @@ struct HeroPose {
         let supportWeight=longGrip && cut ? SwordGrip.support(t):0
         self.supportWeight=supportWeight
         if bow {
+            let frame=Bow.design(tier,royal)
             let aim=m.aim.clamped(-0.45,0.54)
             // The wrist is the centre grip at every angle. Lift first,
             // then roll the horizontal bow upright for the draw.
@@ -393,24 +416,25 @@ struct HeroPose {
             // Lift in an arc from the original low wrist without folding
             // the elbow into the torso on the way to the shooting stance.
             let low=Joint(3-1.1*pump,-30+3*run+4*air)+steady+Joint(1.25,0.9)*atRest
-            // Bend the elbow during the lift. Keep the wrist higher for
-            // downward shots so the longest lower limb clears the floor.
-            let high=Joint(29.6,0).rotated(aim)-Joint(0,Bow.arrowRest*(1-eased(-aim,0,0.24)))
+            // The boss grip clears the ground even at a downhill aim. Limit
+            // the wrist drop, leaving the shaft aligned with the actual shot.
+            let high=royal ? Joint(31,55-front.y+aim*(aim<0 ? 11:30)):
+                Joint(29.6,0).rotated(aim)-Joint(0,Bow.arrowRest*(1-eased(-aim,0,0.24)))
             let extensionLength=min(high.length,31.4)
             let reach=low.length+(extensionLength-low.length)*ready-22*ready*(1-ready)
             let lift=low.angle+(high.angle-low.angle)*ready+0.17*sin(.pi*ready)
             let carrier=Chain(front,front+Joint(reach,0).rotated(lift),14.6,17,-1)
             frontArm=carrier
-            let line=carrier.end+Joint(-Bow.depth,Bow.arrowRest*ready).rotated(a)
+            let line=carrier.end+Joint(-frame.brace,Bow.arrowRest*ready).rotated(a)
             let draw=eased(t,0.16,0.395)
             let tension=draw*(1-eased(t,0.405,AttackStyle.contact))
-            nock=line-Joint(17*tension,0).rotated(a)
+            nock=line-Joint(frame.pull*tension,0).rotated(a)
             let free=Joint(11+4*pump,-29.4+4*run+5*air)+Joint(0.6,1.4)*atRest
             // Reach towards the fully raised string, then return along an
             // arc. Chasing a moving nock during the lift flips the elbow.
             let raised=Joint(extensionLength,0).rotated(high.angle)
             let target=Joint(0,7).rotated(bodyLean)+raised
-                + Joint(-Bow.depth-17*draw,Bow.arrowRest).rotated(aim)
+                + Joint(-frame.brace-frame.pull*draw,Bow.arrowRest).rotated(aim)
                 - Joint(2.6,1.3)*eased(t,0.425,0.50)
             let follow=eased(t,0,0.16)*(1-eased(t,0.51,0.80))
             let direction=target.angle < -Double.pi/2 ? target.angle+2*Double.pi:target.angle
@@ -580,8 +604,8 @@ extension Game {
         func weaponHaze(_ item:Gear,_ center:Joint,_ turn:Double,_ size:Double) {
             guard !model.reduced,item.weaponGlow==nil,item.starred || item.royal else {return}
             let spot=r.point(center)
-            let glow=item.royal ? Wardrobe.colors[(item.bossID ?? 25)-25]:0x52dcff
-            light("haze",glow,spot.x,spot.y,h*size,opacity*(item.starred ? 0.48:0.25),dir*turn,0.39)
+            let glow=item.bossID.map{Wardrobe.colors[$0-25]} ?? 0x52dcff
+            light("haze",glow,spot.x,spot.y,h*size,opacity*(item.royal ? 0.25:0.48),dir*turn,0.39)
         }
         let nearArm=outfit.starter ? pose.shirtArm(near:true):pose.frontArm
         let farArm=outfit.starter ? pose.shirtArm(near:false):pose.rearArm
@@ -623,18 +647,21 @@ extension Game {
             }
             // Boss gauntlets overlap the pauldrons. Cloth cuffs cover the forearm.
             if cloth != nil {upperArm()}
+            // The far dagger crosses the palm. The near hand wraps over its grip.
+            let farDagger=job==3 && !near
+            if farDagger {glove(bone,near)}
             if let g=weapon,job != 2 && (near || job==3) {
                 let angle=pose.angle(near:near)
                 let center=bone.end+Joint(pose.mount.reach*0.57,0).rotated(angle)
                 weaponHaze(g,center,angle,pose.mount.reach/86)
-                if job==0 && g.rarity>=2 && g.weaponGlow==nil && !model.reduced {
+                if job==0 && !g.royal && g.rarity>=2 && g.weaponGlow==nil && !model.reduced {
                     let tip=r.point(pose.weaponTip),palm=r.point(bone.end)
                     light("haze",g.color,(tip.x+palm.x)/2,(tip.y+palm.y)/2,h*0.88,0.37*opacity,dir*angle,0.34)
                 }
                 pose.mount.draw(r,job,g,bone.end,angle,model.reduced)
             }
             // Draw the bow hand over its grip and the sword support over the pommel.
-            if near || !pose.braced {glove(bone,near)}
+            if !farDagger && (near || !pose.braced) {glove(bone,near)}
             if near && pose.braced {glove(farArm,false)}
             if cloth == nil {upperArm()}
         }
@@ -659,7 +686,7 @@ extension Game {
         if job==2,let g=weapon {
             let bow=Bow.design(g.set,g.royal)
             for sign in [-1.0,1] {
-                let end=pose.palm+Joint(-Bow.depth,sign*bow.halfSpan).rotated(pose.weaponAngle)
+                let end=pose.palm+Joint(-bow.brace,sign*bow.halfSpan).rotated(pose.weaponAngle)
                 r.string(end,pose.nock)
             }
             weaponHaze(g,pose.palm,pose.weaponAngle + .pi/2,0.7)

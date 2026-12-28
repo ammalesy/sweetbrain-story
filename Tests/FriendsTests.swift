@@ -413,7 +413,7 @@ import ImageIO
             }
         }
         b.combo=0;b.window=0
-        tap(.menu(.friends));g.act(.friend(.tab(0)));g.render()
+        tap(.menu(.more));tap(.menu(.friends));g.act(.friend(.tab(0)));g.render()
         precondition(!f.partyMode && g.buttons.contains{$0.action == .friend(.chat(friend))})
         tap(.resume)
         print("PASS Party shortcut in camp and field, direct borrow, disband, cooldown, friend chat and pending requests")
@@ -615,8 +615,11 @@ import ImageIO
         for width in [1067.0,1300,1410] {
             g.w=width;g.inset=width==1067 ? 20:80
             g.render()
+            let more=g.buttons.first{$0.action == .menu(.more)}!.bounds
+            g.touch(97,CGPoint(x:more.midX,y:more.midY),true);g.touch(97,nil);g.render()
             let item=g.buttons.first{$0.action == .menu(.friends)}!
             precondition(!g.buttons.contains{$0.action != item.action && $0.bounds.intersects(item.bounds.insetBy(dx:2,dy:2))})
+            g.act(.resume)
         }
         g.w=1300
         if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"debt")}

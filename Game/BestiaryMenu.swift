@@ -7,6 +7,12 @@ enum GuideAction:Equatable {
 // Resolve the very same endpoints as a real drop, without advancing battle RNG.
 // Cache these strings per habitat rather than reformatting them on every frame.
 struct GearPreview {
+    static let slotNames=["hunt.weapon","hunt.hat","hunt.armor","hunt.gloves","hunt.boots","hunt.ring"]
+    static func pieces(level:Int,boss:Int?)->[[GearPreview]] {
+        Gear.slots.indices.map {slot in
+            [false,true].map{GearPreview(level:level,slot:slot,star:$0,boss:boss)}
+        }
+    }
     let item:Gear
     let values:[(stat:String,range:String)]
     init(level:Int,slot:Int,star:Bool,boss:Int?) {
@@ -30,9 +36,7 @@ struct GuideSelection {
         let source=sites.first(where:{$0.map==map}) ?? sites[0]
         foe=Foe(id,source.level,0,0,0,map:source.map)
         stage=Stage(source.map)
-        gear=Gear.slots.indices.map {slot in
-            [false,true].map{GearPreview(level:id>=25 ? (id-24)*20:source.level,slot:slot,star:$0,boss:id>=25 ? id:nil)}
-        }
+        gear=GearPreview.pieces(level:foe.gearLevel,boss:foe.boss ? id:nil)
     }
 }
 
@@ -189,7 +193,7 @@ extension Game {
     }
 
     private func equipmentDrops(_ f:Foe,_ c:Double) {
-        let names=["hunt.weapon","hunt.hat","hunt.armor","hunt.gloves","hunt.boots","hunt.ring"]
+        let names=GearPreview.slotNames
         let pair=guide.gear[guide.gearSlot]
         box(c,247,615,133,14,0x25355b,0x10182e,0x536a97)
         label("Lv. \(pair[0].item.level)",c-253,294,19,gold,false,93)
@@ -210,7 +214,7 @@ extension Game {
             if i==1 {symbol("star.fill",c-269,y+11,13,gold)}
             let line=tr("drop.\(kind.rawValue)")+"  "+b.dropLabel(kind)
             label(line,c-175,y+9,16,tint,false,167)
-            let chance=String(format:"%.4g%%",Double(b.odds(kind))/100/Double(Gear.slots.count))
+            let chance=b.gearSlotChance(kind)
             label(chance+" "+tr("hunt.equal"),c-175,y-9,14,pale,false,165)
             let width=384.0/Double(preview.values.count)
             for (column,value) in preview.values.enumerated() {

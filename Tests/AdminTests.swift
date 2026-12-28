@@ -25,7 +25,7 @@ import ImageIO
             game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
         }
         func cmd(_ c:AdminCommand) {tap(.admin(c))}
-        tap(.menu(.pause));cmd(.open)
+        tap(.menu(.more));tap(.menu(.pause));cmd(.open)
         cmd(.base(-100));cmd(.job(-120));tap(.resume)
         precondition(!saves.inTrial(0) && game.p.level==70 && game.p.mastery.level==82)
         cmd(.open);cmd(.base(-100));cmd(.job(-120));cmd(.apply)
@@ -51,7 +51,7 @@ import ImageIO
         precondition(game.p.supplies.counts==old.prefix(6).map{$0+2}+[0,0])
         game.b.tick(0.05);game.render()
         let trial=game.p
-        tap(.menu(.pause));cmd(.open);cmd(.switchSave)
+        tap(.menu(.more));tap(.menu(.pause));cmd(.open);cmd(.switchSave)
         precondition(!saves.inTrial(0) && game.p.level==70 && game.p.xp==21 && game.p.mastery.level==82 && game.p.mastery.xp==13)
         precondition(game.p.book==player.book && game.p.coins==player.coins && game.p.worn.map{$0.id}==player.worn.map{$0.id})
         precondition(game.b.odds(.monsterCard)==1 && game.b.odds(.bossCard)==1)

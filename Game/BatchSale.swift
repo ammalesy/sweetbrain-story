@@ -114,6 +114,7 @@ extension Game {
             let chosen=plan.chosen.contains(g.id)
             box(x,y,163,93,15,chosen ? 0x436c72:0x303d61,0x10162b,g.frameColor)
             picture(g,x-42,y+3,56)
+            if g.locked {gearRank(g,x-81,y+46)}
             label((g.starred ? "★ ":"")+"Lv. \(g.level)",x+27,y+12,16,g.color,false,83)
             label("\(g.sale) G",x+27,y-13,16,gold,false,90)
             if g.royal {label("BOSS",x-46,y-32,13,0xffb9ff,true)}

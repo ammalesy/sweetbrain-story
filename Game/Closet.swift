@@ -62,11 +62,11 @@ extension Game {
     // along the nocked shaft for a short distance within the preview.
     func previewAvatar(_ model:Profile,_ x:Double,_ y:Double,_ h:Double,_ dir:Double,_ m:HeroMotion) {
         avatar(model,x,y,h,dir,1,m,previewClass:fitting.classPreview)
-        guard model.job==2,model.worn.contains(where:{$0.slot==0}),
+        guard model.job==2,let weapon=model.worn.first(where:{$0.slot==0}),
               let t=m.attack,t>=AttackStyle.contact,t<0.63 else {return}
         var release=m
         release.attack=AttackStyle.contact
-        let pose=HeroPose(job:2,motion:release)
+        let pose=HeroPose(job:2,motion:release,tier:weapon.set,royal:weapon.royal)
         let u=(t-AttackStyle.contact)/0.18
         let r=RigPainter(self,x,y,h,dir)
         let tip=r.point(pose.weaponTip+Joint(77*u,0).rotated(pose.weaponAngle))

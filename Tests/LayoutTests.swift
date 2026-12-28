@@ -14,6 +14,7 @@ import ImageIO
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         g.play(0)
         let b=g.b
+        saves.bossClock.accept(1_800_000_000)
         let fixtures:[(Int,Int,Double,Double,Double,Bool)]=[
             (1180,820,0,0,20,true),(1024,768,0,0,0,true),(1133,744,0,0,20,true),
             (1194,834,0,24,20,true),(1366,1024,0,0,20,true),(1376,1032,0,0,20,true),
@@ -83,14 +84,41 @@ import ImageIO
             let stick=g.stickCenter
             g.touch(3,stick,true);g.touch(3,CGPoint(x:stick.x+60,y:stick.y));precondition(b.right)
             g.touch(3,nil);precondition(!b.right)
-            tap(.menu(.pause));precondition(b.screen == .pause)
+            func checkMore() {
+                let shortcuts=g.buttons.filter{$0.bounds.midX>g.mapPanel.frame.maxX && abs($0.bounds.midY-559-g.hudRise)<1}
+                    .sorted{$0.bounds.midX<$1.bounds.midX}
+                precondition(shortcuts.map(\.action)==[.menu(.atlas),.menu(.bag),.menu(.shop),.menu(.more)])
+                let mapIcon=shortcuts[0].bounds
+                precondition(mapIcon.minX>g.mapPanel.frame.maxX && !g.buttons.contains{$0.action == .menu(.events)})
+                g.touch(7,CGPoint(x:mapIcon.midX,y:mapIcon.midY),true);g.touch(7,nil)
+                precondition(b.screen == .atlas)
+                render("mapIcon");tap(.resume);render("returnToField")
+                let age=b.age
+                tap(.menu(.more));render("more")
+                b.tick(0.5);precondition(b.screen == .more && b.age==age)
+                let items=g.buttons.filter{$0.action != .resume}
+                precondition(items.map(\.action)==[.menu(.stats),.menu(.skills),.menu(.album),.menu(.events),
+                                                 .menu(.friends),.menu(.ranking),.duel(.open),.menu(.bestiary),
+                                                 .menu(.equipmentBook),.menu(.pause)])
+                for (i,item) in items.enumerated() {
+                    precondition(item.bounds.midX==items[i%4].bounds.midX)
+                    precondition(item.bounds.midY==items[i/4*4].bounds.midY)
+                    precondition(!g.buttons.contains{$0.action != item.action && $0.bounds.intersects(item.bounds)})
+                }
+                let stick=g.stickCenter
+                g.touch(7,stick,true);g.touch(7,nil)
+                precondition(b.screen == .field && g.stick==nil && !b.held)
+                render("closeMore")
+            }
+            checkMore()
+            tap(.menu(.more));render("more");tap(.menu(.pause));precondition(b.screen == .pause)
             render("pause",shot:true)
             tap(.resume);precondition(b.screen == .field)
             render("again");tap(.menu(.atlas));precondition(b.screen == .atlas)
             render("atlas",shot:true)
             for lang in [Language.th,.en] {
                 g.language=lang;g.words=lang.resources(URL(fileURLWithPath:"Art",isDirectory:true))
-                for screen in [Screen.stats,.skills,.bag,.shop,.studio,.events,.bestiary,.ranking,.friends,.quests,.album,.pause,.defeat,.clear] {
+                for screen in [Screen.stats,.skills,.bag,.shop,.studio,.events,.bestiary,.equipmentBook,.ranking,.friends,.quests,.daily,.album,.pause,.defeat,.clear] {
                     b.screen=screen
                     render("\(screen)-\(lang.rawValue)",shot:lang == .th)
                 }
@@ -109,7 +137,7 @@ import ImageIO
                 b.x=gate.foot.x;b.y=gate.foot.y;b.warp()
             }
             precondition(b.camp != nil)
-            render("camp",shot:true)
+            render("camp",shot:true);checkMore()
             let map=g.mapPanel.frame
             precondition(map.maxY>g.h-16-v.top)
             let playArea=g.buttons.filter{$0.action != .menu(.atlas) && $0.bounds.maxY>map.minY}
@@ -121,6 +149,37 @@ import ImageIO
             tap(.duel(.exit));precondition(room.confirmExit)
             render("quit",shot:true)
             g.duel=nil;g.clear()
+            // Check real gates at both camera limits and on upper platforms.
+            func stand(_ foot:Joint) {
+                b.x=foot.x;b.y=foot.y;b.camY=max(0,b.y-71)
+                b.cam=FieldCamera.left(at:b.x,viewWidth:g.w,worldWidth:b.worldWidth)
+            }
+            func prompt(_ action:Action,_ foot:Joint) {
+                let matches=g.buttons.filter{$0.action==action}
+                precondition(matches.count==1,"\(action) at \(foot) on \(width)")
+                let r=matches[0].bounds
+                precondition(r.width<=164 && r.height==48 && r.minY>145+foot.y-b.camY+108)
+                precondition(abs(r.midX-(foot.x-b.cam))<92,"\(action) displaced from \(foot.x-b.cam) to \(r.midX) on \(width)")
+                precondition(g.buttons.filter{$0.bounds.intersects(r)}.count==1,"Blocked \(action) at \(foot) on \(width)")
+            }
+            for field in [1,2,3,4,11,21,31,41] {
+                b.load(field)
+                for gate in b.gates {
+                    stand(gate.foot)
+                    render("gate-\(field)-\(gate.to)",shot:field==1)
+                    prompt(.warp,gate.foot)
+                }
+            }
+            b.load(1,visit:CampVisit(origin:1,viaGate:true))
+            let resident=b.camp!.people[0]
+            stand(resident.foot)
+            render("npc",shot:true)
+            prompt(.quest(.meet(g.nearbyQuest!.id)),resident.foot)
+            let qa=Joint(b.camp!.qa.x,0)
+            stand(qa)
+            render("qa",shot:true)
+            let overhead=g.buttons.last{$0.action == .daily(.meetQA)}!.bounds
+            precondition(overhead.minY>145+TownSprite.humanHeight && abs(overhead.midX-qa.x+b.cam)<1)
         }
         print("Checked",checks,"layouts")
     }
