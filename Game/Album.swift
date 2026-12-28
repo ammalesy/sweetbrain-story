@@ -106,7 +106,7 @@ extension Game {
             let steps=book.extra(id)
             let accent=card.boss ? gold:0x79fada
             let caption=card.boss ? "STR / DEX / INT / LUK อย่างละ +\(MonsterCard.extraAll)":"Max HP +\(MonsterCard.extraHP) ต่อใบซ้ำ"
-            let hint=cardHint(id,rank) ?? (id==25 ? MonsterCard.healTrigger:id==28 ? "คริติคอล 100% • ความเร็วเดิน ×2":caption)
+            let hint=cardHint(id,rank) ?? (id==25 ? MonsterCard.healTrigger:id==28 ? tr("rift.bonus"):caption)
             label(hint,x,231,16,pale,false,293)
             box(x,192,285,48,12,0x223951,0x102039,card.boss ? 0xc79855:0x358679)
             label(tr("card.permanent",steps.formatted()),x,202,15,white,false,271)
@@ -124,7 +124,7 @@ extension Game {
                 label(tr("axiom.stars"),x,214,16,pale,false,294)
             } else if id==28 {
                 label("คริติคอล 100%  •  ความเร็วเดิน ×2",x,224,16,white)
-                label("โจมตีหรือถูกโจมตียังซ่อนตัวอยู่",x,202,16,pale)
+                label(tr("rift.hide"),x,202,16,pale,false,294)
             } else {
                 let detail=rank==0 ? "ได้ใบแรกแล้วเปิด 1 ดาวทันที":active ? "กำลังใช้งาน":"เปิดใช้เพื่อรับความสามารถ"
                 label(detail,x,224,16,active ? 0x6dffdb:pale)

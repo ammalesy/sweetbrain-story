@@ -192,10 +192,9 @@ import Foundation
                 } else if skill.buff {
                     precondition(b.buffs[id]>0)
                     if job==3 && id==2 {
-                        b.inv=0;b.hurt(100000,0)
-                        precondition(b.concealed && b.hp==hero.maxHP)
-                        b.timers(skill.duration+0.1);b.hurt(20,0)
-                        precondition(!b.concealed && b.hp<hero.maxHP)
+                        precondition(b.concealed && b.heroOpacity==0.70)
+                        b.inv=0;b.hurt(20,0)
+                        precondition(!b.concealed && b.hp<hero.maxHP && b.remaining(2)==skill.cooldown)
                     }
                 } else {
                     for _ in 0...150 {b.tick(1.0/120)}

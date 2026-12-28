@@ -1,6 +1,7 @@
 import Foundation
 
 enum TownAction:Equatable {
+    case challenge(Bool)
     case view(String),browse(Int),invite,duel,chat,tray(Int),react(Int,Int)
 }
 struct TownSpeech:Decodable {
@@ -14,7 +15,7 @@ struct TownPose:Decodable,Equatable {
 struct TownPerson:Decodable {
     let id,presence:String
     let pose:TownPose
-    var seat:Int?
+    var seat:Int?,titleID:String?
     var hero:RankedHero?,speech:TownSpeech?,remaining:Double,mine:Bool?
 }
 // A public profile from a newer client can include an unfamiliar equipment
@@ -26,17 +27,19 @@ extension TownPerson {
         presence=try data.decode(String.self,forKey:.presence)
         pose=try data.decode(TownPose.self,forKey:.pose)
         seat=try data.decodeIfPresent(Int.self,forKey:.seat)
+        titleID=try? data.decode(String.self,forKey:.titleID)
         mine=try data.decodeIfPresent(Bool.self,forKey:.mine)
         hero=try? data.decode(RankedHero.self,forKey:.hero)
         speech=try? data.decode(TownSpeech.self,forKey:.speech)
         remaining=try data.decode(Double.self,forKey:.remaining)
     }
-    private enum CodingKeys:String,CodingKey {case id,presence,pose,seat,mine,hero,speech,remaining}
+    private enum CodingKeys:String,CodingKey {case id,presence,pose,seat,titleID,mine,hero,speech,remaining}
 }
 final class Visitor {
     let id,presence:String,hero:RankedHero
     var seat:Int?,session:String?
     var model:Profile
+    var title=HeroTitle.rookie
     private(set) var pose:TownPose
     var x,y:Double
     var gait=Gait(),air=0.0,age=0.0
@@ -99,6 +102,7 @@ final class Visitor {
     }
     private(set) var shows=[Show]()
     init(_ row:TownPerson,_ profile:RankedHero) {
+        title=row.titleID.flatMap(HeroTitle.init(rawValue:)) ?? .rookie
         id=row.id;presence=row.presence;hero=profile;model=profile.model;pose=row.pose
         x=Double(pose.x);y=Double(pose.y);facing=pose.face;airborne=pose.air
     }
@@ -194,6 +198,8 @@ final class Visitor {
 }
 final class SocialCamp {
     let bridge=CampBridge()
+    var mail=[Int:(message:CampSignal,received:Double,age:Double)]()
+    var lastOffer=[Int:Double]()
     init(){bridge.room=self}
     weak var city:CityCamp?
     let visit=UUID().uuidString.lowercased()
@@ -205,7 +211,7 @@ final class SocialCamp {
     // for overflow, where there is no seat and no online room at all.
     var checkingPresence=true
     func quiet() {
-        bridge.stop()
+        bridge.stop();mail.removeAll()
         checkingPresence=true;guests=[];selected=nil;lastX = -1;lastY = -1
     }
     var superseded=false
@@ -276,6 +282,9 @@ final class SocialCamp {
             else if let hero=row.hero,hero.valid {item=Visitor(row,hero)}
             else {return nil}
             item.seat=row.seat;item.session=row.pose.session
+            // A membership refresh can update the plate without replacing
+            // the cached visitor, their motion samples or their equipment.
+            if let id=row.titleID {item.title=HeroTitle(rawValue:id) ?? .rookie}
             item.remaining=min(10,row.remaining)
             item.speech=row.remaining>0 ? row.speech:nil
             if row.pose.ready != true || !bridge.overlay(item) {item.receive(row.pose)}
@@ -460,9 +469,10 @@ extension Game {
                     room.relation=accept ? "friend":"sent";self.friends.epoch+=1;self.friends.refreshIn=0
                 } else {room.relation="retry"}
             }
+        case .challenge:break // Handled above other overlays in Game.act.
         case .duel:
-            guard b.screen == .visitor else {return}
-            act(.resume);duelAction(.open)
+            guard b.screen == .visitor,let peer=room.selected else {return}
+            act(.resume);requestCampDuel(peer)
         case .tray(let kind):
             guard b.screen == .field else {return}
             clear();room.tray=room.tray==kind ? nil:kind
@@ -599,6 +609,7 @@ extension Game {
             let width=min(164,Double(paint.fetch(.label(visitor.hero.name,16,white,true)).width)*0.5+22)
             box(x,y-16,width,24,10,0x155c71,0x0e203f,0x6ef3db,0.95)
             label(visitor.hero.name,x,y-16,16,0xbaffec,true,width-12)
+            titlePlate(visitor.title,x,y-44,151,25)
             if b.screen == .field {button(.town(.view(visitor.id)),x,y+48,90,144)}
         }
     }

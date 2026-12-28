@@ -31,9 +31,10 @@ import Foundation
         let snapshot=try JSONDecoder().decode(CloudSave.self,from:Data(archived.utf8))
         precondition(snapshot.valid && snapshot.heroes[0]?.pvp?.points==5)
         var pending=[(RankPage?)->Void]()
-        game.fetchRanking={_,_,callback in pending.append(callback)}
-        game.act(.menu(.ranking));game.act(.rank(.sort(true)))
-        precondition(pending.count==2 && game.ranking.wins)
+        var orders=[String]()
+        game.fetchRanking={order,_,callback in orders.append(order);pending.append(callback)}
+        game.act(.menu(.ranking));game.act(.rank(.sort(.wins)))
+        precondition(pending.count==2 && game.ranking.order == .wins)
         let page=try JSONDecoder().decode(RankPage.self,from:Data("""
         {"total":1,"heroes":[{"name":"Astra","level":84,"unlockedClass":1,"job":1,"jobLevel":94,"maxLevel":98,
           "appearance":{"hair":18,"tone":6,"costume":[3,7,11]},
@@ -84,7 +85,30 @@ import Foundation
             }
         }
         print("PASS self and friend list and portrait lighting for four classes at +14/+15/+19/+20")
-        game.act(.rank(.refresh));game.act(.resume);pending[2](page)
+        game.act(.rank(.sort(.fame)))
+        precondition(orders==["level","wins","fame"] && game.ranking.page==0)
+        precondition(projected.fame==nil)
+        let list=(0..<6).map{i->RankedHero in
+            var hero=projected
+            hero.fame=[13458,358,62,13,6,0][i]
+            return hero
+        }
+        let result=RankPage(total:7,heroes:list)
+        pending[2](result)
+        var hearts=0
+        game.draw={ink,_,_,_,_,_,_ in if case .glyph("heart.fill",_)=ink {hearts+=1}}
+        game.render();game.draw=nil
+        precondition(hearts==7 && game.buttons.contains{$0.action == .rank(.sort(.fame))})
+        game.act(.rank(.view(0)));game.render()
+        precondition(game.ranking.focus==0)
+        game.act(.resume);game.act(.rank(.page(1)))
+        precondition(game.ranking.page==1 && orders.last=="fame")
+        game.act(.rank(.sort(.level)));pending[3](result)
+        precondition(game.ranking.results==nil && game.ranking.page==0)
+        pending[4](page)
+        precondition(Job.all.map(\.title)==["นักดาบ","นักเวทย์","นักล่า","จอมโจร"])
+        print("PASS fame tab, heart scores, sort and stale page protection")
+        game.act(.rank(.refresh));game.act(.resume);pending.last!(page)
         precondition(game.b.screen == .field && game.ranking.results==nil)
         print("PASS per-hero draw, duplicate frames, cloud, stale pages, ranking navigation")
     }

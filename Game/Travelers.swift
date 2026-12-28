@@ -100,12 +100,17 @@ extension Game {
         }
         let time=10-(npc.next-b.age)
         guard time<6.5,x>10,x<w-10 else {return}
-        let bx=(x-54).clamped(154,w-154),by=ground+npc.sprite.height+39
+        let lines=town.lines(tr("talk.\(npc.line)")),width=speechWidth(lines)
+        let height=45+Double(max(0,lines.count-1))*23
+        let bx=x.clamped(inset+width/2+7,right-width/2-7)
+        let by=min(ground+npc.sprite.height+16.5+height/2,h-height/2-8)
         groupOpacity=1-eased(time,6,6.5)
-        let tail=x.clamped(bx-111,bx+111)
-        send(.panel(17,17,2,0xfff4db,0xffe6c2,0x613b49),tail,by-21,17,17,1,.pi/4)
-        box(bx,by,292,45,19,0xfffcef,0xffe7ca,0x633c4b)
-        label(tr("talk.\(npc.line)"),bx,by,17,0x402439,false,268)
+        let tail=x.clamped(bx-width/2+25,bx+width/2-25)
+        send(.panel(17,17,2,0xfff4db,0xffe6c2,0x613b49),tail,by-height/2+1.5,17,17,1,.pi/4)
+        box(bx,by,width,height,19,0xfffcef,0xffe7ca,0x633c4b)
+        for (i,line) in lines.enumerated() {
+            label(line,bx,by+height/2-22.5-Double(i)*23,17,0x332343,false,width-24)
+        }
         groupOpacity=1
     }
 

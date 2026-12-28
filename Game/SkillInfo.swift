@@ -103,7 +103,7 @@ extension Game {
             guard p.bossRank(28)>0 else {return}
             name="\(Species.all[28].name)   •   \(p.bossRank(28))★"
             description="คริติคอล 100%  •  ความเร็วเดิน ×2"
-            detail="การโจมตีหรือถูกโจมตีไม่ยกเลิกการซ่อนตัว"
+            detail=tr("rift.hide")
             info=String(format:p.veiled ? "ซ่อนตัวอีก %.1f วิ":"พร้อมอีก %.1f วิ",p.veiled ? p.book.veilTime:p.book.veilWait)+"  •  คูลดาวน์ 3 นาที"
             accent=blue;icon=0
         } else if fromBuff && code==12 {

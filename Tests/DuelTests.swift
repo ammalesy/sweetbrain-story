@@ -12,6 +12,161 @@ import Network
         p.worn=[Gear(slot:0,level:100,rarity:4)]
         return p
     }
+    static func prediction() throws {
+        let p=hero(0),h=DuelHero(p)
+        // 67 ms each way, 30 Hz states delivered in pairs. The reference has
+        // the same inputs locally with no network. Test both display rates.
+        for stride in [1,2] {
+            let host=DuelMatch(h,h),reference=DuelMatch(h,h),copy=DuelMatch(h,h)
+            for match in [host,reference] {
+                match.frame.time=6
+                match.frame.players[1].scroll=DuelMatch.viewLeft(at:match.frame.players[1].x)
+            }
+            var stream=DuelStream(),commands=[(Int,DuelPacket)](),states=[(Int,DuelFrame)]()
+            var n=0
+            let guest=DuelRoom(p){commands.append((n+8,$0))}
+            guest.page = .playing;guest.side=1;guest.match=copy;guest.receive(.state(host.snapshot))
+            let moves:[Int:DuelMove]=[0:.controls(-1,false),12:.jump,40:.jump,68:.dash,
+                                     94:.controls(1,false),124:.controls(0,false)]
+            while n<300 {
+                if let move=moves[n] {guest.control(move);reference.input(1,move)}
+                while let command=commands.first,command.0<=n {
+                    let decoded=try stream.read(DuelStream.encode(commands.removeFirst().1))
+                    guard case let .input(number,move)=decoded[0] else {fatalError()}
+                    precondition(number==host.snapshot.guest!.sequence+1)
+                    host.accept(number,move)
+                }
+                for _ in 0..<stride {host.tick(dt);reference.tick(dt)}
+                guest.tick(dt*Double(stride));n+=stride
+                if n%4==0 {states.append((n+8+n%8,host.snapshot))}
+                while let state=states.first,state.0<=n {guest.receive(.state(states.removeFirst().1))}
+                if n==4 {precondition(copy.frame.players[1].x==1780 && guest.position(1).x<1780)}
+                let target=reference.frame.players[1],shown=guest.display(copy).players[1]
+                precondition(abs(guest.position(1).x-target.x)<1e-5 && abs(shown.y-target.y)<1e-5,"pose \(n) \(shown.x) \(target.x) \(shown.y) \(target.y)")
+                precondition(abs(guest.viewLeft-target.viewLeft)<1e-5,"camera \(n)")
+                precondition(guest.page == .playing && shown.hp==copy.frame.players[1].hp)
+            }
+            precondition(host.snapshot.guest?.sequence==moves.count && host.snapshot.guest?.axis==0)
+        }
+
+        var sent=[DuelPacket]()
+        let room=DuelRoom(p){sent.append($0)}
+        func start(_ host:DuelMatch,legacy:Bool=false)->DuelMatch {
+            room.reset(.playing);sent.removeAll()
+            let match=DuelMatch(host.heroes[0],host.heroes[1])
+            host.frame.time=6;room.side=1;room.match=match
+            room.receive(.state(legacy ? host.frame:host.snapshot))
+            return match
+        }
+        let h1=DuelMatch(h,h),m=start(h1)
+        room.control(.controls(-1,true))
+        let attack=room.display(m).effects
+        precondition(attack.count==1 && attack[0].id==0 && m.frame.effects.isEmpty)
+        h1.accept(1,.controls(-1,true));h1.accept(1,.dash);h1.accept(3,.jump)
+        precondition(h1.snapshot.guest?.sequence==1 && h1.frame.players[1].dash==0)
+        room.control(.controls(0,false))
+        for _ in 0..<2 {room.receive(.state(h1.snapshot))}
+        let confirmed=room.display(m)
+        precondition(confirmed.effects.count==1 && confirmed.effects[0].alternate==attack[0].alternate)
+        precondition(confirmed.players[1].swings==1 && confirmed.players[0].hp==h.maxHP)
+        h1.accept(2,.controls(0,false));room.receive(.state(h1.snapshot))
+        var malformed=h1.snapshot;malformed.guest?.axis=2;precondition(!malformed.valid)
+        malformed=h1.snapshot;malformed.guest?.at=7;precondition(!malformed.valid)
+
+        // A rejected skill and dash still consume their sequence numbers.
+        let h2=DuelMatch(h,h),m2=start(h2)
+        room.control(.cast(2));room.control(.dash)
+        let cast=room.display(m2)
+        precondition(cast.effects.count==1 && cast.players[1].dash>0)
+        precondition(cast.players[1].mp==h.mana && cast.players[1].cooldown[2]==0)
+        h2.frame.players[1].mp=0;h2.frame.players[1].root=1
+        h2.accept(1,.cast(2));h2.accept(2,.dash);room.receive(.state(h2.snapshot))
+        let cancelled=room.display(m2)
+        precondition(cancelled.effects.isEmpty && cancelled.players[1].dash==0 && cancelled.players[1].mp==0)
+        precondition(cancelled.players[1].root==1 && h2.snapshot.guest?.sequence==2)
+        // A stale or impossible acknowledgement must not touch the real HUD.
+        for invalid in [1,3] {
+            var frame=h2.snapshot
+            frame.guest?.sequence=invalid;frame.players[1].mp=1
+            room.receive(.state(frame));precondition(m2.frame.players[1].mp==0)
+        }
+        let h3=DuelMatch(h,h),ledge=DuelMatch.ledges[0]
+        h3.frame.players[1].x=ledge.x;h3.frame.players[1].y=ledge.y
+        _=start(h3);room.control(.down);room.tick(dt)
+        precondition(room.position(1).y<ledge.y)
+        var traveler=h;traveler.slots[4]=Skill.teleport;traveler.ranks[Skill.teleport]=1
+        let h4=DuelMatch(h,traveler)
+        _=start(h4);room.control(.cast(Skill.teleport))
+        let destination=room.position(1).x
+        precondition(destination<1780-700)
+        h4.accept(1,.cast(Skill.teleport));room.receive(.state(h4.snapshot))
+        precondition(room.position(1).x==destination && destination==h4.frame.players[1].x)
+
+        // Small corrections settle, teleports snap and silence bounds travel.
+        let h5=DuelMatch(h,h)
+        _=start(h5);let x=room.position(1).x
+        h5.frame.players[1].x+=10;room.receive(.state(h5.snapshot))
+        precondition(room.position(1).x==x)
+        for _ in 0..<6 {room.tick(dt)}
+        precondition(room.position(1).x>x && room.position(1).x<x+10)
+        for _ in 0..<10 {room.tick(dt)}
+        precondition(abs(room.position(1).x-x-10)<1e-5)
+        h5.frame.players[1].x+=110;room.receive(.state(h5.snapshot))
+        precondition(room.position(1).x==x+120)
+        room.control(.controls(-1,false))
+        for _ in 0..<32 {room.tick(dt)}
+        let stalled=room.position(1).x
+        for _ in 0..<120 {room.tick(dt)}
+        precondition(stalled<x+120 && room.position(1).x==stalled)
+        h5.frame.players[1].hp=0;room.receive(.state(h5.snapshot))
+        precondition(room.position(1).x==x+120 && room.result == .loss)
+        _=start(DuelMatch(h,h),legacy:true);room.control(.jump);room.tick(dt)
+        guard case .move(.jump)=sent.first else {fatalError()}
+        precondition(room.position(1).y==0)
+        print("PASS 60/120 Hz prediction, 133+ ms RTT and paired states, corrections, rejection, casts, legacy host")
+    }
+    static func vanish() {
+        let blade=DuelHero(hero(0)),knife=DuelHero(hero(3))
+        for side in [0,1] {
+            let m=side==0 ? DuelMatch(knife,blade):DuelMatch(blade,knife)
+            m.frame.time=6
+            m.frame.players[1].x=m.frame.players[0].x+94
+            m.input(side,.cast(2))
+            precondition(m.frame.players[side].hidden && !m.frame.players[side].immune)
+            precondition(m.frame.players[side].opacity(protection:1)==0.70)
+            // No turning or locking onto the invisible player behind us.
+            m.frame.players[1-side].face *= -1
+            m.input(1-side,.cast(0))
+            for _ in 0..<60 {m.tick(dt)}
+            precondition(m.frame.players[side].hidden && m.frame.players[side].hp==knife.maxHP)
+            m.frame.players[1-side].face *= -1
+            m.input(1-side,.cast(0))
+            for _ in 0..<60 {m.tick(dt)}
+            let hit=m.frame.players[side]
+            precondition(hit.hp<knife.maxHP && !hit.hidden && hit.cooldown[2]>0)
+        }
+        for attack in [0,6,9] {
+            let m=DuelMatch(blade,knife)
+            m.frame.time=6;m.input(1,.cast(2));m.input(1,.cast(3))
+            let mana=m.frame.players[1].mp
+            m.frame.players[1].mp=0;m.input(1,.cast(6))
+            precondition(m.frame.players[1].hidden && m.frame.players[1].buff[3]>0)
+            m.frame.players[1].mp=mana
+            m.input(1,attack==0 ? .controls(0,true):.cast(attack))
+            precondition(!m.frame.players[1].hidden && m.frame.players[1].cooldown[2]==15)
+            precondition(m.frame.players[1].swings==1 && m.frame.players[1].buff[3]>0)
+        }
+        let room=DuelRoom(hero(3)){_ in},copy=DuelMatch(blade,knife),host=DuelMatch(blade,knife)
+        room.side=1;room.match=copy;room.page = .playing;host.frame.time=6
+        room.receive(.state(host.snapshot));room.control(.cast(2))
+        precondition(room.display(copy).players[1].hidden && !copy.frame.players[1].hidden)
+        host.accept(1,.cast(2));room.control(.controls(0,true))
+        room.receive(.state(host.snapshot))
+        precondition(!room.display(copy).players[1].hidden && copy.frame.players[1].hidden)
+        host.accept(2,.controls(0,true));room.receive(.state(host.snapshot))
+        precondition(!room.display(copy).players[1].hidden && !copy.frame.players[1].hidden)
+        print("PASS PvP Vanish on both sides, misses, hits, skill rejection and predicted reveal")
+    }
     static func playback() {
         let player=DuelHero(hero(0))
         for fps in [60,120] {
@@ -477,11 +632,15 @@ import Network
         guest.reset(.connecting);guest.tick(11);precondition(guest.page == .lost)
         print("PASS host/guest handshake, guest controls, frame sync, disconnection and validation")
     }
-    static func network() throws {
+    static func network(camp:Bool=false) throws {
         // Exercise actual TCP framing and input delivery without a second device.
         let listener=try NWListener(using:DuelLink.parameters)
         let host=DuelRoom(hero(0)),guest=DuelRoom(hero(2))
-        host.page = .host;guest.page = .connecting;guest.side=1
+        if camp {
+            let id=UUID().uuidString.lowercased().replacingOccurrences(of:"-",with:"")
+            host.pair(CampTicket(id:id,name:guest.local.name,job:guest.local.job),hosting:true,network:false)
+            guest.pair(CampTicket(id:id,name:host.local.name,job:host.local.job),hosting:false,network:false)
+        } else {host.page = .host;guest.page = .connecting;guest.side=1}
         defer {listener.cancel();host.reset();guest.reset()}
         listener.newConnectionHandler={host.link.connect($0)}
         listener.stateUpdateHandler={state in
@@ -496,8 +655,10 @@ import Network
             while !condition() && Date()<until {RunLoop.main.run(until:Date().addingTimeInterval(0.01))}
             precondition(condition(),"Network step failed \(host.page) / \(guest.page)")
         }
-        waitFor{host.page == .approve}
-        host.command(.accept)
+        if !camp {
+            waitFor{host.page == .approve}
+            host.command(.accept)
+        }
         waitFor{host.page == .playing && guest.page == .playing}
         for _ in 0..<600 {host.tick(dt)}
         waitFor{guest.match!.fighting}
@@ -521,7 +682,7 @@ import Network
         waitFor{guest.match!.frame.players[0].hp<host.local.maxHP}
         host.reset()
         waitFor{guest.page == .lost}
-        print("PASS physical TCP loopback, two endpoints and disconnect")
+        print("PASS physical TCP loopback, two endpoints and disconnect, camp=\(camp)")
     }
     static func presentation(_ game:Game) throws {
         let previous=game.duel,profile=game.b.p
@@ -603,6 +764,24 @@ import Network
         }
         print("PASS bounded views, continuous backdrop on both sides, basic attacks, projectiles and skill flashes")
     }
+    static func vanishArt(_ game:Game) {
+        let previous=game.duel,profile=game.b.p
+        defer {game.duel=previous;game.b.p=profile;game.draw=nil}
+        let knife=hero(3),blade=hero(0)
+        let room=DuelRoom(knife),m=DuelMatch(DuelHero(blade),DuelHero(knife))
+        room.models=[blade,knife];room.page = .playing;room.match=m
+        game.duel=room;m.frame.time=6;m.input(1,.cast(2))
+        for side in 0...1 {
+            game.b.p=room.models[side];room.side=side
+            var alpha=[Double]()
+            game.draw={ink,_,_,_,value,_,_ in
+                if ink == .art(Regalia(knife).torso) {alpha.append(value)}
+            }
+            game.render();game.draw=nil
+            precondition(side==0 ? alpha.isEmpty:alpha==[0.70])
+        }
+        print("PASS hidden rival has no rig or buff echo and owner renders at 70%")
+    }
     static func ui() throws {
         let key="DuelTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
@@ -614,6 +793,7 @@ import Network
         snapshot(game,"AstraWorld")
         game.play(0)
         try presentation(game)
+        vanishArt(game)
         let field=game.b
         field.hp-=12
         let hp=field.hp,age=field.age,coins=field.p.coins
@@ -741,10 +921,54 @@ import Network
         precondition(game.duel==nil && field===game.b && field.age==age && field.hp==hp && field.p.coins==coins)
         print("PASS lobby, class selection, controls, replay, snapshots, preserved campaign")
     }
+    static func campAndClock() throws {
+        let a=hero(0),b=hero(2),ha=DuelHero(a),hb=DuelHero(b)
+        let id="123456781234567890abcdef12345678"
+        let hostTicket=CampTicket(id:id,name:hb.name,job:hb.job)
+        let guestTicket=CampTicket(id:id,name:ha.name,job:ha.job)
+        precondition(DuelLink.campParameters.requiredInterfaceType == .wifi && !DuelLink.campParameters.includePeerToPeer)
+        let fight=DuelMatch(ha,hb)
+        for _ in 0..<600 {fight.tick(dt)}
+        precondition(fight.frame.time==0 && fight.frame.timerText=="2:00")
+        for _ in 0..<14399 {fight.tick(dt)}
+        precondition(fight.frame.timerText=="0:01" && fight.frame.winner==nil)
+        fight.frame.players[0].hp=81;fight.frame.players[1].hp=82
+        fight.tick(dt);fight.tick(0.2)
+        precondition(fight.frame.timerText=="0:00" && fight.frame.time==120 && fight.frame.winner==1)
+        for tied in [true,false] {
+            var toHost=[DuelPacket](),toGuest=[DuelPacket]()
+            let host=DuelRoom(a){toGuest.append($0)},guest=DuelRoom(b){toHost.append($0)}
+            host.pair(hostTicket,hosting:true,network:false);guest.pair(guestTicket,hosting:false,network:false)
+            var stream=DuelStream()
+            func pump() throws {
+                while !toHost.isEmpty || !toGuest.isEmpty {
+                    while !toHost.isEmpty {for packet in try stream.read(DuelStream.encode(toHost.removeFirst())) {host.receive(packet)}}
+                    while !toGuest.isEmpty {for packet in try stream.read(DuelStream.encode(toGuest.removeFirst())) {guest.receive(packet)}}
+                }
+            }
+            host.link.connected?();guest.link.connected?();try pump()
+            precondition(host.page == .playing && guest.page == .playing)
+            var results=[PvPResult]()
+            host.finished={results.append($0)};guest.finished={results.append($0)}
+            let match=host.match!
+            match.frame.time=119.999
+            match.frame.players[0].hp=10.3;match.frame.players[1].hp=tied ? 10.3:10.1
+            host.tick(dt);try pump();host.tick(dt);try pump()
+            precondition(match.frame.winner==(tied ? 2:0) && match.frame.winner==guest.match!.frame.winner)
+            precondition(tied ? results.isEmpty:results == [.win,.loss])
+            host.reset();guest.reset()
+        }
+        let reject=DuelRoom(a)
+        for packet:DuelPacket in [.join(hb),.campJoin("wrong",hb),.campJoin(hostTicket.guestProof,ha)] {
+            reject.pair(hostTicket,hosting:true,network:false);reject.receive(packet)
+            precondition(reject.page == .lost && reject.match==nil)
+        }
+        print("PASS private camp pairing, ticket and hero validation, 120s HP decision, unscored timeout draw")
+    }
     static func main() throws {
         setbuf(stdout,nil)
-        if CommandLine.arguments.contains("--network") {try network();return}
-        playback();artwork();cadence();rules();arena();platforms();try wire();try ui()
+        if CommandLine.arguments.contains("--network") {try network();try network(camp:true);return}
+        try campAndClock();try prediction();vanish();playback();artwork();cadence();rules();arena();platforms();try wire();try ui()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

@@ -167,6 +167,11 @@ extension Game {
         // As in the field, seals and spell backgrounds go behind the rigs.
         var foreground=[Effect]()
         for e in frame.effects where e.id>=0 {
+            // A buff echo or a teleport afterimage would give away a hidden rival.
+            if e.side != room.side,frame.players[e.side].hidden {
+                let skill=match.heroes[e.side].skill(e.id)
+                if skill.buff || Skill.card(e.id) {continue}
+            }
             duelCast(e,room,match,frame,ground,scale,offset,&foreground)
         }
         // Draw the local hero in front when both occupy the same point.
@@ -183,7 +188,7 @@ extension Game {
                 symbol("chevron."+direction+".2",x,y,23,c)
                 if px < -195 || px>w+195 || py < -200 || py>660 {continue}
             }
-            let opacity=(s.hidden ? 0.28:Dash.protected(s.dodge) ? 0.64:1)*protection
+            let opacity=s.opacity(protection:protection)
             var motion=HeroMotion(gait:room.gaits[i],
                                   airborne:s.motion.grounded ? 0:1,dash:s.dash>0 ? 1:0,idleTime:clock,hurt:s.flinch/0.14)
             if let strike=frame.effects.last(where:{
@@ -221,8 +226,18 @@ extension Game {
             let won=winner==room.side
             light("sigil",won ? gold:ice,mid,368,160,0.42,clock*0.65)
             label(tr(winner==2 ? "arena.draw":won ? "arena.win":"arena.lose"),mid,365,48,won ? gold:white,true)
-            label(winner==2 ? "0   :   0":match.heroes[winner].name+"   •   "+tr("arena.champion"),mid,302,24,pale,true,430)
-            if let result=room.result {
+            if frame.timedOut {
+                // A fractional heal can decide a close match even when the
+                // rounded HUD values are equal. Show the deciding digits.
+                var values=frame.players.map{Int(ceil($0.hp)).formatted()}
+                if !frame.scoreless && values[0]==values[1] {values=frame.players.map{String($0.hp)}}
+                label(tr("arena.timeout")+"   •   HP  "+values.joined(separator:"  –  "),mid,302,22,pale,true,505)
+            } else {
+                label(winner==2 ? "0   :   0":match.heroes[winner].name+"   •   "+tr("arena.champion"),mid,302,24,pale,true,430)
+            }
+            if frame.scoreless {
+                label(tr("arena.equalHP"),mid,263,20,ice,true,497)
+            } else if let result=room.result {
                 label("PvP  +\(result.rawValue)    •    \((p.pvp ?? PvPRecord()).points.formatted()) pts",mid,263,21,gold,true,488)
             } else if match.bot != nil {
                 label(language == .th ? "ฝึกกับบอท • ไม่นับสถิติ PvP":"Practice • Unranked",mid,263,18,ice,false,443)
@@ -271,11 +286,14 @@ extension Game {
                 chip+=dir*57
             }
         }
+        let tint=frame.timeLeft<=10 ? ruby:gold
+        box(mid,496,86,36,15,0x314463,0x111833,tint)
+        label(frame.timerText,mid,496,21,tint,true,72)
         if frame.protected {
             let remaining=Int(ceil(DuelFrame.protectionDuration-frame.time-1e-9))
-            symbol("shield.fill",mid,500,46,ice)
-            label(String(remaining),mid,501,23,navy)
-        } else {label("VS",mid,500,29,gold,true)}
+            symbol("shield.fill",mid,455,36,ice)
+            label(String(remaining),mid,456,19,navy)
+        }
     }
     private func countdown(_ t:Double,_ clock:Double) {
         let go=t>=0,phase=go ? t/0.65:1-(ceil(-t)+t),opacity=go ? min(1,2-2*phase):1
@@ -363,7 +381,7 @@ extension Game {
                     }
                 }
             }
-        } else if skill.buff && e.age<0.34 {
+        } else if skill.buff && !caster.hidden && e.age<0.34 {
             avatar(model,feet.x-dir*114*e.age,feet.y,HeroPose.height,dir,(1-e.age/0.34)*0.32,HeroMotion(dash:1))
         }
     }

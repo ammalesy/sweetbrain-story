@@ -238,6 +238,8 @@ extension Battle {
     }
     func buff(_ skill:Skill) {
         buffs[skill.id]=skill.duration
+        // Already committed attacks finish at the original aim point.
+        if concealed {for foe in enemies {foe.active=false}}
         if skill.spell != nil {
             let centre=Joint(x,y+54)
             invocations.append(Invocation(skill:skill,origin:centre,target:centre,dir:face))

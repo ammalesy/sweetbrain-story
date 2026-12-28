@@ -10,6 +10,59 @@ import ImageIO
         hero.mastery.assign(6,slot:0)
         return hero
     }
+    static func vanish() {
+        var p=hero(3)
+        for id in [1,2,3,9] {p.mastery.learn(id,base:100)}
+        let dt=1.0/120
+        for id in [0,1,6,9] {
+            let b=Battle(p,seed:123)
+            b.enemies=[];b.cast(2)
+            let cooldown=b.remaining(2)
+            precondition(b.concealed && b.heroOpacity==0.70)
+            b.cast(3);precondition(b.concealed && b.buffs[3]>0)
+            if id>0 {
+                let mana=b.mp;b.mp=0;b.cast(id);b.mp=mana
+                precondition(b.concealed && b.swing==0)
+            }
+            b.cast(id)
+            precondition(b.swing>0 && !b.concealed && b.remaining(2)==cooldown)
+        }
+        let b=Battle(p,seed:123),f=Foe(0,1,285,0,20)
+        b.enemies=[f];f.active=true
+        b.bullets=[Bullet(x:b.x,y:b.y+44,vx:1,vy:0,damage:8,r:12,color:0,kind:.bolt)]
+        b.cast(2);precondition(!f.active)
+        b.think(f,dt);precondition(!f.active)
+        b.inv=0;b.shield=1;b.hurt(30,0);precondition(b.concealed && b.hp==p.maxHP)
+        b.shield=0;b.tick(dt)
+        precondition(!b.concealed && b.hp<p.maxHP && b.remaining(2)>0 && b.bullets.isEmpty)
+        b.think(f,dt);precondition(f.active)
+        let c=Battle(p,seed:4)
+        c.enemies=[Foe(0,1,c.x,0,0)];c.inv=0;c.cast(2);c.tick(dt)
+        precondition(!c.concealed && c.hp<p.maxHP)
+        // Both sources can be active at once. Only the skill breaks.
+        p.book.collect(28,80);precondition(p.book.toggle(28))
+        p.book.collect(MonsterCard.daruma,80);precondition(p.book.toggle(MonsterCard.daruma))
+        for outgoing in [false,true] {
+            let card=Battle(p,seed:10)
+            card.timers(dt);card.inv=0
+            let remaining=card.p.book.veilTime
+            card.cast(2);card.cast(Skill.seeker)
+            precondition(card.remaining(Skill.seeker)>0 && card.concealed && card.p.veiled)
+            if outgoing {card.cast(0)} else {card.hurt(12,0)}
+            precondition(!card.concealed && card.p.veiled && card.p.book.veilTime==remaining)
+            precondition(card.p.crit==100 && card.remaining(2)>0)
+        }
+        let duo=Battle(hero(0),seed:3)
+        var member=hero(3);member.mastery.learn(2,base:100)
+        let partner=Companion(member,lease:"test",owner:"duo",life:1)
+        duo.ally=partner;partner.summon=false;partner.x=duo.x
+        let mob=Foe(0,1,duo.x+75,0,0);mob.stun=5;duo.enemies=[mob]
+        partner.tick(duo,dt)
+        precondition(partner.opacity==0.70)
+        for _ in 0..<60 {partner.tick(duo,dt)}
+        precondition(partner.opacity==1 && partner.motion.attack != nil)
+        print("PASS Vanish, 70% opacity, threat, contact, incoming shots, Duo and independent Rift Ryujin")
+    }
     static func buffTimings() {
         for job in 0...3 {
             let ids=job==3 ? [2,3,7,10]:[3,7,10]
@@ -249,7 +302,7 @@ import ImageIO
         try! engineerWatch()
         elixirs()
         setbuf(stdout,nil)
-        buffTimings()
+        vanish();buffTimings()
         for j in 0...3 {
             for direction in [-1.0,1.0] {
                 let b=Battle(hero(j),seed:1)

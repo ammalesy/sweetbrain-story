@@ -22,12 +22,15 @@ final class GameWindow:UIResponder,UIWindowSceneDelegate {
     }
     func sceneWillResignActive(_ scene:UIScene) {
         accounts.mixer.suspend()
-        (window?.rootViewController as? GameController)?.level.game.suspend()
+        (window?.rootViewController as? GameController)?.level.game.suspend(temporaryInterruption:true)
         accounts.flush(priority:true)
     }
     func sceneDidEnterBackground(_ scene:UIScene) {
         accounts.mixer.enterBackground()
-        (window?.rootViewController as? GameController)?.level.game.duel?.suspend()
+        if let game=(window?.rootViewController as? GameController)?.level.game {
+            if game.campDuel != nil {game.suspend()}
+            game.duel?.suspend()
+        }
     }
     func sceneDidBecomeActive(_ scene:UIScene) {
         accounts.mixer.resume()

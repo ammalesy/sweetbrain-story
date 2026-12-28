@@ -684,6 +684,10 @@ import ImageIO
                 func identify(_ pass:CampPass,_ zone:Int,_ emit:@escaping (CampEvent)->Void){
                     event=emit;emit(.identity("proof"))
                 }
+                var signals=[CampSignal.Kind]()
+                func signal(_ to:Int,_ target:String,_ id:String,_ kind:CampSignal.Kind,_ done:@escaping(Bool)->Void) {
+                    signals.append(kind);done(true)
+                }
                 func listen(){event?(.connected)}
                 func send(_ pose:TownPose,_ emote:Int?,_ action:Int?){writes.append((pose,emote,action))}
                 func stop(){didStop=true}
@@ -700,6 +704,57 @@ import ImageIO
             room.bridge.accept(SocialReply(mixed:false,renewed:true),renewing:true)
             let guest=TownPerson(id:friend,presence:peer.presence,pose:TownPose(x:1,y:0,face:-1,air:false,session:session,ready:true),seat:2,hero:h,speech:nil,remaining:0,mine:nil)
             room.apply([mine,guest])
+            let existing=room.guests[0]
+            precondition(existing.title == .rookie)
+            var cached=guest;cached.hero=nil;cached.titleID="chosen"
+            room.apply([mine,cached])
+            precondition(existing === room.guests[0] && existing.title == .chosen)
+            cached.titleID="unknown";room.apply([mine,cached])
+            precondition(existing.title == .rookie)
+            do {
+                let old=g.town,screen=g.b.screen
+                g.town=room;g.b.screen = .field
+                let id=String(repeating:"a",count:32)
+                func mail(_ kind:CampSignal.Kind,_ t:Double=4000,_ now:Double=4000) {
+                    let msg=CampSignal(s:session,r:room.visit,id:id,kind:kind,t:t)
+                    link.event?(.challenge(2,msg,now));g.updateCampDuel()
+                }
+                mail(.offer,3000,34000);precondition(g.campDuel==nil)
+                mail(.offer);g.render()
+                precondition(g.campDuel?.stage == .incoming && g.buttons.count==2)
+                if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,"invitation")}
+                g.act(.town(.challenge(false)))
+                precondition(link.signals == [.decline] && g.campDuel==nil)
+                mail(.offer);precondition(g.campDuel==nil)
+                mail(.offer,4500,4500);mail(.cancel,4600,4600)
+                precondition(g.campDuel==nil)
+                g.requestCampDuel(room.guests[0])
+                precondition(g.campDuel?.stage == .outgoing && link.signals.last == .offer)
+                mail(.decline)
+                precondition(g.campDuel?.stage == .outgoing)
+                g.campDuel!.pair(g.p,network:false)
+                let invite=g.campDuel!
+                g.suspend(temporaryInterruption:true)
+                precondition(g.campDuel===invite && invite.stage == .pairing && room.bridge.connected)
+                precondition(!invite.expired(at:ProcessInfo.processInfo.systemUptime+11.5))
+                precondition(invite.expired(at:ProcessInfo.processInfo.systemUptime+12.1))
+                g.updateCampDuel(now:ProcessInfo.processInfo.systemUptime+12.1)
+                precondition(invite.stage == .failed && link.signals.last == .fail && g.duel==nil)
+                g.act(.town(.challenge(false)))
+                mail(.offer,5000,5000)
+                let receiver=g.campDuel!
+                receiver.pair(g.p,network:false)
+                g.updateCampDuel(now:ProcessInfo.processInfo.systemUptime+12.1)
+                precondition(receiver.stage == .failed && receiver.room==nil && g.duel==nil)
+                g.act(.town(.challenge(false)))
+                g.requestCampDuel(room.guests[0])
+                let broken=g.campDuel!
+                broken.pair(g.p,network:false)
+                broken.room!.link.failed?();g.updateCampDuel()
+                precondition(broken.stage == .failed && broken.room==nil && link.signals.last == .fail && g.duel==nil)
+                g.act(.town(.challenge(false)));g.town=old;g.b.screen=screen
+                print("PASS invitation, stale seat, decline, cancel, wrong ticket and Wi-Fi failure")
+            }
             for _ in 0..<50 {room.bridge.tick(0.02,mine.pose)}
             precondition(room.bridge.active && link.writes.count==1)
             for i in 1...50 {room.bridge.tick(0.02,TownPose(x:i,y:i,face:1,air:true))}
@@ -916,6 +971,17 @@ import ImageIO
             let lines=g.town.lines(text)
             precondition(lines.count>1 && lines.joined()==text)
         }
+        let tiny=g.speechWidth(["Hi"],"Nui"),regular=g.speechWidth(["สวัสดีชาวแอสตรา"],"Nui")
+        let large=g.speechWidth(g.town.lines(samples[1]),"Nui")
+        precondition(tiny<regular && regular<large && large<=332)
+        precondition(g.speechWidth(["Hi"],"A longer name")>tiny)
+        for width in [tiny,regular,large] {
+            for x in [1.0,g.w/2,g.w-1] {
+                let box=g.chatFrame(x,309,63,[],width:width)
+                precondition(box.width==width && box.minX>=g.inset && box.maxX<=g.right)
+            }
+        }
+        print("PASS adaptive bubble widths, Thai wrapping and safe insets")
         let longBox=g.chatFrame(518,309,109,[])
         let replyBox=g.chatFrame(720,309,63,[longBox])
         precondition(!replyBox.intersects(longBox) && replyBox.maxY<=438)
@@ -996,6 +1062,8 @@ import ImageIO
         precondition(b.screen == .visitor && g.buttons.contains{$0.action == .town(.invite)})
         g.act(.town(.invite));precondition(g.town.relation=="sent")
         g.act(.town(.duel));g.render();snapshot("pvp")
+        precondition(g.duel==nil && g.campDuel?.stage == .failed && b.screen == .field)
+        g.act(.town(.challenge(false)));g.duelAction(.open);g.render()
         precondition(g.duel?.page == .lobby && b.screen == .field)
         precondition(!g.buttons.contains{$0.bounds.contains(CGPoint(x:g.mid+185,y:116))})
         g.duelAction(.back)

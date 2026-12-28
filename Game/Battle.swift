@@ -221,6 +221,9 @@ final class Foe {
         hp=full; timer=0.45+Double(species%4)*0.15
     }
     var mid:Double {y+info.size*0.44}
+    func touchesHero(_ x:Double,_ y:Double)->Bool {
+        abs(self.x-x)<15+info.size*0.26 && abs(mid-y-45)<37+info.size*0.30
+    }
     // Match the rendered rig's moving feet and crown, including flight.
     // Normal monsters retain point targeting and their original platform gate.
     var bodyRadius:Double {boss ? max(70,info.size*0.34):0}
@@ -298,8 +301,9 @@ final class Battle {
     var x=195.0,y=0.0,vx=0.0,vy=0.0,face=1.0,cam=0.0,viewWidth=1230.0
     private var nextBlink=0.0,eyesUntil=0.0
     var heroOpacity:Double {
-        if camp != nil {return concealed ? 0.17:1}
-        let base=concealed ? 0.17:p.veiled ? 0.46:1
+        if concealed {return Skill.vanishOpacity}
+        if camp != nil {return 1}
+        let base=p.veiled ? 0.46:1
         guard blink>0 else {return base}
         return base*(p.reduced ? 0.72:0.68+0.32*cos(blink*8 * .pi))
     }
@@ -493,6 +497,9 @@ final class Battle {
                 buff(skill);return
             }
         } else {chain=window>0 ? (chain+1)%3:0}
+        // Break Vanish on the accepted swing, even if it hits nothing.
+        // Rift Ryujin has its own timer and survives attacks and damage.
+        if concealed {buffs[2]=0}
         let range=p.hero.reach
         let basicLane=basic ? lane(face):nil
         let foe=enemies.filter { f in
@@ -741,12 +748,13 @@ final class Battle {
         if persist {save?(p)}
     }
     func hurt(_ damage:Double,_ from:Double,contact:Bool=false,sourceLevel:Int?=nil,spell:Bool=false,fromBoss:Bool=false,sourceAccuracy:Int?=nil) {
-        guard !concealed && shield<=0 && inv<=0 && hp>0 && cleared==0 else{return}
+        guard shield<=0 && inv<=0 && hp>0 && cleared==0 else{return}
         if !contact,let sourceLevel, Double(random(10000)) < p.dodgeRate(level:sourceLevel,boss:fromBoss,accuracy:sourceAccuracy)*10000 {
             inv=0.64
             fx(.number,x,y+97,0x86edfc,24,0.72,0,85,0,"MISS")
             return
         }
+        if concealed {buffs[2]=0}
         let raw=sourceLevel.map {level in
             p.incoming(damage,level:level,spell:spell,roll:spell ? Double(random(10001))/10000:0)
         } ?? damage
@@ -831,10 +839,10 @@ final class Battle {
             think(f,dt)
             if f.boss {rememberBoss(f)}
         }
-        if contactGrace<=0 && inv<=0 && shield<=0 && !concealed && dash<=0 {
+        if contactGrace<=0 && inv<=0 && shield<=0 && dash<=0 {
             if let foe=enemies.first(where:{ f in
                 f.hp>0 && f.stun<=0 && f.duration<=0 && f.flight==nil &&
-                abs(f.x-x)<15+f.info.size*0.26 && abs(f.mid-y-45)<37+f.info.size*0.30
+                f.touchesHero(x,y)
             }) {
                 hurt(foe.damage,foe.x,contact:true,sourceLevel:foe.level)
             }

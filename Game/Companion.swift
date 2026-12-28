@@ -51,7 +51,8 @@ final class Companion {
         let skill:Skill,phase:Int,targets:[Foe],plan:[ObjectIdentifier:[ImpactRoll]]
     }
     private var pulses=[Pulse]()
-    var hidden:Bool {model.veiled || (model.job==3 && buffs[2]>0)}
+    private var concealed:Bool {model.job==3 && buffs[2]>0}
+    var opacity:Double {concealed ? Skill.vanishOpacity:model.veiled ? 0.46:1}
     func visible(in b:Battle)->Bool {
         let bottom=b.camY-145
         return b.screen == .field && b.camp==nil && !summon && hp>0 &&
@@ -168,14 +169,16 @@ final class Companion {
             model.cardBook?.healing=heal.wait>0 ? heal:nil
         }
         air=(air+(platform.grounded ? -1:1)*dt*14).clamped(0,1)
-        if contactWait<=0,!hidden,shield<=0,let attacker=b.enemies.first(where:{g in
-            g.hp>0 && g.stun<=0 && g.flight==nil && abs(g.x-x)<(g.boss ? 245:126)
-                && abs(g.contactY(y+50)-y-50)<98
+        if contactWait<=0,!model.veiled,shield<=0,let attacker=b.enemies.first(where:{g in
+            guard g.hp>0,g.stun<=0,g.flight==nil else {return false}
+            if self.concealed {return g.touchesHero(self.x,self.y)}
+            return abs(g.x-x)<(g.boss ? 245:126) && abs(g.contactY(y+50)-y-50)<98
         }) {
             contactWait=attacker.fury ? 0.54:1.05
             if Double.random(in:0..<1)>=model.dodgeRate(level:attacker.level,boss:attacker.boss,accuracy:attacker.reference.accuracy) {
                 let amount=model.incoming(attacker.projectile,level:attacker.level,spell:attacker.spell,roll:Double.random(in:0...1))
                 let guardFactor=model.job==0 ? (buffs[3]>0 ? 0.76:1)*(buffs[7]>0 ? 0.90:1):(model.job==1 && buffs[7]>0 ? 0.70:1)
+                if concealed {buffs[2]=0}
                 hurt=0.16;hp=max(0,hp-max(1,amount*guardFactor))
                 if hp<=0 {
                     b.fx(.burst,x,y+65,0x8ce6ff,188,0.55)
@@ -264,6 +267,7 @@ final class Companion {
             } else {b.fx(.smoke,x,y+50,0x928eff,169,0.38)}
             wait=0.48;return
         }
+        if concealed {buffs[2]=0}
         let field=MasterField(origin:Joint(x,y+60),dir:face,left:(x-b.viewWidth*0.5).clamped(0,max(0,b.worldWidth-b.viewWidth)),
                               bottom:y-145,width:b.viewWidth)
         for code in [6,9,1,2] where code/3<=model.classIndex && model.skillRank(code)>0 && cooldowns[code]<=0 {
@@ -414,7 +418,7 @@ extension Game {
         if ally.motion.airborne<0.5 {
             light("haze",0x210a26,x,y,124,0.65*alpha,0,0.20,false,false)
         }
-        avatar(ally.model,x,y,HeroPose.height,ally.face,ally.hidden ? alpha*0.46:alpha,ally.motion)
+        avatar(ally.model,x,y,HeroPose.height,ally.face,alpha*ally.opacity,ally.motion)
         if t<0.3 {
             label(ally.model.nickname ?? "",x,y-17,17,0x8df5ef,true,177)
         }

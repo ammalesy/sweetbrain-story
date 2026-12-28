@@ -87,6 +87,18 @@ struct DuelHero:Codable {
 enum DuelMove:Codable,Equatable {
     case controls(Int,Bool),jump,down,dash,cast(Int)
 }
+// Sent only by the host. The sequence acknowledges an input even when
+// gameplay rejected it (for example a dash during root). Time is the
+// host's simulation time when that input was consumed, never a client dt.
+struct DuelAck:Codable {
+    var sequence=0,at=0.0
+    var axis=0,held=false,nextKnife=false,chain=0,lastHit = -10.0
+    var styleSeed:UInt32=0
+    func valid(at time:Double)->Bool {
+        sequence>=0 && at>=0 && at<=max(0,time) && (-1...1).contains(axis) &&
+        (0...2).contains(chain) && (-10...max(0,time)).contains(lastHit)
+    }
+}
 struct DuelFighter:Codable {
     var x:Double,y=0.0,vy=0.0,face:Double,hp:Double,mp:Double
     var cooldown=Array(repeating:0.0,count:Skill.seeker+1),buff=Array(repeating:0.0,count:11)
@@ -97,7 +109,11 @@ struct DuelFighter:Codable {
     var viewLeft:Double {scroll ?? DuelMatch.viewLeft(at:x)}
     var canDescend:Bool {motion.grounded && y>0 && root<=0}
     var hidden:Bool {buff[2]>0}
-    var immune:Bool {hidden || shield>0 || Dash.protected(dodge)}
+    var immune:Bool {shield>0 || Dash.protected(dodge)}
+    func opacity(protection:Double)->Double {
+        hidden ? Skill.vanishOpacity:(Dash.protected(dodge) ? 0.64:1)*protection
+    }
+    mutating func revealVanish() {if hidden {buff[2]=0}}
     var valid:Bool {
         (0...DuelMatch.width).contains(x) && (0...Stage.ceiling).contains(y) && abs(face)==1 &&
         (0...DuelMatch.width-DuelMatch.viewWidth).contains(viewLeft) &&
@@ -157,6 +173,8 @@ struct DuelFrame:Codable {
     var effects=[DuelEffect]()
     // Keep a short ordered history for simultaneous casts between snapshots.
     var sounds:[DuelSound]?
+    // An absent acknowledgement selects the original .move wire protocol.
+    var guest:DuelAck?
     // The host's clock drives both damage and the blink on either device.
     // This never consumes or overwrites a fighter's own shield or Vanish.
     static let protectionDuration=5.0
@@ -165,13 +183,22 @@ struct DuelFrame:Codable {
         guard protected else {return 1}
         return reduced ? 0.72:0.68+0.32*cos(time*4 * .pi)
     }
-    // A simultaneous knockout is a draw.
+    // Both peers use the host's simulation clock. Negative time is the intro.
+    static let duration=120.0
+    var timeLeft:Int {Int(ceil(max(0,Self.duration-max(0,time)-1e-9)))}
+    var timerText:String {String(format:"%d:%02d",timeLeft/60,timeLeft%60)}
+    var timedOut:Bool {time>=Self.duration && players.allSatisfy{$0.hp>0}}
+    var scoreless:Bool {timedOut && players[0].hp==players[1].hp}
+    // Resolve a knockout on the last step before comparing raw HP.
     var winner:Int? {
         if players[0].hp<=0 {return players[1].hp<=0 ? 2:1}
-        return players[1].hp<=0 ? 0:nil
+        if players[1].hp<=0 {return 0}
+        guard timedOut else {return nil}
+        if scoreless {return 2}
+        return players[0].hp>players[1].hp ? 0:1
     }
     var valid:Bool {
-        (-5...1e8).contains(time) && players.count==2 && players.allSatisfy{$0.valid}
+        (-5...1e8).contains(time) && (guest?.valid(at:time) ?? true) && players.count==2 && players.allSatisfy{$0.valid}
             && effects.count<=48 && effects.allSatisfy{$0.valid}
             && (sounds.map{$0.count<=8 && $0.allSatisfy{$0.valid}} ?? true)
     }
@@ -221,6 +248,37 @@ final class DuelMatch {
         var cast:DuelEffect,delay:Double,scale:Double,first:Bool
     }
     private var hits=[Impact]()
+    private var guestSeed=UInt32.random(in:0...UInt32.max)
+    private var preview=false
+    private var lastInput=0,inputTime=0.0
+    var snapshot:DuelFrame {
+        var result=frame
+        result.guest=DuelAck(sequence:lastInput,at:inputTime,axis:axis[1],held:held[1],
+                             nextKnife:nextKnife[1],chain:chain[1],lastHit:lastHit[1],styleSeed:guestSeed)
+        return result
+    }
+    func accept(_ sequence:Int,_ action:DuelMove) {
+        guard fighting,lastInput<Int.max,sequence==lastInput+1 else {return}
+        lastInput=sequence;inputTime=frame.time
+        input(1,action)
+    }
+    // This instance is private to the guest renderer. It has no damage
+    // queue, audio callbacks, random combat rolls or access to the save.
+    func restorePreview(_ state:DuelFrame,_ ack:DuelAck) {
+        preview=true
+        frame=state;frame.sounds=nil
+        frame.effects.removeAll{$0.side != 1 || $0.id<0}
+        axis[1]=ack.axis;held[1]=ack.held
+        nextKnife[1]=ack.nextKnife;chain[1]=ack.chain;lastHit[1]=ack.lastHit;guestSeed=ack.styleSeed
+    }
+    func stepPreview(_ dt:Double) {
+        precondition(preview)
+        guard frame.time<DuelFrame.duration else {return}
+        let dt=min(dt,DuelFrame.duration-frame.time)
+        frame.time+=dt
+        advanceFighter(1,dt)
+        advanceEffects(dt)
+    }
     private var nextKnife=[false,false],chain=[0,0],lastHit=[-10.0,-10.0]
     var cue:((Cue)->Void)?
     init(_ left:DuelHero,_ right:DuelHero,bot:DuelDifficulty?=nil) {
@@ -274,19 +332,26 @@ final class DuelMatch {
         var event=DuelEffect(side:side,id:id,x:s.x,y:s.y,targetX:tx,targetY:ty,dir:s.face,
                              fieldLeft:id==6 || id==9 ? s.viewLeft:nil)
         if !skill.buff && !Skill.card(id) {
+            s.revealVanish()
             if id==0 {chain[side]=frame.time-lastHit[side]<1.8 ? (chain[side]+1)%3:0}
             if chain[side]==2 {event.finisher=true}
             if hero.job==3 {
                 event.alternate=nextKnife[side]
                 if skill.strikeID != 9 {nextKnife[side].toggle()}
-            } else if id==0 && hero.job != 2 {event.alternate=Bool.random()}
+            } else if id==0 && hero.job != 2 {
+                if side==1 {
+                    // Replay a predicted slash with the same hand/style on acknowledgement.
+                    guestSeed=guestSeed &* 1664525 &+ 1013904223
+                    event.alternate=guestSeed>>31 != 0
+                } else {event.alternate=Bool.random()}
+            }
         }
         frame.effects.append(event)
         if id==Skill.seeker {
             // Follow the caster's facing across the entire lane, even offscreen.
             // Only cancel Vanish. Neither its cooldown nor other protections end.
-            if foe.hidden,(foe.x-s.x)*s.face>=0,abs(foe.y-s.y)<=Skill.seekerHeight {
-                frame.players[1-side].buff[2]=0
+            if !preview,foe.hidden,(foe.x-s.x)*s.face>=0,abs(foe.y-s.y)<=Skill.seekerHeight {
+                frame.players[1-side].revealVanish()
             }
         } else if id==Skill.teleport {
             s.x=(s.x+s.face*Self.viewWidth*Skill.travelFraction).clamped(56,Self.width-56)
@@ -297,11 +362,15 @@ final class DuelMatch {
             }
         } else if skill.buff {
             s.buff[id]=skill.duration
+            if side==0,s.hidden,bot != nil {
+                held[1]=false;axis[1]=0;climbTarget=nil
+            }
         } else {
             let job=Job.all[hero.job]
             s.swingLength=skill.swingTime
             s.swing=s.swingLength;s.swings+=1
             s.attack=id==0 ? job.delay:max(s.attack,0.20)
+            if preview {frame.players[side]=s;return}
             let pull=hero.job==1 && id==2
             let count=pull ? 4:hero.job==3 && id==1 ? 2:skill.impactCount
             // Match the map's time of contact without multiplying PvP damage
@@ -320,6 +389,7 @@ final class DuelMatch {
         if id>0 {play(side,id)}
     }
     private func play(_ side:Int,_ id:Int,movement:Bool?=nil) {
+        guard !preview else {return}
         var events=frame.sounds ?? []
         let sound=DuelSound(sequence:(events.last?.sequence ?? 0)+1,side:side,id:id,movement:movement)
         if events.count==8 {events.removeFirst()}
@@ -371,6 +441,7 @@ final class DuelMatch {
         if a.hp>0 && h.job==3 && a.buff[10]>0 {a.hp=min(h.maxHP,a.hp+min(amount*0.04,h.health*0.005))}
         if h.job==2 && e.id==2 {target.root=2}
         if h.job==1 && e.id==2 {target.x=(target.x+(e.targetX-target.x)*0.3).clamped(56,Self.width-56)}
+        target.revealVanish()
         target.flinch=0.14;target.hp=max(0,target.hp-amount)
         frame.players[i]=a;frame.players[k]=target
         frame.effects.append(DuelEffect(side:k,id:-1,x:target.x,y:target.y,targetX:0,targetY:0,dir:e.dir,
@@ -443,56 +514,62 @@ final class DuelMatch {
             if ceil(-frame.time)<last {cue?(frame.time==0 ? .ultimate:.tap)}
             return
         }
+        let dt=min(dt,DuelFrame.duration-frame.time)
         frame.time+=dt
+        if frame.time>=DuelFrame.duration-1e-9 {frame.time=DuelFrame.duration}
         if let bot {
             think-=dt
             if think<=0 {decide(bot);think=bot.reaction*Double.random(in:0.84...1.16)}
         }
-        for i in 0...1 {
-            let hero=heroes[i]
-            var s=frame.players[i]
-            func decay(_ t:Double)->Double {t<=dt+1e-9 ? 0:t-dt}
-            s.swing=decay(s.swing);s.attack=decay(s.attack);s.flinch=decay(s.flinch)
-            s.dash=decay(s.dash);s.dodge=decay(s.dodge);s.root=decay(s.root);s.shield=decay(s.shield)
-            for n in s.cooldown.indices where s.cooldown[n]>0 {s.cooldown[n]=decay(s.cooldown[n])}
-            for n in s.buff.indices where s.buff[n]>0 {s.buff[n]=decay(s.buff[n])}
-            if hero.job==0 && s.buff[10]>0 {s.hp=min(hero.maxHP,s.hp+hero.health*0.02*dt)}
-            s.mp=min(hero.mana,s.mp+dt*(hero.job==1 && s.buff[3]>0 ? 18.4:4))
-            let dx=direction(i),old=s.x
-            if s.dash==0 && s.swing==0 && dx != 0 {s.face=dx}
-            let boost=s.buff[7]>0 ? [1.0,1,1.25,1.3][hero.job]:1
-            if s.root<=0 && s.motion.descentFrom==nil {
-                s.x+=(s.dash>0 ? s.face*Dash.speed:dx*hero.speed*Gait.walkScale*boost)*dt
-                s.x=s.x.clamped(56,Self.width-56)
-                if i==1,let step=climbTarget {
-                    if s.motion.grounded && s.y>=step.y {climbTarget=nil;axis[1]=0}
-                    else if s.motion.grounded && (step.x-old)*(step.x-s.x)<=0 {
-                        s.x=step.x;axis[1]=0;s.motion.jump()
-                    } else if !s.motion.grounded && s.motion.jumps>0 && s.vy>0 && s.vy<100 && s.y<step.y {
-                        s.motion.jump()
-                    }
-                }
-            }
-            let movement=s.motion.step(dt,x:s.x,y:&s.y,vy:&s.vy,ledges:Self.ledges)
-            if movement.jumped {play(i,-1,movement:true)}
-            let velocity=dt>0 ? (s.x-old)/dt:0
-            let target=Self.viewLeft(at:s.x,velocity:velocity)
-            s.scroll=FieldCamera.follow(s.viewLeft,target,dt)
-            s.walking=s.x != old && s.motion.grounded && s.dash==0
-            // Keep a normalized phase on the wire for earlier clients.
-            if s.walking {
-                let distance=(s.x-old)*s.face
-                let cycle=Gait.heroCycle(distance,Gait.heroHeight,dt)
-                s.stride+=distance/(Gait.heroHeight*cycle)
-                s.stride-=floor(s.stride)
-            }
-            frame.players[i]=s
-            if held[i] && s.attack==0 {cast(i,0)}
-        }
-        for n in frame.effects.indices {frame.effects[n].age+=dt}
-        frame.effects.removeAll{$0.age>=($0.id<0 ? 0.71:$0.id==0 ? 0.40:1.5)}
+        for i in 0...1 {advanceFighter(i,dt)}
+        advanceEffects(dt)
         for n in hits.indices {hits[n].delay-=dt}
         for hit in hits where hit.delay<=0 {resolve(hit)}
         hits.removeAll{$0.delay<=0}
+    }
+    private func advanceEffects(_ dt:Double) {
+        for n in frame.effects.indices {frame.effects[n].age+=dt}
+        frame.effects.removeAll{$0.age>=($0.id<0 ? 0.71:$0.id==0 ? 0.40:1.5)}
+    }
+    private func advanceFighter(_ i:Int,_ dt:Double) {
+        let hero=heroes[i]
+        var s=frame.players[i]
+        func decay(_ t:Double)->Double {t<=dt+1e-9 ? 0:t-dt}
+        s.swing=decay(s.swing);s.attack=decay(s.attack);s.flinch=decay(s.flinch)
+        s.dash=decay(s.dash);s.dodge=decay(s.dodge);s.root=decay(s.root);s.shield=decay(s.shield)
+        for n in s.cooldown.indices where s.cooldown[n]>0 {s.cooldown[n]=decay(s.cooldown[n])}
+        for n in s.buff.indices where s.buff[n]>0 {s.buff[n]=decay(s.buff[n])}
+        if hero.job==0 && s.buff[10]>0 {s.hp=min(hero.maxHP,s.hp+hero.health*0.02*dt)}
+        s.mp=min(hero.mana,s.mp+dt*(hero.job==1 && s.buff[3]>0 ? 18.4:4))
+        let dx=direction(i),old=s.x
+        if s.dash==0 && s.swing==0 && dx != 0 {s.face=dx}
+        let boost=s.buff[7]>0 ? [1.0,1,1.25,1.3][hero.job]:1
+        if s.root<=0 && s.motion.descentFrom==nil {
+            s.x+=(s.dash>0 ? s.face*Dash.speed:dx*hero.speed*Gait.walkScale*boost)*dt
+            s.x=s.x.clamped(56,Self.width-56)
+            if i==1,let step=climbTarget {
+                if s.motion.grounded && s.y>=step.y {climbTarget=nil;axis[1]=0}
+                else if s.motion.grounded && (step.x-old)*(step.x-s.x)<=0 {
+                    s.x=step.x;axis[1]=0;s.motion.jump()
+                } else if !s.motion.grounded && s.motion.jumps>0 && s.vy>0 && s.vy<100 && s.y<step.y {
+                    s.motion.jump()
+                }
+            }
+        }
+        let movement=s.motion.step(dt,x:s.x,y:&s.y,vy:&s.vy,ledges:Self.ledges)
+        if movement.jumped {play(i,-1,movement:true)}
+        let velocity=dt>0 ? (s.x-old)/dt:0
+        let target=Self.viewLeft(at:s.x,velocity:velocity)
+        s.scroll=FieldCamera.follow(s.viewLeft,target,dt)
+        s.walking=s.x != old && s.motion.grounded && s.dash==0
+        // Keep a normalized phase on the wire for earlier clients.
+        if s.walking {
+            let distance=(s.x-old)*s.face
+            let cycle=Gait.heroCycle(distance,Gait.heroHeight,dt)
+            s.stride+=distance/(Gait.heroHeight*cycle)
+            s.stride-=floor(s.stride)
+        }
+        frame.players[i]=s
+        if held[i] && s.attack==0 {cast(i,0)}
     }
 }

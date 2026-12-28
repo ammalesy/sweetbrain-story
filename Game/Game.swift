@@ -34,10 +34,11 @@ struct Button {
     let bounds:CGRect
 }
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 139
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 142
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
+    var campDuel:CampDuel?
     let friends=Friends()
     var disbandPrompt:PartyMembership?
     var town=SocialCamp()
@@ -165,6 +166,8 @@ final class Game {
     func simulate(_ dt:Double) {
         updateFriends(dt)
         updateTown(dt)
+        if campDuel != nil || !town.mail.isEmpty {updateCampDuel()}
+        if campDuel != nil {b.clock+=dt;return}
         if let pending=disbandPrompt,pending != activeParty {disbandPrompt=nil;clear()}
         if showingReceipt || disbandPrompt != nil {b.clock+=dt;return}
         if let duel {duel.tick(dt,width:w)} else {
@@ -180,7 +183,12 @@ final class Game {
             b.play(.event(sound))
         }
     }
-    func suspend(){
+    func suspend(temporaryInterruption:Bool=false){
+        // iOS temporarily deactivates the scene for Local Network approval.
+        // Keep the existing wall-clock deadline, but don't cancel the pairing
+        // until the scene actually enters the background.
+        if temporaryInterruption,campDuel?.stage == .pairing {clear();return}
+        if campDuel != nil {answerCampDuel(false)}
         leaveTown()
         sendPartyReport()
         if let duel {
@@ -191,7 +199,7 @@ final class Game {
         clear()
     }
     func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
-        if disbandPrompt != nil {
+        if disbandPrompt != nil || campDuel != nil {
             if began,let pt,let button=buttons.first(where:{$0.bounds.contains(pt)}) {act(button.action)}
             return
         }
@@ -260,6 +268,10 @@ final class Game {
         b.left=stick?.axis == -1;b.right=stick?.axis == 1;b.held=skillPress.values.contains{$0.immediate}
     }
     func act(_ a:Action) {
+        if campDuel != nil {
+            if case .town(.challenge(let accept))=a {answerCampDuel(accept)}
+            return
+        }
         guard !warpBuying else {return}
         if let pending=disbandPrompt {
             guard a == .confirmDisband || a == .cancelDisband || a == .resume else {return}
@@ -635,9 +647,10 @@ final class Game {
         if let entry {namePage(entry);return}
         if b.screen == .select {heroSelect();return}
         if lessonList {tutorialIndex();return}
-        if !showingReceipt && disbandPrompt==nil {offerLesson()}
+        if !showingReceipt && disbandPrompt==nil && campDuel==nil {offerLesson()}
         defer {
             if let lesson {spotlight(lesson)}
+            if let campDuel {campDuelPanel(campDuel)}
             if disbandPrompt != nil {disbandPanel()}
             else if let purchaseResult {purchasePanel(purchaseResult)}
             else if showingDiamondResult {diamondResultPanel()}

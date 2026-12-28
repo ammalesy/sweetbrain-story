@@ -39,6 +39,7 @@ struct RankedHero:Decodable {
     let name:String,job:Int,level:Int,jobLevel:Int,maxLevel:Int
     let appearance:RankAppearance,others:[ClassRates]
     let unlockedClass:Int?
+    var fame:Int?=nil
     private var tier:Int {unlockedClass ?? Skill.legacyClass(level)}
     var model:Profile {
         var hero=Profile(job:job)
@@ -52,7 +53,7 @@ struct RankedHero:Decodable {
         Job.all.indices.contains(job) && (1...100).contains(level) && (1...120).contains(jobLevel) &&
         (0...Skill.tierLimit(level)).contains(tier) && (level...100).contains(maxLevel) && appearance.valid && others.count<=3 &&
         Set(others.map(\.job)+[job]).count==others.count+1 && others.allSatisfy(\.valid) &&
-        pvp.valid && name.utf8.count<=128 && worn.count<=6 && Set(worn.map(\.slot)).count==worn.count &&
+        (fame ?? 0)>=0 && pvp.valid && name.utf8.count<=128 && worn.count<=6 && Set(worn.map(\.slot)).count==worn.count &&
         worn.allSatisfy{Gear.colors.indices.contains($0.rarity) && Species.bosses.contains($0.bossID ?? 25) && $0.validUpgrade}
     }
     var title:String {Skill.classes[job][tier]}
@@ -62,9 +63,10 @@ struct RankPage:Decodable {
     let total:Int,heroes:[RankedHero]
     var valid:Bool {(0...600_000_000).contains(total) && heroes.count<=Self.size && heroes.allSatisfy(\.valid)}
 }
-enum RankAction:Equatable {case sort(Bool),refresh,page(Int),view(Int)}
+enum RankingOrder:String,CaseIterable {case level,wins,fame}
+enum RankAction:Equatable {case sort(RankingOrder),refresh,page(Int),view(Int)}
 struct RankingMenu {
-    var wins=false,page=0,focus:Int?
+    var order=RankingOrder.level,page=0,focus:Int?
     var request:UUID?
     var results:RankPage?
 }
@@ -75,7 +77,7 @@ extension Game {
         guard let fetchRanking else {return}
         let id=UUID()
         ranking.request=id
-        fetchRanking(ranking.wins ? "wins":"level",ranking.page){[weak self] result in
+        fetchRanking(ranking.order.rawValue,ranking.page){[weak self] result in
             guard let self,self.ranking.request==id else {return}
             self.ranking.request=nil
             guard let result,result.valid else {return}
@@ -91,9 +93,9 @@ extension Game {
         case .view(let i):
             guard let data=ranking.results,data.heroes.indices.contains(i) else {return}
             ranking.focus=i;clear();return
-        case .sort(let wins):
-            guard ranking.wins != wins else {return}
-            ranking.wins=wins;ranking.page=0
+        case .sort(let order):
+            guard ranking.order != order else {return}
+            ranking.order=order;ranking.page=0
         case .page(let i):
             guard let data=ranking.results,i>=0,i<=(data.total-1)/RankPage.size else {return}
             ranking.page=i
@@ -114,10 +116,17 @@ extension Game {
         if let i=ranking.focus,let data=ranking.results,data.heroes.indices.contains(i) {
             rankDetail(data.heroes[i],i+1+ranking.page*RankPage.size);return
         }
-        frame("Ranking",th ? "อันดับผู้เล่น  •  สถิติจากอาชีพที่มีอัตราชนะสูงสุด":"Player rankings  •  Best win rate per account")
+        let fame=ranking.order == .fame
+        let subtitle=fame ? (th ? "ถูกยืมเข้า Duo แต่ละครั้ง รับชื่อเสียง +1":"Earn 1 fame each time someone borrows you for Duo"):
+            (th ? "อันดับผู้เล่น  •  สถิติจากอาชีพที่มีอัตราชนะสูงสุด":"Player rankings  •  Best win rate per account")
+        frame("Ranking",subtitle)
         orb(.rank(.refresh),"arrow.clockwise",mid+346,519,47,blue,enabled:ranking.request==nil && fetchRanking != nil)
-        pill(.rank(.sort(false)),th ? "เลเวลสูงสุด":"Highest level",mid-221,441,426,!ranking.wins,true,46)
-        pill(.rank(.sort(true)),th ? "อัตราชนะสูงสุด":"Highest win rate",mid+221,441,426,ranking.wins,true,46)
+        let tabs=th ? ["เลเวลสูงสุด","อัตราชนะสูงสุด","ชื่อเสียง"]:["Highest level","Highest win rate","Fame"]
+        for (i,order) in RankingOrder.allCases.enumerated() {
+            let x=mid+Double(i-1)*296
+            pill(.rank(.sort(order)),tabs[i],x,441,282,order==ranking.order,true,46)
+            if order == .fame {symbol("heart.fill",x-(th ? 67:53),441,23,fame ? 0xc8375e:0xff7f9e)}
+        }
         guard let data=ranking.results,!data.heroes.isEmpty else {
             symbol("trophy.fill",mid,323,64,gold)
             let message:String
@@ -132,21 +141,38 @@ extension Game {
         }
         let columns:[Double]=[-403,-266,-94,26,159,288,367]
         let headers=th ? ["อันดับ","ชื่อผู้เล่น","Lv. สูงสุด","แต้ม PvP","ชนะ / แพ้ / เสมอ","ชนะ %","แพ้ %"]:["Rank","Player","Max Lv.","PvP pts","W / L / D","Win %","Loss %"]
-        for i in headers.indices {label(headers[i],mid+columns[i],392,16,i==(ranking.wins ? 5:2) ? gold:blue,false,135)}
+        if fame {
+            let headings=th ? ["อันดับ","ชื่อผู้เล่น","อาชีพ","Lv. สูงสุด","ชื่อเสียง"]:["Rank","Player","Class","Max Lv.","Fame"]
+            for (i,x) in [-403.0,-241,-37,128,300].enumerated() {
+                label(headings[i],mid+x,392,16,i==4 ? 0xffa9c0:blue,false,150)
+            }
+        } else {
+            for i in headers.indices {label(headers[i],mid+columns[i],392,16,i==(ranking.order == .wins ? 5:2) ? gold:blue,false,135)}
+        }
         for (i,h) in data.heroes.enumerated() {
             let y=349-Double(i)*46,r=h.pvp,n=ranking.page*RankPage.size+i+1
             let medal=[gold,0xc5def4,0xffac7f]
             let tint=n<=3 ? medal[n-1]:pale
             box(mid,y,874,42,11,n==1 ? 0x524258:0x2c4165,0x192746,n<=3 ? tint:0x405680)
-            let values=["\(n)",h.name,"\(h.maxLevel)",r.points.formatted(),"\(r.wins) / \(r.losses) / \(r.draws)",r.rate(r.wins),r.rate(r.losses)]
-            for j in columns.indices {
-                let color=j==0 ? tint:j==1 ? Job.all[h.job].hue:j==5 ? 0x8bf6cd:j==6 ? 0xffb5bd:white
-                if j==1,let weapon=h.shiningWeapon {
-                    // Use the represented class's equipped item, even when viewing a different job.
-                    picture(weapon,mid+columns[j]-77,y,27,job:h.job)
-                    label(values[j],mid+columns[j]+22,y,19,color,false,140)
-                } else {
-                    label(values[j],mid+columns[j],y,j==1 ? 19:17,color,false,[54,190,108,100,148,77,77][j])
+            if fame {
+                label(String(n),mid-403,y,17,tint,false,54)
+                if let weapon=h.shiningWeapon {picture(weapon,mid-338,y,27,job:h.job)}
+                label(h.name,mid-241,y,19,Job.all[h.job].hue,false,162)
+                label(th ? Job.all[h.job].title:["Blade","Mage","Archer","Assassin"][h.job],mid-37,y,17,white,false,151)
+                label(String(h.maxLevel),mid+128,y,17,white,false,96)
+                symbol("heart.fill",mid+243,y,21,0xff698e)
+                label((h.fame ?? 0).formatted(),mid+313,y,19,0xffc2d3,true,112)
+            } else {
+                let values=["\(n)",h.name,"\(h.maxLevel)",r.points.formatted(),"\(r.wins) / \(r.losses) / \(r.draws)",r.rate(r.wins),r.rate(r.losses)]
+                for j in columns.indices {
+                    let color=j==0 ? tint:j==1 ? Job.all[h.job].hue:j==5 ? 0x8bf6cd:j==6 ? 0xffb5bd:white
+                    if j==1,let weapon=h.shiningWeapon {
+                        // Use the represented class's equipped item, even when viewing a different job.
+                        picture(weapon,mid+columns[j]-77,y,27,job:h.job)
+                        label(values[j],mid+columns[j]+22,y,19,color,false,140)
+                    } else {
+                        label(values[j],mid+columns[j],y,j==1 ? 19:17,color,false,[54,190,108,100,148,77,77][j])
+                    }
                 }
             }
             symbol("chevron.right",mid+414,y,17,blue)
@@ -163,7 +189,10 @@ extension Game {
         let th=language == .th,color=Job.all[h.job].hue,t=p.reduced ? 0:b.clock
         box(x,326,258,270,19,0x3b426a,0x161832,0x677fa7)
         let caption=b.screen == .visitor ? (th ? "นักผจญภัยในแคมป์":"Camp visitor"):h.pvp.games==0 ? (th ? "เลเวลสูงสุด":"Highest level"):(th ? "อัตราชนะสูงสุด":"Best win rate")
-        label(caption,x,441,16,gold,false,224)
+        if b.screen == .ranking,let fame=h.fame {
+            symbol("heart.fill",x-87,441,18,0xff759a)
+            label((th ? "ชื่อเสียง ":"Fame ")+fame.formatted(),x+9,441,16,0xffbfd2,true,167)
+        } else {label(caption,x,441,16,gold,false,224)}
         let lit=h.shiningWeapon != nil
         light("haze",color,x,345,220,lit ? 0.19:0.4)
         light("sigil",color,x,341,166,lit ? 0.20:0.41,t*0.18)

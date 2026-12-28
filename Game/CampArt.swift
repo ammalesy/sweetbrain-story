@@ -377,25 +377,36 @@ extension Game {
         let idle=city.speaking==nil
         guard let i=city.speaking ?? (b.age<city.engineer.chatUntil && city.people.indices.contains(CityCamp.engineerIndex) ? CityCamp.engineerIndex:nil) else {return nil}
         let npc=city.people[i],x=npc.foot.x-b.cam,y=npc.foot.y+145-b.camY
-        let bx=x.clamped(inset+173,right-177)
         let clearance=max(npc.sprite.height,TownSprite.humanHeight)+(npc.sprite.performer ? 20:0)
         let by=(y+clearance+(idle ? 91:52)).clamped(245,464)
         if idle && (x<0 || x>w || y+clearance>h-55 || y+clearance<60) {return nil}
         let text=idle ? tr("engineer.chat.\(city.engineer.chat)"):npc.sprite.engineer ? engineerDialogue(in:city.zone):
             tr(city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)")
-        let proposed=rect(bx,by,332,63)
-        let frame=campSidebar.contains(where:proposed.intersects) ? chatFrame(x,by,63,[]):proposed
-        speechPanel(tr(npc.sprite.nameKey),[text],x,frame)
+        let name=tr(npc.sprite.nameKey),lines=town.lines(text)
+        let width=speechWidth(lines,name),height=63+Double(max(0,lines.count-1))*23
+        let bx=x.clamped(inset+width/2+7,right-width/2-11)
+        let proposed=rect(bx,min(by+(height-63)/2,497-height/2),width,height)
+        let frame=campSidebar.contains(where:proposed.intersects) ? chatFrame(x,by,height,[],width:width):proposed
+        speechPanel(name,lines,x,frame)
         return frame
+    }
+    // Measure the same cached text textures we actually draw at half scale.
+    // Keep enough space for rounded corners and the pointer even for "!".
+    func speechWidth(_ lines:[String],_ name:String?=nil)->Double {
+        var width=name.map{Double(paint.fetch(.label($0,15,0x95422e,false)).width)/2} ?? 0
+        for text in lines {
+            width=max(width,Double(paint.fetch(.label(text,17,0x332343,false)).width)/2)
+        }
+        return min(332,max(80,ceil(width)+24))
     }
     private func speechPanel(_ name:String,_ lines:[String],_ anchor:Double,_ frame:CGRect) {
         let border=0x583747,bx=frame.midX
-        let tail=anchor.clamped(bx-140,bx+140)
+        let tail=anchor.clamped(frame.minX+26,frame.maxX-26)
         send(.panel(16,16,2,0xffe8c9,0xffe8c9,border),tail,frame.minY+2.5,16,16,1,.pi/4)
-        box(bx,frame.midY,332,frame.height,19,0xfffbec,0xffe8c9,border)
-        label(name,bx,frame.maxY-18.5,15,0x95422e,false,308)
+        box(bx,frame.midY,frame.width,frame.height,19,0xfffbec,0xffe8c9,border)
+        label(name,bx,frame.maxY-18.5,15,0x95422e,false,frame.width-24)
         for (i,line) in lines.enumerated() {
-            label(line,bx,frame.maxY-41.5-Double(i)*23,17,0x332343,false,308)
+            label(line,bx,frame.maxY-41.5-Double(i)*23,17,0x332343,false,frame.width-24)
         }
     }
     private var campSidebar:[CGRect] {
@@ -405,8 +416,9 @@ extension Game {
     }
     // Reserve the potion row, Party and quest shortcuts before placing the bubbles.
     // Only the labels move when speakers cross or stand at the same portal.
-    func chatFrame(_ x:Double,_ y:Double,_ height:Double,_ placed:[CGRect])->CGRect {
-        let bx=x.clamped(inset+173,right-177)
+    func chatFrame(_ x:Double,_ y:Double,_ height:Double,_ placed:[CGRect],width:Double=332)->CGRect {
+        let half=width/2,left=inset+half+7,limit=right-half-11
+        let bx=x.clamped(left,limit)
         let by=min(438-height/2,max(245,y+(height-63)/2))
         let baseline=by-height/2
         let potions=CGRect(x:right-325,y:0,width:325,height:min(bottom+68,103)+226)
@@ -414,12 +426,12 @@ extension Game {
         var centers=[bx]
         for r in obstacles {
             if r.maxY<baseline-10 {continue}
-            if r.minX-172>=inset+173 {centers.append(r.minX-172)}
-            if r.maxX+172<=right-177 {centers.append(r.maxX+172)}
+            if r.minX-half-6>=left {centers.append(r.minX-half-6)}
+            if r.maxX+half+6<=limit {centers.append(r.maxX+half+6)}
         }
-        var best=rect(bx,by,332,height),cost=Double.infinity
+        var best=rect(bx,by,width,height),cost=Double.infinity
         for cx in centers {
-            var candidate=rect(cx,by,332,height)
+            var candidate=rect(cx,by,width,height)
             for r in obstacles where candidate.intersects(r.insetBy(dx:-5,dy:-9)) {
                 candidate.origin.y=r.maxY+10
             }
@@ -438,7 +450,7 @@ extension Game {
             let lines=town.lines(text)
             guard !lines.isEmpty else {return}
             let height=63+Double(lines.count-1)*23
-            let frame=chatFrame(x,y,height,placed)
+            let frame=chatFrame(x,y,height,placed,width:speechWidth(lines,name))
             placed.append(frame)
             speechPanel(name,lines,x,frame)
         } else if speech.motion==nil,let id=speech.emoji,let icon=CampSticker(rawValue:id),remaining>0 {

@@ -43,12 +43,14 @@ struct CampFrame:Decodable {
 }
 
 enum CampEvent {
+    case challenge(Int,CampSignal,Double)
     case identity(String),connected,offline,failed
     case frame(Int,CampFrame,Double),removed(Int,String)
 }
 protocol CampLink:AnyObject {
     func identify(_ pass:CampPass,_ zone:Int,_ emit:@escaping (CampEvent)->Void)
     func listen()
+    func signal(_ to:Int,_ target:String,_ id:String,_ kind:CampSignal.Kind,_ done:@escaping(Bool)->Void)
     func send(_ pose:TownPose,_ emote:Int?,_ action:Int?)
     func stop()
 }
@@ -74,6 +76,11 @@ final class CampBridge {
     private(set) var proof:String?,connected=false
     private(set) var mixed=true
     var active:Bool {connected && !mixed}
+    var session:String? {connected ? pass?.session:nil}
+    func signal(_ to:Int,_ target:String,_ id:String,_ kind:CampSignal.Kind,_ done:@escaping(Bool)->Void={_ in}) {
+        guard connected,let link,pass?.seat != to,(1...20).contains(to) else {done(false);return}
+        link.signal(to,target,id,kind,done)
+    }
 
     func stop() {
         generation+=1
@@ -115,6 +122,10 @@ final class CampBridge {
     private func receive(_ event:CampEvent) {
         guard let room,room.online,let pass else {return}
         switch event {
+        case .challenge(let seat,let message,let now):
+            guard approved,seat != pass.seat,(1...20).contains(seat),message.r==pass.session,
+                  message.valid(at:now) else {return}
+            room.mail[seat]=(message,ProcessInfo.processInfo.systemUptime,max(0,now-message.t)/1000)
         case .identity(let id):
             proof=id;refresh=0;room.next=0
         case .connected:
@@ -188,6 +199,7 @@ final class CampBridge {
 #if os(iOS)
 private final class FirebaseCampLink:CampLink {
     private var database:Database?,poses:DatabaseReference?,mine:DatabaseReference?
+    private var inbox:DatabaseReference?
     private var connectedRef:DatabaseReference?,offsetRef:DatabaseReference?
     private var emit:((CampEvent)->Void)?
     private var session="",offset=0.0,serial=0
@@ -244,6 +256,17 @@ private final class FirebaseCampLink:CampLink {
                 self.emit?(event == .childRemoved ? .removed(seat,frame.session):.frame(seat,frame,now))
             },withCancel:{[weak self] _ in self?.emit?(.failed)})
         }
+        if let key=mine?.key {
+            inbox=poses.parent?.child("challenges").child(key)
+            for event in [DataEventType.childAdded,.childChanged] {
+                inbox?.observe(event,with:{ [weak self] snap in
+                    guard let self,let seat=Int(snap.key),let value=snap.value as? [String:Any],
+                          let data=try? JSONSerialization.data(withJSONObject:value),
+                          let message=try? JSONDecoder().decode(CampSignal.self,from:data) else {return}
+                    self.emit?(.challenge(seat,message,Date().timeIntervalSince1970*1000+self.offset))
+                },withCancel:{_ in})
+            }
+        }
         connectedRef=db.reference(withPath:".info/connected")
         connectedRef?.observe(.value){ [weak self] snap in
             guard let self else {return}
@@ -258,6 +281,11 @@ private final class FirebaseCampLink:CampLink {
                 self.emit?(error==nil ? .connected:.failed)
             }
         }
+    }
+    func signal(_ to:Int,_ target:String,_ id:String,_ kind:CampSignal.Kind,_ done:@escaping(Bool)->Void) {
+        guard let key=mine?.key,let outbox=inbox?.parent?.child(String(to)).child(key) else {done(false);return}
+        let packet:[String:Any]=["s":session,"r":target,"id":id,"kind":kind.rawValue,"t":ServerValue.timestamp()]
+        outbox.setValue(packet){error,_ in done(error==nil)}
     }
     func send(_ pose:TownPose,_ emote:Int?,_ action:Int?) {
         if let action,actions.count<3 {actions.append(action)}
@@ -289,6 +317,7 @@ private final class FirebaseCampLink:CampLink {
     }
     func stop() {
         emit=nil;serial+=1;refresh?.invalidate();refresh=nil;pending=nil
+        inbox?.removeAllObservers();inbox=nil
         poses?.removeAllObservers();connectedRef?.removeAllObservers();offsetRef?.removeAllObservers()
         database?.goOffline();database?.purgeOutstandingWrites()
         database=nil;poses=nil;mine=nil

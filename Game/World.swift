@@ -6,13 +6,13 @@ struct Job {
     let speed, reach, delay: Double
     private static let agileSpeed=330.0
     static let all: [Job] = [
-        Job(hero:"Roux", title:"นักดาบเพลิง", weapon:"ดาบ", trait:"เกราะหนา • ประชิดเป้าหมายเดียว", hue:0xff7143,
+        Job(hero:"Roux", title:"นักดาบ", weapon:"ดาบ", trait:"เกราะหนา • ประชิดเป้าหมายเดียว", hue:0xff7143,
             speed:315,reach:155,delay:0.4),
-        Job(hero:"Lumi", title:"จอมเวทดารา", weapon:"คทา", trait:"โจมตีหมู่ • มีสกิลฟื้น MP", hue:0xd695ff,
+        Job(hero:"Lumi", title:"นักเวทย์", weapon:"คทา", trait:"โจมตีหมู่ • มีสกิลฟื้น MP", hue:0xd695ff,
             speed:295,reach:390,delay:0.55),
-        Job(hero:"Fern", title:"นักธนูวายุ", weapon:"ธนู", trait:"ยิงไกล • เคลื่อนที่ไว", hue:0x5bf8ad,
+        Job(hero:"Fern", title:"นักล่า", weapon:"ธนู", trait:"ยิงไกล • เคลื่อนที่ไว", hue:0x5bf8ad,
             speed:agileSpeed,reach:580,delay:0.3),
-        Job(hero:"Nyx", title:"นักฆ่าสายฟ้า", weapon:"มีดคู่", trait:"คริติคอลสูง • หลบหลีกไว", hue:0x57dfff,
+        Job(hero:"Nyx", title:"จอมโจร", weapon:"มีดคู่", trait:"คริติคอลสูง • หลบหลีกไว", hue:0x57dfff,
             speed:agileSpeed,reach:128,delay:0.15)
     ]
 }

@@ -549,6 +549,24 @@ import ImageIO
         tap(.albumTab(1));snapshot(game,"SawetDetail");tap(.pickCard(28));snapshot(game,"BossCards")
         tap(.pickCard(29));snapshot(game,"AxiomBook");tap(.viewCard(29));snapshot(game,"AxiomCard")
         tap(.closeCard);tap(.pickCard(28))
+        // Check both layouts, including the permanent bonus row on 5 stars.
+        let savedBook=b.p.book,savedWords=game.words
+        for language in Language.allCases {
+            game.words=language.resources(game.paint.root)
+            for rank in [4,5] {
+                var sample=CardBook();collect(28,rank,&sample)
+                b.p.book=sample
+                for enlarged in [false,true] {
+                    var found=false
+                    game.draw={ink,_,_,_,_,_,_ in
+                        if case .label(let text,_,_,_)=ink,text.contains("Seeker") {found=true}
+                    }
+                    if enlarged {game.fullCard(28)} else {game.album()}
+                    game.draw=nil;precondition(found)
+                }
+            }
+        }
+        game.words=savedWords;b.p.book=savedBook
         tap(.viewCard(28));snapshot(game,"CardFull");drag(false)
         tap(.viewCard(29));tap(.viewCard(25));snapshot(game,"CardKing")
         tap(.closeCard);precondition(game.albumTab==1 && game.cardPick==28)

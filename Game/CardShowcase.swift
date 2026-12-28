@@ -107,7 +107,7 @@ extension Game {
         if rank==5 {
             let count=book.extra(id)
             let text=tr("card.permanent",count.formatted())+"  •  "+card.bonusValue(count)
-            let note=cardHint(id,rank) ?? (id==25 ? MonsterCard.healTrigger:id==28 ? "คริติคอล 100%  •  ความเร็วเดิน ×2":
+            let note=cardHint(id,rank) ?? (id==25 ? MonsterCard.healTrigger:id==28 ? tr("rift.bonus"):
                 card.boss ? "STR / DEX / INT / LUK":"ใช้ใบซ้ำ 1 ใบในสมุดเพื่อเพิ่ม Max HP 100")
             label(note,x,76,15,pale,false,325)
             label(text,x,56,16,0x7affdf,false,326)
@@ -121,7 +121,7 @@ extension Game {
             label(tr("axiom.stars"),x,67,16,pale,false,327)
         } else if id==28 {
             label("คริติคอล 100%  •  ความเร็วเดิน ×2",x,76,16,white)
-            label("การโจมตีหรือถูกโจมตีไม่ยกเลิกการซ่อนตัว",x,57,15,pale,false,325)
+            label(tr("rift.hide"),x,57,15,pale,false,325)
         } else {
             let text=rank==0 ? "แสดงความสามารถเมื่อได้ใบแรก":"ดาวถัดไป   "+card.ability(rank+1,level)
             label(text,x,65,17,pale,false,327)

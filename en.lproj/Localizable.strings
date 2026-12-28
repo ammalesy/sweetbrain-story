@@ -463,9 +463,11 @@
 "tele.type" = "Card • Movement";
 
 "tele.cool" = "0 MP  •  %g s cooldown";
+"rift.hide" = "Attacks, hits and Seeker cannot reveal you";
+"rift.bonus" = "100% CRIT • 2× speed • Immune to Seeker";
 "seek.type" = "Card • Detection";
-"seek.short" = "Reveal ahead in your lane • %g s";
-"seek.range" = "Reveal hidden rivals ahead across your lane";
+"seek.short" = "Reveal Vanish ahead • %g s";
+"seek.range" = "Reveal Vanish ahead across your lane";
 "seek.stars" = "Each Daruma-Q star cuts 1 s";
 "gems.potions" = "Potions";
 "potion.small" = "Small %@ potion";
@@ -571,7 +573,9 @@
 "goal.sovereign" = "Collect 4 different boss cards";
 
 "arena.title" = "Colosseum  •  PvP";
-"arena.rules" = "1 vs 1   •   10× HP for both fighters   •   No items or EXP lost";
+"arena.rules" = "2 minutes • Most HP left wins • Equal HP earns no points";
+"arena.timeout" = "Time up";
+"arena.equalHP" = "Equal HP • No points or record";
 "arena.host" = "Host a duel";
 "arena.hostHint" = "Invite a nearby iPhone";
 "arena.search" = "Join a duel";

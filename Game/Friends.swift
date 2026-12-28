@@ -616,7 +616,9 @@ private struct PartyChat:View {
                                     if msg.mine {Spacer(minLength:52)}
                                     Text(verbatim:(msg.name.map{"\($0)  •  "} ?? "")+msg.text).font(.callout).padding(.horizontal,12).padding(.vertical,7)
                                         .foregroundColor(msg.mine ? Color.black:.white)
+                                        .fixedSize(horizontal:false,vertical:true)
                                         .background(msg.mine ? sky:Color.white.opacity(0.14),in:RoundedRectangle(cornerRadius:14))
+                                        .frame(maxWidth:440,alignment:msg.mine ? .trailing:.leading)
                                     Text(Date(timeIntervalSince1970:Double(msg.time)/1000),style:.time).font(.caption2).foregroundColor(.white.opacity(0.7))
                                     if !msg.mine {Spacer(minLength:52)}
                                 }.id(msg.id)
