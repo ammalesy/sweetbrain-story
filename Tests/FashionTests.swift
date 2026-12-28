@@ -333,10 +333,43 @@ import ImageIO
         }
         print("\(count) shin and boot pairs cleared the soles during runs and attacks")
     }
+    // Trials and equipped upgrades must keep the Class 2 neck and arm sockets.
+    static func swordFit(_ game:Game) {
+        let motions=[HeroMotion(),HeroMotion(gait:Gait(phase:0.36,weight:1)),
+                     HeroMotion(attack:0.45,style:.slash),HeroMotion(attack:0.6,style:.thrust)]
+        for hair in [0,1] {
+            var hero=Profile(job:0)
+            hero.level=100;hero.unlockedClass=3;hero.appearance=Appearance(hair:hair)
+            hero.looks.classOutfit=1
+            let base=Regalia(hero)
+            for motion in motions {
+                func frames(_ preview:Int?=nil)->[CGRect] {
+                    let outfit=Regalia(hero,previewClass:preview)
+                    precondition(outfit.shoulder==base.shoulder)
+                    var parts=[CGRect]()
+                    game.draw={key,_,bounds,_,_,_,_ in
+                        if key == .head(hero.appearance) || key == .art(outfit.torso) {parts.append(bounds)}
+                    }
+                    game.avatar(hero,350,100,120,1,1,motion,previewClass:preview)
+                    game.draw=nil
+                    precondition(parts.count==2)
+                    return parts
+                }
+                hero.looks.classOutfit=1
+                let reference=frames()
+                for tier in 2...3 {
+                    precondition(frames(tier)==reference)
+                    hero.looks.classOutfit=tier
+                    precondition(frames()==reference)
+                }
+            }
+        }
+    }
     static func classLooks(_ game:Game) {
-        for job in [1,2,3] {
+        swordFit(game)
+        for job in 0...3 {
             for tier in 1...3 {
-                let prefix=["","mage","hunter","rogue"][job]+String(tier)
+                let prefix=["blade","mage","hunter","rogue"][job]+String(tier)
                 for hair in 0...1 {
                     var hero=Profile(job:job)
                     hero.appearance=Appearance(hair:hair)
@@ -587,11 +620,6 @@ import ImageIO
                 p.level=lv;p.unlockedClass=i;p.looks.owned=Set(Wardrobe.names.indices)
                 let before=Regalia(p)
                 precondition(before.tier==i)
-                precondition((before.collarLift>0)==(job==0 && i>=2))
-                if i>=2 {
-                    let low=Regalia(p,previewClass:1)
-                    precondition(low.collarLift==0)
-                }
                 func checkBackAndSleeves(_ hero:Profile) {
                     var linings=0
                     game.draw={key,_,_,_,_,_,_ in
@@ -608,7 +636,7 @@ import ImageIO
                 if i>0 {precondition(before.torso=="regalia\(job)_\(i)")}
                 for k in Wardrobe.colors.indices {
                     p.looks.toggle(3*k+2)
-                    precondition(Regalia(p).torso=="dress\(k)_0" && Regalia(p).collarLift==0)
+                    precondition(Regalia(p).torso=="dress\(k)_0")
                     checkBackAndSleeves(p)
                     p.looks.toggle(3*k+2)
                     precondition(Regalia(p).torso==before.torso)

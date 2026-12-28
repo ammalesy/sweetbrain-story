@@ -27,7 +27,12 @@ struct Regalia {
     static func classTorso(_ job:Int,_ tier:Int)->String {
         tier==0 ? "starter\(job)":"regalia\(job)_\(tier)"
     }
-    var height:Double {costume != nil ? 40:[42,36,39,42][tier]}
+    var height:Double {
+        if costume != nil {return 40}
+        // Sword upgrades share the Class 2 silhouette, including its scarf and shoulder.
+        if job==0 && tier>0 {return 36}
+        return [42,36,39,42][tier]
+    }
     static let capFraction=0.82
     var openCuff:Bool {
         if let costume {return costume != 4}
@@ -40,11 +45,6 @@ struct Regalia {
         }
         if job==0 {return Joint(-height*0.26,height*0.21)}
         return Joint(-height*0.24,height*0.20)
-    }
-    // Keep the red scarf visible on the two high-collared sword tunics.
-    var collarLift:Double {
-        guard job==0 && costume==nil else {return 0}
-        return tier==3 ? 5.0:tier==2 ? 4.0:0
     }
     var metal:Int {job==3 ? 0xddf3ff:0xffda78}
     var hue:Int {[0xff394c,0xb456ff,0x2ee49a,0x47eaff][job]}

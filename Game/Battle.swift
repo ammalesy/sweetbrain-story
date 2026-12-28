@@ -196,10 +196,11 @@ final class Foe {
     var info:Species {Species.all[species]}
     var boss:Bool { species>=25 }
     var fury:Bool {boss && hp<=full*0.5}
-    var attackRate:Double {boss ? (fury ? 2:1):0.70/3}
+    var attackRate:Double {boss ? (fury ? 2:1):0.85/3}
+    var projectileScale:Double {boss ? 1:0.80}
     var shotSpeed:Double {
         let speed=(boss ? 385.0:286)+Double(level)*0.94+(fury ? 68:0)
-        return boss ? speed:speed*0.50
+        return speed*projectileScale
     }
     var escaping:Bool {boss && hp>0 && hp<=full*0.10}
     private(set) var reference:ClassicEnemy

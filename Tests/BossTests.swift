@@ -98,8 +98,8 @@ import ImageIO
         let b=Battle(character(1))
         let m=Foe(5,20,b.x+120,0,230)
         m.hp=1;b.think(m,1.5);precondition(m.hp==1 && !m.recovering)
-        precondition(m.flight==nil && !m.fury && m.attackRate==0.70/3)
-        print("Auto reacquired and defeated a fleeing boss with all four classes. Normal attacks use 70% of the previous frequency.")
+        precondition(m.flight==nil && !m.fury && m.attackRate==0.85/3)
+        print("Auto reacquired and defeated a fleeing boss with all four classes. Normal attacks use 85% of base frequency.")
     }
     static func screenEdges() {
         var cases=0
@@ -340,11 +340,45 @@ import ImageIO
         }
         print("PASS AXIOM beam aim, bounds, dodge, single hit, shield, basic attacks and fashion")
     }
+    static func floorWarnings(_ game:Game) {
+        let b=game.b,ledges=b.ledges,oldX=b.x
+        defer {game.draw=nil;b.ledges=ledges;b.x=oldX}
+        b.ledges=[Ledge(x:450,y:90,w:116),Ledge(x:450,y:180,w:116)]
+        b.x=40
+        for id in Species.all.indices {
+            let f=Foe(id,1,250,0,300)
+            f.target=450;f.aimY=44+129
+            for move in Pattern.allCases {
+                f.pattern=move
+                var rims=[CGRect]()
+                var fills=0
+                game.draw={key,_,r,turn,_,_,_ in
+                    precondition(turn==0 && r.width>r.height)
+                    if key == .danger(.boundary) {rims.append(r)}
+                    else {precondition(key == .danger(.charge));fills+=1}
+                }
+                game.danger(f,20,60,0.43)
+                if !Species.bosses.contains(id) && ![Pattern.mine,.rain,.quake].contains(move) {
+                    precondition(rims.isEmpty && fills==0,"Unexpected warning for \(id) / \(move)")
+                    continue
+                }
+                let spread=move == .rain ? f.rainSpread:move == .mine ? f.mineSpread:0
+                precondition(rims.count==2*spread+1 && fills==rims.count)
+                let atCaster=move == .quake || move == .ring || move == .wave
+                precondition(abs(rims[spread].midX-(atCaster ? 230:430))<0.001)
+                for (i,r) in rims.enumerated() {
+                    let onLedge=i==spread && !atCaster && !move.closeRange && move != .wave
+                    precondition(abs(r.midY-(onLedge ? 153:63))<0.001)
+                }
+            }
+        }
+        print("Ground and ledge warnings passed for all boss casts and only area casts by normal foes")
+    }
     static func fieldAttacks() {
         let b=Battle(character(2,1),seed:816)
         for id in 0..<25 {
             let f=Foe(id,1,b.x+127,0,240)
-            precondition(f.attackRate==0.70/3)
+            precondition(f.attackRate==0.85/3)
             let cycle=(0...2).map{f.nextPattern(offset:$0)}
             precondition(cycle.first==f.info.style.single && cycle.contains(where:{$0.closeRange}))
             precondition(cycle.contains(.bolt) || cycle.contains(.wave))
@@ -357,7 +391,7 @@ import ImageIO
                 let shot=b.bullets[0]
                 if shot.kind == .mine {precondition(shot.vx==0 && shot.vy==0);continue}
                 let prev=(286+Double(f.level)*0.94)*(move == .rain ? 1.34:1)
-                precondition(abs(hypot(shot.vx,shot.vy)-prev*0.5)<0.001 && shot.life==6.2)
+                precondition(abs(hypot(shot.vx,shot.vy)-prev*0.80)<0.001 && abs(shot.life*0.8-3.1)<0.001)
             }
         }
         let boss=Foe(26,40,b.x+147,0,240)
@@ -379,6 +413,7 @@ import ImageIO
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),Saves(d))
         let b=Battle(character(0),seed:2025)
         game.b=b
+        floorWarnings(game)
         idle(game)
         snapshot(game,"BossMotion",1285) { ctx in
             let titles=["ตั้งท่า","เตรียมโจมตี","โจมตี","บินหนี"]
@@ -430,6 +465,13 @@ import ImageIO
         snapshot(game,"AxiomFury")
         finalBoss.face = -1;finalBoss.target=b.x;finalBoss.aimY=44;finalBoss.pattern = .beam
         finalBoss.cast=0.29;finalBoss.charge=1.30
+        var locked=false
+        game.draw={key,_,r,_,_,_,_ in
+            if key == .danger(.boundary) && abs(r.midX-(finalBoss.target-b.cam))<0.01 {locked=true}
+            precondition(key != .panel(4,4,0,0xff1b39,0xff1b39,-1))
+        }
+        game.world();game.draw=nil
+        precondition(locked)
         snapshot(game,"AxiomWarning")
         finalBoss.cast=0;b.fire(finalBoss,.beam)
         snapshot(game,"AxiomBeam")

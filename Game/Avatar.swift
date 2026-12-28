@@ -483,7 +483,7 @@ extension Game {
         let rig=RigPainter(self,x-(left+right)*scale/2,y-(bottom+top)*scale/2,100*scale,1)
         headLayers(model,rig,.zero,0,HeroMotion(emotion:emotion),false)
     }
-    // The open arch of the AXIOM crown rests across the temples. Measure its
+    // The open arch of each boss crown rests across the temples. Measure its
     // centre and height in head-local units, ignoring ears, ribbons and tails.
     // Order follows Appearance.styles, with the same mount for photos and dyes.
     private static let axiomCrown:[(x:Double,y:Double,height:Double)]=[
@@ -494,16 +494,11 @@ extension Game {
         (2,8,30), (1,8,30), (2,8,30), (1,7,30)
     ]
     private func headgear(_ model:Profile)->(name:String,center:Joint,height:Double)? {
-        let hair=model.appearance.hair
-        if let hat=model.looks.wearing[0] {
-            if hat==12 {
-                let fit=Self.axiomCrown[hair]
-                return ("look12",Joint(fit.x,fit.y),fit.height)
-            }
-            let lift=[25.0,25.0,26.0,24.0][hat/3]-(hair==1 ? 6:0)
-            return ("look\(hat)",Joint(hair==3 ? -3:1,lift),hair==1 ? 36:41)
-        }
-        return nil
+        guard let hat=model.looks.wearing[0] else {return nil}
+        let fit=Self.axiomCrown[model.appearance.hair]
+        // Keep the tips seated at the same temples. Taller crests grow upward.
+        let height=fit.height*[1.24,1.23,1.33,1.29,1][hat/3]
+        return ("look\(hat)",Joint(fit.x,fit.y+(height-fit.height)/2),height)
     }
     private func headLayers(_ model:Profile,_ r:RigPainter,_ anchor:Joint,_ turn:Double,_ motion:HeroMotion,_ blink:Bool) {
         var look=model.appearance
@@ -660,8 +655,7 @@ extension Game {
             light("star",outfit.tier==3 ? outfit.metal:outfit.hue,gem.x,gem.y,h*(outfit.tier==3 ? 0.27:0.16),opacity*0.72,b.clock*0.7)
         }
         // The bow is in the near hand, in front of the face during the lift.
-        let head=pose.head+Joint(0,outfit.collarLift).rotated(pose.lean)
-        headLayers(model,r,head,pose.headTurn,motion,pose.eyesClosed)
+        headLayers(model,r,pose.head,pose.headTurn,motion,pose.eyesClosed)
         if job==2,let g=weapon {
             let bow=Bow.design(g.set,g.royal)
             for sign in [-1.0,1] {

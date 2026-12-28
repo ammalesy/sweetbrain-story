@@ -11,6 +11,8 @@ extension Pattern {
         }
     }
     var closeRange:Bool {self == .leap || self == .rush || self == .quake}
+    // Quake is cast up close but damages the ground around the caster.
+    var groundArea:Bool {self == .mine || self == .rain || self == .quake}
 }
 
 extension Foe {
@@ -147,8 +149,8 @@ extension Battle {
             // At opposite screen edges a slow aimed shot can need more than
             // 3.1 s. Size its lifetime to the original aim, never track a dodge.
             let aimed=boss && (pattern == .fan || pattern == .bolt || pattern == .triple)
-            // Preserve the old range when halving normal projectile speed.
-            let life=aimed ? max(3.1,hypot(f.target-px,f.aimY-py)/(v*speed)+0.1):(boss ? 3.1:6.2)
+            // Keep travel distance constant as field projectile speeds change.
+            let life=aimed ? max(3.1,hypot(f.target-px,f.aimY-py)/(v*speed)+0.1):3.1/f.projectileScale
             bullets.append(Bullet(x:px,y:py,vx:v*cos(a)*speed,vy:v*sin(a)*speed,damage:f.projectile,r:r,color:hue,life:life,kind:pattern,delay:delay,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
         }
         if boss {fx(.seal,f.x,f.mid,hue,322,0.47);shake=5}

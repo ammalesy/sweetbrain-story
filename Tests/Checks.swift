@@ -641,15 +641,14 @@ extension Checks {
         for n in Appearance.selectable {
             var model=Profile(job:n%4)
             model.appearance=Appearance(hair:n)
-            model.looks.wearing[0]=12
             let hair=game.paint.fetch(.head(model.appearance))
             let mask=canvas(Double(hair.width),Double(hair.height),1) {ctx,b in ctx.draw(hair,in:b)}
             let data=mask.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
-            func verify(_ draw:()->Void) {
+            func verify(_ id:Int,_ draw:()->Void) {
                 var head:Part?,hat:Part?
                 game.draw={key,_,r,turn,_,flip,_ in
                     if case .head=key {head=Part(key:key,frame:r,angle:turn,flip:flip)}
-                    if key == .art("look12") {hat=Part(key:key,frame:r,angle:turn,flip:flip)}
+                    if key == .art("look\(id)") {hat=Part(key:key,frame:r,angle:turn,flip:flip)}
                 }
                 draw()
                 guard let h=head,let c=hat else {fatalError("Missing head or crown")}
@@ -659,20 +658,23 @@ extension Checks {
                 // The inner band passes behind the jewel and above both temples.
                 for u in [-0.18,0,0.18] {
                     let x=Int((h.frame.width/2+(h.flip ? -delta.x:delta.x)+u*c.frame.width)*scale)
-                    let y=Int((h.frame.height/2-delta.y)*scale)
+                    let y=Int((h.frame.height/2-delta.y+0.10*c.frame.height)*scale)
                     precondition((0..<mask.width).contains(x) && (0..<mask.height).contains(y))
-                    precondition(pixels[y*mask.bytesPerRow+x*4+3]>128,"Crown gap on style \(n), \(u)")
+                    precondition(pixels[y*mask.bytesPerRow+x*4+3]>128,"Crown \(id) gap on style \(n), \(u)")
                 }
                 let eyeY=Double(Appearance.eyes[n].1)
                 precondition((h.frame.height/2-delta.y+0.10*c.frame.height)*scale < eyeY-20)
             }
-            verify {game.hudHead(model,game.mid,300)}
-            for dir in [-1.0,1] {
-                verify {game.avatar(model,game.mid,210,110,dir)}
-                verify {game.avatar(model,game.mid,210,110,dir,1,HeroMotion(attack:0.58,style:AttackStyle.slash.forJob(model.job)))}
+            for id in [0,3,6,9,12] {
+                model.looks.wearing[0]=id
+                verify(id) {game.hudHead(model,game.mid,300)}
+                for dir in [-1.0,1] {
+                    verify(id) {game.avatar(model,game.mid,210,110,dir)}
+                    verify(id) {game.avatar(model,game.mid,210,110,dir,1,HeroMotion(attack:0.58,style:AttackStyle.slash.forJob(model.job)))}
+                }
             }
         }
-        print("AXIOM crown contact and eye clearance passed for all hairstyles in HUD, idle and attacks.")
+        print("All boss crowns, hair contact and eye clearance passed for all hairstyles in HUD, idle and attacks.")
     }
     static func checkRigs(_ game:Game) {
         let x0=game.mid, y0=215.0

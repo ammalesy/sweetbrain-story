@@ -166,7 +166,7 @@ extension Game {
         }
         for f in b.enemies {
             let px=f.x-scroll,py=base+f.y,sz=f.info.size,col=f.info.color
-            let firing=f.pattern == .beam && (f.cast>0 || f.duration>0)
+            let firing=f.pattern == .beam && f.duration>0
             let charge=f.cast>0 && f.charge>0 ? 1-f.cast/f.charge:0
             if !firing && (px < -230 || px>w+230 || py < -max(280,sz) || py>h+60) {
                 // A visible player can be targeted from the next platform or beyond the camera.
@@ -186,7 +186,7 @@ extension Game {
                 label("!",px,py+sz+39,31,0xff6256,true)
             }
             creature(f,px,py,sz)
-            if firing {coreBeam(f,scroll,base,charge)}
+            if firing {coreBeam(f,scroll,base)}
             if f.flash>0 {light("haze",0xffddb4,px,py+sz/2,sz*1.15,f.flash*(p.reduced ? 0.8:2.6),0,1,false,false)}
             if f.stun>0 {light("sigil",0x56ff8e,px,py+24,sz*1.74,0.9,now,0.42)}
             if !f.boss && (f.active || f.hp<f.full || abs(f.x-b.x)<233) {
@@ -243,7 +243,6 @@ extension Game {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)
             let sz=shot.r*3.8
             light("haze",shot.color,x,y,sz*1.86,0.94,0,1,false,false)
-            send(.danger(.boundary),x,y,shot.r*2.55,shot.r*2.55,0.95)
             light(shot.kind == .wave ? "blade":shot.kind == .mine ? "sigil":"sun",shot.color,x,y,sz,1,shot.kind == .wave ? angle:now*5)
             light("star",0xffffff,x,y,sz*0.62,1,now*2)
         }
@@ -510,7 +509,7 @@ extension Game {
 }
 
 extension Game {
-    private func coreBeam(_ f:Foe,_ scroll:Double,_ base:Double,_ charge:Double) {
+    private func coreBeam(_ f:Foe,_ scroll:Double,_ base:Double) {
         let ray=CoreBeam(f,b.worldWidth),angle=ray.axis.angle
         let core=ray.start+Joint(-scroll,base)
         // Keep the strip centred on the visible part of the ray. Long,
@@ -521,158 +520,90 @@ extension Game {
         }
         let length=min(ray.length,extent(core.x,ray.axis.x,w),extent(core.y,ray.axis.y,h))
         let center=core+ray.axis*(length/2)
-        let wind=f.cast>0,t=wind ? charge:f.moveAge/f.duration
-        let strength=wind ? 0.28+0.72*t:1-eased(t,0.52,1)
-        func strip(_ width:Double,_ color:Int,_ opacity:Double,_ offset:Double=0) {
-            let at=center+Joint(-ray.axis.y,ray.axis.x)*offset
-            send(.panel(4,4,0,color,color,-1),at.x,at.y,length,width,strength*opacity,angle)
+        let t=f.moveAge/f.duration
+        let strength=1-eased(t,0.52,1)
+        func strip(_ width:Double,_ color:Int,_ opacity:Double) {
+            send(.panel(4,4,0,color,color,-1),center.x,center.y,length,width,strength*opacity,angle)
         }
-        if wind {
-            strip(ray.radius*2,0xff1b39,0.19)
-            for sign in [-1.0,1] {strip(2,0xff5046,0.96,ray.radius*sign)}
-            strip(3,0xffdaa0,0.98)
-            let at=core+ray.axis*(length*(p.reduced ? 0.5:0.1+0.8*t))
-            send(.danger(.arrow),at.x,at.y,39,39,0.97,angle)
-        } else {
-            let radius=ray.radius*(1-0.66*eased(t,0.45,1))
-            strip(radius*2.5,0xff102c,0.21)
-            strip(radius*2,0xff1737,0.79)
-            strip(radius*1.55,0xff9229,0.94)
-            strip(radius*1.04,0xffef89,1)
-            strip(radius*0.77,0xffffff,1)
-            if !p.reduced {
-                for i in 0..<15 {
-                    let pos=(Double(i)*111.7+t*1640).truncatingRemainder(dividingBy:1600)
-                    guard pos<length else {continue}
-                    let point=core+Joint(pos,sin(Double(i)*47.1)*radius*1.16).rotated(angle)
-                    light("haze",0xffffcc,point.x,point.y,183,strength,angle,0.052)
-                }
+        let radius=ray.radius*(1-0.66*eased(t,0.45,1))
+        strip(radius*2.5,0xff102c,0.21)
+        strip(radius*2,0xff1737,0.79)
+        strip(radius*1.55,0xff9229,0.94)
+        strip(radius*1.04,0xffef89,1)
+        strip(radius*0.77,0xffffff,1)
+        if !p.reduced {
+            for i in 0..<15 {
+                let pos=(Double(i)*111.7+t*1640).truncatingRemainder(dividingBy:1600)
+                guard pos<length else {continue}
+                let point=core+Joint(pos,sin(Double(i)*47.1)*radius*1.16).rotated(angle)
+                light("haze",0xffffcc,point.x,point.y,183,strength,angle,0.052)
             }
         }
-        let size=wind ? 62+55*t:154.0
+        let size=154.0
         light("haze",0xff142d,core.x,core.y,size*1.52,strength)
         light("ring",0xffcf6b,core.x,core.y,size,strength,angle)
         light("sun",0xffffc0,core.x,core.y,size*0.83,strength,p.reduced ? 0:t*3)
     }
 }
 
-// Render each mask once. World draws interpolate size and opacity, so cast
-// progress and individual monster colours never create new cache entries.
+// One cached pair of radial masks. The rim stays fixed at the impact radius
+// while the interior fills toward it, with no directional cues.
 enum DangerMark:Hashable {
-    case boundary,charge,lane,arrow
+    case boundary,charge
     func texture()->CGImage {
-        let width=self == .lane ? 360.0:self == .arrow ? 40:240
-        let height=self == .lane ? 64.0:width
-        return canvas(width,height,1.5) {g,r in
+        canvas(240,240,1.5) {g,r in
             let center=CGPoint(x:r.midX,y:r.midY)
-            g.translateBy(x:center.x,y:center.y)
-            g.setLineCap(.round)
-            g.setLineJoin(.round)
-            func arc(_ radius:Double,_ line:Double,_ color:Int,_ alpha:Double,_ a:Double=0,_ b:Double=2*Double.pi) {
-                g.setStrokeColor(rgb(color,alpha));g.setLineWidth(line)
-                g.addArc(center:.zero,radius:radius,startAngle:a,endAngle:b,clockwise:false)
-                g.strokePath()
+            func rim(_ width:Double,_ color:Int,_ alpha:Double) {
+                g.setStrokeColor(rgb(color,alpha));g.setLineWidth(width)
+                g.strokeEllipse(in:r.insetBy(dx:20,dy:20))
             }
-            func polygon(_ vertices:[CGPoint],_ color:Int,_ edge:Int) {
-                g.addLines(between:vertices);g.closePath()
-                g.setFillColor(rgb(color));g.setStrokeColor(rgb(edge));g.setLineWidth(2);g.drawPath(using:.fillStroke)
-            }
-            func disc(_ inside:CGColor,_ outside:CGColor) {
-                g.drawRadialGradient(gradient(inside,outside),startCenter:.zero,startRadius:0,
-                                     endCenter:.zero,endRadius:100,options:[])
-            }
+            let fill:CGGradient
             switch self {
             case .boundary:
-                disc(rgb(0x7c0d35,0.11),rgb(0xb0092c,0.43))
-                arc(100,14,0xff2235,0.22)
-                arc(100,8,0x640c2a,0.94)
-                arc(100,5,0xff4344,1)
-                arc(100,1.6,0xffd293,1)
-                for _ in 0..<4 {
-                    arc(91,2.8,0xff9577,0.95,0.13,1.44)
-                    arc(106,3.4,0xff5552,0.94,0.21,0.63)
-                    arc(106,3.4,0xff5552,0.94,0.94,1.36)
-                    polygon([CGPoint(x:79,y:0),CGPoint(x:100,y:10),CGPoint(x:117,y:0),CGPoint(x:100,y:-10)],0xf8343e,0x68152d)
-                    polygon([CGPoint(x:84,y:0),CGPoint(x:100,y:5),CGPoint(x:110,y:0),CGPoint(x:100,y:-5)],0xffc374,0xffebbb)
-                    g.rotate(by:.pi/2)
-                }
+                fill=gradient(rgb(0xc30b25,0.23),rgb(0xfa0928,0.58))
+                rim(31,0xff0028,0.13)
+                rim(18,0x63071d,0.68)
+                rim(12,0xff1535,1)
+                rim(4,0xffb6aa,1)
             case .charge:
-                disc(rgb(0xff4933,0.08),rgb(0xff1e39,0.66))
-                arc(97,6,0xff6053,0.85)
-                arc(98,2,0xffecb9,0.96)
-            case .lane:
-                let area=CGRect(x:-180,y:-32,width:360,height:64)
-                g.addPath(CGPath(roundedRect:area,cornerWidth:23,cornerHeight:31,transform:nil))
-                g.clip()
-                g.drawLinearGradient(gradient(rgb(0xff4655,0.78),rgb(0xd41138,0.25)),
-                                     start:CGPoint(x:0,y:-32),end:CGPoint(x:0,y:0),options:[])
-                g.drawLinearGradient(gradient(rgb(0xd41138,0.25),rgb(0xff4655,0.78)),
-                                     start:CGPoint(x:0,y:0),end:CGPoint(x:0,y:32),options:[])
-                for side in [-1.0,1] {
-                    for (thick,ink) in [(6.0,0xbe1635),(2.6,0xffae84)] {
-                        g.setStrokeColor(rgb(ink));g.setLineWidth(thick)
-                        g.move(to:CGPoint(x:-153,y:28*side));g.addLine(to:CGPoint(x:153,y:28*side));g.strokePath()
-                    }
-                }
-            case .arrow:
-                polygon([CGPoint(x:-13,y:-16),CGPoint(x:15,y:0),CGPoint(x:-13,y:16),CGPoint(x:-4,y:0)],0xffe1a0,0x9a1430)
+                fill=gradient(rgb(0xff3942,0.08),rgb(0xff1431,0.65))
+                rim(5,0xff6e68,0.97)
             }
+            g.drawRadialGradient(fill,startCenter:center,startRadius:0,endCenter:center,endRadius:100,options:[])
         }
     }
 }
 
 extension Game {
     func danger(_ f:Foe,_ scroll:Double,_ base:Double,_ progress:Double) {
+        guard f.boss || f.pattern.groundArea else {return}
         let t=progress.clamped(0,1)
-        let intensity=0.75+0.25*t, reduced=p.reduced
-        let origin=Joint(f.x-scroll,base+f.mid)
-        let target=Joint(f.target-scroll,base+f.aimY)
-        let floor=base+f.y
-        func impact(_ point:Joint,_ radius:Double,_ aspect:Double) {
-            let diameter=2.4*radius
-            let size=diameter*(reduced ? 0.94:0.16+0.84*t)
-            send(.danger(.charge),point.x,point.y,size,size*aspect,0.34+0.61*t)
-            send(.danger(.boundary),point.x,point.y,diameter,diameter*aspect,intensity)
-        }
-        func lane(_ start:Joint,_ end:Joint,_ width:Double) {
-            let delta=end-start,len=delta.length
-            guard len>12 else {return}
-            let mid=(start+end)*0.5
-            send(.danger(.lane),mid.x,mid.y,len,width,intensity,delta.angle)
-            if len>58 {
-                let at=start+delta*(reduced ? 0.6:0.18+0.60*t)
-                let size=min(28,width*0.82)
-                send(.danger(.arrow),at.x,at.y,size,size,intensity,delta.angle)
+        // Project the locked position onto the highest supporting floor. Never
+        // follow the player after a dodge, even if the cast started mid-jump.
+        func impact(_ x:Double,_ y:Double,_ radius:Double) {
+            let px=x-scroll,width=2.4*radius
+            guard px+width/2>=0,px-width/2<=w else {return}
+            var floor=0.0
+            for ledge in b.ledges where ledge.y<=y+0.01 && ledge.y>floor && ledge.supports(x) {
+                floor=ledge.y
             }
+            let py=base+floor+3,height=min(98,width*0.39)
+            let scale=p.reduced ? 0.94:0.22+0.78*t
+            send(.danger(.charge),px,py,width*scale,height*scale,0.34+0.61*t)
+            send(.danger(.boundary),px,py,width,height,0.82+0.18*t)
         }
+        let feet=f.aimY-44
         switch f.pattern {
-        case .beam:break // CoreBeam draws the entire locked ray, including the screen edges.
         case .mine:
-            for i in -f.mineSpread...f.mineSpread {impact(target+Joint(Double(i)*172,0),f.mineRadius+22,0.86)}
-        case .leap:
-            impact(Joint(target.x,floor+5),f.collisionWidth,0.43)
-        case .quake:
-            impact(Joint(origin.x,floor+6),f.quakeRadius,0.28)
-        case .rush:
-            let r=f.collisionWidth
-            lane(Joint(origin.x,floor+10),Joint(target.x,floor+10),r*0.78)
-            impact(Joint(target.x,floor+10),r,0.40)
+            for i in -f.mineSpread...f.mineSpread {impact(f.target+Double(i)*172,feet,f.mineRadius+22)}
         case .rain:
-            for i in -f.rainSpread...f.rainSpread {
-                let spot=target+Joint(Double(i)*121,0)
-                lane(spot+Joint(0,420),spot,24)
-                impact(spot,f.rainRadius+22,0.65)
-            }
-        case .wave:
-            let x=origin.x,y=floor+27
-            if f.boss {
-                for side in [-1.0,1] {lane(Joint(x,y),Joint(x+side*340,y),46)}
-            } else {lane(Joint(x,y),Joint(target.x,y),31)}
-        case .ring:
-            impact(origin,f.info.size*0.62,1)
-        case .bolt,.triple,.fan:
-            lane(origin,target,27)
-            impact(target,f.boss ? 41:36,1)
+            for i in -f.rainSpread...f.rainSpread {impact(f.target+Double(i)*121,feet,f.rainRadius+22)}
+        case .leap,.rush:impact(f.target,f.y,f.collisionWidth)
+        case .quake:impact(f.x,f.y,f.quakeRadius)
+        case .ring:impact(f.x,f.y,f.info.size*0.62)
+        case .wave:impact(f.x,f.y,f.collisionWidth)
+        case .beam:impact(f.target,feet,CoreBeam(f,b.worldWidth).radius+18)
+        case .bolt,.triple,.fan:impact(f.target,feet,41)
         }
     }
 }
