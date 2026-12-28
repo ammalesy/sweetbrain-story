@@ -62,7 +62,7 @@ extension Game {
         var scale=1.0,angle=p.reduced ? 0:-offset.x*0.0018
         if reward==nil {
             buttons.removeAll()
-            button(.closeCard,mid,y,w,600)
+            button(.closeCard,mid,canvasCenter,w,h)
         } else {
             let rise=eased(drops.age,0,0.32)
             let fade=drops.lifetime.map{1-eased(drops.age,$0-0.23,$0)} ?? 1
@@ -73,7 +73,7 @@ extension Game {
             }
         }
         defer {cardPose=nil;groupOpacity=1}
-        fill(mid,y,w,600,0x070b20,reward==nil ? 0.93:card.boss ? 0.81:0.57)
+        cover(0x070b20,reward==nil ? 0.93:card.boss ? 0.81:0.57)
         let t=p.reduced ? 0:b.clock
         light("haze",accent,x,y,840,0.48)
         light("sigil",edge,x,y,616,0.15,t*0.08)

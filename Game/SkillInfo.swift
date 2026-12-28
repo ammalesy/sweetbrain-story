@@ -124,7 +124,7 @@ extension Game {
             else if cd>0 {info=String(format:"รออีก %.1f วิ",cd)}
             else {info=Skill.card(code) ? tr(prefix+".type"):skill.type}
         }
-        let x=fromBuff ? inset+248:mid,y=fromBuff ? 352.0:389.0
+        let x=fromBuff ? inset+248:mid,y=fromBuff ? 352+hudRise:389+panelOffset
         box(x,y-3,491,146,21,0x090b21,0x090b21,-1,0.8)
         box(x,y,491,146,21,0x293d65,0x0b122b,accent,0.99)
         if code==25 || code==28 {cardPortrait(code,x-197,y,68)} else if !fromBuff && Skill.card(code) {skillIcon(p.skill(code),x-197,y,70)} else {art("skill\(icon)",x-197,y,70)}

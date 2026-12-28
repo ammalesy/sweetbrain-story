@@ -31,8 +31,9 @@ struct ClassRates:Decodable {
 }
 struct RankAppearance:Decodable {
     let hair:Int,tone:Int,costume:[Int?]
+    var classOutfit:Int?=nil
     var look:Appearance {Appearance(hair:hair,tone:tone)}
-    var outfit:Wardrobe {Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume)}
+    var outfit:Wardrobe {Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume,classOutfit:classOutfit)}
     var valid:Bool {look.valid && costume.count==3 && outfit.valid}
 }
 struct RankedHero:Decodable {

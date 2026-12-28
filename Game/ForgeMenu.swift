@@ -1,6 +1,7 @@
 import Foundation
 
 enum SmithAction:Equatable {
+    case combine,color(Int),removeStone(Int),mix,again
     case open(UUID),back,pick(Int),page(Int),target(UUID),socket,repair,toggle(UUID)
     case review,accept,strike,done,sell(UUID),dismantle(UUID),confirmDismantle
 }
@@ -10,7 +11,7 @@ extension Gear {
     }
     var rankSuffix:String {plus>0 ? "   +\(plus)":""}
 }
-enum SmithPage {case targets,forge,options,repair,review,sale,dismantle}
+enum SmithPage {case combine,targets,forge,options,repair,review,sale,dismantle}
 struct Workshop {
     static let chargeTime=0.78
     static let readyTime=chargeTime+0.26
@@ -22,6 +23,8 @@ struct Workshop {
     var snapshot:Gear?
     var result:SmithResult?
     var receipt:DismantleReceipt?
+    var mixStat=0,materials=[Int]()
+    var mixed:Affix?
     var pendingSound:EventSound?
     var started=0.0
     func choices(_ p:Profile)->[Gear] {
@@ -36,6 +39,13 @@ extension Game {
         guard b.screen == .bag,sale==nil,!dressing else {return}
         if workshop==nil {
             switch command {
+            case .combine:
+                guard consumables,!detailOpen else {return}
+                var w=Workshop(mode:.combine)
+                w.mixStat=(0..<4).first{stat in
+                    p.stones.counts[stat*15..<(stat+1)*15].reduce(0,+)>=3
+                } ?? (p.stones.available.first ?? 0)/15
+                workshop=w
             case .page(let n):
                 guard consumables,!detailOpen else {return}
                 itemPage=n.clamped(0,bagLastPage)
@@ -66,6 +76,35 @@ extension Game {
         }
         guard var w=workshop else {return}
         defer {clear()}
+        if w.mode == .combine {
+            guard consumables,!detailOpen else {return}
+            if command == .back {workshop=nil;return}
+            if w.mixed != nil {
+                guard command == .again else {return}
+                w.mixed=nil
+            } else {
+                switch command {
+                case .color(let stat):
+                    guard (0..<4).contains(stat),stat != w.mixStat else {return}
+                    w.mixStat=stat;w.materials=[]
+                case .pick(let key):
+                    guard key/15==w.mixStat,p.stones.afterSelecting(w.materials+[key]) != nil else {return}
+                    w.materials.append(key)
+                case .removeStone(let i):
+                    guard w.materials.indices.contains(i) else {return}
+                    w.materials.remove(at:i)
+                case .mix:
+                    guard let result=b.p.stones.combine(w.materials) else {return}
+                    w.mixed=result;w.materials=[]
+                    saves.write(p)
+                    b.play(.event(.fusionSuccess))
+                default:return
+                }
+            }
+            workshop=w
+            if command != .mix {b.play(.tap)}
+            return
+        }
         if w.mode == .dismantle {
             if command == .back || (command == .done && w.receipt != nil) {
                 workshop=nil
@@ -92,7 +131,7 @@ extension Game {
         case .back:
             w.page=0
             switch w.mode {
-            case .forge,.targets,.sale,.dismantle:workshop=nil;return
+            case .forge,.targets,.sale,.dismantle,.combine:workshop=nil;return
             case .options,.repair:w.mode = .forge;w.option=nil;w.donors=[]
             case .review:
                 if w.option==nil {w.mode = .repair}
@@ -166,6 +205,7 @@ extension Game {
     }
     func forgeMenu(_ w:Workshop) {
         switch w.mode {
+        case .combine:combination(w)
         case .dismantle:
             if let receipt=w.receipt {dismantleResult(receipt,w.started)}
             else if let snapshot=w.snapshot {dismantlePreview(snapshot)}
@@ -366,7 +406,7 @@ extension Game {
 
     func details(_ item:Gear) {
         buttons.removeAll()
-        fill(mid,300,w,h,0x04091b,0.84)
+        cover(0x04091b,0.84)
         if chosenSlot != nil {wornDetails(item);return}
         box(mid,300,934,526,26,0x304365,0x101834,item.frameColor)
         let able=item.level<=p.level
@@ -536,7 +576,7 @@ extension Game {
         }
         let span=Double(loot.count)*180
         let width=max(542,span+74)
-        fill(mid,300,w,h,0x06091f,0.61)
+        cover(0x06091f,0.61)
         light("haze",0x4a7cec,mid,305,width+110,0.45)
         box(mid,297,width,462,29,0x0b102b,0x07091f,0x886340)
         box(mid,301,width,462,29,0x324770,0x11182e,0xffde96)
@@ -564,5 +604,69 @@ extension Game {
             tr("salvage.missed"):tr("salvage.recovered",receipt.returned.count,item.socketCount)
         label(note,mid,178,19,0xb0ebff,false,width-60)
         pill(.smith(.done),tr("salvage.back"),mid,121,291,true)
+    }
+}
+
+extension Game {
+    private func combination(_ w:Workshop) {
+        let color=SmithArt.colors[w.mixStat+1]
+        smithFrame(tr("mix.title"),tr("mix.rule"))
+        if let stone=w.mixed {
+            let maxed=stone.value==15
+            box(mid,285,634,307,24,0x2e3964,0x101a36,maxed ? gold:color)
+            label(tr("mix.reward"),mid,401,24,gold)
+            light("haze",color,mid,302,286,0.52)
+            light("sigil",color,mid,302,191,0.44)
+            send(.jewel(stone.stat+1),mid,303,142,142)
+            if maxed {symbol("star.fill",mid+57,350,44,gold)}
+            label(stone.caption,mid,213,32,maxed ? gold:color,true,380)
+            label(tr("mix.stock",p.stones.counts[stone.key].formatted()),mid,169,18,pale,false,490)
+            pill(.smith(.back),tr("mix.bag"),mid-145,85,259)
+            pill(.smith(.again),tr("mix.again"),mid+145,85,259,true)
+            return
+        }
+        for stat in 0..<4 {
+            let x=mid+Double(2*stat-3)*111
+            let selected=stat==w.mixStat,tint=SmithArt.colors[stat+1]
+            let count=p.stones.counts[stat*15..<(stat+1)*15].reduce(0,+)
+            box(x,432,208,59,16,selected ? 0x445a87:0x263756,0x121d39,selected ? tint:0x44577d)
+            send(.jewel(stat+1),x-68,432,49,49)
+            label(Profile.perks[stat],x-9,432,20,tint,true,56)
+            label("×"+count.formatted(),x+57,432,16,white,false,77)
+            button(.smith(.color(stat)),x,432,208,59)
+        }
+        let left=mid-176,right=mid+276
+        box(left,227,532,319,19,0x283c61,0x101a32,0x47638c)
+        label(tr("mix.choose"),left,360,18,pale,false,510)
+        let stock=p.stones.afterSelecting(w.materials) ?? p.stones
+        for i in 0..<15 {
+            let x=left+Double(i%5-2)*102,y=298-Double(i/5)*85
+            let key=w.mixStat*15+i,n=stock.counts[key]
+            let active=n>0 && w.materials.count<3
+            let tint=n>0 ? (i==14 ? gold:color):0x506383
+            box(x,y,93,77,12,n>0 ? 0x334b74:0x203253,0x121c37,tint)
+            send(.jewel(w.mixStat+1),x-20,y+10,42,42,n>0 ? 1:0.25)
+            label("+\(i+1)",x+19,y+10,18,tint,true,39)
+            if i==14 {symbol("star.fill",x-34,y+26,17,tint)}
+            label("×"+n.formatted(),x,y-21,15,n>0 ? white:0x7584a1,false,82)
+            if active {button(.smith(.pick(key)),x,y,93,77)}
+        }
+        box(right,227,332,319,19,0x283c61,0x101a32,0x47638c)
+        label(tr("mix.chosen",w.materials.count),right,360,19,gold,false,298)
+        for i in 0..<3 {
+            let x=right+Double(i-1)*98
+            box(x,286,85,90,16,0x162442,0x10162d,w.materials.indices.contains(i) ? color:0x485a82)
+            if w.materials.indices.contains(i) {
+                let o=Affix(key:w.materials[i])
+                send(.jewel(o.stat+1),x,297,57,57)
+                label("+\(o.value)"+(o.value==15 ? " ★":""),x,259,17,o.value==15 ? gold:color,true,76)
+                symbol("xmark",x+29,315,12,pale)
+                button(.smith(.removeStone(i)),x,286,85,90)
+            } else {symbol("plus",x,286,21,0x718bb1)}
+        }
+        let ready=p.stones.readyToCombine(w.materials) != nil
+        label(tr("mix.output",Profile.perks[w.mixStat]),right,205,20,color,false,306)
+        label(tr(w.materials.count==3 && !ready ? "mix.full":"mix.hint"),right,168,16,pale,false,307)
+        pill(.smith(.mix),tr("mix.confirm"),right,111,293,true,ready,52)
     }
 }

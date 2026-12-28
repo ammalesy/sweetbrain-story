@@ -37,7 +37,7 @@ extension Game {
     }
     func heroSelect() {
         sky(Stage(41),0.37+sin(b.clock*0.1)*0.17,true)
-        fill(mid,300,w,h,0x281331,0.25)
+        cover(0x281331,0.25)
         let hero=Job.all[selected], accent=hero.hue
         light("haze",0x180e36,mid,520,875,0.58,0,0.35,false,false)
         if accountPanel != nil {
@@ -90,9 +90,9 @@ extension Game {
     struct MiniMap {
         let frame:CGRect
         let worldWidth,ceiling:Double
-        init(_ center:Double,_ battle:Battle,expanded:Bool) {
+        init(_ center:Double,_ battle:Battle,expanded:Bool,rise:Double=0) {
             let height=expanded ? 111.0:87.0
-            frame=rect(center,586-height/2,286,height)
+            frame=rect(center,586+rise-height/2,286,height)
             worldWidth=battle.worldWidth
             ceiling=battle.camp==nil ? Stage.ceiling:CityCamp.top
         }
@@ -144,7 +144,7 @@ extension Game {
         let expanded=b.camp==nil && (b.inSecret || b.waitingForBoss || b.enemies.contains{
             $0.boss && (b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900))
         })
-        return MiniMap(mid,b,expanded:expanded)
+        return MiniMap(mid,b,expanded:expanded,rise:hudRise)
     }
     // Keep rows aligned, but expand only the row with extra information.
     enum SidebarRow:Int {case watch,duo,quests,hunt}
@@ -156,7 +156,7 @@ extension Game {
             (activeParty != nil || friends.remaining>0 ? 196:136)
         case .quests:width=p.journal.latest != nil ? 196:136
         }
-        return rect(inset+width/2,462-Double(row.rawValue)*54,width,46)
+        return rect(inset+width/2,462+hudRise-Double(row.rawValue)*54,width,46)
     }
     private func partyHUD() {
         let frame=sidebarFrame(.duo),y=frame.midY
@@ -200,9 +200,9 @@ extension Game {
             let recovery=f.recovering ? "   •   "+tr("boss.recovery"):""
             let charging=f.species==Species.axiom && f.cast>0
             let caption=charging ? f.info.name+" • "+tr("hunt.pattern.\(f.pattern.rawValue)"):f.info.name+state+recovery
-            label(caption,mid,570,17,charging ? gold:f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,259)
-            bar(f.hp/f.full,mid,547,256,18,0xe73261)
-            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,547,13,white,true,245)
+            label(caption,mid,frame.maxY-16,17,charging ? gold:f.recovering ? 0x78ffc3:f.fury ? 0xff985f:white,true,259)
+            bar(f.hp/f.full,mid,frame.maxY-39,256,18,0xe73261)
+            label("HP  \(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())",mid,frame.maxY-39,13,white,true,245)
         } else {fieldStatus(st,map)}
         fill(mid,frame.minY+57,250,1,0x91b4da,0.42)
         for ledge in b.ledges {
@@ -238,8 +238,8 @@ extension Game {
         symbol("circle.fill",map.x(b.x),map.y(b.y),10,gold)
         button(.menu(.atlas),mid,frame.midY,frame.width,frame.height)
     }
-    func hud() {
-        let st=b.stage,x=inset+141
+    private func heroStatus() {
+        let x=inset+141
         box(x,539,290,94,24,0x253560,0x131735,0xb6c0da,0.95)
         light("haze",p.hero.hue,x-100,540,84,0.56)
         hudHead(p,x-99,541)
@@ -250,6 +250,10 @@ extension Game {
         label("MP  \(Int(b.mp))",x+37,516,13,white,true)
         button(.menu(.stats),x,541,286,94)
         if p.points>0 {box(x-129,502,35,32,15,0xffe673,0xffa22f);label("+",x-129,502,25,navy)}
+    }
+    func hud() {
+        let st=b.stage
+        shifted(hudRise) {heroStatus()}
         let boss=b.enemies.first{$0.boss}
         let nearBoss=boss.map{b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900)} ?? false
         minimap(st,boss,nearBoss:nearBoss)
@@ -266,11 +270,11 @@ extension Game {
         // Use a common grid for both rows. Preserve the touch margin around each icon.
         let pitch=min(58,(right-mid-151)/6)
         let cell=min(54,pitch-1),diameter=cell-8,start=right-cell/2
-        let top=559.0,lower=top-61
+        let top=559+hudRise,lower=top-61
         let friendX=start-5*pitch
         let bossWidth=min(407,2*(friendX-40-mid))
         if let f=boss,nearBoss,f.cast>0,f.species != Species.axiom {
-            label("\(f.info.attack)  •  \(f.pattern.name)",mid,443,21,0xffcc8d,true,bossWidth)
+            label("\(f.info.attack)  •  \(f.pattern.name)",mid,443+hudRise,21,0xffcc8d,true,bossWidth)
         }
         let commands:[(Action,String)]=[(.menu(.pause),"pause.fill"),(.menu(.bag),"bag.fill"),(.menu(.atlas),"map.fill"),(.menu(.stats),"person.fill"),(.menu(.album),"book.closed.fill")]
         eventButton(start,top,cell)
@@ -295,6 +299,39 @@ extension Game {
         questHUD(questContact)
         combatPad()
         if b.camp != nil {townBar()}
+        shifted(barOffset) {experienceBars()}
+        let auto=sidebarFrame(.hunt),combo=b.window>0 && b.combo>=3
+        if combo {
+            label("\(b.combo)  COMBO",auto.maxX+81,auto.midY,22,gold,true,146)
+        }
+        if questContact != nil || b.nearGate?.passage != nil || b.camp != nil {
+            if b.messageTime>0 && b.banner<=0 {label(b.message,mid,410+hudRise,18,gold,true,401)}
+        } else if b.messageTime>0 {
+            label(b.message,mid,bottom+27,18,gold,true,401)
+        } else if p.bag.count==Profile.bagLimit && !p.piles.isEmpty {
+            label(tr("bag.groundLoot"),mid,bottom+27,18,gold,true,420)
+        } else if st.id==1 && b.age<8 {
+            label("กดโจมตีค้างเพื่อทำคอมโบ  •  ↑ กระโดด  •  ลากจอยลงเพื่อลงจากแท่น",mid,bottom+28,18,white,true,432)
+        }
+        if b.banner>0 && b.cardDrops.current==nil {label(b.skillName,mid,411+hudRise,30,p.hero.hue,true)}
+        if let f=boss,f.revealed,f.escaping || f.recovering || f.flight != nil,(f.x<b.cam+20 || f.x>b.cam+w-20) {
+            let dir=f.x<b.x
+            let heading=(dir ? "◀   ":"")+f.info.name+(dir ? "":"   ▶")
+            if f.recovering && !nearBoss {
+                // Leave the map visible while the player follows a distant boss.
+                bar(f.hp/f.full,mid,439+hudRise,bossWidth,30,0x148567)
+                let health="\(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())"
+                label(heading+"    "+health+"    "+tr("boss.recovery"),mid,439+hudRise,17,0x98ffda,true,bossWidth-18)
+            } else if f.cast<=0 {
+                box(mid,438+hudRise,234,36,17,0x592442,0x271633,0xff8798)
+                label(heading,mid,438+hudRise,18,0xffefc4)
+            }
+        } else if let target=b.nearest(5000,visibleOnMap:true),target.x<b.cam+22 || target.x>b.cam+w-22 {
+            let dir=target.x<b.x
+            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? auto.maxX+(combo ? 205:53):right-53,dir ? auto.midY:382+hudRise,18,gold,true)
+        }
+    }
+    private func experienceBars() {
         if p.balanceXP<0 {
             let fill=min(1,max(0.01,-Double(p.balanceXP)/Double(max(1,p.need))))
             let length=(w-32)*fill
@@ -305,36 +342,6 @@ extension Game {
             bar(p.level==100 ? 1:Double(p.balanceXP)/Double(p.need),mid,17,w-32,11,0xffcf61)
         }
         bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
-        let auto=sidebarFrame(.hunt),combo=b.window>0 && b.combo>=3
-        if combo {
-            label("\(b.combo)  COMBO",auto.maxX+81,auto.midY,22,gold,true,146)
-        }
-        if questContact != nil || b.nearGate?.passage != nil || b.camp != nil {
-            if b.messageTime>0 && b.banner<=0 {label(b.message,mid,410,18,gold,true,401)}
-        } else if b.messageTime>0 {
-            label(b.message,mid,bottom+27,18,gold,true,401)
-        } else if p.bag.count==Profile.bagLimit && !p.piles.isEmpty {
-            label(tr("bag.groundLoot"),mid,bottom+27,18,gold,true,420)
-        } else if st.id==1 && b.age<8 {
-            label("กดโจมตีค้างเพื่อทำคอมโบ  •  ↑ กระโดด  •  ลากจอยลงเพื่อลงจากแท่น",mid,bottom+28,18,white,true,432)
-        }
-        if b.banner>0 && b.cardDrops.current==nil {label(b.skillName,mid,411,30,p.hero.hue,true)}
-        if let f=boss,f.revealed,f.escaping || f.recovering || f.flight != nil,(f.x<b.cam+20 || f.x>b.cam+w-20) {
-            let dir=f.x<b.x
-            let heading=(dir ? "◀   ":"")+f.info.name+(dir ? "":"   ▶")
-            if f.recovering && !nearBoss {
-                // Leave the map visible while the player follows a distant boss.
-                bar(f.hp/f.full,mid,439,bossWidth,30,0x148567)
-                let health="\(Int(ceil(f.hp)).formatted()) / \(Int(f.full).formatted())"
-                label(heading+"    "+health+"    "+tr("boss.recovery"),mid,439,17,0x98ffda,true,bossWidth-18)
-            } else if f.cast<=0 {
-                box(mid,438,234,36,17,0x592442,0x271633,0xff8798)
-                label(heading,mid,438,18,0xffefc4)
-            }
-        } else if let target=b.nearest(5000,visibleOnMap:true),target.x<b.cam+22 || target.x>b.cam+w-22 {
-            let dir=target.x<b.x
-            label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? auto.maxX+(combo ? 205:53):right-53,dir ? auto.midY:382,18,gold,true)
-        }
     }
     // Both modes share the same safe-area offsets, art and touch bounds.
     func combatPad(_ fighter:DuelFighter?=nil) {

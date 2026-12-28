@@ -233,6 +233,12 @@ struct Wardrobe: Codable, Equatable {
     static let colors=[0x52ebb1,0x47edff,0xff7547,0xef71ff,0xff3047]
     var owned=Set<Int>()
     var wearing:[Int?]=[nil,nil,nil]
+    // Zero-based cosmetic override. Old saves default to the current class.
+    var classOutfit:Int?=nil
+    func outfitTier(_ unlocked:Int)->Int {
+        guard let choice=classOutfit,(0...3).contains(choice),choice<=unlocked else {return unlocked}
+        return choice
+    }
     var valid:Bool {
         owned.allSatisfy{Self.names.indices.contains($0)} && wearing.count==3 &&
         wearing.enumerated().allSatisfy{slot,id in

@@ -182,7 +182,7 @@ extension Game {
         if let order=gemMenu.order {diamondPrompt(order)}
         if warpBuying {
             buttons.removeAll(keepingCapacity:true)
-            fill(mid,300,w,600,0x040b22,0.61)
+            cover(0x040b22,0.61)
             box(mid,300,440,104,20,0x2e486e,0x101b39,0x81ebff)
             send(.art("warpPass"),mid-164,300,72,72)
             label(tr("warp.busy"),mid+38,300,21,white,false,325)
@@ -190,7 +190,7 @@ extension Game {
     }
     private func diamondPrompt(_ order:DiamondOrder) {
         buttons.removeAll(keepingCapacity:true)
-        fill(mid,300,w,600,0x05091e,0.82)
+        cover(0x05091e,0.82)
         if case .item(let item)=order,item != .pass {
             diamondQuantityPrompt(item)
             return
@@ -319,7 +319,7 @@ extension Game {
         let quiet=p.reduced,t=quiet ? 0:max(0,b.clock-(result.started ?? b.clock))
         let open=quiet ? 1:eased(t,0,0.32)
         let aqua=0x89faff
-        fill(mid,300,w,h,0x060920,0.81)
+        cover(0x060920,0.81)
         light("haze",0x4863de,mid,312,838,0.38)
         box(mid,297,574,464,30,0x090e2c,0x060a22,0x90764b)
         box(mid,301,574,464,30,0x304b85,0x10142e,0xffd580)
@@ -522,7 +522,7 @@ extension Game {
         let rolls=result.rolls,many=rolls.count>1
         let width=many ? 736.0:614.0,top=many ? 538.0:509.0
         let hue=rolls.first.map{SmithArt.colors[$0.option.stat+1]} ?? 0x7deaff
-        fill(mid,300,w,h,0x060920,0.81)
+        cover(0x060920,0.81)
         light("haze",0x4852c9,mid,305,904,0.35)
         box(mid,296,width,2*(top-262),30,0x0a1030,0x060a22,0x786043)
         box(mid,300,width,2*(top-262),30,0x385488,0x10142e,0xffd580)

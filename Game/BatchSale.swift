@@ -125,7 +125,7 @@ extension Game {
         pill(.bulk(.review),tr("sell.preview"),mid+261,85,307,true,!selected.isEmpty,53)
         if let items=plan.review {
             buttons.removeAll()
-            fill(mid,300,w,600,0x070a20,0.84)
+            cover(0x070a20,0.84)
             box(mid,300,630,340,26,0x35426c,0x121529,0xe5b669)
             menuArt(9,mid-147,414,59)
             label(tr("sell.qty",items.count),mid+26,414,28,white)

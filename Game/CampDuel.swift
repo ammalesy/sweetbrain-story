@@ -168,7 +168,7 @@ extension Game {
             detail=th ? "ไม่ได้รับคำตอบภายใน 30 วินาที":"No reply within 30 seconds."
         }
         let waiting=stage == .outgoing || stage == .incoming || stage == .pairing
-        fill(mid,300,w,600,0x0b1026,0.68)
+        cover(0x0b1026,0.68)
         box(mid,300,604,328,30,0x34496d,0x101936,0xffda8a)
         box(mid,300,592,316,25,0x293e65,0x111c3c,0x798fb1)
         label("PvP Co-op",mid,429,18,0x92e6ff,true)

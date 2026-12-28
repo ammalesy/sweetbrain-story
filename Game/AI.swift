@@ -1,5 +1,45 @@
 import Foundation
 
+extension Pattern {
+    // The catalogue selects a signature move. Normal foes use only one
+    // line of fire or one impact area, even for a multi-shot template.
+    var single:Pattern {
+        switch self {
+        case .fan,.triple,.beam:return .bolt
+        case .ring:return .mine
+        default:return self
+        }
+    }
+    var closeRange:Bool {self == .leap || self == .rush || self == .quake}
+}
+
+extension Foe {
+    var rainSpread:Int {boss ? 3:0}
+    var mineSpread:Int {boss ? 1:0}
+    var mineRadius:Double {57}
+    var rainRadius:Double {boss ? 24:17}
+    var collisionWidth:Double {info.size*0.42+19}
+    var quakeRadius:Double {boss ? 253:154}
+    // Stagger adjacent spawns without consuming the loot or combat RNG.
+    // Lock the move when casting starts. Preview uses offsets without advancing combat.
+    func nextPattern(offset:Int=0)->Pattern {
+        if boss {
+            let moves=Species.cycles[species-25]
+            return moves.isEmpty ? info.style:moves[(seq+offset)%moves.count]
+        }
+        let signature=info.style.single
+        let melee:Pattern=signature.closeRange ? signature:(info.air || species%2==0 ? .leap:.rush)
+        let ranged:Pattern=signature == .wave ? .wave:.bolt
+        let area:Pattern=signature == .rain || signature == .mine ? signature:(species%2==0 ? .rain:.mine)
+        let start=signature==melee ? 0:signature==ranged ? 1:2
+        switch (start+seq+offset+max(0,spawnID)/2)%3 {
+        case 0:return melee
+        case 1:return ranged
+        default:return area
+        }
+    }
+}
+
 extension Battle {
     // The camera follows at 42% and clamps at the map ends. The visible
     // distance to either side of the hero is therefore not a fixed radius.
@@ -40,7 +80,7 @@ extension Battle {
             }
             f.x=f.origin+(f.target-f.origin)*t
             f.y=f.takeoff+(f.pattern == .leap ? sin(t*Double.pi)*(f.boss ? 218:118):0)
-            if abs(dx)<f.info.size*0.42+19 && abs(dy)<f.info.size*0.38+38 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)}
+            if abs(dx)<f.collisionWidth && abs(dy)<f.info.size*0.38+38 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)}
             if Int(age*120)%6==0 {fx(.smoke,f.x,f.y+15,c,f.info.size,0.2)}
             if t>=1 {
                 f.duration=0;shake=max(shake,f.boss ? 6:1)
@@ -77,9 +117,8 @@ extension Battle {
         if f.active {
             f.timer-=attackStep
             f.face=dx>0 ? 1:-1
-            let cycle=f.boss ? Species.cycles[f.species-25]:[]
-            let pattern=cycle.isEmpty ? f.info.style:cycle[f.seq%cycle.count]
-            let melee = pattern == .leap || pattern == .rush || pattern == .quake
+            let pattern=f.nextPattern()
+            let melee=pattern.closeRange
             let gap = melee ? (pattern == .quake ? 92.0:157.0):262.0
             if distance>gap { f.x=(f.x+f.face*f.pace*dt*(f.fury ? 1.48:1)).clamped(low,high) }
             if f.timer<=1e-9 && (distance<(melee ? gap+82:581) || f.boss || f.timer < -2) {
@@ -100,14 +139,16 @@ extension Battle {
             if abs(f.x-oldX)>0.001 {f.face=f.x>oldX ? 1:-1}
         }
     }
-    func fire(_ f:Foe,_ pattern:Pattern) {
-        let boss=f.boss, hue=f.info.color, angle=atan2(f.aimY-f.mid,f.target-f.x)
-        let v=(boss ? 385.0:286)+Double(f.level)*0.94+(f.fury ? 68:0)
+    func fire(_ f:Foe,_ move:Pattern) {
+        let boss=f.boss,pattern=boss ? move:move.single
+        let hue=f.info.color,angle=atan2(f.aimY-f.mid,f.target-f.x)
+        let v=f.shotSpeed
         func shot(_ px:Double,_ py:Double,_ a:Double,_ r:Double,_ delay:Double=0,_ speed:Double=1) {
             // At opposite screen edges a slow aimed shot can need more than
             // 3.1 s. Size its lifetime to the original aim, never track a dodge.
             let aimed=boss && (pattern == .fan || pattern == .bolt || pattern == .triple)
-            let life=aimed ? max(3.1,hypot(f.target-px,f.aimY-py)/(v*speed)+0.1):3.1
+            // Preserve the old range when halving normal projectile speed.
+            let life=aimed ? max(3.1,hypot(f.target-px,f.aimY-py)/(v*speed)+0.1):(boss ? 3.1:6.2)
             bullets.append(Bullet(x:px,y:py,vx:v*cos(a)*speed,vy:v*sin(a)*speed,damage:f.projectile,r:r,color:hue,life:life,kind:pattern,delay:delay,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
         }
         if boss {fx(.seal,f.x,f.mid,hue,322,0.47);shake=5}
@@ -123,30 +164,32 @@ extension Battle {
         case .leap,.rush:
             f.origin=f.x;f.takeoff=f.y;f.duration=pattern == .leap ? 0.52:0.35;f.moveAge=0
         case .fan,.ring,.bolt,.triple:
-            let count = pattern == .bolt ? 1:pattern == .ring ? (boss ? 18:9):pattern == .fan && boss ? 9:3
+            let count = pattern == .bolt ? 1:pattern == .ring ? 18:pattern == .fan ? 9:3
             for i in 0..<count {
                 let arc=pattern == .ring ? 2*Double.pi*Double(i)/Double(count) : (pattern == .fan ? Double(i-count/2)*0.255:0)
                 shot(f.x,f.mid,angle+arc,boss ? 19:14,pattern == .triple ? 0.19*Double(i):0)
             }
         case .wave:
-            for side in [-1.0,1] {
-                shot(f.x,f.y+27,side<0 ? .pi:0,boss ? 30:20)
-                if boss {shot(f.x,f.y+27,side<0 ? .pi:0,26,0.32)}
-            }
+            if boss {
+                for side in [-1.0,1] {
+                    shot(f.x,f.y+27,side<0 ? .pi:0,30)
+                    shot(f.x,f.y+27,side<0 ? .pi:0,26,0.32)
+                }
+            } else {shot(f.x,f.y+27,f.target<f.x ? .pi:0,20)}
         case .quake:
-            let radius=boss ? 253.0:154
+            let radius=f.quakeRadius
             fx(.columns,f.x,f.y+16,hue,radius*1.9,0.47)
             if abs(x-f.x)<radius && abs(y-f.y)<94 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)}
             if boss {fire(f,.wave)}
         case .mine:
-            for n in (boss ? -1:0)...(boss ? 1:0) {
+            for n in -f.mineSpread...f.mineSpread {
                 let tx=f.target+Double(n)*172
                 fx(.whirl,tx,f.aimY,hue,157,0.69)
-                bullets.append(Bullet(x:tx,y:f.aimY,vx:0,vy:0,damage:f.projectile,r:57,color:hue,life:0.58,kind:.mine,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
+                bullets.append(Bullet(x:tx,y:f.aimY,vx:0,vy:0,damage:f.projectile,r:f.mineRadius,color:hue,life:0.58,kind:.mine,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
             }
         case .rain:
-            for i in (boss ? -3:-1)...(boss ? 3:1) {
-                shot(f.target+Double(i)*121,f.aimY+420,-Double.pi/2,boss ? 24:17,Double(abs(i))*0.08,1.34)
+            for i in -f.rainSpread...f.rainSpread {
+                shot(f.target+Double(i)*121,f.aimY+420,-Double.pi/2,f.rainRadius,Double(abs(i))*0.08,1.34)
             }
         }
     }

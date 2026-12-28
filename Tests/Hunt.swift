@@ -365,10 +365,12 @@ import ImageIO
             let b=Battle(Profile(job:0))
             let f=Foe(id,20,b.x+36,0,0)
             f.timer=1.2
-            let speed=f.boss ? 1:3
-            for _ in 0..<(speed*144-1) {b.think(f,1.0/120)}
+            // At 120 Hz, a 1.2 s timer used to take 432 frames for normal foes.
+            // With 70% frequency the first valid release tick is ceil(432 / 0.70).
+            let frames=f.boss ? 144:Int(ceil(432.0/0.70))
+            for _ in 1..<frames {b.think(f,1.0/120)}
             precondition(f.cast<=0)
-            for _ in 0..<3 {b.think(f,1.0/120)}
+            b.think(f,1.0/120)
             precondition(f.cast>0)
         }
         print("MP, hit response and 30 attack clocks passed")

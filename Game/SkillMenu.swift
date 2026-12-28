@@ -144,6 +144,6 @@ extension Game {
         label(skill.name,mid+30,517,25,white,true,293)
         label("CLASS \(skill.id/3+1)   •   \(skill.type)",mid+30,488,15,skill.color)
         pill(.previewSpell,"กลับหน้าสกิล",mid,100,245,false,true,48)
-        button(.previewSpell,mid,300,w,600)
+        button(.previewSpell,mid,canvasCenter,w,h)
     }
 }

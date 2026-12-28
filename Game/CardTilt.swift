@@ -61,7 +61,7 @@ extension Game {
         }
         guard began,let pt=pt else {return false}
         let delta=cardGesture.displacement(b.clock)
-        let local=(Joint(pt.x-mid,pt.y-300)-delta).rotated(p.reduced ? 0:delta.x*0.0018)
+        let local=(Joint(pt.x-mid,pt.y-panelOffset-300)-delta).rotated(p.reduced ? 0:delta.x*0.0018)
         guard abs(local.x)<=198 && abs(local.y)<=277 else {return false}
         if cardGesture.finger==nil {
             cardGesture.begin(id,Joint(pt.x,pt.y),b.clock)

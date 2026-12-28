@@ -131,7 +131,7 @@ extension Game {
         let strength=quiet ? 0.5:1.0
         let curtain=eased(age,0,0.22)*(1-eased(age,hit,1.29))
         if event.field != nil {
-            fill(mid,300,w,600,0x190721,0.37*curtain*strength)
+            cover(0x190721,0.37*curtain*strength)
         }
         let x=impact.x,y=impact.y
         light("haze",0xff4026,x,y,body*1.7,curtain*0.47*strength,0,0.52)
@@ -200,7 +200,7 @@ extension Game {
             pulse=max(pulse,1-eased(abs(age),0,0.103))
         }
         astralTime=spin;astralShock=quiet ? 0:pulse
-        if event.field != nil {fill(mid,300,w,600,0x050a1f,0.63*open*lightLevel)}
+        if event.field != nil {cover(0x050a1f,0.63*open*lightLevel)}
         light("haze",0x030618,x,y,size*2.3,open,0,0.77,false,false)
         light("haze",0x3a3ab4,x,y,size*1.65,open*0.32,0,0.57)
         // Angular momentum increases towards the horizon. Small stars

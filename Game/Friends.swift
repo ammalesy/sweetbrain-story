@@ -419,7 +419,7 @@ extension Game {
     }
     func disbandPanel() {
         buttons.removeAll(keepingCapacity:true)
-        fill(mid,300,w,h,0x060920,0.81)
+        cover(0x060920,0.81)
         box(mid,296,596,364,27,0x100f27,0x080c22)
         box(mid,300,596,364,27,0x344e7a,0x111b37,0xffd580)
         box(mid,430,57,51,15,0xab4659,0x67223b,0xff9ca9)

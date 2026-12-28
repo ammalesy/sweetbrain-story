@@ -31,7 +31,6 @@ struct AccountView:View {
         @Published var name=""
         @Published var password=""
         @Published var confirm=""
-        @Published var deleting=false
         @Published var validation=""
     }
     @StateObject private var form=FormState()
@@ -74,10 +73,6 @@ struct AccountView:View {
             SwiftUI.Button(t("ใช้เซฟในเครื่อง","Keep local save"),role:.destructive){model.choose()}
             SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
         } message:{Text(t("มีการเล่นจากอีกเครื่อง เลือกเซฟที่จะใช้แทนอีกชุด","Progress changed on another device. The selected save will replace the other one."))}
-        .alert(t("ลบบัญชีถาวรหรือไม่","Permanently delete account?"),isPresented:$form.deleting) {
-            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){}
-            SwiftUI.Button(t("ลบบัญชีและเซฟ","Delete account and saves"),role:.destructive){model.deleteAccount()}
-        } message:{Text(t("ตัวละคร ไอเทม เพชร และความคืบหน้าของบัญชีนี้ในเครื่องและบนคลาวด์จะหายถาวร การลบนี้ย้อนกลับไม่ได้","The account, its cloud progress and its local heroes, items and diamonds will be deleted. This cannot be undone."))}
     }
     private var returningPlayer:some View {
         VStack(spacing:14) {
@@ -281,8 +276,6 @@ struct AccountView:View {
             appleButton
         }
         primary(t("ออกจากระบบ","Sign out")){model.signOut()}
-        SwiftUI.Button(t("ลบบัญชี","Delete account"),role:.destructive){form.deleting=true}
-            .foregroundStyle(Color(red:1,green:0.63,blue:0.62)).frame(minHeight:44)
     }
 }
 #endif

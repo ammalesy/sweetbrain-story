@@ -3,11 +3,12 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 46;
+	objectVersion = 54;
 	objects = {
 
 /* Begin PBXBuildFile section */
 		0ED4B3C1A18518BE1AFD70E7 /* Rig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37CCA3000D810BD2811E7CB6 /* Rig.swift */; };
+		19B8BC1C6833444A152A5211 /* CampSticker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B8BC1C6833444A152A5212 /* CampSticker.swift */; };
 		25C3B63130003FED31424A95 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 99194884D73C971F53C49AAD /* Foundation.framework */; };
 		277D2F8B7138F03D0C310558 /* Avatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22A6578D965D8CD0CE031D2 /* Avatar.swift */; };
 		30BF9B4029A2975ADD0F410A /* Battle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87FEF1FA21BFE9CA1DC386C8 /* Battle.swift */; };
@@ -25,23 +26,14 @@
 		B67000000000000000000005 /* SkillMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000005 /* SkillMenu.swift */; };
 		B67000000000000000000006 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = A67000000000000000000006 /* Camera.swift */; };
 		B99DF6179C75E305240A0E18 /* World.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA6FE66517DE9F36E5FE308 /* World.swift */; };
+		BBC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FFC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy */; };
+		BF08555B0895AAA0BEE13421 /* CampRealtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF08555B0895AAA0BEE13422 /* CampRealtime.swift */; };
+		BF08555B0895AAA0BEE13440 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = BF08555B0895AAA0BEE13450 /* FirebaseCore */; };
+		BF08555B0895AAA0BEE13441 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = BF08555B0895AAA0BEE13451 /* FirebaseAuth */; };
+		BF08555B0895AAA0BEE13442 /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = BF08555B0895AAA0BEE13452 /* FirebaseDatabase */; };
+		BF08555B0895AAA0BEE14121 /* CampDuel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF08555B0895AAA0BEE14122 /* CampDuel.swift */; };
 		C10C8FFDA14B559AD22C09A0 /* Hunting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B0 /* Hunting.swift */; };
 		C10C8FFDA14B559AD22C09A1 /* Provisions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B1 /* Provisions.swift */; };
-		D11500000000000000000001 /* EngineerWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11500000000000000000002 /* EngineerWatch.swift */; };
-		D11600000000000000000001 /* LiveRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11600000000000000000002 /* LiveRules.swift */; };
-		CB0A1000B310005500160002 /* AstralShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160002 /* AstralShader.swift */; };
-		CB0A1000B310005500170000 /* PlayerName.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170000 /* PlayerName.swift */; };
-		CB0A1000B310005500170001 /* Tutorial.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170001 /* Tutorial.swift */; };
-		CB0A1000B310005500160001 /* EventMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160001 /* EventMenu.swift */; };
-		CB0A1000B310005500720000 /* Diamonds.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720000 /* Diamonds.swift */; };
-		CB0A1000B310005500720001 /* DiamondStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720001 /* DiamondStore.swift */; };
-		CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720002 /* DiamondMenu.swift */; };
-		CB0A1000B310005500160000 /* Walking.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160000 /* Walking.swift */; };
-		CB0A1000B310005500750001 /* GameAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500750001 /* GameAudio.swift */; };
-		CB0A1000B310005500760001 /* Joystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500760001 /* Joystick.swift */; };
-		CB0A1000B310005500740002 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740002 /* AccountView.swift */; };
-		CB0A1000B310005500740001 /* AccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740001 /* AccountService.swift */; };
-		CB0A1000B310005500740000 /* CloudSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740000 /* CloudSave.swift */; };
 		C10C8FFDA14B559AD22C09A2 /* MasterArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */; };
 		C10C8FFDA14B559AD22C09A3 /* Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B3 /* Cards.swift */; };
 		C10C8FFDA14B559AD22C09A4 /* Album.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909B4 /* Album.swift */; };
@@ -55,64 +47,57 @@
 		C10C8FFDA14B559AD22C09AC /* Travelers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BC /* Travelers.swift */; };
 		C10C8FFDA14B559AD22C09AD /* BatchSale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BD /* BatchSale.swift */; };
 		C10C8FFDA14B559AD22C09AE /* AutoSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010FEEEFA1742AAB8B9909BE /* AutoSettings.swift */; };
-		CA12550A0895AAA0BEE15151 /* Classic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA12550A0895AAA0BEE15152 /* Classic.swift */; };
-		CA13550A0895AAA0BEE16131 /* StatusPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16132 /* StatusPanel.swift */; };
-		CA13550A0895AAA0BEE17A41 /* Titles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE17A42 /* Titles.swift */; };
-		DA13550A0895AAA0BEE17A01 /* Duel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A02 /* Duel.swift */; };
-		DA13550A0895AAA0BEE17A11 /* DuelLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A12 /* DuelLink.swift */; };
-		DA13550A0895AAA0BEE17A21 /* DuelRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */; };
-		ED84550A0895AAA0BEE17A21 /* Ranking.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A22 /* Ranking.swift */; };
-		ED84550A0895AAA0BEE12021 /* SocialCamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12022 /* SocialCamp.swift */; };
-		BF08555B0895AAA0BEE13421 /* CampRealtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF08555B0895AAA0BEE13422 /* CampRealtime.swift */; };
-		BF08555B0895AAA0BEE14121 /* CampDuel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF08555B0895AAA0BEE14122 /* CampDuel.swift */; };
-		19B8BC1C6833444A152A5211 /* CampSticker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B8BC1C6833444A152A5212 /* CampSticker.swift */; };
-		ED84550A0895AAA0BEE12001 /* Friends.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12002 /* Friends.swift */; };
-		ED84550A0895AAA0BEE12011 /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12012 /* Companion.swift */; };
-		ED84550A0895AAA0BEE17A31 /* Awards.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A32 /* Awards.swift */; };
-		DA13550A0895AAA0BEE17A31 /* DuelUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A32 /* DuelUI.swift */; };
-		CA13550A0895AAA0BEE16121 /* ForgeArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16122 /* ForgeArt.swift */; };
-		CA13550A0895AAA0BEE16111 /* ForgeMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */; };
-		CA13550A0895AAA0BEE16101 /* Smithing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16102 /* Smithing.swift */; };
+		C1F5B1DE18E64A4BB69DD7CB /* CampStones.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AB5E2D67CF441A90E6D526 /* CampStones.swift */; };
+		C1F5B1DE18E64A4BB69DD7CC /* BossField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AB5E2D67CF441A90E6D527 /* BossField.swift */; };
 		C46340A6FDFF2CB078395199 /* Game.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A2C29BE33453C204213DDC /* Game.swift */; };
-		C56340A6FDFF2CB078395191 /* CampArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204213DD1 /* CampArt.swift */; };
 		C56340A6FDFF2CB078395190 /* Camp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204213DD0 /* Camp.swift */; };
+		C56340A6FDFF2CB078395191 /* CampArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204213DD1 /* CampArt.swift */; };
 		C56340A6FDFF2CB078396500 /* Quests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204216500 /* Quests.swift */; };
 		C56340A6FDFF2CB078396510 /* QuestMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204216510 /* QuestMenu.swift */; };
 		C56340A6FDFF2CB078396520 /* QuestTravel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204216520 /* QuestTravel.swift */; };
-		C1F5B1DE18E64A4BB69DD7CC /* BossField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AB5E2D67CF441A90E6D527 /* BossField.swift */; };
-		C1F5B1DE18E64A4BB69DD7CB /* CampStones.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AB5E2D67CF441A90E6D526 /* CampStones.swift */; };
+		CA12550A0895AAA0BEE15151 /* Classic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA12550A0895AAA0BEE15152 /* Classic.swift */; };
+		CA13550A0895AAA0BEE16101 /* Smithing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16102 /* Smithing.swift */; };
+		CA13550A0895AAA0BEE16111 /* ForgeMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */; };
+		CA13550A0895AAA0BEE16121 /* ForgeArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16122 /* ForgeArt.swift */; };
+		CA13550A0895AAA0BEE16131 /* StatusPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE16132 /* StatusPanel.swift */; };
+		CA13550A0895AAA0BEE17A41 /* Titles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA13550A0895AAA0BEE17A42 /* Titles.swift */; };
 		CA35B9E276FBB4594A599014 /* Ink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2ED22B014F28CBD4F9F7EB5 /* Ink.swift */; };
 		CAD9783D891D5BCDEC3F7D5F /* Creature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 151B9907FCA16CE79EC982AF /* Creature.swift */; };
+		CB0A1000B310005500160000 /* Walking.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160000 /* Walking.swift */; };
+		CB0A1000B310005500160001 /* EventMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160001 /* EventMenu.swift */; };
+		CB0A1000B310005500160002 /* AstralShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500160002 /* AstralShader.swift */; };
+		CB0A1000B310005500170000 /* PlayerName.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170000 /* PlayerName.swift */; };
+		CB0A1000B310005500170001 /* Tutorial.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500170001 /* Tutorial.swift */; };
+		CB0A1000B310005500720000 /* Diamonds.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720000 /* Diamonds.swift */; };
+		CB0A1000B310005500720001 /* DiamondStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720001 /* DiamondStore.swift */; };
+		CB0A1000B310005500720002 /* DiamondMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500720002 /* DiamondMenu.swift */; };
+		CB0A1000B310005500740000 /* CloudSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740000 /* CloudSave.swift */; };
+		CB0A1000B310005500740001 /* AccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740001 /* AccountService.swift */; };
+		CB0A1000B310005500740002 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500740002 /* AccountView.swift */; };
+		CB0A1000B310005500750001 /* GameAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500750001 /* GameAudio.swift */; };
+		CB0A1000B310005500760001 /* Joystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0A1000B310005500760001 /* Joystick.swift */; };
+		D11500000000000000000001 /* EngineerWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11500000000000000000002 /* EngineerWatch.swift */; };
+		D11600000000000000000001 /* LiveRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11600000000000000000002 /* LiveRules.swift */; };
 		D158D0C2DAA85D1EA7A0D193 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F8C7D502A2AAB4B012FB92E2 /* Localizable.strings */; };
+		DA13550A0895AAA0BEE17A01 /* Duel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A02 /* Duel.swift */; };
+		DA13550A0895AAA0BEE17A11 /* DuelLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A12 /* DuelLink.swift */; };
+		DA13550A0895AAA0BEE17A21 /* DuelRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */; };
+		DA13550A0895AAA0BEE17A31 /* DuelUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA13550A0895AAA0BEE17A32 /* DuelUI.swift */; };
 		E048D0C2DAA85D1EA7A0D192 /* Art in Resources */ = {isa = PBXBuildFile; fileRef = E8C7D502A2AAB4B012FB92E1 /* Art */; };
 		E1AB5A6BDEEB890644246B8F /* Closet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6EDE4006F30090EBCAE098B /* Closet.swift */; };
 		E867CFE00178F3DD427E96AB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 84F9F92F181560F3FEE2EE64 /* Assets.xcassets */; };
-		BBC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FFC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy */; };
+		ED84550A0895AAA0BEE12001 /* Friends.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12002 /* Friends.swift */; };
+		ED84550A0895AAA0BEE12011 /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12012 /* Companion.swift */; };
+		ED84550A0895AAA0BEE12021 /* SocialCamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE12022 /* SocialCamp.swift */; };
+		ED84550A0895AAA0BEE17A21 /* Ranking.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A22 /* Ranking.swift */; };
+		ED84550A0895AAA0BEE17A31 /* Awards.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A32 /* Awards.swift */; };
 		F5B53679D0ED43AF83A285E0 /* SceneArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 529239246ACEA7797A787467 /* SceneArt.swift */; };
 		FC084D0F6EC8C022BAB455BC /* AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E580F4CF64ABE28493F1DDC /* AI.swift */; };
-		BF08555B0895AAA0BEE13440 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = BF08555B0895AAA0BEE13450 /* FirebaseCore */; };
-		BF08555B0895AAA0BEE13441 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = BF08555B0895AAA0BEE13451 /* FirebaseAuth */; };
-		BF08555B0895AAA0BEE13442 /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = BF08555B0895AAA0BEE13452 /* FirebaseDatabase */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		010FEEEFA1742AAB8B9909B0 /* Hunting.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Hunting.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B1 /* Provisions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Provisions.swift; sourceTree = "<group>"; };
-		D11500000000000000000002 /* EngineerWatch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineerWatch.swift; sourceTree = "<group>"; };
-		D11600000000000000000002 /* LiveRules.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveRules.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500160002 /* AstralShader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AstralShader.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500170000 /* PlayerName.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlayerName.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500170001 /* Tutorial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tutorial.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500160001 /* EventMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EventMenu.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500720000 /* Diamonds.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Diamonds.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500720001 /* DiamondStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondStore.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500720002 /* DiamondMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondMenu.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500160000 /* Walking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Walking.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500750001 /* GameAudio.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameAudio.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500760001 /* Joystick.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Joystick.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500740002 /* AccountView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500740001 /* AccountService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountService.swift; sourceTree = "<group>"; };
-		BB0A1000B310005500740000 /* CloudSave.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CloudSave.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MasterArt.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B3 /* Cards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Cards.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909B4 /* Album.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Album.swift; sourceTree = "<group>"; };
@@ -126,37 +111,13 @@
 		010FEEEFA1742AAB8B9909BC /* Travelers.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Travelers.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909BD /* BatchSale.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BatchSale.swift; sourceTree = "<group>"; };
 		010FEEEFA1742AAB8B9909BE /* AutoSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutoSettings.swift; sourceTree = "<group>"; };
-		CA12550A0895AAA0BEE15152 /* Classic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Classic.swift; sourceTree = "<group>"; };
-		CA13550A0895AAA0BEE16132 /* StatusPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatusPanel.swift; sourceTree = "<group>"; };
-		CA13550A0895AAA0BEE17A42 /* Titles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Titles.swift; sourceTree = "<group>"; };
-		DA13550A0895AAA0BEE17A02 /* Duel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Duel.swift; sourceTree = "<group>"; };
-		DA13550A0895AAA0BEE17A12 /* DuelLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelLink.swift; sourceTree = "<group>"; };
-		DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelRoom.swift; sourceTree = "<group>"; };
-		ED84550A0895AAA0BEE17A22 /* Ranking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ranking.swift; sourceTree = "<group>"; };
-		ED84550A0895AAA0BEE12022 /* SocialCamp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialCamp.swift; sourceTree = "<group>"; };
-		BF08555B0895AAA0BEE13422 /* CampRealtime.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampRealtime.swift; sourceTree = "<group>"; };
-		BF08555B0895AAA0BEE14122 /* CampDuel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampDuel.swift; sourceTree = "<group>"; };
-		19B8BC1C6833444A152A5212 /* CampSticker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampSticker.swift; sourceTree = "<group>"; };
-		ED84550A0895AAA0BEE12002 /* Friends.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Friends.swift; sourceTree = "<group>"; };
-		ED84550A0895AAA0BEE12012 /* Companion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Companion.swift; sourceTree = "<group>"; };
-		ED84550A0895AAA0BEE17A32 /* Awards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Awards.swift; sourceTree = "<group>"; };
-		DA13550A0895AAA0BEE17A32 /* DuelUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelUI.swift; sourceTree = "<group>"; };
-		CA13550A0895AAA0BEE16122 /* ForgeArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeArt.swift; sourceTree = "<group>"; };
-		CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeMenu.swift; sourceTree = "<group>"; };
-		CA13550A0895AAA0BEE16102 /* Smithing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Smithing.swift; sourceTree = "<group>"; };
 		05D2E3F91B2776CE32D2A138 /* Application.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Application.swift; sourceTree = "<group>"; };
 		13ED34DA23EFCAF00E53C0A3 /* SweetBrainStory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SweetBrainStory.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		151B9907FCA16CE79EC982AF /* Creature.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Creature.swift; sourceTree = "<group>"; };
+		19B8BC1C6833444A152A5212 /* CampSticker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampSticker.swift; sourceTree = "<group>"; };
 		2C8EC9FF6340AD12A9A86CCF /* Interface.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Interface.swift; sourceTree = "<group>"; };
 		37CCA3000D810BD2811E7CB6 /* Rig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Rig.swift; sourceTree = "<group>"; };
 		46A2C29BE33453C204213DDC /* Game.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
-		A562C29BE33453C204213DD1 /* CampArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampArt.swift; sourceTree = "<group>"; };
-		A562C29BE33453C204213DD0 /* Camp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camp.swift; sourceTree = "<group>"; };
-		A562C29BE33453C204216500 /* Quests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Quests.swift; sourceTree = "<group>"; };
-		A562C29BE33453C204216510 /* QuestMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuestMenu.swift; sourceTree = "<group>"; };
-		A562C29BE33453C204216520 /* QuestTravel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuestTravel.swift; sourceTree = "<group>"; };
-		A9AB5E2D67CF441A90E6D527 /* BossField.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BossField.swift; sourceTree = "<group>"; };
-		A9AB5E2D67CF441A90E6D526 /* CampStones.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampStones.swift; sourceTree = "<group>"; };
 		529239246ACEA7797A787467 /* SceneArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneArt.swift; sourceTree = "<group>"; };
 		67D448572790B0FC643F0871 /* Menus.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Menus.swift; sourceTree = "<group>"; };
 		6CA6FE66517DE9F36E5FE308 /* World.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = World.swift; sourceTree = "<group>"; };
@@ -164,6 +125,11 @@
 		84F9F92F181560F3FEE2EE64 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		87FEF1FA21BFE9CA1DC386C8 /* Battle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Battle.swift; sourceTree = "<group>"; };
 		99194884D73C971F53C49AAD /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		A562C29BE33453C204213DD0 /* Camp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Camp.swift; sourceTree = "<group>"; };
+		A562C29BE33453C204213DD1 /* CampArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampArt.swift; sourceTree = "<group>"; };
+		A562C29BE33453C204216500 /* Quests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Quests.swift; sourceTree = "<group>"; };
+		A562C29BE33453C204216510 /* QuestMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuestMenu.swift; sourceTree = "<group>"; };
+		A562C29BE33453C204216520 /* QuestTravel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuestTravel.swift; sourceTree = "<group>"; };
 		A67000000000000000000000 /* Skills.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skills.swift; sourceTree = "<group>"; };
 		A67000000000000000000001 /* Experience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Experience.swift; sourceTree = "<group>"; };
 		A67000000000000000000002 /* Encounters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encounters.swift; sourceTree = "<group>"; };
@@ -172,16 +138,50 @@
 		A67000000000000000000005 /* SkillMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillMenu.swift; sourceTree = "<group>"; };
 		A67000000000000000000006 /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		A6EDE4006F30090EBCAE098B /* Closet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Closet.swift; sourceTree = "<group>"; };
+		A9AB5E2D67CF441A90E6D526 /* CampStones.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampStones.swift; sourceTree = "<group>"; };
+		A9AB5E2D67CF441A90E6D527 /* BossField.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BossField.swift; sourceTree = "<group>"; };
 		AD3D474FC0D16A8BC6E5B98F /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		FFC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AE014420B310005500140000 /* Bestiary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bestiary.swift; sourceTree = "<group>"; };
 		AE014420B310005500140001 /* BestiaryMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BestiaryMenu.swift; sourceTree = "<group>"; };
 		B167BD1B55DADE71B33F110A /* Progress.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Progress.swift; sourceTree = "<group>"; };
 		B2ED22B014F28CBD4F9F7EB5 /* Ink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ink.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500160000 /* Walking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Walking.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500160001 /* EventMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EventMenu.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500160002 /* AstralShader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AstralShader.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500170000 /* PlayerName.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlayerName.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500170001 /* Tutorial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tutorial.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500720000 /* Diamonds.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Diamonds.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500720001 /* DiamondStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondStore.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500720002 /* DiamondMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiamondMenu.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500740000 /* CloudSave.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CloudSave.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500740001 /* AccountService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountService.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500740002 /* AccountView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500750001 /* GameAudio.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameAudio.swift; sourceTree = "<group>"; };
+		BB0A1000B310005500760001 /* Joystick.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Joystick.swift; sourceTree = "<group>"; };
+		BF08555B0895AAA0BEE13422 /* CampRealtime.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampRealtime.swift; sourceTree = "<group>"; };
+		BF08555B0895AAA0BEE14122 /* CampDuel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CampDuel.swift; sourceTree = "<group>"; };
 		C22A6578D965D8CD0CE031D2 /* Avatar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Avatar.swift; sourceTree = "<group>"; };
+		CA12550A0895AAA0BEE15152 /* Classic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Classic.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16102 /* Smithing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Smithing.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16112 /* ForgeMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeMenu.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16122 /* ForgeArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgeArt.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE16132 /* StatusPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatusPanel.swift; sourceTree = "<group>"; };
+		CA13550A0895AAA0BEE17A42 /* Titles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Titles.swift; sourceTree = "<group>"; };
+		D11500000000000000000002 /* EngineerWatch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineerWatch.swift; sourceTree = "<group>"; };
+		D11600000000000000000002 /* LiveRules.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveRules.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A02 /* Duel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Duel.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A12 /* DuelLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelLink.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A22 /* DuelRoom.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelRoom.swift; sourceTree = "<group>"; };
+		DA13550A0895AAA0BEE17A32 /* DuelUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuelUI.swift; sourceTree = "<group>"; };
 		E8C7D502A2AAB4B012FB92E1 /* Art */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = Art; sourceTree = "<group>"; };
+		ED84550A0895AAA0BEE12002 /* Friends.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Friends.swift; sourceTree = "<group>"; };
+		ED84550A0895AAA0BEE12012 /* Companion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Companion.swift; sourceTree = "<group>"; };
+		ED84550A0895AAA0BEE12022 /* SocialCamp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SocialCamp.swift; sourceTree = "<group>"; };
+		ED84550A0895AAA0BEE17A22 /* Ranking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ranking.swift; sourceTree = "<group>"; };
+		ED84550A0895AAA0BEE17A32 /* Awards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Awards.swift; sourceTree = "<group>"; };
 		F8C7D502A2AAB4B012FB92E3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F8C7D502A2AAB4B012FB92E4 /* th */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = th; path = th.lproj/Localizable.strings; sourceTree = "<group>"; };
+		FFC931C4ACAA4CF0B1DE0073 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -498,35 +498,24 @@
 		};
 /* End PBXVariantGroup section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
-			requirement = {kind = exactVersion; version = 12.12.1; };
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		BF08555B0895AAA0BEE13450 /* FirebaseCore */ = {isa = XCSwiftPackageProductDependency; package = BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */; productName = FirebaseCore; };
-		BF08555B0895AAA0BEE13451 /* FirebaseAuth */ = {isa = XCSwiftPackageProductDependency; package = BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */; productName = FirebaseAuth; };
-		BF08555B0895AAA0BEE13452 /* FirebaseDatabase */ = {isa = XCSwiftPackageProductDependency; package = BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */; productName = FirebaseDatabase; };
-/* End XCSwiftPackageProductDependency section */
-
 /* Begin XCBuildConfiguration section */
 		1A248E45C166056F99313836 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 142;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 147;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
@@ -535,7 +524,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -544,15 +533,18 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
-				CURRENT_PROJECT_VERSION = 142;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 147;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
@@ -561,7 +553,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -675,7 +667,8 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -702,6 +695,35 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {
+				kind = exactVersion;
+				version = 12.12.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		BF08555B0895AAA0BEE13450 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		BF08555B0895AAA0BEE13451 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		BF08555B0895AAA0BEE13452 /* FirebaseDatabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BF08555B0895AAA0BEE13430 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseDatabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 11014D66794BF3E15D70D757 /* Project object */;
 }

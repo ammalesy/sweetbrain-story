@@ -4,20 +4,48 @@ import CoreGraphics
 struct Regalia {
     let job,tier:Int
     let costume:Int?
-    init(_ player:Profile) {
+    init(_ player:Profile,previewClass:Int?=nil) {
         job=player.job;costume=player.looks.wearing[2].map{$0/3}
-        tier=costume==nil ? player.classIndex:0
+        tier=costume==nil ? (previewClass ?? player.looks.outfitTier(player.classIndex)):0
     }
     var starter:Bool {tier==0 && costume==nil}
+    // Boss suits and starter clothes have their own rig paths.
+    var armorSet:String? {
+        guard costume==nil && tier>0 else {return nil}
+        switch job {
+        case 0:return "blade\(tier)"
+        case 1:return "mage\(tier)"
+        case 2:return "hunter\(tier)"
+        case 3:return "rogue\(tier)"
+        default:return nil
+        }
+    }
     var torso:String {
         if let costume=costume {return "dress\(costume)_0"}
-        return starter ? "starter\(job)":"regalia\(job)_\(tier)"
+        return Self.classTorso(job,tier)
+    }
+    static func classTorso(_ job:Int,_ tier:Int)->String {
+        tier==0 ? "starter\(job)":"regalia\(job)_\(tier)"
     }
     var height:Double {costume != nil ? 40:[42,36,39,42][tier]}
+    static let capFraction=0.82
+    var openCuff:Bool {
+        if let costume {return costume != 4}
+        return armorSet != nil
+    }
+    // Centre of the painted sleeve opening relative to the torso pivot.
+    var shoulder:Joint {
+        if let costume {
+            return [Joint(-10.4,7.3),Joint(-10.2,7.8),Joint(-10,7.2),Joint(-10.3,7.5),Joint(-8,8.6)][costume]
+        }
+        if job==0 {return Joint(-height*0.26,height*0.21)}
+        return Joint(-height*0.24,height*0.20)
+    }
     var metal:Int {job==3 ? 0xddf3ff:0xffda78}
     var hue:Int {[0xff394c,0xb456ff,0x2ee49a,0x47eaff][job]}
     // The off hand shows curled fingers, not the knuckles of the weapon hand.
     func glove(palm:Bool)->Ink {
+        if let armorSet {return .art(armorSet+(palm ? "Palm":"Glove"))}
         if starter {return .art(palm ? "starterPalm":"starterGlove")}
         if let set=costume {return .art("dress\(set)_"+(palm ? "palm":"glove"))}
         return limb("unit\(job)_"+(palm ? "palm":"3"))

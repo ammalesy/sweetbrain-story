@@ -297,7 +297,7 @@ struct HeroPose {
         return Chain(shoulder,wrist,Shirt.upper,Shirt.lower,-1)
     }
 
-    init(job:Int,motion m:HeroMotion,tier:Int=0,royal:Bool=false,starter:Bool=false) {
+    init(job:Int,motion m:HeroMotion,tier:Int=0,royal:Bool=false,starter:Bool=false,bladeArmor:Bool=false) {
         let g=m.gait,air=m.airborne,run=g.weight*(1-air)
         let step=g.phase*2*Double.pi
         let t=m.attack ?? 0
@@ -319,8 +319,10 @@ struct HeroPose {
         let far=action == .farCut
         mount=WeaponMount.resolve(job,tier,ready:ready)
         let shift=run*0.18+m.dash*0.21+air*0.10
-        // Offset the forward pitch painted into the side-view torso.
-        let upright=0.095*idle+0.004*sway
+        // The plated sword tunics have a straighter neckline than the base shirt.
+        // Fade the correction with the idle pose so no attack or stride snaps.
+        let plateRest=bladeArmor && job==0 ? idle:0
+        let upright=0.095*idle-0.061*plateRest+0.004*sway
         let bodyLean = upright-0.078*m.hurt-shift*(1-0.65*ready)+(bow ? 0.055*ready:pull*0.115-push*(cut ? 0.51:0.38))
         lean=bodyLean
         let bounce=1.1*cos(2*step+0.50)
@@ -328,10 +330,11 @@ struct HeroPose {
         let crouch=min(1,(g.cycle-Gait.heroStride)*2)
         let hips=Joint(0,35+0.87*breath-1.7*m.hurt-run*(2.35+crouch+bounce))+lunge.hips
         root=hips
-        torso=hips+Joint(0,12).rotated(bodyLean)
-        head=hips+Joint(1,44).rotated(bodyLean*0.73)
+        let waist=hips+Joint(-1.35*plateRest,0)
+        torso=waist+Joint(0,12).rotated(bodyLean)
+        head=waist+Joint(1,44).rotated(bodyLean*0.73)
         headTurn=bodyLean*0.34+0.015*breath+0.085*m.hurt+(bow ? m.aim*ready*0.32:pull*0.065)
-        back=hips+Joint(-7,20).rotated(bodyLean)
+        back=waist+Joint(-7,20).rotated(bodyLean)
         backTurn=bodyLean*0.31-0.032*breath-run*0.37-air*0.25-m.dash*0.32+run*sin(step*2-0.5)*0.065
         let roll=lunge.heelRoll*atRest
         heelRoll=roll
@@ -360,9 +363,9 @@ struct HeroPose {
         // Turn the near shoulder forward to present the bow. Leave room
         // between the string and the far shoulder for the drawing elbow.
         let frontOffset=bow ? Joint(-9.6,19.9).toward(Joint(2,20),ready):Joint(-4.6,19.6)
-        let front=hips+frontOffset.rotated(bodyLean)
+        let front=waist+frontOffset.rotated(bodyLean)
         let rearOffset=bow ? Joint(9,20.5).toward(Joint(2,13),ready):Joint(6,19)
-        let rear=hips+rearOffset.rotated(bodyLean)
+        let rear=waist+rearOffset.rotated(bodyLean)
         let pump=cos(step+0.24)*run
         // Soften the carry with the elbow. The wrist absorbs most of the
         // vertical step while the free hand can still counterbalance it.
@@ -444,16 +447,14 @@ struct HeroPose {
         } else {
             nock = .zero
             weaponAngle=blade.angle
-            // Lift behind the head, cross the crown, then extend forward.
-            // Interpolate around the shoulder to keep the wrist out of the chest.
+            // Both daggers swing in front. Only the approach from each idle
+            // wrist and the shoulder socket differ between alternating cuts.
             let rest=far ? grip:carried
-            let lift=far ? 0.66:2.44
-            let behind=far ? lift:lift-2*Double.pi
-            let forward=far ? -0.10 : -0.05
-            let active=rest.angle+(behind-rest.angle)*ready
+            let lift=0.66,forward = -0.10
+            let active=rest.angle+(lift-rest.angle)*lunge.wind
                 + (forward-lift)*eased(t,0.20,AttackStyle.contact)
                 + (-0.69-forward)*eased(t,AttackStyle.contact,Cut.bottom)
-                + (0.69+behind)*lunge.recover
+                + (rest.angle+0.69)*lunge.recover
             let length=rest.length+(31.3-rest.length)*ready
             let hand=Joint(length,0).rotated(active)
             let support=grip.toward(Joint(13,-15),pull).toward(Joint(-22,-12),push)
@@ -502,7 +503,6 @@ extension Game {
             let lift=[25.0,25.0,26.0,24.0][hat/3]-(hair==1 ? 6:0)
             return ("look\(hat)",Joint(hair==3 ? -3:1,lift),hair==1 ? 36:41)
         }
-        if model.job==1 && hair==1 && model.classIndex>0 && b.screen != .studio {return ("extra0",Joint(-5,16),41)}
         return nil
     }
     private func headLayers(_ model:Profile,_ r:RigPainter,_ anchor:Joint,_ turn:Double,_ motion:HeroMotion,_ blink:Bool) {
@@ -533,11 +533,12 @@ extension Game {
     }
 
     func avatar(_ model:Profile,_ x:Double,_ feet:Double,_ h:Double,_ dir:Double=1,
-                _ opacity:Double=1,_ motion:HeroMotion=HeroMotion(),showcase:Bool=false) {
-        let job=model.job,slots=model.looks.wearing,outfit=Regalia(model)
-        let cloth=outfit.costume
+                _ opacity:Double=1,_ motion:HeroMotion=HeroMotion(),showcase:Bool=false,previewClass:Int?=nil) {
+        let job=model.job,slots=model.looks.wearing,outfit=Regalia(model,previewClass:previewClass)
+        let cloth=outfit.costume,armor=outfit.armorSet
         let weapon=model.worn.first{$0.slot==0}
-        let pose=HeroPose(job:job,motion:motion,tier:weapon?.set ?? 0,royal:weapon?.royal==true,starter:outfit.starter)
+        let pose=HeroPose(job:job,motion:motion,tier:weapon?.set ?? 0,royal:weapon?.royal==true,
+                          starter:outfit.starter,bladeArmor:job==0 && outfit.tier>0)
         var r=RigPainter(self,x,feet,h,dir,opacity)
         r.showcase=showcase
         let base="unit\(job)_"
@@ -548,15 +549,29 @@ extension Game {
             // A lifted heel alone is not a swinging foot.
             let flex=eased(bone.end.y-AttackStep.ankleOffset(roll).y,4.7,15.0)
             let sole=roll+bone.lowerTurn.clamped(-0.72,0.25)*flex
-            r.part(outfit.starter ? outfit.torso+"Leg":base+"4",bone.start,20.8,bone.upperTurn,0.5,0.91)
-            if outfit.starter {
+            let thigh=armor.map{$0+"Leg"} ?? (outfit.starter ? outfit.torso+"Leg":base+"4")
+            r.part(thigh,bone.start,20.8,bone.upperTurn,0.5,0.91)
+            if let armor {
+                // The same ankle pivot drives the low boot and the knee plate.
+                let ankle=bone.end+Joint(0,1.6).rotated(sole)
+                let axis=bone.joint-ankle
+                r.part(armor+"Shin",ankle,21.0,axis.angle-Double.pi/2,0.5,0.10,1,false,1.07)
+                r.part(armor+"Foot",bone.end,10.6,sole,0.28,0.43,1,false,1.04)
+            } else if outfit.starter {
                 // Aim the rolled cuff at the heel without sliding the planted sole.
                 let cuff=bone.end+Joint(0,2.4).rotated(sole)
                 let turn=(cuff-bone.joint).angle+Double.pi/2
                 r.part(outfit.torso+"Shin",cuff,21.8,turn,0.50,0.12,1,false,1.42)
                 r.part(outfit.torso+"Foot",bone.end,9.3,sole,0.30,0.49,1,false,0.80)
             } else {
-                r.layer(outfit.limb(family+"shin"),bone.end,21.8,bone.lowerTurn,0.46,0.12)
+                let shin=outfit.limb(family+"shin")
+                if cloth==nil || cloth==4 {
+                    let ankle=bone.end+Joint(0,1.3).rotated(sole)
+                    let axis=bone.joint-ankle
+                    r.layer(.greave(shin),ankle,20.2,axis.angle-Double.pi/2,0.44,0.065,1,false,0.85)
+                } else {
+                    r.layer(shin,bone.end,21.8,bone.lowerTurn,0.46,0.12)
+                }
                 r.layer(outfit.limb(family+"foot"),bone.end,9.3,sole,0.35,0.49)
             }
         }
@@ -564,7 +579,7 @@ extension Game {
         let forearmWidth=outfit.starter ? HeroPose.Shirt.forearmWidth:1
         func glove(_ bone:Chain,_ near:Bool) {
             let palm = !near && job != 3
-            let anchor=palm ? 0.50:clothes==nil ? 0.55:0.60
+            let anchor=palm ? 0.50:armor != nil ? 0.53:clothes==nil ? 0.55:0.60
             r.layer(outfit.glove(palm:palm),bone.end,forearmHeight,bone.lowerTurn,anchor,0.165,1,false,forearmWidth)
         }
         func weaponHaze(_ item:Gear,_ center:Joint,_ turn:Double,_ size:Double) {
@@ -575,20 +590,34 @@ extension Game {
         }
         let nearArm=outfit.starter ? pose.shirtArm(near:true):pose.frontArm
         let farArm=outfit.starter ? pose.shirtArm(near:false):pose.rearArm
-        func upperArm(_ bone:Chain,_ near:Bool) {
-            let sleeve=outfit.starter ? outfit.torso+"Sleeve":clothes.map{$0+"sleeve"} ?? base+"2"
-            if outfit.starter {
-                r.layer(outfit.limb(sleeve),bone.start,21.5,bone.upperTurn,0.5,0.65)
-            } else if near && cloth==4 {
-                // AXIOM's layered tips face back in the local rig, before the facing flip.
-                let socket=pose.torso+Joint(-8.0,8.6).rotated(pose.lean)
-                r.layer(outfit.limb(sleeve),socket,23,(bone.joint-socket).angle+Double.pi/2,0.47,0.69,1,true)
-            } else {
-                r.layer(outfit.limb(sleeve),bone.start,20+Double(outfit.tier),bone.upperTurn,0.54,0.79,1,cloth==4)
-            }
-        }
         func arm(_ bone:Chain,_ near:Bool) {
-            if outfit.starter {
+            let sleeve=outfit.starter ? outfit.torso+"Sleeve":clothes.map{$0+"sleeve"} ?? base+"2"
+            // The painted near shoulder stays on the breastplate even when the
+            // bow rig brings the hand forward. Let only the inner sleeve stretch.
+            let socket=near ? pose.torso+outfit.shoulder.rotated(pose.lean):bone.start
+            let reach=bone.joint-socket
+            func upperArm() {
+                if outfit.starter {
+                    r.layer(outfit.limb(sleeve),bone.start,21.5,bone.upperTurn,0.5,0.65)
+                } else {
+                    // Rock the pauldron towards the elbow without inverting its tips.
+                    let local=reach.rotated(-pose.lean)
+                    let tilt=atan2(local.x,max(3,-local.y))
+                    let turn=pose.lean+tilt*(cloth==4 ? 0.58:1)
+                    let height=armor != nil ? 20.0:cloth==nil ? 20+Double(outfit.tier):22
+                    let cap=armor.map{Ink.art($0+"Sleeve")} ?? outfit.limb(sleeve)
+                    let fraction=outfit.openCuff ? Regalia.capFraction:1
+                    r.layer(outfit.openCuff ? .pauldron(cap):cap,socket,height*fraction,turn,
+                            0.5,1-0.34/fraction,1,cloth==4)
+                }
+            }
+            if !outfit.starter {
+                let lining=Ink.armLining(outfit.glove(palm:false))
+                let image=paint.fetch(lining)
+                let length=reach.length+7
+                let widthFactor=10*Double(image.height)/(length*Double(image.width))
+                r.layer(lining,socket.toward(bone.joint,0.5),length,reach.angle+Double.pi/2,0.5,0.5,1,false,widthFactor)
+            } else {
                 let scale=HeroPose.Shirt.upper/14.6
                 r.part("starterArm",bone.joint,15*scale,bone.upperTurn,0.5,0.18,1,false,1/scale)
                 // Only the fingers wrap over the pommel. Leave the supporting
@@ -598,7 +627,7 @@ extension Game {
                 }
             }
             // Boss gauntlets overlap the pauldrons. Cloth cuffs cover the forearm.
-            if cloth != nil {upperArm(bone,near)}
+            if cloth != nil {upperArm()}
             if let g=weapon,job != 2 && (near || job==3) {
                 let angle=pose.angle(near:near)
                 let center=bone.end+Joint(pose.mount.reach*0.57,0).rotated(angle)
@@ -612,21 +641,10 @@ extension Game {
             // Draw the bow hand over its grip and the sword support over the pommel.
             if near || !pose.braced {glove(bone,near)}
             if near && pose.braced {glove(farArm,false)}
-            if cloth == nil {upperArm(bone,near)}
+            if cloth == nil {upperArm()}
         }
         if let back=slots[1] {
             wings(back,r,pose,motion,model.reduced)
-        } else if !outfit.starter {
-            if cloth==4 {
-                // A single folded thruster belongs to the suit when the back slot is empty.
-                r.part("look13",pose.back,39,pose.backTurn+1.46,0.91,0.16)
-            } else if let cloth {
-                r.part("dress\(cloth)_cape",pose.back,51,pose.backTurn+0.18,0.89,0.87)
-            } else {
-                let tier=Double(outfit.tier)
-                let height=(job==3 ? 39:45)+tier*4
-                r.part("mantle\(job)_\(outfit.tier)",pose.back,height,pose.backTurn+0.16-tier*0.057,0.9,0.83,1,false,1+tier*0.063)
-            }
         }
         arm(farArm,false)
         leg(pose.rearLeg);leg(pose.frontLeg,pose.heelRoll)

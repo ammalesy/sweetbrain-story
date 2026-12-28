@@ -141,7 +141,11 @@ extension Game {
             label(moves,x,266,17,blue,false,433)
             label(tr("hunt.fury"),x,238,16,gold,false,432)
         } else {
-            label(f.info.attack+"    •    "+tr("hunt.pattern.\(f.info.style.rawValue)"),x,264,18,blue,false,429)
+            let moves=(0..<3).map { step in
+                let pattern=f.nextPattern(offset:step)
+                return tr("hunt.pattern.\(pattern.rawValue)")
+            }
+            label(f.info.attack+"    •    "+moves.joined(separator:"  /  "),x,264,18,blue,false,429)
             let map=language == .th ? guide.stage.name:guide.stage.area
             label(tr(f.info.air ? "hunt.air":"hunt.land")+"    •    "+map,x,238,16,pale,false,427)
         }

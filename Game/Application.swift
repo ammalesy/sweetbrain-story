@@ -94,7 +94,8 @@ final class StoryScene:SKScene {
     var lastSlowLog=0.0
     #endif
     var keys=[ObjectIdentifier:Int](),nextKey=0
-    var ratio:Double{Double(size.height)/600}
+    private(set) var viewport=GameViewport(size:CGSize(width:1300,height:600))
+    var ratio:Double {viewport.scale}
     override func didMove(to view:SKView) {
         backgroundColor = .black
         game.warmArt={ [weak self] keys in
@@ -149,12 +150,16 @@ final class StoryScene:SKScene {
         } else if sprite.shader != nil {sprite.shader=nil}
     }
     override func update(_ currentTime:TimeInterval) {
-        guard let sk=view,ratio>0,size.width>=size.height else{return}
+        guard let sk=view,size.width>0,size.height>0 else{return}
         let edge=sk.safeAreaInsets
-        game.w=size.width/ratio
-        game.inset=max(16,max(edge.left,edge.right)/ratio+7)
-        game.bottom=max(12,edge.bottom/ratio)
-        game.b.viewWidth=game.w
+        let next=GameViewport(size:size,side:max(edge.left,edge.right),top:edge.top,
+                              bottom:edge.bottom,tablet:sk.traitCollection.userInterfaceIdiom == .pad)
+        if previous==0 || viewport != next {
+            for id in keys.values {game.cancelTouch(id)}
+            keys.removeAll()
+            viewport=next
+            game.resize(next)
+        }
         alignNameField(in:sk)
         let elapsed=previous>0 ? max(0,currentTime-previous):0
         let dt=min(0.067,elapsed)
@@ -191,8 +196,7 @@ final class StoryScene:SKScene {
 
     }
     func point(_ touch:UITouch)->CGPoint {
-        let at=touch.location(in:self)
-        return CGPoint(x:at.x/ratio,y:at.y/ratio)
+        viewport.gamePoint(touch.location(in:self))
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?) {
         for t in touches {nextKey+=1;keys[ObjectIdentifier(t)]=nextKey;game.touch(nextKey,point(t),true)}

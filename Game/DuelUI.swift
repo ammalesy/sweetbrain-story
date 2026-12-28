@@ -10,12 +10,13 @@ extension Game {
             let left=room.viewLeft
             // Pan within one continuous backdrop, including the safe-area margins.
             let progress=left/(DuelMatch.width-DuelMatch.viewWidth)
-            let skyWidth=max(w+132,1600)
+            let skyHeight=h+260
+            let skyWidth=max(w+132,1600*skyHeight/860)
             let skyX=mid+(0.5-progress)*(skyWidth-w)
-            let skyY=305-min(132,(DuelMatch.viewBottom(at:focus.y)+145)*0.35)
-            send(.art("colosseum"),skyX,skyY,skyWidth,860)
+            let skyY=h/2+5-min(132,(DuelMatch.viewBottom(at:focus.y)+145)*0.35)
+            send(.art("colosseum"),skyX,skyY,skyWidth,skyHeight)
         } else {
-            send(.art("colosseum"),mid,300,max(w,1200)+1,600)
+            send(.art("colosseum"),mid,canvasCenter,max(w,h*2)+1,h)
         }
         if !p.reduced {
             for i in 0..<24 {
@@ -27,7 +28,7 @@ extension Game {
         }
     }
     private func duelHeading(_ title:String,_ sub:String) {
-        fill(mid,300,w,600,0x150f30,0.47)
+        cover(0x150f30,0.47)
         let wide=min(958,w-inset*2-12)
         box(mid,301,wide,526,31,0x302345,0x0c112c,0xffce7e,0.94)
         box(mid,301,wide-12,514,27,0x24345a,0x121932,0x8c695f,0.86)
@@ -42,9 +43,13 @@ extension Game {
     }
     func duelPage(_ room:DuelRoom) {
         duelSky(room)
-        switch room.page {
-        case .playing:
+        if room.page == .playing {
             if let match=room.match {duelField(room,match)}
+        } else {shifted(panelOffset) {duelMenu(room)}}
+    }
+    private func duelMenu(_ room:DuelRoom) {
+        switch room.page {
+        case .playing:return
         case .lobby:
             duelHeading(tr("arena.title"),tr("arena.rules"))
             let x=mid-239
@@ -152,7 +157,7 @@ extension Game {
         }
         for l in DuelMatch.ledges {
             let px=offset+l.x*scale,py=ground+l.y,span=l.w*scale
-            if py < -25 || py>660 || px+span/2<0 || px-span/2>w {continue}
+            if py < -25 || py>h+60 || px+span/2<0 || px-span/2>w {continue}
             send(marble,px,py-24+0.12*48,span+4,48)
         }
     }
@@ -179,14 +184,14 @@ extension Game {
             let s=frame.players[i],hero=match.heroes[i],c=i==0 ? ruby:ice
             if s.hidden && i != room.side {continue}
             let px=offset+positions[i].x*scale,py=ground+positions[i].y
-            if i != room.side && (px<0 || px>w || py+61<0 || py+61>490) {
+            if i != room.side && (px<0 || px>w || py+61<0 || py+61>490+hudRise) {
                 let horizontal=px<0 || px>w
                 let direction=horizontal ? (px<0 ? "left":"right"):(py<0 ? "down":"up")
                 let x=horizontal ? (px<0 ? inset+28:right-28):px.clamped(inset+245,right-345)
-                let y=horizontal ? 411.0:py<0 ? bottom+34:461.0
+                let y=horizontal ? 411+hudRise:py<0 ? bottom+34:461+hudRise
                 box(x,y,48,36,16,0x283456,0x131735,c)
                 symbol("chevron."+direction+".2",x,y,23,c)
-                if px < -195 || px>w+195 || py < -200 || py>660 {continue}
+                if px < -195 || px>w+195 || py < -200 || py>h+60 {continue}
             }
             let opacity=s.opacity(protection:protection)
             var motion=HeroMotion(gait:room.gaits[i],
@@ -219,49 +224,55 @@ extension Game {
         for e in frame.effects where e.id<0 {
             duelHit(e,match.heroes[1-e.side],offset+e.x*scale,ground+e.y,frame.time-e.age)
         }
-        duelMeters(room,match,frame)
+        shifted(hudRise) {duelMeters(room,match,frame)}
         if let winner=frame.winner {
-            fill(mid,300,w,h,0x0d1027,0.65)
-            box(mid,301,576,320,27,0x42315a,0x121633,gold)
-            let won=winner==room.side
-            light("sigil",won ? gold:ice,mid,368,160,0.42,clock*0.65)
-            label(tr(winner==2 ? "arena.draw":won ? "arena.win":"arena.lose"),mid,365,48,won ? gold:white,true)
-            if frame.timedOut {
-                // A fractional heal can decide a close match even when the
-                // rounded HUD values are equal. Show the deciding digits.
-                var values=frame.players.map{Int(ceil($0.hp)).formatted()}
-                if !frame.scoreless && values[0]==values[1] {values=frame.players.map{String($0.hp)}}
-                label(tr("arena.timeout")+"   •   HP  "+values.joined(separator:"  –  "),mid,302,22,pale,true,505)
-            } else {
-                label(winner==2 ? "0   :   0":match.heroes[winner].name+"   •   "+tr("arena.champion"),mid,302,24,pale,true,430)
-            }
-            if frame.scoreless {
-                label(tr("arena.equalHP"),mid,263,20,ice,true,497)
-            } else if let result=room.result {
-                label("PvP  +\(result.rawValue)    •    \((p.pvp ?? PvPRecord()).points.formatted()) pts",mid,263,21,gold,true,488)
-            } else if match.bot != nil {
-                label(language == .th ? "ฝึกกับบอท • ไม่นับสถิติ PvP":"Practice • Unranked",mid,263,18,ice,false,443)
-            }
-            if match.bot != nil {
-                pill(.duel(.bots),tr("arena.back"),mid-125,209,210)
-                pill(.duel(.fight),tr("arena.again"),mid+125,209,236,true)
-            } else {pill(.duel(.back),tr("arena.back"),mid,209,253,true)}
+            shifted(panelOffset) {duelResult(room,match,frame,winner,clock)}
             return
         }
         if frame.time>=0 {
             combatPad(frame.players[room.side])
             if !skillPress.isEmpty {skillInspection()}
         }
-        if frame.time<0.65 {countdown(frame.time,clock)}
-        orb(.duel(.exit),"xmark",mid,555,53)
+        if frame.time<0.65 {shifted(panelOffset) {countdown(frame.time,clock)}}
+        orb(.duel(.exit),"xmark",mid,555+hudRise,53)
         if room.confirmExit {
             buttons.removeAll()
-            fill(mid,300,w,h,0x0b1028,0.68)
-            box(mid,304,563,224,28,0x39436c,0x121631,gold)
-            label(tr("arena.quit"),mid,349,28,gold,true,501)
-            pill(.duel(.cancel),tr("arena.stay"),mid-123,260,213,true)
-            pill(.duel(.back),tr("arena.exit"),mid+123,260,213)
+            shifted(panelOffset) {duelExitPrompt()}
         }
+    }
+    private func duelExitPrompt() {
+        cover(0x0b1028,0.68)
+        box(mid,304,563,224,28,0x39436c,0x121631,gold)
+        label(tr("arena.quit"),mid,349,28,gold,true,501)
+        pill(.duel(.cancel),tr("arena.stay"),mid-123,260,213,true)
+        pill(.duel(.back),tr("arena.exit"),mid+123,260,213)
+    }
+    private func duelResult(_ room:DuelRoom,_ match:DuelMatch,_ frame:DuelFrame,_ winner:Int,_ clock:Double) {
+        cover(0x0d1027,0.65)
+        box(mid,301,576,320,27,0x42315a,0x121633,gold)
+        let won=winner==room.side
+        light("sigil",won ? gold:ice,mid,368,160,0.42,clock*0.65)
+        label(tr(winner==2 ? "arena.draw":won ? "arena.win":"arena.lose"),mid,365,48,won ? gold:white,true)
+        if frame.timedOut {
+            // A fractional heal can decide a close match even when the
+            // rounded HUD values are equal. Show the deciding digits.
+            var values=frame.players.map{Int(ceil($0.hp)).formatted()}
+            if !frame.scoreless && values[0]==values[1] {values=frame.players.map{String($0.hp)}}
+            label(tr("arena.timeout")+"   •   HP  "+values.joined(separator:"  –  "),mid,302,22,pale,true,505)
+        } else {
+            label(winner==2 ? "0   :   0":match.heroes[winner].name+"   •   "+tr("arena.champion"),mid,302,24,pale,true,430)
+        }
+        if frame.scoreless {
+            label(tr("arena.equalHP"),mid,263,20,ice,true,497)
+        } else if let result=room.result {
+            label("PvP  +\(result.rawValue)    •    \((p.pvp ?? PvPRecord()).points.formatted()) pts",mid,263,21,gold,true,488)
+        } else if match.bot != nil {
+            label(language == .th ? "ฝึกกับบอท • ไม่นับสถิติ PvP":"Practice • Unranked",mid,263,18,ice,false,443)
+        }
+        if match.bot != nil {
+            pill(.duel(.bots),tr("arena.back"),mid-125,209,210)
+            pill(.duel(.fight),tr("arena.again"),mid+125,209,236,true)
+        } else {pill(.duel(.back),tr("arena.back"),mid,209,253,true)}
     }
     private func duelMeters(_ room:DuelRoom,_ match:DuelMatch,_ frame:DuelFrame) {
         let len=mid-inset-52
@@ -300,7 +311,7 @@ extension Game {
         let fit=min(1,(right-inset)/1360)
         let scale=fit*(p.reduced ? 1:1+0.17*expDecay(phase*9))
         let y=306.0
-        fill(mid,300,w,h,0x120c2d,0.22*opacity)
+        cover(0x120c2d,0.22*opacity)
         light("haze",0x180827,mid,y,448,0.92*opacity,0,0.91,false,false)
         light("sigil",0xffad45,mid,y,276*fit,0.73*opacity,clock*0.55)
         light("ring",gold,mid,y,224*scale,opacity,clock*0.35)

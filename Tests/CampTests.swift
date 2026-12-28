@@ -229,7 +229,7 @@ import ImageIO
         precondition(city.people.indices.filter{city.people[$0].sprite.engineer} == (hostsEngineer ? [CityCamp.engineerIndex]:[]))
         for npc in city.people {
             let sprite=npc.sprite
-            let ratio=sprite.height/TownSprite.humanHeight
+            let ratio=sprite.height/(sprite.animal ? 122:HeroPose.height)
             if sprite.large {
                 precondition(npc.home.y==0 && ratio==1)
                 let art=game.paint.fetch(.art(sprite.asset))

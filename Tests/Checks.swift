@@ -681,7 +681,7 @@ extension Checks {
             var parts=[Part]()
             game.draw={key,_,bounds,turn,_,flip,_ in
                 switch key {
-                case .art,.bow,.bossFace: parts.append(Part(key:key,frame:bounds,angle:turn,flip:flip))
+                case .art,.bow,.bossFace,.pauldron,.greave: parts.append(Part(key:key,frame:bounds,angle:turn,flip:flip))
                 default:break
                 }
             }
@@ -895,7 +895,8 @@ extension Checks {
                     }
                 }
                 if let costume {
-                    let sleeves=right.indices.filter{right[$0].key == .art("dress\(costume)_sleeve")}
+                    let sleeve=Ink.art("dress\(costume)_sleeve")
+                    let sleeves=right.indices.filter{right[$0].key == (costume==4 ? sleeve:.pauldron(sleeve))}
                     let hands=right.indices.filter{right[$0].key == .art("dress\(costume)_glove") || right[$0].key == .art("dress\(costume)_palm")}
                     precondition(sleeves.count==2 && hands.count==2)
                     for side in 0..<2 {
@@ -1049,6 +1050,24 @@ extension Checks {
         }
         // Measure the final draw calls, including the image's own reflected
         // coordinate system for bows. Test every cosmetic tier in both directions.
+        for motion in [HeroMotion(),.running(0.42),HeroMotion(attack:0.45),HeroMotion(airborne:1)] {
+            let legacy=HeroPose(job:0,motion:motion)
+            let plated=HeroPose(job:0,motion:motion,bladeArmor:true)
+            for (a,b) in [(legacy.frontLeg,plated.frontLeg),(legacy.rearLeg,plated.rearLeg)] {
+                precondition(a.end==b.end && a.joint==b.joint && a.start==b.start)
+            }
+            if motion.attack==nil && motion.airborne==0 && motion.gait.weight==0 {
+                precondition(abs(plated.lean)<abs(legacy.lean) && abs(plated.head.x-plated.torso.x)<0.5)
+            } else {precondition(plated.torso==legacy.torso && plated.palm==legacy.palm)}
+        }
+        for i in 0...120 {
+            let t=Double(i)/120
+            let near=HeroPose(job:3,motion:HeroMotion(attack:t,style:.nearCut)).frontArm
+            let far=HeroPose(job:3,motion:HeroMotion(attack:t,style:.farCut)).rearArm
+            let a=near.end-near.start,b=far.end-far.start
+            precondition(a.x >= -7.1 && b.x>=0)
+            if (0.2...0.72).contains(t) {close((a-b).length,0)}
+        }
         let styles:[[AttackStyle]]=[[.slash,.thrust],[.slash,.thrust],[.shoot],[.nearCut,.farCut]]
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())

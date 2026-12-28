@@ -96,7 +96,7 @@ extension Game {
         let target=Foe(b.stage.boss ?? b.stage.pair[1],b.stage.id*2,0,0,0,map:b.stage.id)
         let spell=p.job==1,lv=target.level,foe=target.reference
         let width=min(1170,w-2*max(35,inset)),half=width/2
-        send(.panel(4,300,0,0x1e3257,0x090f22,-1),mid,300,w,600)
+        send(.panel(4,300,0,0x1e3257,0x090f22,-1),mid,canvasCenter,w,h)
         orb(.formula(nil),"chevron.left",mid-half+31,550,52)
         label(tr("panel.title"),mid-half+230,550,26,gold,false,313)
         label(p.classTitle+"    •    "+p.powerLabel+"    •    DEF "+statText(p.defense),mid+half-248,550,18,pale,false,min(480,width-400))

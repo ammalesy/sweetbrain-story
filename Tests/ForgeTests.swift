@@ -179,7 +179,83 @@ import ImageIO
         print("Dismantle: 20 ranks, 6 slots, 50% per infused stone, no bonus affixes, rollback, both languages, saved receipt and replay passed")
     }
 
+    static func combinations() {
+        for stat in 0..<4 {
+            for roll in 5...15 {
+                let input=[Affix(stat,1),Affix(stat,1),Affix(stat,9)]
+                var stock=StonePouch()
+                stock.stones=33
+                for o in input {stock.add(1,option:o)}
+                let keys=input.map(\.key)
+                for bad in [[Int](),keys+[keys[0]],Array(keys.prefix(2)),[keys[0],keys[0],keys[0]],[keys[0],keys[0],60]] {
+                    let previous=stock
+                    precondition(stock.combine(bad)==nil && stock==previous)
+                }
+                let result=stock.combine(keys,roll:{roll})!
+                precondition(result==Affix(stat,roll) && result.caption.contains("★")==(roll==15))
+                precondition(stock.counts.reduce(0,+)==1 && stock.counts[result.key]==1 && stock.stones==33)
+            }
+        }
+        var sample=StonePouch()
+        for i in [0,0,15] {sample.add(1,option:Affix(key:i))}
+        let before=sample
+        precondition(sample.combine([0,0,15])==nil && sample==before)
+        sample.add(1,option:Affix(key:0))
+        sample.add(StonePouch.limit,option:Affix(0,15))
+        let full=sample
+        precondition(sample.combine([0,0,0])==nil && sample==full)
+        precondition(sample.combine([0,0,14],roll:{15}) != nil && sample.counts[14]==StonePouch.limit)
+        for lang in Language.allCases {
+            let key="Combination."+UUID().uuidString,d=UserDefaults(suiteName:key)!
+            defer {d.removePersistentDomain(forName:key)}
+            let saves=Saves(d)
+            var p=Profile(job:0)
+            p.stones.stones=8
+            for i in 0..<60 where i%4 != 1 {p.stones.add(1+i%8,option:Affix(key:i))}
+            saves.write(p)
+            let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+            g.play(0);g.language=lang;g.words=lang.resources(g.paint.root)
+            func tap(_ action:Action) {
+                g.render()
+                guard let hit=g.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}
+                g.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);g.touch(1,nil)
+            }
+            func layout() {
+                g.render()
+                for (index,button) in g.buttons.enumerated() {
+                    let a=button.bounds
+                    precondition(a.minX>=0 && a.maxX<=g.w && a.minY>=0 && a.maxY<=g.h)
+                    for other in g.buttons.dropFirst(index+1) {
+                        let value=a.intersection(other.bounds)
+                        precondition(value.width<=0.5 || value.height<=0.5)
+                    }
+                }
+            }
+            tap(.menu(.bag));tap(.category(true))
+            layout();snapshot(g,"CombineBag-"+lang.rawValue)
+            tap(.smith(.combine));tap(.smith(.color(1)))
+            tap(.smith(.pick(15)));tap(.smith(.pick(15)))
+            g.act(.smith(.pick(0)));g.act(.smith(.mix))
+            precondition(g.p.stones==p.stones && g.workshop?.materials==[15,15])
+            tap(.smith(.removeStone(0)));tap(.smith(.back));precondition(g.p.stones==p.stones)
+            tap(.smith(.combine))
+            for id in [2,2,4] {tap(.smith(.pick(id)))}
+            layout();snapshot(g,"Combine-"+lang.rawValue)
+            tap(.smith(.mix));layout();snapshot(g,"Combined-"+lang.rawValue)
+            let item=g.workshop!.mixed!
+            var expected=p.stones.afterSelecting([2,2,4])!
+            expected.add(1,option:item)
+            g.act(.smith(.mix))
+            precondition(g.p.stones==expected && item.stat==0 && (5...15).contains(item.value))
+            precondition(saves.load(0)?.stones==expected)
+            tap(.smith(.again));precondition(g.workshop?.materials==[] && g.workshop?.mixed==nil)
+            tap(.smith(.back));precondition(g.workshop==nil && g.consumables)
+        }
+        print("Stone combinations: 4 colors, all 11 rolls, duplicates, limits, stale picks, save and TH/EN touch flow passed")
+    }
+
     static func main() {
+        combinations()
         dismantling()
         royalBonus()
         setbuf(stdout,nil)

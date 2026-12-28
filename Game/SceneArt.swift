@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 extension TownSprite {
     func nameplate(at foot:Joint)->CGRect {
@@ -13,13 +14,13 @@ extension Game {
         let time=p.reduced ? 0:b.clock
         let altitude=title ? 0:b.camY/Stage.ceiling
         let zoom=[1.0,1.08,1.14,1.04][variant]
-        let sw=max(1590,w+132)*zoom,sh=sw*457/1120
+        let sw=max(1590,w+132,(h+48)*1120/457)*zoom,sh=sw*457/1120
         let pan=[0.88,0.60,0.37,0.71][variant]-0.36*offset.clamped(0,1)
         let cx=mid+(sw-w)*(pan-0.5),cy=midY(sh,altitude)
         send(.art(stage.backdrop),cx,cy,sw,sh)
         let cast=[0x162651,0xff9d56,0x322572,0x911449][variant]
-        fill(mid,300,w,h,cast,[0.09,0.12,0.18,0.11][variant])
-        send(.panel(4,140,0,0x2d457a,0x142347,-1),mid,300,w,600,0.09+0.09*altitude)
+        cover(cast,[0.09,0.12,0.18,0.11][variant])
+        send(.panel(4,140,0,0x2d457a,0x142347,-1),mid,canvasCenter,w,h,0.09+0.09*altitude)
         if title {return}
         // Second plane. Small moving details drift at a different speed from the skyline.
         let t=Double(stage.id)*0.77
@@ -29,7 +30,7 @@ extension Game {
             let n=Double(i),distance=w+360
             let travel=(distance*(0.27+n/Double(amount))+time*speed-b.cam*0.17+t*112+distance*3).truncatingRemainder(dividingBy:distance)
             let x=travel-180
-            let py=380+66*sin(t+n*9.2)+sin(time*0.77+t+n)*10-altitude*75
+            let py=380+panelOffset+66*sin(t+n*9.2)+sin(time*0.77+t+n)*10-altitude*75
             let size=[66.0,59,58,62,55,68,43,64,39,56,64,56,80,99,77][theme]*(1-0.13*n)
             art("drift\(theme)",x,py,size,0.81,0.045*sin(time+t+n))
         }
@@ -44,14 +45,14 @@ extension Game {
                 let x=(0.16+Double((cycle*37)%67)*0.01)*w
                 send(.flare("fork",0x60beff),x,414,340,472,intensity,0,cycle%2==0,true)
                 light("haze",0xa2daff,x,414,512,0.32*intensity,0,1.6)
-                fill(mid,300,w,h,0xc8eaff,0.09*intensity)
+                cover(0xc8eaff,0.09*intensity)
             }
         }
         let rain=storm || theme==4
         for i in 0..<(p.reduced ? 0:rain ? 46:22) {
             let phase=Double(i)*3.3+time
             let px=(Double(i*197)+time*Double(rain ? 85:7+i%13)+sin(phase)*10).truncatingRemainder(dividingBy:w)
-            let py=600-(Double(i*87)+time*Double(rain ? 515+i%33:16+i%27)).truncatingRemainder(dividingBy:600)
+            let py=h-(Double(i*87)+time*Double(rain ? 515+i%33:16+i%27)).truncatingRemainder(dividingBy:h)
             if rain {send(.panel(3,3,0,tint,tint,-1),px,py,18,1.35,0.52,-1.41)}
             else if theme==6 || theme==8 {
                 send(.flare("haze",0xffb6ce),px,py,18,8,0.82,phase)
@@ -61,7 +62,7 @@ extension Game {
         }
     }
     private func midY(_ height:Double,_ altitude:Double)->Double {
-        300+min(44,(height-600)/2-1)*(0.66-altitude*1.63)
+        canvasCenter+min(44,(height-h)/2-1)*(0.66-altitude*1.63)
     }
     private func groundGear(_ scroll:Double,_ base:Double) {
         for pile in p.piles {
@@ -124,7 +125,7 @@ extension Game {
         if let city=b.camp {campTown(city,scroll,base)}
         else {
             sky(st,b.cam/max(1,st.width-w))
-            if b.burst>0 {fill(mid,300,w,h,0x100b39,(p.reduced ? 0.22:0.66)*sin(b.burst/0.68*Double.pi))}
+            if b.burst>0 {cover(0x100b39,(p.reduced ? 0.22:0.66)*sin(b.burst/0.68*Double.pi))}
             let ground=Ink.art(st.path)
             let trim=[0.15,0.13,0.11,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][st.theme]
             let step=878.0
@@ -135,7 +136,7 @@ extension Game {
                     send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+44,188)
                 }
             }
-            for l in b.ledges where base+l.y > -25 && base+l.y<682 && abs(l.x-scroll-mid)<mid+l.w {
+            for l in b.ledges where base+l.y > -25 && base+l.y<h+82 && abs(l.x-scroll-mid)<mid+l.w {
                 send(ground,l.x-scroll,base+l.y-24+trim*48,l.w+4,48)
             }
         }
@@ -166,8 +167,12 @@ extension Game {
         for f in b.enemies {
             let px=f.x-scroll,py=base+f.y,sz=f.info.size,col=f.info.color
             let firing=f.pattern == .beam && (f.cast>0 || f.duration>0)
-            if !firing && (px < -230 || px>w+230 || py < -max(280,sz) || py>660) {continue}
-            let charge=f.cast>0 ? 1-f.cast/f.charge:0
+            let charge=f.cast>0 && f.charge>0 ? 1-f.cast/f.charge:0
+            if !firing && (px < -230 || px>w+230 || py < -max(280,sz) || py>h+60) {
+                // A visible player can be targeted from the next platform or beyond the camera.
+                if f.cast>0 {danger(f,scroll,base,charge)}
+                continue
+            }
             light("haze",0x1e0d28,px,base+f.base,sz*1.16,0.67,0,0.22,false,false)
             if let arc=f.flight {
                 let tail=sz*(0.7+1.7*arc.lift)
@@ -176,24 +181,8 @@ extension Game {
             }
             if f.fury && f.species != Species.axiom {light("sun",col,px,py+sz/2,sz*1.5,0.42,now)}
             if f.cast>0 {
-                let tx=f.target-scroll,ty=base+f.aimY
-                light("sigil",col,px,py+sz*0.5,sz*1.52,0.95,-now*3)
-                let warning = 0xff354f,alpha=0.42+charge*0.43
-                switch f.pattern {
-                case .beam:break
-                case .mine,.leap:
-                    let n=(f.boss && f.pattern == .mine) ? 1:0
-                    for k in -n...n { light("ring",warning,tx+Double(k*172),ty,156,alpha,0,0.76,false,false) }
-                case .quake,.rush:
-                    let length=f.pattern == .quake ? (f.boss ? 506:308):abs(tx-px)+68
-                    fill(f.pattern == .quake ? px:(tx+px)/2,py+12,length,26,warning,alpha*0.75)
-                case .rain:
-                    let n=f.boss ? 3:1
-                    for k in -n...n { fill(tx+Double(k*121),base+f.aimY+190,18,387,warning,alpha*0.64) }
-                default:
-                    let aim=atan2(ty-base-f.mid,tx-px)
-                    light("haze",warning,(tx+px)/2,(ty+base+f.mid)/2,hypot(tx-px,ty-base-f.mid)+18,alpha,aim,0.058,false,false)
-                }
+                light("sigil",col,px,py+sz*0.5,sz*1.30,0.36+0.28*charge,p.reduced ? 0:-now*3)
+                danger(f,scroll,base,charge)
                 label("!",px,py+sz+39,31,0xff6256,true)
             }
             creature(f,px,py,sz)
@@ -254,14 +243,14 @@ extension Game {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)
             let sz=shot.r*3.8
             light("haze",shot.color,x,y,sz*1.86,0.94,0,1,false,false)
-            light("ring",0xff374a,x,y,sz*0.71,0.9,0,1,false,false)
+            send(.danger(.boundary),x,y,shot.r*2.55,shot.r*2.55,0.95)
             light(shot.kind == .wave ? "blade":shot.kind == .mine ? "sigil":"sun",shot.color,x,y,sz,1,shot.kind == .wave ? angle:now*5)
             light("star",0xffffff,x,y,sz*0.62,1,now*2)
         }
         for e in b.effects where e.age>=0 && e.kind != .seal {effect(e,scroll,base)}
         gearFlights(scroll,base)
         npcNames(scroll,base)
-        if b.blink>0.92 && !p.reduced {fill(mid,300,w,h,0xff3151,0.12)}
+        if b.blink>0.92 && !p.reduced {cover(0xff3151,0.12)}
     }
     func seekerPulse(_ x:Double,_ y:Double,_ dir:Double,_ t:Double) {
         let length=max(0,dir>0 ? w-x:x),alpha=(1-t*t)*(p.reduced ? 0.42:0.9)
@@ -542,6 +531,8 @@ extension Game {
             strip(ray.radius*2,0xff1b39,0.19)
             for sign in [-1.0,1] {strip(2,0xff5046,0.96,ray.radius*sign)}
             strip(3,0xffdaa0,0.98)
+            let at=core+ray.axis*(length*(p.reduced ? 0.5:0.1+0.8*t))
+            send(.danger(.arrow),at.x,at.y,39,39,0.97,angle)
         } else {
             let radius=ray.radius*(1-0.66*eased(t,0.45,1))
             strip(radius*2.5,0xff102c,0.21)
@@ -562,5 +553,126 @@ extension Game {
         light("haze",0xff142d,core.x,core.y,size*1.52,strength)
         light("ring",0xffcf6b,core.x,core.y,size,strength,angle)
         light("sun",0xffffc0,core.x,core.y,size*0.83,strength,p.reduced ? 0:t*3)
+    }
+}
+
+// Render each mask once. World draws interpolate size and opacity, so cast
+// progress and individual monster colours never create new cache entries.
+enum DangerMark:Hashable {
+    case boundary,charge,lane,arrow
+    func texture()->CGImage {
+        let width=self == .lane ? 360.0:self == .arrow ? 40:240
+        let height=self == .lane ? 64.0:width
+        return canvas(width,height,1.5) {g,r in
+            let center=CGPoint(x:r.midX,y:r.midY)
+            g.translateBy(x:center.x,y:center.y)
+            g.setLineCap(.round)
+            g.setLineJoin(.round)
+            func arc(_ radius:Double,_ line:Double,_ color:Int,_ alpha:Double,_ a:Double=0,_ b:Double=2*Double.pi) {
+                g.setStrokeColor(rgb(color,alpha));g.setLineWidth(line)
+                g.addArc(center:.zero,radius:radius,startAngle:a,endAngle:b,clockwise:false)
+                g.strokePath()
+            }
+            func polygon(_ vertices:[CGPoint],_ color:Int,_ edge:Int) {
+                g.addLines(between:vertices);g.closePath()
+                g.setFillColor(rgb(color));g.setStrokeColor(rgb(edge));g.setLineWidth(2);g.drawPath(using:.fillStroke)
+            }
+            func disc(_ inside:CGColor,_ outside:CGColor) {
+                g.drawRadialGradient(gradient(inside,outside),startCenter:.zero,startRadius:0,
+                                     endCenter:.zero,endRadius:100,options:[])
+            }
+            switch self {
+            case .boundary:
+                disc(rgb(0x7c0d35,0.11),rgb(0xb0092c,0.43))
+                arc(100,14,0xff2235,0.22)
+                arc(100,8,0x640c2a,0.94)
+                arc(100,5,0xff4344,1)
+                arc(100,1.6,0xffd293,1)
+                for _ in 0..<4 {
+                    arc(91,2.8,0xff9577,0.95,0.13,1.44)
+                    arc(106,3.4,0xff5552,0.94,0.21,0.63)
+                    arc(106,3.4,0xff5552,0.94,0.94,1.36)
+                    polygon([CGPoint(x:79,y:0),CGPoint(x:100,y:10),CGPoint(x:117,y:0),CGPoint(x:100,y:-10)],0xf8343e,0x68152d)
+                    polygon([CGPoint(x:84,y:0),CGPoint(x:100,y:5),CGPoint(x:110,y:0),CGPoint(x:100,y:-5)],0xffc374,0xffebbb)
+                    g.rotate(by:.pi/2)
+                }
+            case .charge:
+                disc(rgb(0xff4933,0.08),rgb(0xff1e39,0.66))
+                arc(97,6,0xff6053,0.85)
+                arc(98,2,0xffecb9,0.96)
+            case .lane:
+                let area=CGRect(x:-180,y:-32,width:360,height:64)
+                g.addPath(CGPath(roundedRect:area,cornerWidth:23,cornerHeight:31,transform:nil))
+                g.clip()
+                g.drawLinearGradient(gradient(rgb(0xff4655,0.78),rgb(0xd41138,0.25)),
+                                     start:CGPoint(x:0,y:-32),end:CGPoint(x:0,y:0),options:[])
+                g.drawLinearGradient(gradient(rgb(0xd41138,0.25),rgb(0xff4655,0.78)),
+                                     start:CGPoint(x:0,y:0),end:CGPoint(x:0,y:32),options:[])
+                for side in [-1.0,1] {
+                    for (thick,ink) in [(6.0,0xbe1635),(2.6,0xffae84)] {
+                        g.setStrokeColor(rgb(ink));g.setLineWidth(thick)
+                        g.move(to:CGPoint(x:-153,y:28*side));g.addLine(to:CGPoint(x:153,y:28*side));g.strokePath()
+                    }
+                }
+            case .arrow:
+                polygon([CGPoint(x:-13,y:-16),CGPoint(x:15,y:0),CGPoint(x:-13,y:16),CGPoint(x:-4,y:0)],0xffe1a0,0x9a1430)
+            }
+        }
+    }
+}
+
+extension Game {
+    func danger(_ f:Foe,_ scroll:Double,_ base:Double,_ progress:Double) {
+        let t=progress.clamped(0,1)
+        let intensity=0.75+0.25*t, reduced=p.reduced
+        let origin=Joint(f.x-scroll,base+f.mid)
+        let target=Joint(f.target-scroll,base+f.aimY)
+        let floor=base+f.y
+        func impact(_ point:Joint,_ radius:Double,_ aspect:Double) {
+            let diameter=2.4*radius
+            let size=diameter*(reduced ? 0.94:0.16+0.84*t)
+            send(.danger(.charge),point.x,point.y,size,size*aspect,0.34+0.61*t)
+            send(.danger(.boundary),point.x,point.y,diameter,diameter*aspect,intensity)
+        }
+        func lane(_ start:Joint,_ end:Joint,_ width:Double) {
+            let delta=end-start,len=delta.length
+            guard len>12 else {return}
+            let mid=(start+end)*0.5
+            send(.danger(.lane),mid.x,mid.y,len,width,intensity,delta.angle)
+            if len>58 {
+                let at=start+delta*(reduced ? 0.6:0.18+0.60*t)
+                let size=min(28,width*0.82)
+                send(.danger(.arrow),at.x,at.y,size,size,intensity,delta.angle)
+            }
+        }
+        switch f.pattern {
+        case .beam:break // CoreBeam draws the entire locked ray, including the screen edges.
+        case .mine:
+            for i in -f.mineSpread...f.mineSpread {impact(target+Joint(Double(i)*172,0),f.mineRadius+22,0.86)}
+        case .leap:
+            impact(Joint(target.x,floor+5),f.collisionWidth,0.43)
+        case .quake:
+            impact(Joint(origin.x,floor+6),f.quakeRadius,0.28)
+        case .rush:
+            let r=f.collisionWidth
+            lane(Joint(origin.x,floor+10),Joint(target.x,floor+10),r*0.78)
+            impact(Joint(target.x,floor+10),r,0.40)
+        case .rain:
+            for i in -f.rainSpread...f.rainSpread {
+                let spot=target+Joint(Double(i)*121,0)
+                lane(spot+Joint(0,420),spot,24)
+                impact(spot,f.rainRadius+22,0.65)
+            }
+        case .wave:
+            let x=origin.x,y=floor+27
+            if f.boss {
+                for side in [-1.0,1] {lane(Joint(x,y),Joint(x+side*340,y),46)}
+            } else {lane(Joint(x,y),Joint(target.x,y),31)}
+        case .ring:
+            impact(origin,f.info.size*0.62,1)
+        case .bolt,.triple,.fan:
+            lane(origin,target,27)
+            impact(target,f.boss ? 41:36,1)
+        }
     }
 }

@@ -17,8 +17,9 @@ struct CampVisit:Codable,Equatable {
 
 struct TownSprite:Hashable {
     let zone:Int,role:Int
-    // Rig height excludes the hair and headpiece. Compare full silhouettes.
-    static let humanHeight=HeroPose.height+14
+    static let humanHeight=HeroPose.height
+    // The animal rigs and their footholds were authored at these sizes.
+    static let animalHeight=122.0
     static let engineerRole=8 // Role 7 belongs to field travellers.
     var engineer:Bool {role==Self.engineerRole}
     var asset:String {engineer ? "engineer":"resident\(zone)_\(role)"}
@@ -28,7 +29,7 @@ struct TownSprite:Hashable {
     var small:Bool {animal && !large}
     var performer:Bool {role==4}
     var winged:Bool {zone==4 && animal}
-    var height:Double {Self.humanHeight*(small ? 0.5:1)}
+    var height:Double {animal ? Self.animalHeight*(small ? 0.5:1):Self.humanHeight}
     var stride:Double {height*(large ? 0.29:small ? 0.32:0.21)}
 }
 

@@ -92,7 +92,7 @@ extension Game {
         let model=draft.creating ? (profiles[draft.hero] ?? Profile(job:draft.hero)):p
         let accent=model.hero.hue,t=model.reduced ? 0:b.clock
         sky(Stage(41),0.31,true)
-        fill(mid,300,w,h,0x110f34,0.58)
+        cover(0x110f34,0.58)
         let target=nameRect
         let title=tr(draft.creating ? "name.first":"name.change")
         let valid=draft.clean != nil && !draft.checking
@@ -124,10 +124,10 @@ extension Game {
             pill(.closeName,tr("name.back"),y-145,170,150,false,true,60)
             pill(.saveName,caption,y+88,170,267,true,valid,60)
         } else {
-            let gap=h-keyboardEdge,cy=target.midY
-            box(mid,h-gap/2,895,gap-5,17,0x273958,0x0f1832,0x6c8fbc)
-            label(title,mid,h-gap*0.16,20,gold,false,460)
-            label(hint+"   •   "+count,mid,h-gap*0.85,16,showHint ? blue:0xff9b96,false,640)
+            let gap=GameViewport.menuHeight-keyboardEdge,cy=target.midY
+            box(mid,GameViewport.menuHeight-gap/2,895,gap-5,17,0x273958,0x0f1832,0x6c8fbc)
+            label(title,mid,GameViewport.menuHeight-gap*0.16,20,gold,false,460)
+            label(hint+"   •   "+count,mid,GameViewport.menuHeight-gap*0.85,16,showHint ? blue:0xff9b96,false,640)
             pill(.closeName,tr("name.back"),mid-383,cy,99,false,true,51)
             pill(.saveName,caption,mid+310,cy,213,true,valid,56)
         }
@@ -189,9 +189,9 @@ extension StoryScene {
         }
         nameField?.isUserInteractionEnabled=game.entry?.checking != true
         let k=sk.keyboardLayoutGuide.layoutFrame
-        game.keyboardEdge=k.height>0 ? (Double(sk.bounds.height-k.minY)/ratio).clamped(0,475):0
-        let r=game.nameRect
-        nameField?.frame=CGRect(x:(r.minX+54)*ratio,y:(600-r.maxY)*ratio,width:(r.width-71)*ratio,height:r.height*ratio)
+        game.keyboardEdge=k.height>0 ? ((sk.bounds.height-k.minY)/ratio-game.panelOffset).clamped(0,475):0
+        let r=game.nameRect.offsetBy(dx:0,dy:game.panelOffset)
+        nameField?.frame=viewport.viewRect(CGRect(x:r.minX+54,y:r.minY,width:r.width-71,height:r.height))
         let size=CGFloat(max(17,ratio*29))
         if nameField?.font?.pointSize != size {nameField?.font = .systemFont(ofSize:size,weight:.bold)}
     }

@@ -200,7 +200,7 @@ extension Game {
 
     func tutorialIndex() {
         sky(Stage(41),0.31,true)
-        fill(mid,300,w,h,0x070824,0.55)
+        cover(0x070824,0.55)
         frame(tr("guide.library"),tr("guide.replay"))
         buttons.removeAll()
         button(.tutorial(.close),mid+423,519,62,62)
@@ -227,7 +227,7 @@ extension Game {
         }
     }
     func highlight(_ step:LessonStep)->CGRect? {
-        if let area=step.area {return area}
+        if let area=step.area {return area.offsetBy(dx:0,dy:panelOffset)}
         let hits=step.targets.compactMap{key in buttons.first(where:{$0.action==key})?.bounds}
         return hits.isEmpty ? nil:hits.reduce(CGRect.null){$0.union($1)}
     }
@@ -245,7 +245,7 @@ extension Game {
         fill((w+r.maxX)/2,r.midY,w-r.maxX,r.height,shade,opacity)
         send(.focus(Int(r.width.rounded()),Int(r.height.rounded())),r.midX,r.midY,r.width,r.height)
         let t=p.reduced ? 0:b.clock
-        let direction=r.midY<300 ? 1.0 : -1.0
+        let direction=r.midY<h/2 ? 1.0 : -1.0
         let arrowY=(direction>0 ? r.maxY:r.minY)+direction*(23+5*sin(t*5))
         let arrowX=r.midX.clamped(inset+24,right-24)
         light("haze",0xff9e33,arrowX,arrowY,59,0.55)
@@ -255,7 +255,7 @@ extension Game {
             light("star",0xffe59c,x,y,25+4*sin(t*4),0.93,t*0.65)
         }
         let x=r.midX.clamped(inset+293,right-293)
-        let y=direction>0 ? 453.0:146.0
+        let y=direction>0 ? 453+hudRise:146
         box(x,y-5,569,226,27,0x060822,0x060822,-1,0.88)
         box(x,y,569,226,27,0x394f79,0x101731,0xf3ce83)
         box(x,y,555,212,23,0x23375e,0x10152b,0x516b99)

@@ -129,7 +129,7 @@ import CoreGraphics
                     switch ink {
                     case .head(let look):heads+=1;precondition(look==model.appearance)
                     case .mouth:break
-                    case .art(let file):precondition(file.hasPrefix("look") || file=="extra0")
+                    case .art(let file):precondition(file.hasPrefix("look"))
                     default:preconditionFailure("Unexpected body part in HUD")
                     }
                 }

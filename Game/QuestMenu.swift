@@ -334,7 +334,7 @@ extension Game {
     private func questStory(_ q:Quest) {
         let history=questView.history
         let height=history ? 443.0:251.0
-        fill(mid,300,w,h,0x05081c,0.77)
+        cover(0x05081c,0.77)
         box(mid,300,731,height,25,0x35476b,0x11162f,0xe9c780)
         for end in history ? [false,true]:[false] {
             let npc=end ? q.recipient:q.giver
@@ -356,7 +356,7 @@ extension Game {
         let t=p.reduced ? 1.0:max(0,b.clock-questView.resultAt)
         let open=eased(t,0,0.32),pulse=p.reduced ? 0:sin(t*2.7)
         let hue=q.box==nil ? 0xffbf54:0x93cfff
-        fill(mid,300,w,h,0x080922,0.5)
+        cover(0x080922,0.5)
         light("haze",0x9451dd,mid,319,880,0.43)
         box(mid,298,635,467,31,0x493a63,0x11152e,0xf3cb7a)
         box(mid,298,621,453,26,0x322955,0x101634,0x93667a)
@@ -395,7 +395,7 @@ extension Game {
         let t=p.reduced ? 1.0:max(0,b.clock-questView.resultAt)
         let rise=eased(t,0,0.48),beat=p.reduced ? 0:sin(t*2.8)
         let tint=[0,0x79e7ff,0xc4a3ff,0xffce70][trial.tier]
-        fill(mid,300,w,h,0x050922,0.81)
+        cover(0x050922,0.81)
         light("haze",tint,mid,313,870,0.42)
         box(mid,303,690,506,34,0x493a65,0x0e122e,0xf6cf82)
         box(mid,303,674,490,29,0x2e2a58,0x0d152f,0xa08259)
@@ -418,7 +418,7 @@ extension Game {
         label(tr("advance.success"),mid,498,35,0xffe3a7,true,318)
         label("CLASS \(trial.tier)    ›    CLASS \(trial.tier+1)",mid,458,19,tint,true)
         var model=p
-        model.looks.wearing=[nil,nil,nil]
+        model.looks=Wardrobe()
         avatar(model,mid-(p.job==0 ? 13:0),250+beat*2,161*(0.74+0.26*rise))
         label(p.classTitle,mid,209,31,gold,true,512)
         label(tr("advance.unlocked",trial.tier+1),mid,170,18,white,false,550)

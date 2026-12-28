@@ -196,7 +196,11 @@ final class Foe {
     var info:Species {Species.all[species]}
     var boss:Bool { species>=25 }
     var fury:Bool {boss && hp<=full*0.5}
-    var attackRate:Double {boss ? (fury ? 2:1):1.0/3}
+    var attackRate:Double {boss ? (fury ? 2:1):0.70/3}
+    var shotSpeed:Double {
+        let speed=(boss ? 385.0:286)+Double(level)*0.94+(fury ? 68:0)
+        return boss ? speed:speed*0.50
+    }
     var escaping:Bool {boss && hp>0 && hp<=full*0.10}
     private(set) var reference:ClassicEnemy
     static func maxHealth(species:Int,level:Int)->Int {
@@ -298,6 +302,7 @@ final class Battle {
     var lessonPaused=false
     var screen:Screen = .field
     var camY=0.0,gates=[Gate]()
+    var viewHeight=GameViewport.menuHeight
     var x=195.0,y=0.0,vx=0.0,vy=0.0,face=1.0,cam=0.0,viewWidth=1230.0
     private var nextBlink=0.0,eyesUntil=0.0
     var heroOpacity:Double {

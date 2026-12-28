@@ -286,7 +286,7 @@ extension Game {
         let houses=city.street.houses
         // The skyline scrolls behind the street. Buildings and their
         // walkable surfaces share the same world coordinates.
-        fill(mid,300,w,h,neon ? 0x0b133e:0x472d4d,neon ? 0.20:0.12)
+        cover(neon ? 0x0b133e:0x472d4d,neon ? 0.20:0.12)
         for house in houses {
             let x=house.x-scroll
             guard x+house.width/2>0,x-house.width/2<w,base+house.height>0 else {continue}
@@ -327,7 +327,7 @@ extension Game {
         for (i,npc) in city.people.enumerated() {
             let x=npc.foot.x-scroll,foot=npc.foot.y+base
             let height=npc.sprite.height,margin=max(78,height*0.68)
-            guard x > -margin,x<w+margin,foot > -height-42,foot<623 else {continue}
+            guard x > -margin,x<w+margin,foot > -height-42,foot<h+23 else {continue}
             let phase=t+npc.phase
             let shadow=max(44,height*0.84)
             light("haze",0x21142f,x,foot+height/3,height,0.49,0,1,false,false)
@@ -378,14 +378,14 @@ extension Game {
         guard let i=city.speaking ?? (b.age<city.engineer.chatUntil && city.people.indices.contains(CityCamp.engineerIndex) ? CityCamp.engineerIndex:nil) else {return nil}
         let npc=city.people[i],x=npc.foot.x-b.cam,y=npc.foot.y+145-b.camY
         let clearance=max(npc.sprite.height,TownSprite.humanHeight)+(npc.sprite.performer ? 20:0)
-        let by=(y+clearance+(idle ? 91:52)).clamped(245,464)
+        let by=(y+clearance+(idle ? 91:52)).clamped(245,464+hudRise)
         if idle && (x<0 || x>w || y+clearance>h-55 || y+clearance<60) {return nil}
         let text=idle ? tr("engineer.chat.\(city.engineer.chat)"):npc.sprite.engineer ? engineerDialogue(in:city.zone):
             tr(city.line==0 ? "camp.chat.\(city.zone).\(i)":"camp.tip.\(i)")
         let name=tr(npc.sprite.nameKey),lines=town.lines(text)
         let width=speechWidth(lines,name),height=63+Double(max(0,lines.count-1))*23
         let bx=x.clamped(inset+width/2+7,right-width/2-11)
-        let proposed=rect(bx,min(by+(height-63)/2,497-height/2),width,height)
+        let proposed=rect(bx,min(by+(height-63)/2,497+hudRise-height/2),width,height)
         let frame=campSidebar.contains(where:proposed.intersects) ? chatFrame(x,by,height,[],width:width):proposed
         speechPanel(name,lines,x,frame)
         return frame
@@ -419,7 +419,7 @@ extension Game {
     func chatFrame(_ x:Double,_ y:Double,_ height:Double,_ placed:[CGRect],width:Double=332)->CGRect {
         let half=width/2,left=inset+half+7,limit=right-half-11
         let bx=x.clamped(left,limit)
-        let by=min(438-height/2,max(245,y+(height-63)/2))
+        let by=min(438+hudRise-height/2,max(245,y+(height-63)/2))
         let baseline=by-height/2
         let potions=CGRect(x:right-325,y:0,width:325,height:min(bottom+68,103)+226)
         let obstacles=([potions]+campSidebar+placed).sorted{$0.minY<$1.minY}
@@ -435,7 +435,7 @@ extension Game {
             for r in obstacles where candidate.intersects(r.insetBy(dx:-5,dy:-9)) {
                 candidate.origin.y=r.maxY+10
             }
-            guard candidate.maxY<=438 else {continue}
+            guard candidate.maxY<=438+hudRise else {continue}
             let distance=abs(cx-bx)+candidate.minY-baseline
             if distance<cost {cost=distance;best=candidate}
             if cost==0 {break}
@@ -459,7 +459,7 @@ extension Game {
             let age=max(0,4-remaining)
             let enter=p.reduced ? 1:min(1,age/0.22)
             let pop=1+pow(enter-1,2)*(2.5*enter-1)
-            let center=min(425,y-5)
+            let center=min(425+hudRise,y-5)
             sticker(icon,x,center,72*(0.55+0.45*pop),age,min(1,remaining*5))
             placed.append(rect(x,center,70,70))
         }

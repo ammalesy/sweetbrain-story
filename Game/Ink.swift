@@ -16,6 +16,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
+    case danger(DangerMark)
     case stickPlate,stickKnob
     case campSticker(CampSticker,Int)
     case focus(Int,Int)
@@ -23,6 +24,7 @@ enum Ink:Hashable {
     case art(String),head(Appearance),forged(String,Int,Bool,Bool)
     indirect case radiance(Ink,WeaponGlow)
     case trim(String,Int,Int)
+    indirect case armLining(Ink),pauldron(Ink),greave(Ink)
     case cardFrame(Int)
     case bossFace(Int,FaceLayer)
     case bow(Int),shaft,lids(Int),mouth(Int,FaceExpression)
@@ -129,6 +131,7 @@ final class Paint {
         case .resident(let sprite,let part):
             return sprite.layer(part,from:fetch(.art(sprite.asset)))
         case .campSticker(let icon,let phase):return icon.texture(phase)
+        case .danger(let marker):return marker.texture()
         case .stickPlate:return Self.stickPlate()
         case .stickKnob:return Self.stickKnob()
         case .focus(let width,let height):
@@ -176,6 +179,34 @@ final class Paint {
             }
         case .radiance(let sprite,let level):return radiance(sprite,level)
         case .trim(let name,let j,let k):return trim(name,j,k)
+        case .greave(let source):
+            // Old shin sprites contain the upper part of the shoe. Only the
+            // separate foot should rotate with the sole. Round the ankle seam.
+            let image=fetch(source)
+            let w=Double(image.width),h=Double(image.height)
+            let cut=(h*0.21).rounded()
+            return canvas(w,h-cut,1) { g,b in
+                let edge=CGMutablePath()
+                edge.move(to:CGPoint(x:0,y:b.height))
+                edge.addLine(to:CGPoint(x:0,y:h*0.30))
+                edge.addQuadCurve(to:CGPoint(x:w*0.44,y:0),control:CGPoint(x:w*0.12,y:0))
+                edge.addQuadCurve(to:CGPoint(x:w,y:h*0.30),control:CGPoint(x:w*0.79,y:0))
+                edge.addLine(to:CGPoint(x:w,y:b.height))
+                edge.closeSubpath()
+                g.addPath(edge);g.clip()
+                g.draw(image,in:CGRect(x:0,y:-cut,width:w,height:h))
+            }
+        case .pauldron(let sleeve):
+            // The isolated sleeve sprites include an empty dark opening at the
+            // bottom. End at the rim so the articulated inner arm fills it.
+            let image=fetch(sleeve)
+            let h=Double(image.height)*Regalia.capFraction
+            return image.cropping(to:CGRect(x:0,y:0,width:Double(image.width),height:h)) ?? image
+        case .armLining(let glove):
+            // Cache the cuff fabric without the fist. Only its length varies per pose.
+            let image=fetch(glove)
+            let w=Double(image.width),h=Double(image.height)
+            return image.cropping(to:CGRect(x:0,y:h*0.14,width:w,height:h*0.45)) ?? image
         case .cardFrame(let zone):return CardMetal.realms[zone].frame(zone==5)
         case let .bossFace(id,layer):return faceLayer(id,layer)
         case .head(let look):return styledHead(look)

@@ -140,7 +140,7 @@ extension Game {
         let next=((p.watch?.stacks ?? 0)+1)*2
         let change=active ? "×\(p.expMultiplier)  →  ×\(next)":"×2"
         buttons.removeAll(keepingCapacity:true)
-        fill(mid,300,w,h,0x040920,0.80)
+        cover(0x040920,0.80)
         box(mid,300,596,452,26,0x2e4b72,0x0d142c,0xeec075)
         box(mid,300,582,438,21,0x223d65,0x101934,0x507798)
         label(EngineerWatch.name,mid,481,30,gold,true)

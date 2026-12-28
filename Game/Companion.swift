@@ -56,7 +56,7 @@ final class Companion {
     func visible(in b:Battle)->Bool {
         let bottom=b.camY-145
         return b.screen == .field && b.camp==nil && !summon && hp>0 &&
-            x>=b.cam && x<=b.cam+b.viewWidth && y+HeroPose.height>bottom && y<bottom+600
+            x>=b.cam && x<=b.cam+b.viewWidth && y+HeroPose.height>bottom && y<bottom+b.viewHeight
     }
     private func sound(_ b:Battle,_ cue:Cue) {
         if visible(in:b) {b.play(cue)}

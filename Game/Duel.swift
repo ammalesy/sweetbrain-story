@@ -7,6 +7,7 @@ struct DuelHero:Codable {
     var costume:[Int?],weapon:Int,rarity:Int,title:String
     // Appearance only. Old peers omit these fields.
     var unlockedClass:Int?
+    var classOutfit:Int?
     var tier:Int {unlockedClass ?? Skill.legacyClass(level)}
     var weaponBoss:Int?,weaponStar:Bool?,weaponRank:Int?
     var health:Double,mana:Double,power:Double,armor:Double,magicArmor:Double
@@ -20,7 +21,7 @@ struct DuelHero:Codable {
         p.attackTime=nil;p.armorTime=nil
         name=p.displayName;job=p.job;level=p.level;unlockedClass=p.classIndex
         hair=p.appearance.hair;tone=p.appearance.tone
-        costume=p.looks.wearing;title=p.equippedTitle.rawValue
+        costume=p.looks.wearing;classOutfit=p.looks.classOutfit;title=p.equippedTitle.rawValue
         let gear=p.worn.first{$0.slot==0}
         weapon=gear?.level ?? 0;rarity=gear?.rarity ?? 0
         weaponBoss=gear?.bossID;weaponStar=gear?.star;weaponRank=gear?.plus
@@ -50,7 +51,7 @@ struct DuelHero:Codable {
     var model:Profile {
         var p=Profile(job:job)
         p.nickname=name;p.level=level;p.unlockedClass=tier;p.appearance=Appearance(hair:hair,tone:tone)
-        p.looks=Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume)
+        p.looks=Wardrobe(owned:Set(costume.compactMap{$0}),wearing:costume,classOutfit:classOutfit)
         p.worn=weapon==0 ? []:[Gear(slot:0,level:weapon,rarity:rarity,star:weaponStar,
                                    bossID:weaponBoss,upgrade:Upgrade(rank:weaponRank ?? 0))]
         return p

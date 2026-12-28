@@ -117,7 +117,7 @@ extension Game {
         let t=p.reduced ? 0:b.clock
         let entered=p.reduced ? 1:eased(b.clock-walking.animateAt,0,0.36)
         let balance=walking.balance,trial=saves.isPractice(p.job)
-        fill(mid,300,w,600,0x080f23)
+        cover(0x080f23)
         light("haze",0x155586,mid-383,428,869,0.55)
         light("haze",0x633471,mid+467,149,894,0.52)
         light("sigil",0x5290cf,mid-495,307,693,0.10,t*0.04)
@@ -173,7 +173,7 @@ extension Game {
         if let id=walking.resultCard {fullCard(id);return}
         if let g=walking.resultGear {
             buttons.removeAll(keepingCapacity:true)
-            fill(mid,300,w,h,0x040920,0.82)
+            cover(0x040920,0.82)
             box(mid,300,583,446,26,0x2a3c62,0x11162f,g.frameColor)
             label(tr("walk.gearWon"),mid,477,25,gold)
             light("haze",g.frameColor,mid,373,337,0.5)
@@ -192,7 +192,7 @@ extension Game {
         let ready:Bool
         if let quest {ready=p.journal.count(quest)>0 && (item != .gearBox || p.bag.count<Profile.bagLimit)}
         else {ready=store ? (!trial && walking.eligible && walking.balance>=item.cost):p.canUse(item)}
-        fill(mid,300,w,h,0x040920,0.82)
+        cover(0x040920,0.82)
         box(mid,300,587,442,26,0x274975,0x101530,0xffd373)
         label(tr(store ? "walk.redeem":"walk.use"),mid,482,23,gold)
         light("haze",0x429fff,mid,407,187,0.5)
@@ -255,6 +255,7 @@ extension Game {
         itemPage=itemPage.clamped(0,last)
         box(x,257,508,412,19,0x273c62,0x101a32,0x47638c)
         label(tr("bag.items"),x-153,436,20,gold,false,143)
+        pill(.smith(.combine),tr("mix.title"),x-17,437,120,true,true,37)
         label("\(itemPage+1) / \(last+1)",x+142,436,17,white)
         if itemPage>0 {orb(.smith(.page(itemPage-1)),"chevron.left",x+74,436,38)}
         if itemPage<last {orb(.smith(.page(itemPage+1)),"chevron.right",x+213,436,38)}

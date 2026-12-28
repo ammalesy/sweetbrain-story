@@ -263,6 +263,108 @@ import ImageIO
         }
         print("Glints behind weapons through idle and attacks, four silhouettes, mirrors, both dagger hands, all boss colours and +14/+15/+19/+20 thresholds passed")
     }
+    // The shin and boot rotate around different joints. Measure the opaque
+    // shin silhouette in boot space, including when the trailing heel lifts.
+    static func ankleClearance(_ game:Game) {
+        var outlines=[Ink:[Joint]]()
+        func edges(_ key:Ink,_ im:CGImage)->[Joint] {
+            if let cached=outlines[key] {return cached}
+            let w=im.width,h=im.height
+            let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,
+                              space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(im,in:CGRect(x:0,y:0,width:w,height:h))
+            let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
+            var result=[Joint]()
+            for row in 0..<h {
+                func opaque(_ x:Int)->Bool {bytes[(row*w+x)*4+3]>48}
+                guard let left=(0..<w).first(where:opaque),let right=(0..<w).last(where:opaque) else {continue}
+                for x in [left,right] {
+                    result.append(Joint((Double(x)+0.5)/Double(w)-0.5,0.5-(Double(row)+0.5)/Double(h)))
+                }
+            }
+            outlines[key]=result
+            return result
+        }
+        var count=0
+        for job in 0...3 {
+            var model=Profile(job:job)
+            model.level=100;model.unlockedClass=3;model.looks.owned=[14]
+            let styles:[AttackStyle]=job==2 ? [.shoot]:job==3 ? [.nearCut,.farCut]:[.slash,.thrust]
+            for tier in 1...4 {
+                model.looks.classOutfit=min(3,tier)
+                model.looks.wearing[2]=tier==4 ? 14:nil
+                let outfit=Regalia(model)
+                let family=tier==4 ? "dress4_":"unit\(job)_"
+                let shin:Ink,boot:Ink
+                if let armor=outfit.armorSet {
+                    shin = .art(armor+"Shin")
+                    boot = .art(armor+"Foot")
+                } else {
+                    shin = .greave(outfit.limb(family+"shin"))
+                    boot = outfit.limb(family+"foot")
+                }
+                for index in 0...40 {
+                    let phase=Double(index)/40
+                    let motions=[HeroMotion(gait:Gait(phase:phase,weight:1))]+styles.map{HeroMotion(attack:phase,style:$0)}
+                    for motion in motions {
+                        for dir in [-1.0,1] {
+                            var pair:(CGRect,Double,Bool)?,feet=0
+                            game.draw={key,im,bounds,turn,_,flip,_ in
+                                if key==shin {
+                                    pair=(bounds,turn,flip)
+                                    _=edges(key,im)
+                                }
+                                if key==boot {
+                                    let (frame,angle,mirror)=pair!
+                                    let center=Joint(frame.midX-bounds.midX,frame.midY-bounds.midY).rotated(-turn)
+                                    let tilt=angle-turn,dx=sin(tilt)*frame.width*(mirror ? -1:1),dy=cos(tilt)*frame.height
+                                    let lowest=outlines[shin]!.reduce(Double.infinity){min($0,$1.x*dx+$1.y*dy+center.y)}
+                                    precondition(lowest >= -bounds.height*0.5,"shin through sole job \(job), tier \(tier), phase \(phase), \(lowest)")
+                                    feet+=1;count+=1;pair=nil
+                                }
+                            }
+                            game.avatar(model,350,100,100,dir,1,motion)
+                            game.draw=nil
+                            precondition(feet==2)
+                        }
+                    }
+                }
+            }
+        }
+        print("\(count) shin and boot pairs cleared the soles during runs and attacks")
+    }
+    static func classLooks(_ game:Game) {
+        for job in [1,2,3] {
+            for tier in 1...3 {
+                let prefix=["","mage","hunter","rogue"][job]+String(tier)
+                for hair in 0...1 {
+                    var hero=Profile(job:job)
+                    hero.appearance=Appearance(hair:hair)
+                    func layers(_ preview:Int?=nil)->[Ink] {
+                        var keys=[Ink]()
+                        game.draw={key,_,_,_,_,_,_ in keys.append(key)}
+                        game.avatar(hero,350,100,120,previewClass:preview)
+                        game.draw=nil
+                        return keys
+                    }
+                    let trial=layers(tier)
+                    precondition(Regalia(hero).starter)
+                    hero.level=100;hero.unlockedClass=tier
+                    let equipped=layers()
+                    for keys in [trial,equipped] {
+                        precondition(keys.contains(.head(hero.appearance)) && !keys.contains(.art("extra0")))
+                        precondition(keys.contains(.art("regalia\(job)_\(tier)")))
+                        precondition(keys.filter{$0 == .pauldron(.art(prefix+"Sleeve"))}.count==2)
+                        for part in ["Glove","Palm","Leg","Shin","Foot"] where job != 3 || part != "Palm" {
+                            precondition(keys.contains(.art(prefix+part)))
+                        }
+                    }
+                    hero.looks.owned=[0];hero.looks.toggle(0)
+                    precondition(layers().contains(.art("look0")) && layers(tier).contains(.art("look0")))
+                }
+            }
+        }
+    }
     static func main() {
         autoSales()
         let name="SBS.Test.Fashion."+UUID().uuidString
@@ -274,7 +376,7 @@ import ImageIO
         let scratch=UserDefaults(suiteName:fixture)!
         defer {scratch.removePersistentDomain(forName:fixture)}
         let field=Game(root,Saves(scratch))
-        groundLoot(field);weaponArt(field)
+        groundLoot(field);weaponArt(field);ankleClearance(field);classLooks(field)
         game.play(0)
         let b=game.b
         func tap(_ a:Action) {
@@ -430,6 +532,53 @@ import ImageIO
         precondition(game.fitting.display(b.p).looks.wearing[2]==nil && Regalia(b.p).tier==2)
         tap(.outfit(4));capture(game,"AxiomFashion")
         precondition(game.fitting.display(b.p).looks.wearing==[12,13,14])
+        // Select a class directly over a boss preview. Owned hat and wings stay equipped.
+        b.p.looks.wearing=[3,7,11]
+        let stats=b.p.strikePower
+        let stored=store.realHero(0)?.looks
+        tap(.tryClass(3))
+        let preview=game.fitting.display(b.p)
+        precondition(preview.classIndex==2 && preview.looks.wearing==[3,7,nil])
+        precondition(Regalia(preview,previewClass:game.fitting.classPreview).tier==3)
+        for pose in FittingRoom.Pose.allCases {
+            tap(.previewPose(pose));tap(.turnPreview)
+            game.render()
+            precondition(game.fitting.classPreview==3 && !game.buttons.contains{$0.action == .wearClass(3)})
+        }
+        tap(.previewPose(.idle));tap(.turnPreview)
+        capture(game,"ClassPreview")
+        precondition(store.realHero(0)?.looks==stored)
+        tap(.clearPreview)
+        precondition(!game.fitting.hasPreview && game.fitting.display(b.p).looks==b.p.looks)
+        game.act(.wearClass(3))
+        precondition(b.p.looks.wearing==[3,7,11] && b.p.looks.classOutfit==nil)
+        for tier in 0...2 {
+            let before=b.p.looks
+            tap(.tryClass(tier))
+            precondition(b.p.looks==before)
+            tap(.wearClass(tier))
+            precondition(game.fitting.items==[nil,nil,nil] && b.p.looks.wearing==[3,7,nil])
+            precondition(Regalia(b.p).tier==tier && b.p.classIndex==2 && b.p.strikePower==stats)
+            let saved=try! JSONEncoder().encode(b.p)
+            let loaded=try! JSONDecoder().decode(Profile.self,from:saved)
+            precondition(Regalia(loaded).tier==tier && Regalia(DuelHero(loaded).model).tier==tier)
+        }
+        tap(.tryClass(0));tap(.wearClass(0));tap(.tryLook(2));tap(.wearLook(2))
+        precondition(Regalia(b.p).costume==0)
+        tap(.wearLook(2));precondition(Regalia(b.p).starter)
+        tap(.wearLook(3));tap(.wearLook(7))
+        let old=try! JSONDecoder().decode(Wardrobe.self,from:Data(#"{"owned":[],"wearing":[null,null,null]}"#.utf8))
+        precondition(old.outfitTier(2)==2 && Wardrobe(classOutfit:3).outfitTier(1)==1)
+        let remote=try! JSONDecoder().decode(RankAppearance.self,from:Data(#"{"hair":0,"tone":0,"costume":[null,null,null],"classOutfit":0}"#.utf8))
+        precondition(remote.outfit.outfitTier(3)==0)
+        capture(game,"SelectedClass")
+        b.p.looks.classOutfit=nil
+        tap(.tryClass(3));tap(.tryLook(2))
+        precondition(game.fitting.classPreview==nil)
+        tap(.tryClass(3));tap(.outfit(0))
+        precondition(game.fitting.classPreview==nil && game.fitting.set==0)
+        tap(.tryClass(3));tap(.backToBag);tap(.fashion)
+        precondition(!game.fitting.hasPreview && b.p.looks.classOutfit==nil)
         tap(.backToBag);tap(.resume)
         let levels=Skill.gates
         for job in 0...3 {
@@ -438,10 +587,24 @@ import ImageIO
                 p.level=lv;p.unlockedClass=i;p.looks.owned=Set(Wardrobe.names.indices)
                 let before=Regalia(p)
                 precondition(before.tier==i)
+                func checkBackAndSleeves(_ hero:Profile) {
+                    var linings=0
+                    game.draw={key,_,_,_,_,_,_ in
+                        if case .art(let name)=key {
+                            precondition(!name.hasPrefix("mantle") && !name.hasSuffix("_cape") && name != "look13")
+                        }
+                        if case .armLining=key {linings+=1}
+                    }
+                    game.avatar(hero,game.mid,100,110)
+                    game.draw=nil
+                    precondition(linings==(Regalia(hero).starter ? 0:2))
+                }
+                checkBackAndSleeves(p)
                 if i>0 {precondition(before.torso=="regalia\(job)_\(i)")}
                 for k in Wardrobe.colors.indices {
                     p.looks.toggle(3*k+2)
                     precondition(Regalia(p).torso=="dress\(k)_0")
+                    checkBackAndSleeves(p)
                     p.looks.toggle(3*k+2)
                     precondition(Regalia(p).torso==before.torso)
                     let wing=3*k+1

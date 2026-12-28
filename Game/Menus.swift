@@ -47,7 +47,7 @@ extension Game {
             let hp=Foe.maxHealth(species:id,level:level)
             label((id>=25 ? "♛ ":"")+f.name,x,191,17,id>=25 ? 0xff8f9e:white,false,147)
             label("HP \(hp.formatted())",x,168,16,id>=25 ? 0xffad99:gold,true,139)
-            label(id>=25 ? "BOSS":f.style.name,x,146,14,pale)
+            label(id>=25 ? "BOSS":f.style.single.name,x,146,14,pale)
             symbol("plus.magnifyingglass",x+49,282,23,white)
             button(.guide(.entry(id)),x,219,148,164)
         }

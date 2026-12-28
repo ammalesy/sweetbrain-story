@@ -89,7 +89,7 @@ extension Game {
     }
     func traveler(_ scroll:Double,_ base:Double) {
         let npc=b.traveler,x=npc.foot.x-scroll,ground=base+npc.foot.y
-        guard x > -72,x<w+72,ground > -170,ground<630 else {return}
+        guard x > -72,x<w+72,ground > -170,ground<h+30 else {return}
         let sign:Double=b.x<npc.foot.x ? -1:1
         light("haze",0x231833,x,ground,105,0.83,0,0.19,false,false)
         light("ring",npc.tint,x,ground+1,92,0.82,0,0.17)

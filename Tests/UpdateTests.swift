@@ -324,7 +324,7 @@ import ImageIO
                 }
             }
         }
-        // Exercise the class-4 mantle and costume cuffs as well as the
+        // Exercise the class-4 armor and costume cuffs as well as the
         // plain outfit. The string must never paint across the gripping arm.
         for look in -1...Wardrobe.colors.count {
             var archer=look<0 ? Profile(job:2):sample(2)
@@ -332,7 +332,7 @@ import ImageIO
             let outfit=Regalia(archer)
             let cuff=outfit.glove(palm:false),palm=outfit.glove(palm:true)
             precondition(cuff != palm)
-            let sleeve=outfit.limb(outfit.starter ? outfit.torso+"Sleeve":outfit.costume.map{"dress\($0)_sleeve"} ?? "unit2_2")
+            let sleeve=outfit.armorSet.map{Ink.art($0+"Sleeve")} ?? outfit.limb(outfit.starter ? outfit.torso+"Sleeve":outfit.costume.map{"dress\($0)_sleeve"} ?? "unit2_2")
             let string=Ink.panel(4,4,0,0xfff7ca,0x97ffe7,-1)
             for i in 0..<5 {
                 archer.worn=[Gear(slot:0,level:i*20+1,rarity:0)]
@@ -343,7 +343,7 @@ import ImageIO
                         g.avatar(archer,400,100,100,dir,1,m)
                         g.draw=nil
                         let gloves=keys.indices.filter{keys[$0]==cuff || keys[$0]==palm}
-                        let arms=keys.indices.filter{keys[$0]==sleeve}
+                        let arms=keys.indices.filter{keys[$0]==(outfit.openCuff && !outfit.starter ? .pauldron(sleeve):sleeve)}
                         let strings=keys.indices.filter{keys[$0]==string}
                         let chest=keys.firstIndex(of:.art(outfit.torso))!
                         let bow=keys.firstIndex(of:.bow(i+5))!

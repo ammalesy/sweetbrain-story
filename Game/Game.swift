@@ -24,7 +24,7 @@ enum Action:Equatable {
     case toggleHunt,drink(Int),category(Bool),quantity(Int),purchase(Int),bind(Int)
     case previewSpell,warp,detailsClose,pickSkill(Int),assignSkill(Int),upgrade,refund
     case hairGroup(Int),hair(Int),tint(Int),camera,album,removePhoto
-    case fashion,tryLook(Int),wearLook(Int),outfit(Int),backToBag
+    case fashion,tryLook(Int),wearLook(Int),tryClass(Int),wearClass(Int),outfit(Int),backToBag
     case previewPose(FittingRoom.Pose),turnPreview,clearPreview
     case job(Int),start,joystick,hit,jump,evade,skill(Int),menu(Screen),resume,zone(Int),map(Int),travel,travelCamp(Int),speak(Int),
          attribute(Int,Int),recommend,best,sell,equip,gear(Int),page(Int),volume(SoundChannel),toggleAudio(SoundChannel),motion,again,next,heroes,off(Int),reset
@@ -33,8 +33,41 @@ struct Button {
     let action:Action
     let bounds:CGRect
 }
+// SpriteKit uses points. Fit the menu canvas on the short and long axes,
+// then give the field and HUD all the remaining space without stretching.
+struct GameViewport:Equatable {
+    static let menuHeight=600.0
+    let scale,width,height,inset,bottom,top:Double
+    let tablet:Bool
+
+    init(size:CGSize,side:Double=0,top:Double=0,bottom:Double=0,tablet:Bool=false) {
+        // The largest common panel is 966 wide. Leave room for margins,
+        // six menu columns, the minimap and the stats panel on a tablet.
+        let available=max(1,size.width-2*side)
+        let scale=min(max(1,size.height)/Self.menuHeight,available/(tablet ? 1152:990),
+                      max(1,size.height-top-bottom)/554)
+        self.scale=scale
+        width=size.width/scale
+        height=max(Self.menuHeight,size.height/scale)
+        inset=max(16,side/scale+7)
+        self.bottom=max(12,bottom/scale)
+        self.top=top/scale
+        self.tablet=tablet
+    }
+    var panelOffset:Double {
+        let extra=height-Self.menuHeight
+        // The 543-high panel already has 27 points of inset at either edge.
+        let lower=max(0,bottom-26)
+        return ((extra+bottom-top)/2).clamped(lower,min(extra+lower,extra+26-top))
+    }
+    func gamePoint(_ p:CGPoint)->CGPoint {CGPoint(x:p.x/scale,y:p.y/scale)}
+    func viewRect(_ r:CGRect)->CGRect {
+        CGRect(x:r.minX*scale,y:(height-r.maxY)*scale,width:r.width*scale,height:r.height*scale)
+    }
+}
+
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 142
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 147
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
@@ -98,7 +131,30 @@ final class Game {
     var warmArt:(([Ink])->Void)?
     var cues:((Cue)->Void)?
     var w=1300.0,inset=80.0,bottom=25.0
-    let h=600.0,white=0xfffbfa,gold=0xffdb82,blue=0x92dfff,pale=0xc1d4f4,navy=0x111731
+    private(set) var h=GameViewport.menuHeight
+    private(set) var panelOffset=0.0,hudRise=0.0,barOffset=0.0
+    private var drawOffset=0.0
+    var canvasCenter:Double {h/2-drawOffset}
+
+    func resize(_ viewport:GameViewport) {
+        w=viewport.width;h=viewport.height;inset=viewport.inset;bottom=viewport.bottom
+        panelOffset=viewport.panelOffset
+        hudRise=h-GameViewport.menuHeight-viewport.top
+        barOffset=viewport.tablet ? viewport.bottom:0
+        if viewport.tablet {bottom+=19}
+        b.viewWidth=w;b.viewHeight=h
+    }
+    // Translate complete layers, including their hit boxes, in the same pass.
+    func shifted(_ offset:Double,_ body:()->Void) {
+        let prior=drawOffset
+        drawOffset=offset
+        defer {drawOffset=prior}
+        body()
+    }
+    func cover(_ color:Int,_ opacity:Double=1) {
+        fill(mid,canvasCenter,w,h,color,opacity)
+    }
+    let white=0xfffbfa,gold=0xffdb82,blue=0x92dfff,pale=0xc1d4f4,navy=0x111731
     var mid:Double {w/2}
     var right:Double {w-inset}
     var p:Profile {b.p}
@@ -454,9 +510,18 @@ final class Game {
             fitting.facing *= -1;persist=false
         case .clearPreview:
             fitting.clear();persist=false
+        case .tryClass(let tier):
+            guard old == .bag,dressing,(0...3).contains(tier) else {return}
+            fitting.tryClass(tier);persist=false
+        case .wearClass(let tier):
+            guard old == .bag,dressing,(0...3).contains(tier),tier<=p.classIndex else {return}
+            b.p.looks.classOutfit=tier
+            b.p.looks.wearing[2]=nil
+            fitting.clear()
         case .wearLook(let id):
             guard p.looks.owned.contains(id) else {return}
             b.p.looks.toggle(id)
+            if id%3==2 {fitting.classPreview=nil}
             fitting.items[id%3]=nil;fitting.selected=nil
         case .backToBag:
             dressing=false;persist=false;clear()
@@ -591,17 +656,18 @@ final class Game {
     }
     func send(_ ink:Ink,_ x:Double,_ y:Double,_ width:Double,_ height:Double,_ a:Double=1,_ turn:Double=0,_ flip:Bool=false,_ plus:Bool=false) {
         if a<=0 || width<=0 || height<=0 {return}
-        if x+width<0 || x-width>w || y+height<0 || y-height>h {
+        let screenY=y+drawOffset
+        if x+width<0 || x-width>w || screenY+height<0 || screenY-height>h {
             // A rotated, narrow effect may still span the screen vertically.
             let radius=(width+height)*0.5
-            if turn==0 || x+radius<0 || x-radius>w || y+radius<0 || y-radius>h {return}
+            if turn==0 || x+radius<0 || x-radius>w || screenY+radius<0 || screenY-radius>h {return}
         }
         let opacity=min(1,a*groupOpacity)
         if let pose=cardPose {
             let point=pose.center(x,y)
-            draw?(ink,paint.fetch(ink),rect(point.x,point.y,width*pose.scale,height*pose.scale),turn+pose.angle,opacity,flip,plus)
+            draw?(ink,paint.fetch(ink),rect(point.x,point.y+drawOffset,width*pose.scale,height*pose.scale),turn+pose.angle,opacity,flip,plus)
         } else {
-            draw?(ink,paint.fetch(ink),rect(x,y,width,height),turn,opacity,flip,plus)
+            draw?(ink,paint.fetch(ink),rect(x,screenY,width,height),turn,opacity,flip,plus)
         }
     }
     func box(_ x:Double,_ y:Double,_ width:Double,_ height:Double,_ r:Int,_ top:Int,_ base:Int,_ edge:Int = -1,_ a:Double=1) {
@@ -630,7 +696,7 @@ final class Game {
         send(.flare(key,color),x,y,size,size*ratio,alpha,angle,flip,plus)
     }
     func button(_ a:Action,_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
-        buttons.append(Button(action:a,bounds:rect(x,y,width,height)))
+        buttons.append(Button(action:a,bounds:rect(x,y+drawOffset,width,height)))
     }
     func bar(_ ratio:Double,_ px:Double,_ py:Double,_ width:Double,_ height:Double,_ c:Int) {
         let value=ratio.clamped(0,1)*(width-4)
@@ -642,27 +708,32 @@ final class Game {
         }
     }
     func render() {
-        buttons.removeAll(keepingCapacity:true);b.viewWidth=w
+        buttons.removeAll(keepingCapacity:true);b.viewWidth=w;b.viewHeight=h
         if let duel {duelPage(duel);return}
-        if let entry {namePage(entry);return}
-        if b.screen == .select {heroSelect();return}
-        if lessonList {tutorialIndex();return}
+        if let entry {shifted(panelOffset) {namePage(entry)};return}
+        if b.screen == .select {shifted(panelOffset) {heroSelect()};return}
+        if lessonList {shifted(panelOffset) {tutorialIndex()};return}
         if !showingReceipt && disbandPrompt==nil && campDuel==nil {offerLesson()}
         defer {
             if let lesson {spotlight(lesson)}
-            if let campDuel {campDuelPanel(campDuel)}
-            if disbandPrompt != nil {disbandPanel()}
-            else if let purchaseResult {purchasePanel(purchaseResult)}
-            else if showingDiamondResult {diamondResultPanel()}
+            shifted(panelOffset) {
+                if let campDuel {campDuelPanel(campDuel)}
+                if disbandPrompt != nil {disbandPanel()}
+                else if let purchaseResult {purchasePanel(purchaseResult)}
+                else if showingDiamondResult {diamondResultPanel()}
+            }
         }
-        if b.screen == .events {eventMenu();return}
-        if b.screen == .stats,formulaPage != nil {stats();return}
+        if b.screen == .events {shifted(panelOffset) {eventMenu()};return}
+        if b.screen == .stats,formulaPage != nil {shifted(panelOffset) {stats()};return}
         world()
         if b.screen == .field {
             if !b.cardDrops.requiresClose {hud();skillInspection()}
-            dropShowcase();return
+            shifted(panelOffset) {dropShowcase()};return
         }
-        fill(mid,300,w,h,0x0a0b22,0.65)
+        shifted(panelOffset) {renderMenu()}
+    }
+    private func renderMenu() {
+        cover(0x0a0b22,0.65)
         switch b.screen {
         case .visitor:visitorPanel()
         case .friends:friendsMenu()

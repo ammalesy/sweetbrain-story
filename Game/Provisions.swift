@@ -190,7 +190,7 @@ extension Game {
     }
     private func orderSheet(_ id:Int) {
         buttons.removeAll()
-        fill(mid,300,w,600,0x060920,0.77)
+        cover(0x060920,0.77)
         let limit=p.buyLimit(id),total=quantity*Supply.cost(id)
         box(mid,300,570,378,26,0x3a507c,0x10152b,0xffdc93)
         box(mid,300,555,363,21,0x23345b,0x141c38,0x556e99)

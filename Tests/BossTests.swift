@@ -98,8 +98,8 @@ import ImageIO
         let b=Battle(character(1))
         let m=Foe(5,20,b.x+120,0,230)
         m.hp=1;b.think(m,1.5);precondition(m.hp==1 && !m.recovering)
-        precondition(m.flight==nil && !m.fury && m.attackRate==1.0/3)
-        print("Auto reacquired and defeated a fleeing boss with all four classes. Normal monster speed unchanged.")
+        precondition(m.flight==nil && !m.fury && m.attackRate==0.70/3)
+        print("Auto reacquired and defeated a fleeing boss with all four classes. Normal attacks use 70% of the previous frequency.")
     }
     static func screenEdges() {
         var cases=0
@@ -340,7 +340,37 @@ import ImageIO
         }
         print("PASS AXIOM beam aim, bounds, dodge, single hit, shield, basic attacks and fashion")
     }
+    static func fieldAttacks() {
+        let b=Battle(character(2,1),seed:816)
+        for id in 0..<25 {
+            let f=Foe(id,1,b.x+127,0,240)
+            precondition(f.attackRate==0.70/3)
+            let cycle=(0...2).map{f.nextPattern(offset:$0)}
+            precondition(cycle.first==f.info.style.single && cycle.contains(where:{$0.closeRange}))
+            precondition(cycle.contains(.bolt) || cycle.contains(.wave))
+            precondition(cycle.contains(.mine) || cycle.contains(.rain))
+            f.target=b.x;f.aimY=44
+            for move in [Pattern.fan,.triple,.ring,.bolt,.rain,.mine,.wave] {
+                b.bullets=[]
+                b.fire(f,move)
+                precondition(b.bullets.count==1)
+                let shot=b.bullets[0]
+                if shot.kind == .mine {precondition(shot.vx==0 && shot.vy==0);continue}
+                let prev=(286+Double(f.level)*0.94)*(move == .rain ? 1.34:1)
+                precondition(abs(hypot(shot.vx,shot.vy)-prev*0.5)<0.001 && shot.life==6.2)
+            }
+        }
+        let boss=Foe(26,40,b.x+147,0,240)
+        for (move,count) in [(Pattern.fan,9),(.rain,7),(.mine,3),(.triple,3),(.ring,18),(.wave,4)] {
+            b.bullets=[];b.fire(boss,move)
+            precondition(b.bullets.count==count && boss.attackRate==1)
+        }
+        precondition(boss.shotSpeed==385+Double(boss.level)*0.94)
+        print("25 mixed normal rotations, single impacts, projectile speeds, range and boss volleys passed")
+    }
+
     static func main() {
+        fieldAttacks()
         coreTests()
         preferences()
         setbuf(stdout,nil)

@@ -6,7 +6,7 @@ struct Affix:Codable,Equatable {
     static let scorePerPoint=3
     var score:Int {value*Self.scorePerPoint}
     var valid:Bool {(0..<4).contains(stat) && (1...15).contains(value)}
-    var caption:String {"\(Profile.perks[stat]) +\(value)"}
+    var caption:String {"\(Profile.perks[stat]) +\(value)"+(value==15 ? " ★":"")}
     init(_ stat:Int,_ value:Int) {self.stat=stat;self.value=value}
     init(key:Int) {self.init(key/15,key%15+1)}
     // Conditional weights apply only after the independent option drop succeeds.
@@ -24,6 +24,32 @@ struct StonePouch:Codable,Equatable {
     var available:[Int] {counts.indices.filter{counts[$0]>0}.sorted{a,b in
         a/15==b/15 ? a>b:a<b
     }}
+    // Work on a copy so repeated picks and failed rolls cannot lose any stones.
+    func afterSelecting(_ keys:[Int])->StonePouch? {
+        guard let first=keys.first else {return self}
+        guard keys.count<=3 else {return nil}
+        var next=self
+        for key in keys {
+            guard counts.indices.contains(key),key/15==first/15,next.counts[key]>0 else {return nil}
+            next.counts[key]-=1
+        }
+        return next
+    }
+    func readyToCombine(_ keys:[Int])->StonePouch? {
+        guard keys.count==3,let stock=afterSelecting(keys) else {return nil}
+        let first=keys[0]/15*15
+        guard stock.counts[(first+4)...(first+14)].allSatisfy({$0<Self.limit}) else {return nil}
+        return stock
+    }
+    mutating func combine(_ keys:[Int],roll:()->Int = {Int.random(in:5...15)})->Affix? {
+        guard var stock=readyToCombine(keys) else {return nil}
+        let value=roll()
+        guard (5...15).contains(value) else {return nil}
+        let result=Affix(keys[0]/15,value)
+        stock.counts[result.key]+=1
+        self=stock
+        return result
+    }
     mutating func add(_ amount:Int,option:Affix?=nil) {
         guard amount>0 else {return}
         if let o=option {

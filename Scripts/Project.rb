@@ -23,7 +23,7 @@ project.main_group.new_file('Info.plist')
 target.build_configurations.each do |config|
   config.build_settings.merge!({
    'PRODUCT_BUNDLE_IDENTIFIER'=>'com.nuizoro.sweetbrainstory',
-   'PRODUCT_NAME'=>name,'SWIFT_VERSION'=>'5.0','TARGETED_DEVICE_FAMILY'=>'1',
+   'PRODUCT_NAME'=>name,'SWIFT_VERSION'=>'5.0','TARGETED_DEVICE_FAMILY'=>'1,2',
    'IPHONEOS_DEPLOYMENT_TARGET'=>'16.0','ENABLE_USER_SCRIPT_SANDBOXING'=>'YES',
    'CODE_SIGN_STYLE'=>'Automatic','ASSETCATALOG_COMPILER_APPICON_NAME'=>'AppIcon',
    'INFOPLIST_FILE'=>'Info.plist','GENERATE_INFOPLIST_FILE'=>'NO',
