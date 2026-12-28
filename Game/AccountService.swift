@@ -6,6 +6,7 @@ import Security
 import SwiftUI
 
 private struct AccountReply:Decodable {
+    var warpUntil:Double?,warpRevision:Int?,warpSpent:Int?
     var social:SocialReply?
     var ranking:RankPage?
     var config:LiveRules?
@@ -46,6 +47,7 @@ private struct LoginTicket:Codable {
 }
 
 private enum AccountAPI {
+    static let build=Game.clientBuild
     static let client:URLSession = {
         let config=URLSessionConfiguration.ephemeral
         config.urlCache=nil;config.httpShouldSetCookies=false
@@ -55,12 +57,16 @@ private enum AccountAPI {
     static func call(_ action:String, _ body:[String:Any]=[:], token:String?=nil) async throws ->AccountReply {
         var request=URLRequest(url:URL(string:"https://astra-world-api.vercel.app/api/account")!)
         request.httpMethod="POST"
+        if action=="buyWarp" {request.timeoutInterval=8}
         if action=="friends",let op=body["op"] as? String,["campJoin","campMove"].contains(op) {
             request.timeoutInterval=8
         }
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         if let token {request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
-        request.httpBody=try JSONSerialization.data(withJSONObject:body.merging(["action":action]){_,v in v})
+        var payload=body
+        payload["action"]=action
+        if ["me","apple","register","login","save"].contains(action) {payload["clientBuild"]=build}
+        request.httpBody=try JSONSerialization.data(withJSONObject:payload)
         let (data,response)=try await client.data(for:request)
         guard let http=response as? HTTPURLResponse,http.url==request.url,data.count<4_500_000,
               let reply=try? JSONDecoder().decode(AccountReply.self,from:data) else {throw AccountIssue("network")}
@@ -90,7 +96,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     private var uploading:Task<Void,Never>?
     private var timer:Task<Void,Never>?
     private var clockTask:Task<Void,Never>?
-    private var priorityPending=false
+    private var priorityPending=false,committingWarp=false
     private var appleFlow:ASAuthorizationController?
     private var nonce:String?
     private var generation=0
@@ -192,7 +198,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                     guard self.store===target else {return}
                     let snapshot=CloudSave(target,naming:job,name:name)
                     var request:[String:Any]=["revision":target.defaults.integer(forKey:CloudSave.revisionKey),
-                         "save":try snapshot.encode(),"clientBuild":134]
+                         "save":try snapshot.encode()]
                     if importingName {request["guestKey"]=guestKey}
                     let reply=try await AccountAPI.call("save",request,token:session.token)
                     guard self.store===target,let revision=reply.revision else {throw AccountIssue("network")}
@@ -247,6 +253,12 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         inMenu=false;notice=""
         window?.rootViewController=controller
         if signedIn {
+            game.orderWarp={ [weak self,weak store] job,count,done in
+                Task { @MainActor in
+                    guard let self,let store,self.store===store else {done(nil);return}
+                    await self.buyWarp(store,job:job,count:count,done:done)
+                }
+            }
             game.friends.api={ [weak self,weak store] body,done in
                 Task { @MainActor in
                     guard let self,let store,self.store===store,let session=self.ticket else {return}
@@ -299,7 +311,11 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     private func setClock(_ reply:AccountReply,_ store:Saves) {
         guard let seconds=reply.serverTime else {return}
-        store.bossClock.accept(seconds,revision:reply.revision ?? 0,times:reply.bossTimes ?? [:])
+        let revision=reply.revision ?? 0
+        if let until=reply.warpUntil,until.isFinite,revision>=store.bossClock.revision {
+            store.accountWarpUntil=max(store.accountWarpUntil ?? 0,until)
+        }
+        store.bossClock.accept(seconds,revision:revision,times:reply.bossTimes ?? [:])
     }
     func refreshClock() {
         refreshPolicy()
@@ -442,7 +458,9 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         canResume=true;ticket=session;store=target;pending=reply
         accountName=reply.username ?? "Apple";linked=reply.linked ?? false;needsCredentials=reply.username==nil
         let local=CloudSave(target)
-        if (reply.adminRevision ?? 0)>localRev {
+        // If the app closed after the server debited the wallet but before
+        // we saw its reply, restore the paid revision before enabling travel.
+        if max(reply.adminRevision ?? 0,reply.warpRevision ?? 0)>localRev {
             do {try enter(useRemote:true)}
             catch {cancelChoice();throw error}
             return
@@ -510,7 +528,42 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         }
         return store===target && !target.defaults.bool(forKey:CloudSave.dirtyKey)
     }
+    private func buyWarp(_ target:Saves,job:Int,count:Int,done:@escaping (Int?)->Void) async {
+        guard let session=ticket,!committingWarp,await drain(target),
+              self.store===target,!target.isPractice(job),let hero=target.realHero(job),
+              count>0,count<=hero.diamondLimit(.warp) else {done(nil);return}
+        // Serialize purchases with saves. A lost reply is retried with the
+        // same order ID and revision, never as a second purchase.
+        committingWarp=true
+        defer {
+            committingWarp=false
+            if store===target && target.defaults.bool(forKey:CloudSave.dirtyKey) {flush(priority:true)}
+        }
+        let revision=target.defaults.integer(forKey:CloudSave.revisionKey)
+        let body:[String:Any]=["job":job,"count":count,"revision":revision,"order":UUID().uuidString]
+        let expected=hero.walkBag.wallet.spent+count*DiamondItem.warp.price
+        for attempt in 0..<2 {
+            do {
+                let reply=try await AccountAPI.call("buyWarp",body,token:session.token)
+                guard store===target,ticket?.token==session.token,reply.id==target.accountID,
+                      reply.revision==revision+1,reply.warpUntil != nil,reply.warpSpent==expected else {break}
+                setClock(reply,target)
+                // Commit the debit locally before advancing the revision. An
+                // interrupted write is repaired by warpRevision on login.
+                done(expected)
+                if target.realHero(job)?.walkBag.wallet.spent==expected {
+                    target.defaults.set(revision+1,forKey:CloudSave.revisionKey)
+                }
+                return
+            } catch {
+                guard attempt==0,store===target,ticket?.token==session.token,
+                      (error as? AccountIssue)?.code ?? "network" == "network" else {break}
+            }
+        }
+        done(nil)
+    }
     func flush(priority:Bool=false){
+        guard !committingWarp else {return}
         if uploading != nil && priority {priorityPending=true}
         guard !naming,!needsRename,let target=store,let session=ticket,uploading==nil,pending==nil,
               target.defaults.bool(forKey:CloudSave.dirtyKey) else {return}
@@ -531,7 +584,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 guard !snap.empty else {return}
                 syncText=t("กำลังซิงก์…","Syncing…")
                 let data=try snap.encode()
-                var body:[String:Any]=["revision":revision,"save":data,"clientBuild":134]
+                var body:[String:Any]=["revision":revision,"save":data]
                 if importingName {body["guestKey"]=guestKey}
                 let result=try await AccountAPI.call("save",body,token:session.token)
                 guard store===target,let rev=result.revision else {return}

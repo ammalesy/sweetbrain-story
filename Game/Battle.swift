@@ -31,6 +31,36 @@ struct Effect {
     var age=0.0, vx=0.0, vy=0.0, angle=0.0, text=""
     var t:Double { max(0,age/life) }
 }
+
+// The shared projectile geometry has no combat or network side effects.
+struct ShotArt {
+    let origin,target:Joint
+    let job,id,color:Int
+    let dir,angle:Double
+    var count:Int {id==6 ? 3:1}
+    var flight:Double {id==3 ? 0.19:id==6 ? 0.15:0.115}
+    init(_ model:Profile,_ motion:HeroMotion,_ feet:Joint,_ dir:Double,_ id:Int,_ target:Joint) {
+        let weapon=model.worn.first{$0.slot==0}
+        let pose=HeroPose(job:model.job,motion:motion,tier:weapon?.set ?? 0,royal:weapon?.royal==true)
+        let muzzle=weapon != nil ? pose.weaponTip:pose.palm
+        let scale=HeroPose.height/100
+        self.origin=feet+Joint(dir*muzzle.x*scale,muzzle.y*scale)
+        self.target=target;self.dir=dir;self.id=id
+        job=model.job;color=model.hero.hue;angle=pose.weaponAngle
+    }
+    func projectile(_ n:Int)->Effect {
+        let size=id==3 ? 153.0:id==6 ? 162:job==1 ? 70:100
+        let offset=id==6 ? Double(n-1)*25:0
+        var delta=target+Joint(0,offset)-origin
+        if delta.x*dir<14 {
+            let through=Joint(34,0).rotated(angle)
+            delta=Joint(dir*through.x,through.y+offset)
+        }
+        if id == -1 {delta=Joint(delta.x*dir>0 ? delta.x:34*dir,0)}
+        return Effect(kind:job==1 ? .star:.arrow,x:origin.x,y:origin.y,color:color,size:size,life:flight,
+                      age: -Double(n)*0.08,vx:delta.x/flight,vy:delta.y/flight,angle:delta.angle)
+    }
+}
 struct Bullet {
     var x,y,vx,vy,damage,r:Double
     var color:Int
@@ -147,6 +177,7 @@ enum Dash {
 
 final class Battle {
     var p:Profile
+    var warpAllowed:()->Bool = {false}
     let server:BossClock?
     let now:()->TimeInterval
     var inSecret:Bool {p.secretVisit != nil}
@@ -174,6 +205,7 @@ final class Battle {
     private var strikeStyle=AttackStyle.slash
     private var previousStep:AttackStep?
     private var aim=0.0
+    var campAction:Int?
     var swingDuration=0.30, swingID = -1
     var swingProgress:Double { (1-swing/swingDuration).clamped(0,1) }
     var shield=0.0,contactGrace=0.0,flinch=0.0
@@ -223,6 +255,7 @@ final class Battle {
         guard (1...50).contains(number) else {return}
         if stage.boss != nil,let boss=enemies.first(where:{$0.boss}) {rememberBoss(boss)}
         stopRoute()
+        campAction=nil
         ally?.enter()
         gait=Gait();airBlend=0;dashBlend=0;previousStep=nil
         let first=visit.flatMap{(1...50).contains($0.origin) ? $0.firstMap(saved:number):nil}
@@ -333,6 +366,7 @@ final class Battle {
         if code==Skill.seeker {
             guard screen == .field,hp>0,p.seekerRank>0,remaining(code)<=0 else {return}
             let skill=p.skill(code)
+            if camp != nil {campAction=code}
             p.cardBook?.seekerWait=skill.cooldown
             fx(.seal,x,y+54,skill.color,145,0.4)
             fx(.scan,x,y+54,skill.color,viewWidth,0.48,0,0,face)
@@ -351,7 +385,10 @@ final class Battle {
             mp-=Double(skill.mp);cooldowns[code]=skill.cooldown
             skillName=skill.name;banner=0.78
             play(.combat(.skill(skill.name)))
-            if skill.buff {buff(skill);return}
+            if skill.buff {
+                if camp != nil {campAction=code}
+                buff(skill);return
+            }
         } else {chain=window>0 ? (chain+1)%3:0}
         let range=p.hero.reach
         let basicLane=basic ? lane(face):nil
@@ -381,6 +418,7 @@ final class Battle {
         swingID=id
         swingDuration=basic ? min(0.40,p.hero.delay-0.01):id==9 ? 0.36:0.34
         swing=swingDuration
+        if camp != nil {campAction=CampAction.encode(code,strikeStyle)}
         attack=basic ? p.hero.delay:max(attack,0.20)
         let color=p.hero.hue, contact=swingDuration*AttackStyle.contact
         if !basic {
@@ -422,30 +460,14 @@ final class Battle {
                           blinkEyes:age<eyesUntil && swing<=0 && grounded)
     }
     private func launch(_ s:Strike) {
-        let weapon=p.worn.first{$0.slot==0}
-        let pose=HeroPose(job:p.job,motion:heroMotion,tier:weapon?.set ?? 0,royal:weapon?.royal==true)
-        let wrist=pose.palm,tip=pose.weaponTip
-        let scale=HeroPose.height/100
-        let muzzle=weapon != nil ? tip:wrist
-        let origin=Joint(x+s.direction*muzzle.x*scale,y+muzzle.y*scale)
-        let flight=s.id==3 ? 0.19:s.id==6 ? 0.15:0.115
-        let size=s.id==3 ? 153.0:s.id==6 ? 162:p.job==1 ? 70:100
-        for n in 0..<(s.id==6 ? 3:1) {
-            let delay=Double(n)*0.08
-            let offset=s.id==6 ? Double(n-1)*25:0
-            var delta=Joint(s.x,s.y+offset)-origin
-            // A target can step inside the weapon, or be passed during a
-            // dash. Keep the visual traveling forward through the contact.
-            if delta.x*s.direction<14 {
-                let through=Joint(34,0).rotated(pose.weaponAngle)
-                delta=Joint(s.direction*through.x,through.y+offset)
-            }
-            if s.id == -1 {delta=Joint(delta.x*s.direction>0 ? delta.x:34*s.direction,0)}
-            fx(p.job==1 ? .star:.arrow,origin.x,origin.y,p.hero.hue,size,flight,
-               delta.x/flight,delta.y/flight,delta.angle,delay:delay)
-            if s.id==14 {fx(.beam,origin.x,origin.y,p.hero.hue,230,0.21,0,0,delta.angle)}
-            if s.id==7 {fx(.root,s.x,s.y,p.hero.hue,389,0.6,delay:flight)}
-            queue.append(Strike(id:s.id,x:s.x,y:s.y,direction:s.direction,delay:flight+delay,factor:s.factor/(s.id==6 ? 3:1),phase:n,lane:s.lane))
+        let shot=ShotArt(p,heroMotion,Joint(x,y),s.direction,s.id,Joint(s.x,s.y))
+        for n in 0..<shot.count {
+            let effect=shot.projectile(n)
+            effects.append(effect)
+            if s.id==14 {fx(.beam,shot.origin.x,shot.origin.y,p.hero.hue,230,0.21,0,0,effect.angle)}
+            if s.id==7 {fx(.root,s.x,s.y,p.hero.hue,389,0.6,delay:shot.flight)}
+            queue.append(Strike(id:s.id,x:s.x,y:s.y,direction:s.direction,delay:shot.flight-effect.age,
+                                factor:s.factor/Double(shot.count),phase:n,lane:s.lane))
         }
     }
     func resolve(_ s:Strike) {

@@ -213,7 +213,7 @@ private struct StagePose {
 }
 
 extension Game {
-    func residentArt(_ sprite:TownSprite,_ x:Double,_ y:Double,_ direction:Double,_ age:Double,_ gait:Gait=Gait(),speaking:Bool=false,motion:EngineerMotion?=nil) {
+    func residentArt(_ sprite:TownSprite,_ x:Double,_ y:Double,_ direction:Double,_ age:Double,_ gait:Gait=Gait(),speaking:Bool=false) {
         let height=sprite.height,flip=direction<0
         if p.reduced {art(sprite.asset,x,y+height/2,height,1,0,flip);return}
         let im=paint.fetch(.art(sprite.asset)),scale=height/Double(im.height)
@@ -222,10 +222,9 @@ extension Game {
         let pace=gait.phase*2 * Double.pi,weight=gait.weight
         let size=CGSize(width:im.width,height:im.height)
         let ground=y+pose.lift
-        let jump=motion?.pose ?? (bend:0.0,tuck:0.0,lean:0.0)
-        let sway = -jump.lean+0.012*sin(beat)+0.018*sin(pace)*weight+pose.lean
-        let tilt=jump.lean*0.53+0.024*sin(beat-0.6)+pose.nod+(speaking ? 0.036*sin(beat*3):0)
-        let bob=height*(0.002*sin(beat)+0.004*cos(2*pace)*weight-0.003-0.049*jump.bend+0.012*jump.tuck)
+        let sway=0.012*sin(beat)+0.018*sin(pace)*weight+pose.lean
+        let tilt=0.024*sin(beat-0.6)+pose.nod+(speaking ? 0.036*sin(beat*3):0)
+        let bob=height*(0.002*sin(beat)+0.004*cos(2*pace)*weight-0.003)
         // Work in facing-right, foot-relative space. Transfer the weight at
         // the pelvis, then rotate the neck in the torso's local coordinate frame.
         let hip=Joint(0,height*(sprite.animal ? 0.25:0.17))
@@ -246,9 +245,8 @@ extension Game {
             let step=gait.foot(phase,sprite.stride,0.5,min(height*0.036,socket.y*0.31))*weight
             let kick=max(0,leg.rear ? -pose.kick:pose.kick)*(1-weight)
             let lever=max(height*0.19,socket.y+height*0.045)
-            let flight=jump.tuck*(leg.rear ? -0.50:0.39)+jump.bend*(leg.rear ? -0.14:0.13)
-            let pitch=flight+atan2(step.x,lever)*(sprite.animal ? 0.76:0.58)+kick*(leg.rear ? -0.15:0.15)
-            let lift=height*jump.tuck*(leg.rear ? 0.033:0.052)+step.y+kick*min(5,socket.y*0.49)
+            let pitch=atan2(step.x,lever)*(sprite.animal ? 0.76:0.58)+kick*(leg.rear ? -0.15:0.15)
+            let lift=step.y+kick*min(5,socket.y*0.49)
             // Pin the top of each segment to the moving hip. Flex on the
             // swing and let the rounded end slide up behind the hem.
             let pivot=Joint(joint.x,socket.y+lift)
@@ -333,11 +331,9 @@ extension Game {
             let phase=t+npc.phase
             let shadow=max(44,height*0.84)
             light("haze",0x21142f,x,foot+height/3,height,0.49,0,1,false,false)
-            if !npc.sprite.engineer || !city.engineer.airborne {
-                light("haze",0x190e30,x,foot,shadow,0.8,0,0.19,false,false)
-            }
+            light("haze",0x190e30,x,foot,shadow,0.8,0,0.19,false,false)
             if near==i {light("ring",city.tint,x,foot+1,max(61,shadow*0.93),0.9,0,0.17)}
-            residentArt(npc.sprite,x,foot+1,npc.direction,phase,npc.gait,speaking:city.speaking==i,motion:npc.sprite.engineer ? city.engineer:nil)
+            residentArt(npc.sprite,x,foot+1,npc.direction,phase,npc.gait,speaking:city.speaking==i)
         }
     }
 
@@ -379,7 +375,7 @@ extension Game {
     }
     private func residentDialogue(_ city:CityCamp)->CGRect? {
         let idle=city.speaking==nil
-        guard let i=city.speaking ?? (b.age<city.engineer.chatUntil && city.engineer.jump==nil && city.people.indices.contains(CityCamp.engineerIndex) ? CityCamp.engineerIndex:nil) else {return nil}
+        guard let i=city.speaking ?? (b.age<city.engineer.chatUntil && city.people.indices.contains(CityCamp.engineerIndex) ? CityCamp.engineerIndex:nil) else {return nil}
         let npc=city.people[i],x=npc.foot.x-b.cam,y=npc.foot.y+145-b.camY
         let bx=x.clamped(inset+173,right-177)
         let clearance=max(npc.sprite.height,TownSprite.humanHeight)+(npc.sprite.performer ? 20:0)

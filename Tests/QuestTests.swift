@@ -184,6 +184,15 @@ import ImageIO
         b.load(4);b.load(1,visit:CampVisit(origin:1,viaGate:true))
         precondition(!b.p.hasVisited(1) && b.questWarpDestination(q) == .monster(q.target!,map:4))
         game.act(.menu(.quests))
+        let prior=b.warpAllowed
+        b.warpAllowed={false}
+        capture(game,"QuestWarpLocked")
+        precondition(game.buttons.contains{$0.action == .quest(.guide(q.id))})
+        precondition(!game.buttons.contains{$0.action==warp} && !b.warpToQuest(q))
+        game.act(warp);precondition(b.screen == .quests && b.camp != nil)
+        game.act(.diamonds(.offerWarp));game.act(.diamonds(.cancel));game.act(.resume)
+        precondition(b.screen == .quests && game.questView.selected==q.id)
+        b.warpAllowed=prior
         for language in Language.allCases {
             game.words=language.resources(game.paint.root)
             game.w=1067;game.inset=20
@@ -198,6 +207,9 @@ import ImageIO
         game.act(.quest(.guide(q.id)));precondition(b.route?.id==q.id && b.x==1100)
         for _ in 0..<q.required {b.p.quests?.record(q.target!,on:b.stage)}
         game.act(.menu(.quests));capture(game,"QuestReturn")
+        b.warpAllowed={false}
+        game.act(warp);precondition(b.camp==nil && !b.warpToQuest(q))
+        b.warpAllowed=prior
         pressWarp()
         precondition(b.nearbyQuestNPC==q.recipient && b.focusedHandIn==q.id && b.p.journal.ready(q))
         precondition(b.camp != nil && !b.p.hasVisited(1) && !b.warpToQuest(q))

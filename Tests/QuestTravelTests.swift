@@ -65,6 +65,7 @@ import Foundation
         var starter=Profile(job:0)
         starter.level=100;starter.recommend();starter.nickname="Guide"
         let hunt=Battle(starter)
+        hunt.warpAllowed={false} // Walking through gates stays free for every quest.
         precondition(hunt.p.transact(Quest.byID[0]!,at:QuestNPC(0,0)))
         precondition(hunt.p.transact(Quest.byID[0]!,at:QuestNPC(0,3)))
         precondition(hunt.p.transact(local,at:local.giver) && hunt.p.transact(parcel,at:parcel.giver))

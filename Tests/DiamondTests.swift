@@ -67,7 +67,7 @@ import ImageIO
         precondition(DiamondPack.all.map(\.amount)==[35,77,116,193,385,578,770,1155,1925,3850])
         precondition(DiamondPack.all.map(\.cents)==[99,199,299,499,999,1499,1999,2999,4999,9999])
         precondition(Set(DiamondPack.all.map(\.productID)).count==10)
-        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399])
+        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,10])
         var p=hero(1)
         precondition(!p.buyWithDiamonds(.pass) && !p.hasSecretPass)
         precondition(p.simulatePack(DiamondPack.all.last!))
@@ -217,8 +217,20 @@ import ImageIO
             tap(.diamonds(.confirm(.item(item))))
             g.act(.diamonds(.confirm(.item(item))))
             precondition(g.gemResult==nil && g.p.walkBag.diamonds==before-item.price,"failed \(item)")
+            guard let result=g.purchaseResult else {fatalError("Missing item result")}
+            precondition(result.item == .shop(item) && result.count==1 && result.cost==item.price)
+            precondition(result.balance==before-item.price && result.currency == .diamonds)
+            if let stat=item.stat {
+                let roll=result.rolls.first!
+                precondition(roll.count==1 && roll.option.stat==stat && g.p.stones.counts[roll.option.key]==1)
+            }
+            g.act(.resume);g.act(.diamonds(.page(.packs)));bounds()
+            precondition(g.buttons.map(\.action)==[.diamonds(.acknowledge)] && g.gemMenu.page == .items)
+            if !practice && [.strength,.pass,.warp].contains(item) {snapshot(g,"Receipt-\(item)")}
+            tap(.diamonds(.acknowledge))
+            precondition(!g.showingReceipt)
         }
-        precondition(g.p.walkBag.diamonds==total-574 && g.p.hasSecretPass && g.p.stones.stones==1)
+        precondition(g.p.walkBag.diamonds==total-584 && g.p.hasSecretPass && g.p.stones.stones==1)
         precondition(g.b.secretEntrance != nil && !d.bool(forKey:"shop.secret.v1"))
         g.render();precondition(!g.buttons.contains{$0.action == .diamonds(.select(.item(.pass)))})
         var restored=Saves(d).load(0)!
@@ -248,10 +260,23 @@ import ImageIO
             let saved=Saves(d).load(0)!
             precondition(saved.walkBag.diamonds==prior.walkBag.diamonds-12*item.price)
             precondition(saved.stones==g.p.stones && saved.walkBag==g.p.walkBag)
+            let result=g.purchaseResult!
+            precondition(result.item == .shop(item) && result.count==12 && result.cost==12*item.price)
+            if let stat=item.stat {
+                precondition(result.rolls.reduce(0){$0+$1.count}==12)
+                var pouch=prior.stones
+                for roll in result.rolls {
+                    precondition(roll.option.stat==stat && (5...15).contains(roll.option.value))
+                    pouch.add(roll.count,option:roll.option)
+                }
+                precondition(pouch==saved.stones)
+            }
+            tap(.diamonds(.acknowledge))
             switch item {
             case .cards:precondition(saved.walkBag.count(.box)==12)
             case .equipment:precondition(saved.walkBag.count(.gearBox)==12)
             case .ore:precondition(saved.stones.stones==13)
+            case .warp:precondition(g.b.warpAllowed())
             default:precondition(saved.stones.counts.reduce(0,+)==prior.stones.counts.reduce(0,+)+12)
             }
         }
@@ -303,7 +328,106 @@ import ImageIO
         precondition(Saves(d).load(1)!.hasSecretPass && Saves(d).loadOrCreate(3).hasSecretPass)
         print("PASS simulated verified-delivery handler, recipient, duplicate replay and pass recovery")
     }
+    static func rollReceipts() {
+        let key="Receipt."+UUID().uuidString,d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        let s=Saves(d),g=Game(URL(fileURLWithPath:"Art",isDirectory:true),s)
+        var p=hero(0),bag=p.walkBag
+        bag.wallet.purchased=9999*35;p.eventItems=bag
+        p.stones.add(12,option:Affix(2,15))
+        s.write(p);g.play(0);g.act(.menu(.shop));g.act(.diamonds(.page(.items)))
+        let before=p.stones
+        var n=0
+        precondition(p.buyWithDiamonds(.intellect,quantity:9999){defer {n+=1};return 5+n%11})
+        let groups=PurchaseResult.breakdown(2,from:before,to:p.stones)
+        precondition(groups.count==11 && groups.allSatisfy{$0.count==909} && groups.first?.option==Affix(2,15))
+        s.write(p);g.b.p=p
+        g.presentPurchase(PurchaseResult(item:.shop(.intellect),count:9999,currency:.diamonds,cost:n*35,
+            balance:0,detail:g.tr("receipt.rolls"),started:0,rolls:groups))
+        g.w=1067;g.b.p.reduced=true;snapshot(g,"ReceiptMax")
+        g.b.p.reduced=false
+        let token=s.paymentToken(0),pack=DiamondPack.all[0]
+        precondition(g.creditPack(pack.productID,transaction:974,token:token,quantity:1))
+        precondition(g.purchaseResult?.rolls==groups && !g.showingDiamondResult)
+        g.act(.diamonds(.acknowledge))
+        precondition(g.purchaseResult==nil && g.showingDiamondResult)
+        g.act(.diamonds(.acknowledge))
+        precondition(!g.showingReceipt && g.p.walkBag.diamonds==pack.amount && g.p.stones==p.stones)
+        print("PASS receipt for 9999 stones, eleven grouped values, concurrent pack credit and no repeated grant")
+    }
+
+    static func warpPass() {
+        let key="Astra137."+UUID().uuidString,d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        let store=Saves(d,accountID:UUID().uuidString)
+        var seconds=0.0
+        let base=1_900_000_000.0,period=Saves.warpPeriod
+        store.bossClock=BossClock(signedIn:true,elapsed:{seconds})
+        store.bossClock.accept(base)
+        store.accountWarpUntil=base+period
+        let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
+        var p=hero(0),bag=p.walkBag
+        bag.wallet.purchased=70;p.eventItems=bag
+        store.write(p);store.write(hero(1));g.play(0)
+        precondition(period==2592000 && g.b.warpAllowed() && g.p.diamondLimit(.warp)==7)
+        precondition(!p.buyWithDiamonds(.warp) && p.walkBag.diamonds==70)
+        g.b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        g.b.load(4);g.b.load(3)
+        g.act(.menu(.atlas));g.act(.map(4));g.render()
+        precondition(g.buttons.contains{$0.action == .travel} && g.buttons.contains{$0.action == .travelCamp(0)})
+        seconds=period
+        g.act(.travel);g.act(.travelCamp(0))
+        precondition(g.b.stage.id==3 && g.b.screen == .atlas && !g.b.warpAllowed())
+        snapshot(g,"AtlasExpired")
+        precondition(!g.buttons.contains{$0.action == .travel || $0.action == .travelCamp(0)})
+        g.act(.diamonds(.offerWarp));snapshot(g,"WarpExpired")
+        precondition(g.b.screen == .shop && g.gemMenu.order == .item(.warp))
+        var requests=0
+        var complete:((Int?)->Void)?
+        g.orderWarp={job,count,reply in
+            precondition(job==0 && (1...7).contains(count))
+            requests+=1;complete=reply
+        }
+        let submit=Action.diamonds(.confirm(.item(.warp)))
+        g.act(submit);g.act(submit);g.act(.resume)
+        precondition(g.warpBuying && requests==1 && g.p.walkBag.diamonds==70 && g.b.screen == .shop)
+        complete?(nil)
+        precondition(!g.showingReceipt)
+        precondition(!g.warpBuying && g.p.walkBag.diamonds==70 && !g.b.warpAllowed())
+        g.act(.diamonds(.select(.item(.warp))));g.act(.diamonds(.quantity(.warp,8)))
+        precondition(g.gemMenu.quantity==1)
+        g.act(.diamonds(.quantity(.warp,2)));snapshot(g,"WarpBuy")
+        g.act(submit)
+        precondition(requests==2 && g.warpBuying)
+        store.accountWarpUntil=base+seconds+2*period
+        complete?(20)
+        precondition(g.purchaseResult?.count==2 && g.purchaseResult?.cost==20)
+        g.act(.diamonds(.acknowledge))
+        precondition(g.b.warpAllowed() && store.warpRemaining(0)==2*period && g.p.walkBag.diamonds==50)
+        g.act(.resume);precondition(g.b.screen == .atlas && g.location==4)
+        g.act(.travel);precondition(g.b.stage.id==4 && g.b.screen == .field)
+        seconds+=86400
+        g.play(1)
+        precondition(g.b.warpAllowed() && store.warpRemaining(1)==59*86400 && g.p.walkBag.diamonds==0)
+        g.play(0);g.act(.menu(.shop));g.act(.diamonds(.page(.items)))
+        g.act(.diamonds(.select(.item(.warp))));g.act(.diamonds(.quantity(.warp,5)))
+        g.act(submit)
+        store.accountWarpUntil!+=5*period;complete?(70)
+        precondition(g.p.walkBag.diamonds==0 && store.warpRemaining(2)==209*86400)
+        g.play(3);precondition(g.b.warpAllowed())
+        precondition(store.realHero(0)?.walkBag.wallet.spent==70 && store.realHero(1)?.walkBag.wallet.spent==0)
+        seconds+=209*86400
+        precondition(!g.b.warpAllowed())
+        let local=Saves(d)
+        local.startGuestPass()
+        let deadline=local.warpEnd(0)
+        let again=Saves(d)
+        again.startGuestPass()
+        precondition(deadline==again.warpEnd(3) && !g.b.warpAllowed())
+        print("PASS Warp Pass deadline, blocked map/camp, purchase failure, double tap, balance, extension and shared ID")
+    }
     static func main() throws {
+        rollReceipts();warpPass()
         try detection();catalog();bulkOrders();shop(false);shop(true);delivery()
     }
     static func snapshot(_ game:Game,_ name:String) {

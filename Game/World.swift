@@ -90,6 +90,12 @@ enum FieldCamera {
 }
 // One-way platforms use the same jump, midair jump and drop rules in both modes.
 struct PlatformMotion:Codable {
+    static let impulse=835.0,riseGravity=1780.0,fallGravity=2280.0
+    static func verticalStep(_ dt:Double,y:inout Double,vy:inout Double) {
+        vy-=dt*(vy>0 ? riseGravity:fallGravity)
+        y=min(Stage.ceiling,y+vy*dt)
+        if y>=Stage.ceiling && vy>0 {vy=0}
+    }
     var grounded=true,grace=0.0,buffer=0.0,jumps=1
     var descentFrom:Double?
 
@@ -104,13 +110,11 @@ struct PlatformMotion:Codable {
         let jumped=buffer>0 && (grace>0 || jumps>0)
         if jumped {
             if grace<=0 {jumps-=1}
-            descentFrom=nil;buffer=0;grace=0;grounded=false;vy=835
+            descentFrom=nil;buffer=0;grace=0;grounded=false;vy=Self.impulse
         }
         buffer=max(0,buffer-dt)
         let old=y
-        vy-=dt*(vy>0 ? 1780:2280)
-        y=min(Stage.ceiling,y+vy*dt)
-        if y>=Stage.ceiling && vy>0 {vy=0}
+        Self.verticalStep(dt,y:&y,vy:&vy)
         grounded=false
         if vy<0 {
             var floor=0.0

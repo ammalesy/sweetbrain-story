@@ -170,71 +170,15 @@ struct CampStreet {
     }
 }
 
-// A visit alternates street crossings with climbs up the actual facade ledges.
+// Patrol the street between the two ends of town, independent of roof ledges.
 struct EngineerMotion {
-    struct Leap {
-        let from,to:Joint
-        let ascent,duration:Double
-        var age=0.0
-        init(_ start:Joint,_ end:Joint) {
-            from=start;to=end
-            let peak=max(start.y,end.y)+44
-            ascent=sqrt(2*(peak-start.y)/1700)
-            duration=ascent+sqrt(2*(peak-end.y)/1700)
-        }
-        var t:Double {((age-0.16)/duration).clamped(0,1)}
-        var position:Joint {
-            let seconds=duration*t
-            let linear=from.toward(to,t)
-            return Joint(linear.x,linear.y+850*seconds*(duration-seconds))
-        }
-    }
-    var jump:Leap?
-    var path=[Joint]()
     var wait=4.3
     var east=true
     var chat=Int.random(in:0..<4),nextChat=2.5,chatUntil=0.0
-    var airborne:Bool {guard let j=jump else {return false};return j.t>0 && j.t<1}
-    var pose:(bend:Double,tuck:Double,lean:Double) {
-        guard let j=jump else {return (0,0,0)}
-        let land=j.age-0.16-j.duration
-        let bend=sin(Double.pi*(j.age/0.16).clamped(0,1))+0.88*sin(Double.pi*(land/0.2).clamped(0,1))
-        let tuck=sin(.pi*j.t)
-        return (bend,tuck,0.085*bend+0.13*tuck*(1.0-1.4*j.t))
-    }
-    mutating func plan(_ street:CampStreet,_ here:Joint) {
-        let dir=east ? 1.0:-1.0
-        let buildings=east ? street.houses:Array(street.houses.reversed())
-        var last=here.x
-        for house in buildings where (house.x-last)*dir>265 {
-            guard let bottom=house.surfaces.first,let top=house.surfaces.last else {continue}
-            let start=bottom.x-dir*min(175,bottom.w/2+40)
-            if (start-last)*dir<38 {continue}
-            path.append(Joint(start,0))
-            for ledge in house.surfaces {
-                let offset=ledge.y==top.y ? -22.0:-min(40,ledge.w*0.22)
-                path.append(Joint(ledge.x+dir*offset,ledge.y))
-            }
-            path.append(Joint(top.x+dir*min(46,top.w*0.28),top.y))
-            last=(bottom.x+dir*(bottom.w/2+42)).clamped(86,CityCamp.width-86)
-            path.append(Joint(last,0))
-        }
-        path.append(Joint(east ? CityCamp.width-115:115,0))
-        east.toggle()
-    }
-    mutating func move(_ r:inout Resident,_ dt:Double,_ age:Double,_ hero:Joint,_ street:CampStreet,_ talking:Bool,_ guiding:Bool) {
+    mutating func move(_ r:inout Resident,_ dt:Double,_ age:Double,_ hero:Joint,_ talking:Bool,_ guiding:Bool) {
         if age>=nextChat && !talking {
             chat=(chat+Int.random(in:1...3))%4
             chatUntil=age+4.2;nextChat=age+Double.random(in:8...12)
-        }
-        if var leap=jump {
-            leap.age+=dt
-            r.foot=leap.position
-            r.gait.advance(0,r.sprite.stride,dt)
-            if leap.age>=leap.duration+0.36 {
-                r.foot=leap.to;jump=nil;wait=leap.to.y>0 ? 1.25:0.45
-            }else{jump=leap}
-            return
         }
         let near=abs(hero.x-r.foot.x)<125 && abs(hero.y-r.foot.y)<54
         if talking || guiding || wait>0 || near {
@@ -243,17 +187,13 @@ struct EngineerMotion {
             r.gait.advance(0,r.sprite.stride,dt)
             return
         }
-        if path.isEmpty {plan(street,r.foot)}
-        let goal=path[0],dx=goal.x-r.foot.x
-        if abs(dx)>0.01 {r.direction=dx>0 ? 1:-1}
-        if goal.y != r.foot.y {
-            jump=Leap(r.foot,path.removeFirst())
-        } else {
-            let step=dx.clamped(-91*dt,91*dt)
-            r.foot=r.foot+Joint(step,0)
-            r.gait.advance(abs(step),r.sprite.stride,dt)
-            if abs(dx-step)<0.01 {r.foot=path.removeFirst();wait=0.32}
-        }
+        let target=east ? CityCamp.width-115:115
+        let dx=target-r.foot.x
+        let step=dx.clamped(-91*dt,91*dt)
+        r.direction=east ? 1:-1
+        r.foot=Joint(r.foot.x+step,0)
+        r.gait.advance(abs(step),r.sprite.stride,dt)
+        if step==dx {east.toggle();wait=0.32}
     }
 }
 
@@ -297,7 +237,6 @@ final class CityCamp {
         var nearest:Int?,distance=146.0
         for (i,npc) in people.enumerated() where abs(npc.foot.y-y)<68 {
             let dx=abs(npc.foot.x-x)
-            if npc.sprite.engineer && engineer.jump != nil {continue}
             if dx<distance {nearest=i;distance=dx}
         }
         return nearest
@@ -310,11 +249,8 @@ final class CityCamp {
         for i in people.indices {
             if people[i].sprite.engineer {
                 if reduced {
-                    if let jump=engineer.jump {
-                        people[i].foot=jump.to;engineer.jump=nil
-                    }
                     people[i].gait=Gait()
-                } else {engineer.move(&people[i],dt,age,hero,street,speaking==i,guiding)}
+                } else {engineer.move(&people[i],dt,age,hero,speaking==i,guiding)}
             }else {people[i].tick(dt,age,hero,reduced)}
         }
         if age>=until || nearby(hero.x,hero.y) != speaking {speaking=nil}

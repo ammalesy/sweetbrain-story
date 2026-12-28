@@ -44,9 +44,7 @@ extension Battle {
     func supremeCast(_ skill:Skill,_ contact:Double) {
         let field=masterField(face)
         let targets=enemies.filter{field.supreme($0,p.job)}
-        let sweep=field.supremeSweep(p.job)
-        let focusX=(sweep.start+sweep.end)*0.5
-        let focus=Joint(focusX,field.bottom+(skill.wormhole ? 310:268))
+        let focus=field.supremeFocus(skill)
         invocations.append(Invocation(skill:skill,origin:field.origin,target:focus,dir:face,field:field,
                                       beams:skill.wormhole ? targets:[]))
         scheduleAreaAttack(skill,12+p.job,field,focus,targets,skill.wormhole ? skill.spellImpact:contact)
@@ -65,6 +63,10 @@ extension MasterField {
         guard job==0 || job==3 else {return (left,left+width)}
         let reach=min(width*0.5,max(0,(edge-origin.x)*dir))
         return (origin.x,origin.x+dir*reach)
+    }
+    func supremeFocus(_ skill:Skill)->Joint {
+        let sweep=supremeSweep(skill.job)
+        return Joint((sweep.start+sweep.end)*0.5,bottom+(skill.wormhole ? 310:268))
     }
     func supreme(_ f:Foe,_ job:Int)->Bool {
         guard onScreen(f) else {return false}

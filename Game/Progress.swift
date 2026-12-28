@@ -505,6 +505,7 @@ final class Saves {
     lazy var bossClock=BossClock(signedIn:accountID != nil)
     var saved:(()->Void)?
     var prioritySave:(()->Void)?
+    var accountWarpUntil:TimeInterval?
     var confirmDelivery:(() async ->Bool)?
     init(_ d:UserDefaults = .standard,accountID:String?=nil) {defaults=d;self.accountID=accountID}
     // Each login (and the guest save) has its own UserDefaults domain.

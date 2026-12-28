@@ -4,6 +4,7 @@ import CoreGraphics
 enum Action:Equatable {
     case watch(WatchAction)
     case account,rank(RankAction),friend(FriendAction),party,disbandParty,town(TownAction)
+    case recallParty,cancelDisband,confirmDisband
     case quest(QuestAction)
     case duel(DuelCommand)
     #if DEBUG
@@ -33,10 +34,12 @@ struct Button {
     let bounds:CGRect
 }
 final class Game {
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 138
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
     let friends=Friends()
+    var disbandPrompt:PartyMembership?
     var town=SocialCamp()
     var ranking=RankingMenu()
     var fetchRanking:((String,Int,@escaping (RankPage?)->Void)->Void)?
@@ -70,8 +73,12 @@ final class Game {
     var words:Bundle
     var ordering:Int?
     var watchPrompt:WatchAction?
+    var warpBuying=false
+    var orderWarp:((Int,Int,@escaping (Int?)->Void)->Void)?
+    var shopReturn:Screen?
     var gemMenu=DiamondMenu()
     var gemResult:DiamondResult?
+    var purchaseResult:PurchaseResult?
     let gemStore=DiamondStore()
     var enlargedCard:Int?
     var cardGesture=CardGesture()
@@ -110,13 +117,16 @@ final class Game {
         gemStore.attach(self)
     }
     func play(_ hero:Int) {
+        purchaseResult=nil;disbandPrompt=nil
         watchPrompt=nil;entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
+        saves.startGuestPass()
         var profile=saves.loadOrCreate(hero)
         let previousGold=profile.coins,previousGems=profile.walkBag.diamonds
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger,owner:saves.accountID)}
         walking.resetPanel()
         let prizes=profile.migrateBestiary()
         b=Battle(profile,server:saves.bossClock)
+        b.warpAllowed={ [weak saves] in (saves?.warpRemaining(hero) ?? 0)>0 }
         friends.beginCharacter(hero)
         b.partyChanged={ [weak self] ally,foe in
             guard let self else {return}
@@ -155,7 +165,8 @@ final class Game {
     func simulate(_ dt:Double) {
         updateFriends(dt)
         updateTown(dt)
-        if showingDiamondResult {b.clock+=dt;return}
+        if let pending=disbandPrompt,pending != activeParty {disbandPrompt=nil;clear()}
+        if showingReceipt || disbandPrompt != nil {b.clock+=dt;return}
         if let duel {duel.tick(dt,width:w)} else {
             b.tick(dt)
             // An attack held while approaching a resident must not turn into
@@ -175,12 +186,16 @@ final class Game {
         if let duel {
             duel.control(.controls(0,false));clear();return
         }
-        if !showingDiamondResult && lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
+        if !showingReceipt && disbandPrompt==nil && lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
         if b.screen != .select {saves.write(p)}
         clear()
     }
     func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
-        if showingDiamondResult {
+        if disbandPrompt != nil {
+            if began,let pt,let button=buttons.first(where:{$0.bounds.contains(pt)}) {act(button.action)}
+            return
+        }
+        if showingReceipt {
             if began,let pt,buttons.contains(where:{$0.action == .diamonds(.acknowledge) && $0.bounds.contains(pt)}) {
                 act(.diamonds(.acknowledge))
             }
@@ -245,8 +260,20 @@ final class Game {
         b.left=stick?.axis == -1;b.right=stick?.axis == 1;b.held=skillPress.values.contains{$0.immediate}
     }
     func act(_ a:Action) {
-        if showingDiamondResult {
-            if a == .diamonds(.acknowledge) {dismissDiamondResult()}
+        guard !warpBuying else {return}
+        if let pending=disbandPrompt {
+            guard a == .confirmDisband || a == .cancelDisband || a == .resume else {return}
+            disbandPrompt=nil;clear()
+            if a == .confirmDisband {disbandParty(pending)}
+            else {b.play(.event(.closePage))}
+            return
+        }
+        if showingReceipt {
+            if a == .diamonds(.acknowledge) {
+                if purchaseResult != nil {
+                    purchaseResult=nil;clear();b.play(.event(.closePage))
+                } else {dismissDiamondResult()}
+            }
             return
         }
         if b.screen == .field && a != .skipDrop && (b.cleared>0 || b.cardDrops.requiresClose) {return}
@@ -257,7 +284,7 @@ final class Game {
             if outer {
                 let tapped=previous.pendingTap==true
                 previous.pendingTap=nil
-                if b===previous && !showingDiamondResult {
+                if b===previous && !showingReceipt {
                     let next=windowDepth
                     if coins<p.coins {b.play(.event(.gold))}
                     if next != depth {b.play(.event(next>depth ? .openPage:.closePage))}
@@ -278,7 +305,14 @@ final class Game {
         case .watch(let command):watchAction(command);return
         case .town(let command):townAction(command);return
         case .friend(let command):friendAction(command);return
-        case .disbandParty:disbandParty();return
+        case .disbandParty:
+            guard old == .field || old == .friends,let member=activeParty,friends.api != nil else {return}
+            disbandPrompt=member;clear();b.play(.event(.openPage));return
+        case .cancelDisband,.confirmDisband:return
+        case .recallParty:
+            guard old == .field,b.camp==nil,b.hp>0,let ally=b.ally,ally.hp>0,
+                  friends.expires.map({$0>friends.elapsed}) ?? true else {return}
+            ally.recall(b);return
         case .rank(let command):rankingAction(command);return
         case .account:if old == .select {clear();accountPanel?()};return
         case .quest(let action):questAction(action);return
@@ -365,9 +399,9 @@ final class Game {
             guard let id=ordering else {return}
             quantity=count.clamped(1,max(1,p.buyLimit(id)));persist=false
         case .purchase(let id):
-            guard old == .shop,ordering==id,b.p.purchase(id,quantity) else {return}
-            shopNotice=tr("potion.got",potionName(id),quantity)
-            ordering=nil;quantity=1;clear()
+            guard old == .shop,gemMenu.page == .potions,ordering==id else {return}
+            buyPotion(id,quantity)
+            return
         case .bind(let id):
             guard old == .bag,consumables,(0..<Supply.attack).contains(id),p.supplies.counts[id]>0 else {return}
             b.p.supplies.shortcuts[id/3]=id
@@ -443,7 +477,7 @@ final class Game {
             if m == .bestiary {guide=GuideSelection(b.stage.pair[0],b.stage.id)}
             if m == .bag {consumables=false;itemPage=0;walking.resetPanel()}
             if m == .album {enlargedCard=nil;albumTab=0;albumPage=0;cardPick=0}
-            if m == .shop {gemMenu=DiamondMenu();ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
+            if m == .shop {shopReturn=nil;gemMenu=DiamondMenu();ordering=nil;shopFromBag=old == .bag;quantity=1;shopNotice=""}
             if m == .skills {selectedSkill=Skill.cardSkills.first{p.skillRank($0)>0 && !p.mastery.slots.contains($0)} ?? 0}
             if m == .studio {fitting=FittingRoom();hairGroup=p.appearance.group}
             if b.screen != .stats && b.screen != .bag && b.screen != .studio && b.screen != .skills {last=b.screen}
@@ -472,17 +506,18 @@ final class Game {
             #if DEBUG
             if adminDraft != nil {adminDraft=nil;clear();return}
             #endif
-            if old == .shop && shopFromBag {b.screen = .bag;shopFromBag=false}
+            if old == .shop,let back=shopReturn {b.screen=back;shopReturn=nil}
+            else if old == .shop && shopFromBag {b.screen = .bag;shopFromBag=false}
             else {b.screen=last;last = .field}
         case .map(let n):location=n;persist=false
         case .zone(let n):zone=n;location=zone*10+1;persist=false
         case .travelCamp(let target):
-            guard old == .atlas,target==zone,p.hasVisitedCamp(target) else {return}
+            guard old == .atlas,b.warpAllowed(),target==zone,p.hasVisitedCamp(target) else {return}
             let first=target*10+1
             b.load(first,visit:CampVisit(origin:first,viaGate:true))
             b.showWarpArrival();last = .field
         case .travel:
-            guard old == .atlas,p.hasVisited(location) else {return}
+            guard old == .atlas,b.warpAllowed(),p.hasVisited(location) else {return}
             b.load(location);last = .field
         case .speak(let i):
             guard old == .field,let city=b.camp,city.nearby(b.x,b.y)==i else {return}
@@ -600,10 +635,12 @@ final class Game {
         if let entry {namePage(entry);return}
         if b.screen == .select {heroSelect();return}
         if lessonList {tutorialIndex();return}
-        if !showingDiamondResult {offerLesson()}
+        if !showingReceipt && disbandPrompt==nil {offerLesson()}
         defer {
             if let lesson {spotlight(lesson)}
-            if showingDiamondResult {diamondResultPanel()}
+            if disbandPrompt != nil {disbandPanel()}
+            else if let purchaseResult {purchasePanel(purchaseResult)}
+            else if showingDiamondResult {diamondResultPanel()}
         }
         if b.screen == .events {eventMenu();return}
         if b.screen == .stats,formulaPage != nil {stats();return}

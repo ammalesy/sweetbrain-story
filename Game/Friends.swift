@@ -19,7 +19,7 @@ struct SocialReply:Decodable {
     var messages:[DirectMessage]?
     var unread:Bool?,unreadID:String?,cleared:Bool?
     var campPass:CampPass?,mixed:Bool?,renewed:Bool?
-    var people:[TownPerson]?,solo:Bool?,relation:String?,speech:TownSpeech?,remaining:Double?
+    var people:[TownPerson]?,solo:Bool?,alone:Bool?,relation:String?,speech:TownSpeech?,remaining:Double?
 }
 typealias SocialCall=([String:Any],@escaping (SocialReply)->Void)->Void
 enum FriendAction:Equatable {
@@ -32,6 +32,7 @@ struct PartyReport:Codable {
     let lease:String,seq:Int
     var life:Double,kills:[[Int]],sealed=false
     var disband:Bool?
+    var confirmedBuild:Int?
     var mana:Double?
 }
 // A live server lease exists independently of the combat rig. A delayed
@@ -132,7 +133,8 @@ final class Friends {
         expires=active>0 ? start+active:nil
     }
     var available:Double {max(0,balance-(expires==nil ? 0:max(0,elapsed-anchor)))}
-    func stopTime() {balance=available;expires=nil}
+    static let disbandCost=600.0
+    func stopTime(penalty:Double=0) {balance=max(0,available-penalty);expires=nil}
     var durationText:String {
         guard reset != nil else {return "–:––:––"}
         let n=Int(ceil(available))
@@ -193,14 +195,17 @@ extension Game {
         if let row=friends.rows.first(where:{$0.id==party.owner}) {return row.name}
         return language == .en ? "Companion":"เพื่อนร่วมทีม"
     }
-    func disbandParty() {
+    func disbandParty(_ party:PartyMembership) {
         let f=friends
-        guard b.screen == .field || b.screen == .friends,let party=activeParty,f.api != nil else {return}
+        guard b.screen == .field || b.screen == .friends,activeParty==party,f.api != nil else {return}
+        if f.expired() {b.ally=nil;return}
         // Queue after the last HP/kill report so offline disbands survive a
         // restart and a pending death report takes precedence over a release.
         f.restore(saves)
-        f.epoch+=1;f.membership=nil;f.stopTime();b.ally=nil
-        f.inbox.append(PartyReport(lease:party.lease,seq:f.lastSequence,life:1,kills:[],sealed:true,disband:true))
+        f.epoch+=1;f.membership=nil;f.stopTime(penalty:Friends.disbandCost);b.ally=nil
+        if f.exhausted,let reset=f.reset {f.waitUntil=reset}
+        f.inbox.append(PartyReport(lease:party.lease,seq:f.lastSequence,life:1,kills:[],sealed:true,
+                                   disband:true,confirmedBuild:Game.clientBuild))
         f.persist(saves);f.sendIn=0
         sendPartyReport()
         let message=language == .en ? "Duo disbanded":"ยุบ Duo แล้ว"
@@ -216,6 +221,8 @@ extension Game {
         var packet:[String:Any]=report.disband==true ? ["op":"disband","lease":report.lease]:
             ["op":"report","lease":report.lease,"seq":report.seq,"life":report.life,"kills":report.kills]
         if let mana=report.mana {packet["mana"]=mana}
+        // Preserve the version that displayed the warning, even after a relaunch.
+        if report.disband==true,let build=report.confirmedBuild {packet["clientBuild"]=build}
         api(packet){ [weak self] reply in
             guard let self else {return}
             f.sending=false
@@ -230,7 +237,10 @@ extension Game {
                 f.persist(self.saves)
                 f.sendIn=f.inbox.first?.life==0 || f.inbox.last?.disband==true ? 0:6
                 if report.disband==true {
-                    if job==f.borrower {f.acceptTime(reply,at:start)}
+                    if job==f.borrower {
+                        f.acceptTime(reply,at:start)
+                        if let cooldown=reply.cooldown {f.waitUntil=start+cooldown}
+                    }
                     f.epoch+=1;f.refreshIn=0
                 }
                 if report.life==0 {f.refreshIn=0}
@@ -402,9 +412,25 @@ extension Game {
         clear()
     }
     func disbandButton(_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
-        box(x,y,width,height,12,0xa94054,0x632038,0xff9ca9)
-        label(language == .en ? "End Duo":"ยุบ Duo",x,y,width<110 ? 16:20,white,true,width-10)
-        button(.disbandParty,x,y,width,max(46,height+4))
+        let compact=width<=46
+        box(x,y,compact ? 39:58,height,12,0xb74359,0x642139,0xff9ca9)
+        symbol("person.fill.xmark",x,y,compact ? 26:32,0xffeced)
+        button(.disbandParty,x,y,compact ? 44:64,max(46,height))
+    }
+    func disbandPanel() {
+        buttons.removeAll(keepingCapacity:true)
+        fill(mid,300,w,h,0x060920,0.81)
+        box(mid,296,596,364,27,0x100f27,0x080c22)
+        box(mid,300,596,364,27,0x344e7a,0x111b37,0xffd580)
+        box(mid,430,57,51,15,0xab4659,0x67223b,0xff9ca9)
+        symbol("person.fill.xmark",mid,430,34,0xffeeeb)
+        label(tr("duo.end",partyMemberName ?? "Duo"),mid,373,26,white,true,540)
+        box(mid,309,510,58,16,0x39253f,0x281b36,0xa96372)
+        symbol("clock.fill",mid-200,309,27,0xffae88)
+        label(tr("duo.penalty",Int(Friends.disbandCost/60)),mid+20,309,21,0xffce96,true,398)
+        label(tr("duo.limit"),mid,251,17,pale,false,536)
+        pill(.cancelDisband,tr("walk.cancel"),mid-129,182,239,false,true,55)
+        pill(.confirmDisband,tr("quest.ok"),mid+129,182,239,true,true,55)
     }
     private func borrowButton(_ id:String,_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
         let f=friends,th=language == .th

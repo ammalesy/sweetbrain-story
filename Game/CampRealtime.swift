@@ -15,16 +15,30 @@ struct CampPass:Decodable {
     }
 }
 
+// Only accepted casts are announced. Bit 4 distinguishes thrusts and the
+// alternate dagger hand. The room never forwards combat targets or damage.
+enum CampAction {
+    static func valid(_ code:Int)->Bool {
+        Skill.active(code) || [16,17,22,25].contains(code)
+    }
+    static func encode(_ id:Int,_ style:AttackStyle)->Int {
+        id + (style == .farCut || (id==0 && style == .thrust) ? 16:0)
+    }
+}
+
 struct CampFrame:Decodable {
     let session:String
     let x,y,face:Int
     let air:Bool
     let t:Double
     var e:Int?,at:Double?
+    var a:Int?,ts:Double?
     var pose:TownPose {TownPose(x:x,y:y,face:face,air:air)}
     var valid:Bool {
         UUID(uuidString:session) != nil && (0...3150).contains(x) && (0...1500).contains(y)
-        && (face == -1 || face == 1) && t.isFinite && (e.map{(0...10).contains($0)} ?? true)
+        && (face == -1 || face == 1) && t.isFinite
+        && (a==nil) == (ts==nil) && (a.map(CampAction.valid) ?? true)
+        && (ts.map{$0.isFinite && $0<=t} ?? true) && (e.map{(0...10).contains($0)} ?? true)
     }
 }
 
@@ -35,7 +49,7 @@ enum CampEvent {
 protocol CampLink:AnyObject {
     func identify(_ pass:CampPass,_ zone:Int,_ emit:@escaping (CampEvent)->Void)
     func listen()
-    func send(_ pose:TownPose,_ emote:Int?)
+    func send(_ pose:TownPose,_ emote:Int?,_ action:Int?)
     func stop()
 }
 
@@ -54,7 +68,8 @@ final class CampBridge {
     private var generation=0,approved=false
     private var ticks=0.0,refresh=0.0,delay=0.0,connecting=0.0
     private var last:TownPose?,reaction:Int?
-    private var frames=[Int:(packet:CampFrame,expiry:Double)]()
+    private var actions=[Int]()
+    private var frames=[Int:(packet:CampFrame,expiry:Double,actionUntil:Double)]()
     private var departed=[Int:String]()
     private(set) var proof:String?,connected=false
     private(set) var mixed=true
@@ -63,7 +78,7 @@ final class CampBridge {
     func stop() {
         generation+=1
         link?.stop();link=nil;pass=nil;approved=false;connected=false;proof=nil
-        frames.removeAll();departed.removeAll();last=nil;reaction=nil;mixed=true
+        frames.removeAll();departed.removeAll();last=nil;reaction=nil;actions.removeAll();mixed=true
         delay=0;connecting=0;refresh=0
     }
     deinit {link?.stop()}
@@ -106,7 +121,7 @@ final class CampBridge {
             guard approved else {return}
             connected=true;connecting=0;last=nil;delay=0;room.next=0
         case .offline:
-            connected=false;last=nil;frames.removeAll();departed.removeAll()
+            connected=false;last=nil;actions.removeAll();frames.removeAll();departed.removeAll()
             connecting=9;room.next=0
         case .failed: retry()
         case .frame(let seat,let packet,let serverNow):
@@ -114,24 +129,34 @@ final class CampBridge {
             if let old=frames[seat]?.packet,old.t>=packet.t {return}
             departed[seat]=nil
             let remaining=min(4,max(0,4+((packet.at ?? 0)-serverNow)/1000))
-            frames[seat]=(packet,ticks+remaining)
+            let life=packet.ts.map{(0.8+($0-serverNow)/1000).clamped(0,0.8)} ?? 0
+            frames[seat]=(packet,ticks+remaining,ticks+life)
             if let guest=room.guests.first(where:{$0.seat==seat && $0.session==packet.session}) {
                 overlay(guest)
             } else if serverNow-packet.t<18000 {room.next=min(room.next,0.35)}
         case .removed(let seat,let session):
             guard seat != pass.seat,frames[seat]?.packet.session==session else {return}
             frames[seat]=nil;departed[seat]=session
+            let wasPresent=room.guests.contains{$0.seat==seat && $0.session==session}
             room.guests.removeAll{$0.seat==seat && $0.session==session}
+            if wasPresent && room.guests.isEmpty {
+                // Stop even if a membership refresh is in flight. A late
+                // reply must not restore a removed guest or reopen a stream.
+                room.request+=1;room.waiting=false
+                room.quiet()
+            }
             room.next=min(room.next,0.4)
         }
     }
-    func overlay(_ guest:Visitor) {
-        guard let seat=guest.seat,let entry=frames[seat],entry.packet.session==guest.session else {return}
-        guest.pose=entry.packet.pose
+    @discardableResult func overlay(_ guest:Visitor)->Bool {
+        guard let seat=guest.seat,let entry=frames[seat],entry.packet.session==guest.session else {return false}
+        let frame=entry.packet
+        guest.receive(frame.pose,stamp:frame.t,action:entry.actionUntil>ticks ? frame.a:nil,at:frame.ts,width:room?.viewWidth ?? 1230)
         if let code=entry.packet.e,entry.expiry>ticks {
             guest.remaining=entry.expiry-ticks
             guest.speech=code<8 ? TownSpeech(emoji:code):TownSpeech(motion:code-8)
         }
+        return true
     }
     func hidden(_ row:TownPerson)->Bool {
         guard connected,let seat=row.seat,let session=row.pose.session,row.pose.ready==true else {return false}
@@ -142,15 +167,21 @@ final class CampBridge {
         reaction=kind==0 ? index:8+index
         return true
     }
-    func tick(_ dt:Double,_ pose:TownPose) {
+    func tick(_ dt:Double,_ pose:TownPose,_ action:Int?=nil) {
         ticks+=dt;refresh-=dt;delay-=dt
         if connecting>0 {
             connecting-=dt
             if connecting<=0 {retry();return}
         }
         if proof != nil && refresh<=0 && room?.failures==0 {room?.next=0}
-        guard connected,delay<=0,pose != last || reaction != nil else {return}
-        link?.send(pose,reaction);last=pose;reaction=nil;delay=0.16
+        guard connected else {return}
+        if let action,CampAction.valid(action),actions.count<3 {actions.append(action)}
+        // Submit both edges immediately. FirebaseCampLink still coalesces
+        // writes behind the existing per-seat rate guard.
+        let airChanged=last.map{$0.air != pose.air} ?? false
+        guard delay<=0 || airChanged,pose != last || reaction != nil || !actions.isEmpty else {return}
+        link?.send(pose,reaction,actions.isEmpty ? nil:actions.removeFirst())
+        last=pose;reaction=nil;delay=0.115
     }
 }
 
@@ -162,6 +193,7 @@ private final class FirebaseCampLink:CampLink {
     private var session="",offset=0.0,serial=0
     private var writing=false,published=false
     private var pending:(TownPose,Int?)?
+    private var actions=[Int]()
     private var refresh:Timer?
     func identify(_ pass:CampPass,_ zone:Int,_ emit:@escaping (CampEvent)->Void) {
         let name="AstraWorldCamp"
@@ -218,7 +250,7 @@ private final class FirebaseCampLink:CampLink {
             self.serial+=1
             let connection=self.serial
             guard snap.value as? Bool==true else {
-                self.pending=nil;self.writing=false;self.published=false
+                self.pending=nil;self.actions.removeAll();self.writing=false;self.published=false
                 self.emit?(.offline);return
             }
             self.mine?.onDisconnectRemoveValue { [weak self] error,_ in
@@ -227,24 +259,28 @@ private final class FirebaseCampLink:CampLink {
             }
         }
     }
-    func send(_ pose:TownPose,_ emote:Int?) {
+    func send(_ pose:TownPose,_ emote:Int?,_ action:Int?) {
+        if let action,actions.count<3 {actions.append(action)}
         if writing {pending=(pose,emote ?? pending?.1);return}
         var values:[String:Any]=["x":pose.x,"y":pose.y,"air":pose.air,"face":pose.face,"session":session,"t":ServerValue.timestamp()]
         if let emote {values["e"]=emote;values["at"]=ServerValue.timestamp()}
+        if !actions.isEmpty {values["a"]=actions.removeFirst();values["ts"]=ServerValue.timestamp()}
         let connection=serial
         writing=true
         let finish:(Error?,DatabaseReference)->Void = { [weak self] error,_ in
             guard let self,self.serial==connection else {return}
             if error != nil {self.emit?(.failed);return}
             self.published=true
-            // Keep only the most recent position while the previous packet
-            // settles. Keep its reaction even if a later step arrives.
-            DispatchQueue.main.asyncAfter(deadline:.now()+0.08){ [weak self] in
+            // The 65 ms per-seat rule counts from the server write. Keep
+            // the guard after ACK so variable latency cannot revoke the seat.
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.070){ [weak self] in
                 guard let self,self.serial==connection,self.emit != nil else {return}
                 self.writing=false
                 if let pending=self.pending {
                     self.pending=nil
-                    self.send(pending.0,pending.1)
+                    self.send(pending.0,pending.1,nil)
+                } else if !self.actions.isEmpty {
+                    self.send(pose,nil,nil)
                 }
             }
         }

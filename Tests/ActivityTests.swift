@@ -313,6 +313,11 @@ import ImageIO
                 precondition(game.gemResult?.amount==10 && game.buttons.map(\.action)==[.diamonds(.acknowledge)])
                 tap(.diamonds(.acknowledge))
                 precondition(game.b.screen == .events && game.walking.prompt==nil)
+            } else {
+                precondition(game.purchaseResult?.item == .reward(item) && game.purchaseResult?.cost==item.cost)
+                precondition(game.purchaseResult?.balance==game.walking.balance)
+                if item == .gold {snapshot(game,"GoldReceipt")}
+                tap(.diamonds(.acknowledge))
             }
             precondition(game.gemResult==nil)
             cost+=item.cost
@@ -337,6 +342,7 @@ import ImageIO
         tap(.activity(.select(.gearBox)));bounds();snapshot(game,"GearOffer")
         tap(.activity(.confirm(.gearBox)));game.act(.activity(.confirm(.gearBox)))
         precondition(game.walking.balance==13000 && b.p.walkBag.count(.gearBox)==1)
+        tap(.diamonds(.acknowledge))
         tap(.resume)
         for n in 0..<12 {b.p.stones.add(4,option:Affix(n%4,15-n/4))}
         b.p.stones.add(73)

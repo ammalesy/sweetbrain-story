@@ -101,9 +101,15 @@ extension Game {
                 guard using,next.useWatch(),next.valid else {clear();return}
             }
             saves.write(next)
+            if buying {
+                guard let saved=saves.load(next.job),saved.watch==next.watch,saved.coins==next.coins else {
+                    shopNotice=tr("gems.failed");clear();return
+                }
+                presentPurchase(PurchaseResult(item:.watch,count:1,currency:.gold,cost:p.coins-next.coins,
+                    balance:next.coins,detail:tr("watch.stock",next.watch?.count ?? 0),started:b.clock))
+            }
             b.p=next
-            if buying {shopNotice=tr("watch.bought")}
-            else {walking.notice=tr("watch.active",p.expMultiplier);b.play(.loot)}
+            if !buying {walking.notice=tr("watch.active",p.expMultiplier);b.play(.loot)}
         }
         clear()
     }

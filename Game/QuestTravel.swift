@@ -69,7 +69,7 @@ extension Battle {
         return isHere(goal) ? nil:goal
     }
     func warpToQuest(_ q:Quest)->Bool {
-        guard let goal=questWarpDestination(q) else {return false}
+        guard warpAllowed(),let goal=questWarpDestination(q) else {return false}
         let visit=goal.isCamp ? CampVisit(origin:goal.field,viaGate:true):nil
         load(goal.field,visit:visit)
         route=QuestRoute(q.id,goal)
@@ -126,7 +126,6 @@ extension Battle {
         switch path.destination {
         case .person(let npc):
             if let city=camp,!city.people.indices.contains(npc.role) {stopRoute();return}
-            if npc.engineer,camp?.engineer.jump != nil {return}
             let foot=camp?.people[npc.role].foot ?? traveler.foot
             if grounded,nearbyQuestNPC==npc,abs(foot.x-x)<=104 {
                 vx=0;face=foot.x<x ? -1:1

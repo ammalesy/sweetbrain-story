@@ -282,7 +282,8 @@ extension Game {
         if let goal=b.questWarpDestination(q) {
             pill(.quest(.guide(q.id)),text,r-158,111,181,false,true,53)
             let warp=log.ready(q) ? tr("quest.warpNPC"):tr("quest.warpField",goal.field)
-            pill(.quest(.warp(q.id)),warp,r+56,111,217,true,true,53)
+            if b.warpAllowed() {pill(.quest(.warp(q.id)),warp,r+56,111,217,true,true,53)}
+            else {warpShopButton(r+56,111,217)}
             orb(.quest(.read),"text.bubble.fill",r+218,111,54,gold,1)
         } else {
             pill(.quest(.guide(q.id)),text,r-40,111,327,true,true,53)

@@ -28,30 +28,31 @@ import Foundation
             let first=z*10+1,city=CityCamp(Stage(first),CampVisit(origin:first,viaGate:true))
             let id=CityCamp.engineerIndex
             let away=Joint(-400,0)
-            var inAir=false,lots=false,arrived=false,sawWest=false,sawEast=false
+            var sawWest=false,sawEast=false
+            var previous=city.people[id].foot
             var last = -1
             for i in 0..<11000 {
                 let t=Double(i)/60
                 city.tick(1.0/60,t,away,false)
                 let npc=city.people[id]
-                if city.engineer.airborne {
-                    inAir=true
-                    precondition(city.nearby(npc.foot.x,npc.foot.y) != id)
-                    if city.engineer.pose.tuck>0.8 {lots=true}
-                } else if npc.foot.y>0 {
-                    precondition(city.ledges.contains{$0.y==npc.foot.y && $0.supports(npc.foot.x)})
-                    arrived=true
-                }
+                precondition(npc.foot.y==0 && (115...CityCamp.width-115).contains(npc.foot.x))
+                precondition(abs(npc.foot.x-previous.x)<=91.0/60+1e-8)
+                previous=npc.foot
                 if npc.foot.x<130 {sawWest=true}
                 if npc.foot.x>3000 {sawEast=true}
                 if t<city.engineer.chatUntil {last=city.engineer.chat}
             }
-            precondition(inAir && arrived && lots && sawWest && sawEast && (0...3).contains(last))
-            for _ in 0..<120 {city.tick(1.0/60,200,away,false,guiding:true)}
+            precondition(sawWest && sawEast && (0...3).contains(last))
             let here=city.people[id].foot
+            for _ in 0..<120 {city.tick(1.0/60,195,away,false,guiding:true)}
+            precondition(city.people[id].foot==here)
+            for _ in 0..<120 {city.tick(1.0/60,198,away,true)}
+            precondition(city.people[id].foot==here && city.nearby(here.x,here.y)==id)
             city.speak(id,200)
             for _ in 0..<180 {city.tick(1.0/60,201,here,false)}
-            precondition(here==city.people[id].foot)
+            precondition(here==city.people[id].foot && city.speaking==id)
+            for _ in 0..<120 {city.tick(1.0/60,210,away,false)}
+            precondition(city.people[id].foot.x != here.x && city.people[id].foot.y==0)
         }
         let store=try CloudSave.open(UUID().uuidString)
         defer {CloudSave.erase(store)}
@@ -76,6 +77,6 @@ import Foundation
             let restored=try CloudSave.restore(raw,to:store,revision:7)
             precondition(restored.load(0)?.walkBag.diamonds==730)
         }
-        print("PASS policy, prices, boss HP, drops, Engineer motion and name dialogs")
+        print("PASS policy, prices, boss HP, drops, Engineer street patrol in Thailand/Japan and name dialogs")
     }
 }

@@ -87,6 +87,20 @@ final class Companion {
         summon=true;target=nil;pulses.removeAll();wait=0;swing=0;hit=false;gait=Gait();age=0;chooseIn=0
         platform=PlatformMotion();vy=0;air=0;projectile=nil;travel=0;hurt=0;contactWait=0;misses=0;turn=0
     }
+    // Recall moves the existing companion. Keep health, mana, cooldowns,
+    // attack delay and any hits that have already been launched.
+    func recall(_ b:Battle) {
+        guard hp>0,b.camp==nil,b.ally===self else {return}
+        if !summon && !b.p.reduced {b.fx(.smoke,x,y+52,0x8bd7ff,116,0.26)}
+        summon=false;x=b.x;y=b.y;face=b.face
+        platform=PlatformMotion();platform.grounded=b.grounded
+        vy=0;air=b.grounded ? 0:1;gait=Gait()
+        target=nil;chooseIn=0;turn=0;swing=0;hit=false;aim=0
+        portal=b.p.reduced ? 0.17:0.45
+        b.fx(.seal,x,y+54,0x70eaff,179,portal)
+        if !b.p.reduced {b.sparks(x,y+74,0xffe698,12)}
+        b.play(.event(.warp))
+    }
     private func lane(_ dir:Double)->BasicLane {
         BasicLane(feet:Joint(x,y),dir:dir,reach:model.hero.reach)
     }

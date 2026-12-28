@@ -10,13 +10,14 @@ extension Game {
             pill(.zone(i),Stage.chapters[i],x,430,161,i==zone)
         }
         let campX=mid-387,here=b.camp?.zone==zone,visited=p.hasVisitedCamp(zone)
-        let tint=visited ? 0x93fff3:0x9baac7
-        box(campX,347,88,66,16,visited ? 0x246370:0x34425f,visited ? 0x103547:0x162039,
-            here ? gold:visited ? 0x70dcd5:0x546882)
-        symbol(visited ? "tent.fill":"lock.fill",campX,359,23,here ? gold:tint)
+        let pass=b.warpAllowed(),openCamp=visited && pass
+        let tint=openCamp ? 0x93fff3:0x9baac7
+        box(campX,347,88,66,16,openCamp ? 0x246370:0x34425f,openCamp ? 0x103547:0x162039,
+            here ? gold:openCamp ? 0x70dcd5:0x546882)
+        symbol(openCamp ? "tent.fill":"lock.fill",campX,359,23,here ? gold:tint)
         label(tr("camp.gate"),campX,334,17,here ? gold:tint,false,77)
         if here {symbol("diamond.fill",campX,311,13,gold)}
-        if visited {button(.travelCamp(zone),campX,347,94,75)}
+        if visited {button(pass ? .travelCamp(zone):.diamonds(.offerWarp),campX,347,94,75)}
         for i in 0..<10 {
             let n=zone*10+i+1,x=mid-299+Double(i)*77.5
             let pick=n==location,open=p.hasVisited(n)
@@ -51,7 +52,10 @@ extension Game {
             button(.guide(.entry(id)),x,219,148,164)
         }
         let open=p.hasVisited(location)
-        label(tr("atlas.visited",p.visitedFields.count),cx,91,18,pale,false,400)
-        pill(.travel,tr(open ? "atlas.travel":"atlas.unvisited"),mid+221,90,335,true,open)
+        label(tr("atlas.visited",p.visitedFields.count),cx,106,18,pale,false,400)
+        send(.art("warpPass"),cx-112,77,31,31)
+        label(warpStatus,cx+18,77,16,pass ? 0x91f6dd:gold,false,225)
+        if open && !pass {warpShopButton(mid+221,90,335)}
+        else {pill(.travel,tr(open ? "atlas.travel":"atlas.unvisited"),mid+221,90,335,true,open)}
     }
 }

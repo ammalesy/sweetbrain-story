@@ -589,6 +589,8 @@ import ImageIO
         tap(.quantity(2));tap(.purchase(2))
         precondition(b.p.coins==coins-84 && b.p.supplies.counts[2]==2 && game.ordering==nil)
         game.act(.purchase(2));precondition(b.p.coins==coins-84)
+        precondition(game.purchaseResult?.cost==84 && game.purchaseResult?.balance==b.p.coins)
+        snapshot(game,"PotionReceipt");tap(.diamonds(.acknowledge))
         tap(.openOrder(0));precondition(game.quantity==1);tap(.cancelOrder);tap(.resume)
         print("Card and shop UI, old save, activation, star costs, cancel, confirmation, save and re-entry passed")
         let mp=b.mp

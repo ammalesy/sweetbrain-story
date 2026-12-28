@@ -152,7 +152,8 @@ extension Game {
         let width:Double
         switch row {
         case .watch,.hunt:width=136
-        case .duo:width=activeParty != nil || friends.remaining>0 ? 196:136
+        case .duo:width=activeParty != nil && b.camp==nil && b.ally != nil ? 210:
+            (activeParty != nil || friends.remaining>0 ? 196:136)
         case .quests:width=p.journal.latest != nil ? 196:136
         }
         return rect(inset+width/2,462-Double(row.rawValue)*54,width,46)
@@ -173,7 +174,8 @@ extension Game {
             button(.party,frame.midX,y,frame.width,frame.height)
             return
         }
-        let info=frame.width-78
+        let recall=b.camp==nil && (b.ally?.hp ?? 0)>0
+        let info=frame.width-(recall ? 92:48)
         label(member,inset+info/2,y+10,16,white,true,info-12)
         if let ally=b.ally {
             label("HP",inset+16,y-10,12,0x8dfada,true,20)
@@ -182,7 +184,14 @@ extension Game {
             bar(ally.mp/ally.maxMP,inset+98,y-10,32,11,0x388cff)
         } else {label(language == .th ? "รอข้อมูลตัวละคร":"Waiting for hero",inset+info/2,y-10,14,pale,true,info-10)}
         button(.party,inset+info/2,y,info,frame.height)
-        disbandButton(frame.maxX-40,y,70,36)
+        if recall {
+            let x=frame.maxX-69
+            box(x,y,39,37,12,0x267d95,0x173c62,0x77ffed)
+            symbol("person.fill",x,y+3,21,mint)
+            light("ring",mint,x,y-8,28,0.95,0,0.23)
+            button(.recallParty,x,y,44,46)
+        }
+        disbandButton(frame.maxX-24,y,44,37)
     }
     private func minimap(_ st:Stage,_ boss:Foe?,nearBoss:Bool) {
         let map=mapPanel,frame=map.frame
@@ -214,6 +223,14 @@ extension Game {
             let q=p.contact(address)
             let color=q.map{p.journal.ready($0) ? 0x57ffcf:gold} ?? 0x87ffac
             symbol(q==nil ? "bubble.left.fill":"diamond.fill",map.x(npc.x),min(map.y(npc.y)+4,frame.minY+49),q==nil ? (b.camp==nil ? 14:10):15,color)
+        }
+        if let camp=b.camp,town.city===camp,town.online {
+            // Use the rendered world position, even for guests off camera.
+            // The gold local dot goes on top, leaving a rim at a shared spawn.
+            for visitor in town.guests {
+                let point=map.point(visitor.x,visitor.y)
+                box(point.x,point.y,13,13,7,0xff444e,0xea102b,0xffc8bd)
+            }
         }
         if let point=partyMapPoint {
             // A red rim remains visible when both markers occupy the same spot.

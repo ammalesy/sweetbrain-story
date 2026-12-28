@@ -253,7 +253,10 @@ import CoreGraphics
         print("Concurrent progression events, card priority, no tutorial spending, all real gear and skill panels passed")
         b.hp=1;b.tick(3);game.render()
         precondition(game.lesson?.topic == .potions)
-        tap(.tutorial(.skipAll));b.load(10);b.tick(3);game.render()
+        tap(.tutorial(.skipAll));b.load(10)
+        // Loading a boss map resets invulnerability. Keep the tutorial
+        // fixture alive through both three-second menu checks.
+        b.inv=10;b.tick(3);game.render()
         precondition(game.lesson==nil && saves.load(1)!.lessons!.muted)
         tap(.menu(.pause));tap(.tutorial(.open));snapshot(game,"HowToPlay")
         tap(.tutorial(.toggle));tap(.tutorial(.close));tap(.resume)

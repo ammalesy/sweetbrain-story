@@ -3,7 +3,7 @@ import Foundation
 enum DiamondPage {case potions,items,packs}
 enum DiamondOrder:Equatable {case item(DiamondItem),pack(Int)}
 enum DiamondAction:Equatable {
-    case page(DiamondPage),select(DiamondOrder),quantity(DiamondItem,Int),cancel,confirm(DiamondOrder),acknowledge
+    case offerWarp,page(DiamondPage),select(DiamondOrder),quantity(DiamondItem,Int),cancel,confirm(DiamondOrder),acknowledge
 }
 struct DiamondMenu {
     var page=DiamondPage.potions
@@ -13,8 +13,16 @@ struct DiamondMenu {
 
 extension Game {
     func diamondAction(_ action:DiamondAction) {
-        guard b.screen == .shop,ordering==nil,!gemStore.busy else {return}
+        guard !warpBuying,!gemStore.busy else {return}
+        if action == .offerWarp {
+            guard b.screen == .atlas || b.screen == .quests else {return}
+            shopReturn=b.screen;shopFromBag=false;ordering=nil;shopNotice=""
+            b.screen = .shop;gemMenu=DiamondMenu(page:.items,order:.item(.warp))
+            clear();return
+        }
+        guard b.screen == .shop,ordering==nil else {return}
         switch action {
+        case .offerWarp:return
         case .page(let page):
             if let order=gemMenu.order {
                 guard case .item(let item)=order,page == .packs,p.walkBag.diamonds<item.price else {return}
@@ -34,7 +42,7 @@ extension Game {
             gemMenu.order=order;shopNotice=""
         case .quantity(let item,let count):
             guard gemMenu.page == .items,gemMenu.order == .item(item),item != .pass,
-                  count>0,count<=p.diamondLimit(item) else {return}
+                  count>0,count<=shopLimit(item) else {return}
             gemMenu.quantity=count
         case .acknowledge:return // Handled above the shop and all other screens.
         case .cancel:gemMenu.order=nil
@@ -54,6 +62,7 @@ extension Game {
         buttons.removeAll(keepingCapacity:true);clear();b.play(.tap)
     }
     private func purchaseItem(_ item:DiamondItem,_ count:Int) {
+        if item == .warp {purchaseWarp(count);return}
         var next=p
         guard let saved=saves.load(p.job),saved.walkBag==p.walkBag,
               saved.hasSecretPass==p.hasSecretPass,next.buyWithDiamonds(item,quantity:count) else {
@@ -70,15 +79,9 @@ extension Game {
               saved.stones==next.stones,saved.hasSecretPass==next.hasSecretPass else {
             shopNotice=tr("gems.failed");return
         }
-        var title=diamondName(item)
-        if count>1 {
-            title+=" ×"+count.formatted()
-        } else if let index=next.stones.counts.indices.first(where:{next.stones.counts[$0]>p.stones.counts[$0]}) {
-            title=Affix(key:index).caption
-        }
+        let previous=p.stones
         b.p=next
-        shopNotice=item == .pass ? tr("gems.unlocked"):tr("gems.received",title)
-        b.play(.loot)
+        itemReceipt(item,count,previous:previous)
     }
     func shopHeader() {
         frame(tr("bag.shop"),"")
@@ -99,6 +102,7 @@ extension Game {
         case .equipment:return tr("walk.gearBox")
         case .ore:return tr("forge.ore")
         case .pass:return tr("gems.pass")
+        case .warp:return tr("warp.name")
         default:return tr("gems.stone",Profile.perks[item.stat!])
         }
     }
@@ -108,6 +112,7 @@ extension Game {
         case .cards:icon = .walkIcon(WalkPrize.box.icon)
         case .equipment:icon = .walkIcon(WalkPrize.gearBox.icon)
         case .ore:icon = .jewel(0)
+        case .warp:icon = .art("warpPass")
         case .pass:
             light("sigil",0xe990ff,x,y,size*1.29,0.82,p.reduced ? 0:b.clock*0.32)
             light("ring",0xffc252,x,y,size*1.13,0.86)
@@ -151,29 +156,37 @@ extension Game {
                 if price != nil && !gemStore.busy {button(.diamonds(.select(.pack(i))),x,y,170,171)}
             }
         } else {
+            warpBanner()
             let inventory:[DiamondItem]=[.cards,.equipment,.ore,.pass,.strength,.intellect,.luck,.dexterity]
             for (i,item) in inventory.enumerated() {
-                let x=mid+(Double(i%4)-1.5)*225,y=i<4 ? 369.0:184.0
+                let x=mid+(Double(i%4)-1.5)*225,y=i<4 ? 306.0:165.0
                 let owned=item == .pass && p.hasSecretPass
                 let tint=[0xb698ff,0xffacdf,0x85d9ff,0xffd270,0xff9477,0x85c4ff,0xdca7ff,0x70efce][i]
-                box(x,y,213,171,17,item == .pass ? 0x57356f:0x293e66,0x101832,tint)
-                label(diamondName(item),x,y+61,20,white,true,199)
-                light("haze",tint,x,y+13,113,0.40)
-                itemSymbol(item,x,y+16,item == .pass ? 48:59)
+                box(x,y,213,132,17,item == .pass ? 0x57356f:0x293e66,0x101832,tint)
+                label(diamondName(item),x,y+44,18,white,true,199)
+                light("haze",tint,x,y+9,87,0.40)
+                itemSymbol(item,x,y+10,item == .pass ? 36:44)
                 let hint=item.stat != nil ? tr("gems.roll"):item == .pass ? tr("gems.once"):item == .ore ? tr("gems.forge"):tr("gems.box")
-                label(hint,x,y-22,15,tint,false,197)
+                label(hint,x,y-18,14,tint,false,197)
                 let ready=p.walkBag.diamonds>=item.price && !owned
-                box(x,y-55,169,36,15,ready ? 0xffec99:0x30436b,ready ? 0xffad54:0x192341,ready ? 0xfff6c3:0x5476a4)
-                if owned {label(tr("gems.owned"),x,y-55,17,0x86ffbb,false,155)}
+                box(x,y-44,166,32,14,ready ? 0xffec99:0x30436b,ready ? 0xffad54:0x192341,ready ? 0xfff6c3:0x5476a4)
+                if owned {label(tr("gems.owned"),x,y-44,17,0x86ffbb,false,155)}
                 else {
-                    send(.walkIcon(5),x-25,y-55,30,30)
-                    label(item.price.formatted(),x+15,y-55,20,ready ? navy:0x87eaff)
-                    button(.diamonds(.select(.item(item))),x,y,213,171)
+                    send(.walkIcon(5),x-25,y-44,27,27)
+                    label(item.price.formatted(),x+15,y-44,19,ready ? navy:0x87eaff)
+                    button(.diamonds(.select(.item(item))),x,y,213,132)
                 }
             }
         }
         label(shopNotice.isEmpty ? info:shopNotice,mid,65,17,shopNotice.isEmpty ? pale:gold,false,874)
         if let order=gemMenu.order {diamondPrompt(order)}
+        if warpBuying {
+            buttons.removeAll(keepingCapacity:true)
+            fill(mid,300,w,600,0x040b22,0.61)
+            box(mid,300,440,104,20,0x2e486e,0x101b39,0x81ebff)
+            send(.art("warpPass"),mid-164,300,72,72)
+            label(tr("warp.busy"),mid+38,300,21,white,false,325)
+        }
     }
     private func diamondPrompt(_ order:DiamondOrder) {
         buttons.removeAll(keepingCapacity:true)
@@ -216,10 +229,13 @@ extension Game {
         pill(.diamonds(action),confirm,mid+136,154,247,true,true,51)
     }
     private func diamondQuantityPrompt(_ item:DiamondItem) {
-        let count=gemMenu.quantity,limit=p.diamondLimit(item)
+        let count=gemMenu.quantity,limit=shopLimit(item)
         let total=count*item.price,left=p.walkBag.diamonds-total
         let detail:String,sub:String
         switch item {
+        case .warp:
+            detail=tr("warp.add",(count*30).formatted())
+            sub=tr("warp.scope",warpDuration(saves.warpRemaining(p.job)+Double(count)*Saves.warpPeriod))
         case .cards:detail=tr("walk.odds");sub=tr("gems.storeBox")
         case .equipment:detail=tr("walk.gearOdds");sub=tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
         case .ore:detail=tr("gems.forge");sub=tr("gems.stock",p.stones.stones.formatted())
@@ -279,8 +295,11 @@ extension Game {
         gemResult=DiamondResult(amount:amount)
     }
 
+    var showingReceipt:Bool {purchaseResult != nil || showingDiamondResult}
+
     var showingDiamondResult:Bool {
-        gemResult != nil && b.screen != .select && duel==nil && entry==nil && lesson==nil && !lessonList
+        gemResult != nil && purchaseResult==nil && !warpBuying && b.screen != .select &&
+            duel==nil && entry==nil && lesson==nil && !lessonList
     }
 
     func dismissDiamondResult() {
@@ -330,5 +349,240 @@ extension Game {
         send(.walkIcon(5),mid+20,204,32,32)
         label(p.walkBag.diamonds.formatted(),mid+110,204,22,white,false,148)
         pill(.diamonds(.acknowledge),tr("quest.ok"),mid,129,236,true,true,55)
+    }
+}
+
+extension Game {
+    private func warpDuration(_ seconds:TimeInterval)->String {
+        let minutes=Int(ceil(seconds/60))
+        let days=minutes/1440,hours=minutes%1440/60
+        if days>0 {return tr("warp.days",days.formatted(),hours)}
+        if hours>0 {return tr("warp.hours",hours,minutes%60)}
+        return tr("warp.minutes",minutes)
+    }
+    var warpStatus:String {
+        let remaining=saves.warpRemaining(p.job)
+        return remaining>0 ? tr("warp.left",warpDuration(remaining)):tr("warp.expired")
+    }
+    func warpShopButton(_ x:Double,_ y:Double,_ width:Double) {
+        box(x,y-3,width,52,16,0x0b1430,0x0b1430)
+        box(x,y,width,52,16,0x34476a,0x17203d,0xdaba78)
+        symbol("lock.fill",x-width/2+26,y,21,gold)
+        label(tr("warp.shop"),x+15,y+1,19,gold,false,width-57)
+        button(.diamonds(.offerWarp),x,y,width,56)
+    }
+    private func warpBanner() {
+        let y=422.0,active=b.warpAllowed()
+        box(mid,y,888,80,17,0x204f71,0x11243c,0x70d8e6)
+        light("haze",0x02dbff,mid-391,y,113,0.42)
+        send(.art("warpPass"),mid-391,y,76,76)
+        label(tr("warp.name"),mid-230,y+13,23,gold,true,230)
+        label(tr("warp.shared"),mid-230,y-15,15,pale,false,232)
+        fill(mid-96,y,1,50,0x78b2d2,0.7)
+        label(warpStatus,mid+65,y+12,19,active ? 0x8effd6:gold,false,297)
+        label(tr("warp.features"),mid+65,y-14,15,pale,false,297)
+        let bx=mid+327
+        box(bx,y,187,46,15,0xffec99,0xffad54,0xfff6c3)
+        send(.walkIcon(5),bx-62,y,32,32)
+        label(tr(active ? "warp.extend":"warp.buy"),bx+17,y+1,19,navy,false,137)
+        button(.diamonds(.select(.item(.warp))),mid,y,888,80)
+    }
+    private func shopLimit(_ item:DiamondItem)->Int {
+        let limit=p.diamondLimit(item)
+        #if DEBUG
+        if item == .warp,!saves.isPractice(p.job),let trial=p.walkBag.trialDiamonds,trial>0 {
+            return min(limit,trial/item.price)
+        }
+        #endif
+        return limit
+    }
+    private func purchaseWarp(_ count:Int) {
+        guard count>0,count<=shopLimit(.warp),let now=saves.warpNow,
+              saves.load(p.job)?.walkBag==p.walkBag else {shopNotice=tr("gems.failed");return}
+        let job=p.job,cost=DiamondItem.warp.price*count
+        if let key=saves.localWarpKey(p) {
+            let until=max(now,saves.warpEnd(job))+Double(count)*Saves.warpPeriod
+            var hero=p,bag=hero.walkBag
+            bag.debit(cost);hero.eventItems=bag
+            guard hero.valid else {shopNotice=tr("gems.failed");return}
+            saves.write(hero)
+            guard saves.load(job)?.walkBag==bag else {shopNotice=tr("gems.failed");return}
+            b.p=hero
+            saves.defaults.set(until,forKey:key)
+            itemReceipt(.warp,count)
+            return
+        }
+        guard let orderWarp else {shopNotice=tr("gems.failed");return}
+        warpBuying=true
+        orderWarp(job,count){[weak self] spent in
+            guard let self else {return}
+            self.warpBuying=false
+            guard let spent,self.p.job==job,spent==self.p.walkBag.wallet.spent+cost else {
+                self.shopNotice=self.tr("warp.sync");return
+            }
+            // A StoreKit delivery or Duo gift can arrive during the request.
+            // Change just the server-confirmed debit, retaining new credits.
+            var bag=self.p.walkBag
+            bag.wallet.spent=spent
+            self.b.p.eventItems=bag
+            self.saves.write(self.p)
+            self.itemReceipt(.warp,count)
+        }
+    }
+}
+
+// Immutable summary of a completed delivery. Repainting or dismissing it
+// cannot reroll an option, open a box or spend any more currency.
+struct PurchaseResult {
+    enum Item:Equatable {case shop(DiamondItem),potion(Int),watch,reward(WalkPrize)}
+    enum Currency:Int {case gold=4,diamonds=5,steps=0}
+    struct Roll:Equatable {
+        let option:Affix
+        let count:Int
+    }
+    let item:Item
+    let count:Int
+    let currency:Currency
+    let cost,balance:Int
+    let detail:String
+    let started:Double
+    var rolls=[Roll]()
+
+    // An order can contain 9,999 stones but only eleven distinct values.
+    // Compare the committed stacks, including stacks the buyer already owned.
+    static func breakdown(_ stat:Int,from before:StonePouch,to after:StonePouch)->[Roll] {
+        (5...15).reversed().compactMap { value in
+            let option=Affix(stat,value)
+            let delta=after.counts[option.key]-before.counts[option.key]
+            return delta>0 ? Roll(option:option,count:delta):nil
+        }
+    }
+}
+
+extension Game {
+    func presentPurchase(_ result:PurchaseResult) {
+        purchaseResult=result
+        shopNotice=""
+        clear()
+        b.play(.loot)
+    }
+
+    func buyPotion(_ id:Int,_ count:Int) {
+        var next=p
+        guard next.purchase(id,count),next.valid else {return}
+        let paid=p.coins-next.coins
+        ordering=nil;quantity=1
+        saves.write(next)
+        guard let saved=saves.load(next.job),saved.coins==next.coins,saved.supplies==next.supplies else {
+            clear();shopNotice=tr("gems.failed");return
+        }
+        b.p=next
+        presentPurchase(PurchaseResult(item:.potion(id),count:count,currency:.gold,cost:paid,
+            balance:p.coins,detail:tr("potion.have",p.supplies.counts[id].formatted()),started:b.clock))
+    }
+
+    private func itemReceipt(_ item:DiamondItem,_ count:Int,previous:StonePouch?=nil) {
+        let detail:String
+        switch item {
+        case .pass:detail=tr("gems.unlocked")
+        case .warp:detail=tr("warp.receipt",(count*30).formatted(),warpStatus)
+        case .cards,.equipment:detail=tr("gems.box")
+        case .ore:detail=tr("gems.stock",p.stones.stones.formatted())
+        default:detail=tr("receipt.rolls")
+        }
+        var result=PurchaseResult(item:.shop(item),count:count,currency:.diamonds,
+            cost:item.price*count,balance:p.walkBag.diamonds,detail:detail,started:b.clock)
+        if let stat=item.stat,let previous {
+            result.rolls=PurchaseResult.breakdown(stat,from:previous,to:p.stones)
+        }
+        presentPurchase(result)
+    }
+
+    private func receiptItem(_ result:PurchaseResult,_ x:Double,_ y:Double,_ size:Double)->String {
+        let name:String
+        switch result.item {
+        case .shop(let item):
+            itemSymbol(item,x,y,size)
+            name=diamondName(item)
+        case .potion(let id):
+            art("potion\(id)",x,y,size);name=potionName(id)
+        case .watch:
+            art("engineerWatch",x,y,size);name=EngineerWatch.name
+        case .reward(let item):
+            send(.walkIcon(item.icon),x,y,size,size)
+            return tr(item.nameKey)
+        }
+        return result.count==1 ? name:name+"  ×"+result.count.formatted()
+    }
+
+    func purchasePanel(_ result:PurchaseResult) {
+        buttons.removeAll(keepingCapacity:true)
+        let t=p.reduced ? 0:max(0,b.clock-result.started)
+        let scale=p.reduced ? 1:0.76+0.24*eased(t,0,0.25)
+        let rolls=result.rolls,many=rolls.count>1
+        let width=many ? 736.0:614.0,top=many ? 538.0:509.0
+        let hue=rolls.first.map{SmithArt.colors[$0.option.stat+1]} ?? 0x7deaff
+        fill(mid,300,w,h,0x060920,0.81)
+        light("haze",0x4852c9,mid,305,904,0.35)
+        box(mid,296,width,2*(top-262),30,0x0a1030,0x060a22,0x786043)
+        box(mid,300,width,2*(top-262),30,0x385488,0x10142e,0xffd580)
+        box(mid,300,width-14,2*(top-269),24,0x203762,0x0e1630,0x6885ad)
+        for sign in [-1.0,1] {
+            fill(mid+sign*197,top,82,2,gold,0.60)
+            send(.panel(14,14,3,0xffffd6,0xf8b64a,-1),mid+sign*242,top,11,11,1,.pi/4)
+        }
+        label(tr(result.currency == .steps ? "receipt.exchange":"receipt.title"),mid,top,32,0xffe5a5,true,296)
+        if many {
+            let y=top-66
+            light("haze",hue,mid-120,y,107,0.42)
+            let title=receiptItem(result,mid-120,y,66*scale)
+            label(title,mid+47,y+12,26,white,true,270)
+            label(result.detail,mid+47,y-16,17,pale,false,270)
+            rollGrid(rolls,hue)
+        } else {
+            let cy=top-98+sin(t*2.6)*3
+            light("haze",hue,mid,cy,254,0.46)
+            light("sigil",hue,mid,cy,158,0.39,t*0.22)
+            light("ring",hue,mid,cy-45,148,0.58,0,0.15)
+            for i in 0..<12 {
+                let side=i%2==0 ? 1.0 : -1.0,phase=Double(i)*1.8+t*2.4
+                let x=mid+side*Double(80+i*37%126),y=cy+Double(i*47%112)-56
+                light("star",i%3==0 ? gold:hue,x,y,13+6*sin(phase),0.70+0.25*cos(phase),phase*0.4)
+            }
+            let title=receiptItem(result,mid,cy,112*scale)
+            label(title,mid,326,28,white,true,width-72)
+            if let roll=rolls.first {
+                box(mid,279,260,45,17,0x2b3f65,0x122040,hue)
+                label(roll.option.caption+"   ×"+roll.count.formatted(),mid,279,24,hue,true,232)
+            } else {
+                label(result.detail,mid,283,19,0x99f7de,false,width-64)
+            }
+        }
+        let y=many ? 167.0:215.0
+        box(mid,y,534,54,17,0x101d38,0x1a2c4d,0x4b6491)
+        fill(mid,y,1,30,0x607ba4)
+        for i in 0...1 {
+            let cx=mid+Double(2*i-1)*133
+            let value=i==0 ? result.cost:result.balance
+            label(tr(i==0 ? "receipt.spent":"receipt.left"),cx-80,y,18,pale,false,78)
+            send(.walkIcon(result.currency.rawValue),cx-20,y,33,33)
+            label(value.formatted(),cx+58,y,21,i==0 ? gold:white,true,116)
+        }
+        pill(.diamonds(.acknowledge),tr("quest.ok"),mid,y-72,238,true,true,53)
+    }
+
+    private func rollGrid(_ rolls:[PurchaseResult.Roll],_ hue:Int) {
+        let columns=rolls.count<=6 ? 2:3,rows=(rolls.count+columns-1)/columns
+        let dx=columns==2 ? 244.0:222.0,dy=rows==4 ? 56.0:66.0
+        for (i,roll) in rolls.enumerated() {
+            let row=i/columns,length=min(columns,rolls.count-row*columns)
+            let x=mid+(Double(i%columns)-Double(length-1)/2)*dx
+            let y=322+(Double(rows-1)/2-Double(row))*dy
+            let best=roll.option.value==15
+            box(x,y,dx-10,48,13,best ? 0x624a42:0x324b76,0x121d3b,best ? gold:0x54719a)
+            send(.jewel(roll.option.stat+1),x-dx/2+30,y,34,34)
+            label(roll.option.caption,x-16,y,20,best ? gold:white,true,97)
+            label("×"+roll.count.formatted(),x+dx/2-44,y,18,hue,false,68)
+        }
     }
 }

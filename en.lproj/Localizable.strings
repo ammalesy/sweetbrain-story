@@ -1,6 +1,6 @@
 "settings" = "Settings";
 "language" = "Settings language";
-"mission" = "Portals are always open. Fast travel requires a prior visit.";
+"mission" = "Portals are free. Map and quest warps require a Warp Pass.";
 "atlas.visited" = "Visited %d / 50 maps";
 "atlas.travel" = "Travel  ›";
 "atlas.unvisited" = "Visit this map first";
@@ -432,7 +432,7 @@
 "tip.active.title" = "Activate card powers";
 "tip.active.body" = "Activate up to 10 cards at once.|Your selection applies to every hero.";
 "tip.map.title" = "Travel to the next map";
-"tip.map.body" = "Walk to any portal to explore a new map.|Use the world map to revisit places you’ve been.";
+"tip.map.body" = "Portals and guided walking are free.|A Warp Pass takes you to places you have visited.";
 "tip.warp.title" = "Enter a portal";
 "tip.warp.body" = "Stand near a portal and tap Warp.|Check the map number before traveling.";
 "tip.danger.title" = "Watch the boss";
@@ -1402,3 +1402,31 @@
 "salvage.missed" = "No infused stones recovered this time";
 "salvage.saved" = "Rewards added to your bag";
 "salvage.back" = "Back to bag";
+
+"warp.name" = "30-Day Warp Pass";
+"warp.shared" = "All characters • Stackable";
+"warp.features" = "Fast travel from maps and quests";
+"warp.days" = "%@d %dh";
+"warp.hours" = "%dh %dm";
+"warp.minutes" = "%dm";
+"warp.left" = "%@ remaining";
+"warp.expired" = "Warp Pass expired";
+"warp.shop" = "Get Warp Pass";
+"warp.extend" = "10  Extend";
+"warp.buy" = "10  Get pass";
+"warp.add" = "Add %@ days • Warp to visited maps and camps";
+"warp.scope" = "All characters • %@ after purchase";
+"warp.receipt" = "Added %@ days to your Warp Pass • %@";
+"warp.busy" = "Confirming your Warp Pass…";
+"warp.sync" = "Purchase unconfirmed. Sign in again to check your pass.";
+
+"receipt.title" = "Purchase complete";
+"receipt.exchange" = "Reward claimed";
+"receipt.rolls" = "Rolled stats";
+"receipt.spent" = "Spent";
+"receipt.left" = "Balance";
+"receipt.gold" = "Total gold  %@ G";
+
+"duo.end" = "End Duo with %@?";
+"duo.penalty" = "You’ll lose %d minutes of Duo time today";
+"duo.limit" = "If you have less than 10 minutes left, you’ll lose the remaining time.";

@@ -87,8 +87,9 @@ extension Game {
                     return
                 }
                 if item != .diamond {
-                    walking.notice=tr(item.storable ? "walk.bagged":"walk.paid",tr(item.nameKey))
-                    if item != .gold {b.play(.loot)}
+                    let detail=item.storable ? tr("watch.stock",p.walkBag.count(item)):tr("receipt.gold",p.coins.formatted())
+                    presentPurchase(PurchaseResult(item:.reward(item),count:1,currency:.steps,
+                        cost:item.cost,balance:walking.balance,detail:detail,started:b.clock))
                 }
             } else {
                 var next=p

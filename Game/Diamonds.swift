@@ -12,12 +12,13 @@ struct DiamondPack:Equatable {
 }
 
 enum DiamondItem:Int,CaseIterable {
-    case cards,equipment,ore,strength,intellect,luck,dexterity,pass
+    case cards,equipment,ore,strength,intellect,luck,dexterity,pass,warp
     var price:Int {
         switch self {
         case .cards,.equipment:return 15
         case .ore:return 5
         case .pass:return 399
+        case .warp:return 10
         default:return 35
         }
     }
@@ -83,6 +84,7 @@ extension Profile {
         case .cards:return min(funded,WalkLedger.upperBound-bag.wallet.cardBoxes)
         case .equipment:return min(funded,WalkLedger.upperBound-bag.wallet.gearBoxes)
         case .ore:return min(funded,StonePouch.limit-stones.stones)
+        case .warp:return funded
         case .pass:return hasSecretPass ? 0:min(funded,1)
         default:
             guard let stat=item.stat else {return 0}
@@ -103,6 +105,7 @@ extension Profile {
         case .equipment:bag.wallet.gearBoxes+=quantity
         case .ore:next.stones.add(quantity)
         case .pass:next.secretPass=true
+        case .warp:return false // Only the account purchase path can deliver time.
         default:
             guard let index=item.stat else {return false}
             var pouch=stones
@@ -182,5 +185,41 @@ extension Game {
         receivedDiamonds(gems,job:job)
         if profiles.indices.contains(job) {profiles[job]=hero}
         return true
+    }
+}
+
+extension Saves {
+    static let warpPeriod:TimeInterval=30*86400
+    // Signed-in time always comes from the API and its continuous clock.
+    // Guest progress is local to this installation, like the guest wallet.
+    var warpNow:TimeInterval? {
+        bossClock.estimate ?? (accountID==nil ? Date().timeIntervalSince1970:nil)
+    }
+    func startGuestPass() {
+        guard accountID==nil,defaults.object(forKey:"shop.warp.guest")==nil,let now=warpNow else {return}
+        defaults.set(now+Self.warpPeriod,forKey:"shop.warp.guest")
+    }
+    func warpEnd(_ job:Int)->TimeInterval {
+        let live=accountID==nil ? defaults.double(forKey:"shop.warp.guest"):(accountWarpUntil ?? 0)
+        #if DEBUG
+        let trial=defaults.double(forKey:isPractice(job) ? "admin.warp":"shop.warp.debug")
+        return max(live,trial)
+        #else
+        return live
+        #endif
+    }
+    func warpRemaining(_ job:Int)->TimeInterval {
+        guard let now=warpNow else {return 0}
+        return max(0,warpEnd(job)-now)
+    }
+
+    // Test currency can extend only a local test pass. It never changes
+    // the signed-in account's deadline or consumes part of a real balance.
+    func localWarpKey(_ hero:Profile)->String? {
+        #if DEBUG
+        if isPractice(hero.job) {return "admin.warp"}
+        if (hero.walkBag.trialDiamonds ?? 0)>0 {return "shop.warp.debug"}
+        #endif
+        return accountID==nil ? "shop.warp.guest":nil
     }
 }

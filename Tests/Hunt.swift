@@ -155,14 +155,15 @@ import ImageIO
         game.act(.watch(.buy));game.render()
         precondition(b.p.watch?.count==1 && b.p.coins==3000 && b.p.expMultiplier==1)
         precondition(!game.buttons.contains{$0.action == .watch(.offer)})
-        snapshot(game,"EngineerSold")
+        precondition(game.purchaseResult?.item == .watch && game.purchaseResult?.cost==1000)
+        snapshot(game,"WatchReceipt");tap(.diamonds(.acknowledge));snapshot(game,"EngineerSold")
         var other=store.loadOrCreate(1)
         other.coins=1_000
         precondition(!other.buyWatch(on:20799,accountDay:store.lastWatchDay(for:1)) && !other.useWatch())
         precondition(try! CloudSave.open(suite).lastWatchDay(for:3)==20799)
         elapsed=1
         precondition(EngineerWatch.day(at:b.now())==20800)
-        tap(.watch(.offer));tap(.watch(.buy));tap(.resume)
+        tap(.watch(.offer));tap(.watch(.buy));tap(.diamonds(.acknowledge));tap(.resume)
         tap(.menu(.bag));tap(.category(true));checkBounds()
         snapshot(game,"EngineerBag")
         tap(.watch(.inspect));tap(.watch(.cancel))
@@ -198,7 +199,7 @@ import ImageIO
         for i in [3,7,10] {b.buffs[i]=0}
         b.timers(7.5);elapsed+=86400
         game.words=Language.en.resources(game.paint.root)
-        tap(.menu(.shop));tap(.watch(.offer));snapshot(game,"EngineerBuyEN");tap(.watch(.buy));tap(.resume)
+        tap(.menu(.shop));tap(.watch(.offer));snapshot(game,"EngineerBuyEN");tap(.watch(.buy));tap(.diamonds(.acknowledge));tap(.resume)
         precondition(b.p.watch?.remaining==7192.5 && b.p.coins==1000)
         tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect));tap(.watch(.use));tap(.resume)
         precondition(b.p.expMultiplier==6 && b.p.watch?.remaining==7200)
@@ -339,7 +340,7 @@ import ImageIO
             game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
         }
         game.b.p.coins=4_000
-        tap(.menu(.shop));tap(.openOrder(6));tap(.purchase(6));tap(.openOrder(7));tap(.purchase(7))
+        tap(.menu(.shop));tap(.openOrder(6));tap(.purchase(6));tap(.diamonds(.acknowledge));tap(.openOrder(7));tap(.purchase(7));tap(.diamonds(.acknowledge))
         precondition(game.b.p.coins==0)
         tap(.resume)
         tap(.drink(2));tap(.drink(3))
@@ -349,6 +350,8 @@ import ImageIO
         for n in 0..<6 {
             tap(.openOrder(n));precondition(game.quantity==1)
             tap(.quantity(11));tap(.quantity(10));tap(.purchase(n))
+            precondition(game.purchaseResult?.item == .potion(n) && game.purchaseResult?.count==10)
+            tap(.diamonds(.acknowledge))
         }
         precondition(game.p.coins==300 && !game.b.p.purchase(5,10))
         snapshot(game,"Shop")

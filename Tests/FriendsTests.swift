@@ -171,6 +171,11 @@ import ImageIO
         precondition(f.durationText=="1:30:00")
         f.stopTime()
         precondition(f.durationText=="1:30:00" && f.expires==nil)
+        f.stopTime(penalty:Friends.disbandCost)
+        precondition(f.durationText=="1:20:00")
+        f.acceptTime(SocialReply(duoSeconds:300,duoActive:300,duoReset:3600),at:f.elapsed)
+        f.stopTime(penalty:Friends.disbandCost)
+        precondition(f.exhausted && f.available==0)
         f.membership=PartyMembership(owner:"friend",lease:"lease")
         f.acceptTime(SocialReply(duoSeconds:1,duoActive:1,duoReset:3600),at:f.elapsed-2)
         precondition(f.expired() && f.exhausted && f.membership==nil && f.remaining>3500)
@@ -195,7 +200,7 @@ import ImageIO
         }
         game.render();game.draw=nil
         precondition(visible==frames)
-        precondition(frames.map(\.width)==[136,game.activeParty != nil || game.friends.remaining>0 ? 196:136,tracking ? 196:136,136])
+        precondition(frames.map(\.width)==[136,game.b.ally != nil ? 210:game.friends.remaining>0 ? 196:136,tracking ? 196:136,136])
         for (upper,lower) in zip(frames,frames.dropFirst()) {
             precondition(upper.height==lower.height && upper.minX==lower.minX && upper.minY-lower.maxY==8)
         }
@@ -214,14 +219,19 @@ import ImageIO
         b.ally=ally;f.membership=PartyMembership(owner:id,lease:lease)
         b.load(1,visit:CampVisit(origin:1,viaGate:true));g.render()
         precondition(g.partyMapPoint==nil && g.buttons.contains{$0.action == .disbandParty})
+        precondition(!g.buttons.contains{$0.action == .recallParty})
+        g.act(.recallParty);precondition(ally.summon)
         b.load(1);b.enemies=[];ally.tick(b,0.01);ally.portal=0
         ally.x=b.worldWidth*0.8;ally.y=Stage.ceiling*0.5
         for width in [1067.0,1300,1410] {
             g.w=width;g.inset=width==1067 ? 20:80;g.render()
             let pt=g.partyMapPoint!
             precondition(abs(pt.x-g.mid-75)<0.001 && pt.y==g.mapPanel.frame.minY+31.5 && g.mapPanel.frame.contains(pt))
-            let button=g.buttons.first{$0.action == .disbandParty}!
-            precondition(!g.buttons.contains{$0.action != button.action && $0.bounds.intersects(button.bounds)})
+            for action in [Action.disbandParty,.recallParty] {
+                let button=g.buttons.first{$0.action == action}!
+                precondition(!g.buttons.contains{$0.action != action && $0.bounds.intersects(button.bounds)})
+                precondition(g.sidebarFrame(.duo).contains(button.bounds))
+            }
         }
         g.w=1300
         sidebar(g,"LeftDuo")
@@ -254,6 +264,19 @@ import ImageIO
             precondition(foe.hp<1e8)
             snapshot(g,"party-impact")
         }
+        let ledge=b.ledges[0]
+        b.x=ledge.x;b.y=ledge.y;b.grounded=true
+        ally.hp=ally.maxHP*0.7;ally.mp=ally.maxMP*0.35
+        let hp=ally.hp,mp=ally.mp
+        g.render()
+        let recall=g.buttons.first{$0.action == .recallParty}!.bounds
+        g.touch(22,CGPoint(x:recall.midX,y:recall.midY),true);g.touch(22,nil)
+        precondition(b.ally===ally && ally.hp==hp && ally.mp==mp && ally.x==b.x && ally.y==b.y)
+        precondition(ally.target==nil && ally.portal>0 && g.partyMapPoint==g.mapPanel.point(b.x,b.y))
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {snapshot(g,"DuoRecall")}
+        b.y+=40;b.grounded=false;g.act(.recallParty)
+        precondition(ally.y==b.y)
+        b.grounded=true;b.x=200;b.y=0
         var ops=[String](),stale:((SocialReply)->Void)?
         f.api={body,reply in
             let op=body["op"] as! String
@@ -261,17 +284,27 @@ import ImageIO
             precondition(body["lease"] as? String==lease)
             ops.append(op)
             if op=="report" {precondition((body["kills"] as? [[Int]])==[[0,1]])}
+            if op=="disband" {precondition(body["clientBuild"] as? Int==138)}
             if ops.count==2 {reply(SocialReply(error:"network"))}
             else {reply(SocialReply(ok:true))}
         }
         f.refreshIn=0;g.updateFriends(1)
         f.record(ally,Foe(0,1,100,0,0),g.saves)
+        f.acceptTime(SocialReply(duoSeconds:5400,duoActive:5400,duoReset:15000),at:f.elapsed)
         g.act(.disbandParty);g.render()
+        precondition(g.buttons.map(\.action)==[.cancelDisband,.confirmDisband] && b.ally===ally && ops.isEmpty)
+        g.act(.recallParty);precondition(ally.y != b.y)
+        if ProcessInfo.processInfo.environment["SNAP"] != nil {snapshot(g,"DuoEnd")}
+        g.act(.cancelDisband);g.act(.confirmDisband)
+        precondition(g.disbandPrompt==nil && b.ally===ally && ops.isEmpty && f.durationText=="1:30:00")
+        g.act(.disbandParty);g.act(.confirmDisband);g.act(.confirmDisband);g.render()
+        precondition(f.durationText=="1:20:00")
         precondition(b.ally==nil && g.partyMapPoint==nil && f.membership==nil)
         precondition(!g.buttons.contains{$0.action == .disbandParty})
         g.sendPartyReport()
         let restored=Friends();restored.restore(g.saves)
         precondition(restored.inbox.count==1 && restored.inbox.first?.disband==true)
+        precondition(restored.inbox.first?.confirmedBuild==138)
         g.sendPartyReport()
         stale?(SocialReply(cooldown:0,owner:id,lease:lease))
         precondition(ops==["report","disband","disband"] && f.inbox.isEmpty && f.membership==nil && f.remaining==0)
@@ -326,7 +359,8 @@ import ImageIO
             }
             let point=disbandTarget()
             g.touch(92,point,true);g.touch(92,nil)
-            g.act(.disbandParty)
+            precondition(g.disbandPrompt?.lease==lease && disbands==0)
+            g.act(.confirmDisband)
             late?(attempt==0 ? resumed:state)
             g.render()
             precondition(disbands==1 && !f.busy && f.detail==nil && f.remaining==0 && f.inbox.isEmpty)
@@ -365,7 +399,9 @@ import ImageIO
                 if ProcessInfo.processInfo.environment["SNAP"] != nil {snapshot(g,"party-list")}
                 tap(.friend(.borrow(friend)))
                 precondition(b.screen == .field && b.ally?.owner==friend && b.camp != nil)
-                tap(.disbandParty)
+                tap(.disbandParty);tap(.cancelDisband)
+                precondition(b.ally != nil && f.inbox.isEmpty)
+                tap(.disbandParty);tap(.confirmDisband)
                 precondition(b.ally==nil && f.inbox.isEmpty)
             } else {
                 tap(.resume)
@@ -418,6 +454,100 @@ import ImageIO
         f.syncInbox(SocialReply(unread:true),revision:f.readRevision)
         precondition(f.hasAlerts)
         print("PASS DM cursor, duplicate delivery, old polls, pending requests and newer messages")
+    }
+    static func jumpPlayback(_ peer:TownPerson,_ h:RankedHero) {
+        let dt=1.0/120.0
+        for repeated in [false,true] {
+            for hz in [30,60,120] {
+                var source=PlatformMotion(),height=0.0,speed=0.0
+                let viewer=Visitor(peer,h)
+                var lastAir=false,highest=0.0,shown=0.0,airFrames=0,viewerFrames=0,peakTime=0,viewerPeak=0
+                var next=0,step=0
+                for i in 0..<210 {
+                    if i==0 || (repeated && i==55) {source.jump()}
+                    _=source.step(dt,x:720,y:&height,vy:&speed,ledges:[])
+                    let air = !source.grounded
+                    if air != lastAir || (air && i>=next) {
+                        viewer.receive(TownPose(x:720,y:Int(height),face:1,air:air),stamp:Double(i)*1000*dt)
+                        next=i+[14,18,13,15][step%4];step+=1
+                    }
+                    if i%(120/hz)==0 {viewer.advance(1/Double(hz))}
+                    if air {airFrames+=1}
+                    if viewer.y>0 {viewerFrames+=1}
+                    if height>highest {highest=height;peakTime=i}
+                    if viewer.y>shown {shown=viewer.y;viewerPeak=i}
+                    if lastAir && !air {precondition(viewer.y==0)}
+                    lastAir=air
+                }
+                print("Jump \(hz)Hz double=\(repeated) airborne \(airFrames)/\(viewerFrames), apex \(Int(highest))/\(Int(shown)), ticks \(peakTime)/\(viewerPeak)")
+                precondition(abs(airFrames-viewerFrames)<=5 && abs(highest-shown)<18 && abs(peakTime-viewerPeak)<=8)
+            }
+        }
+        let rooftop=Visitor(peer,h)
+        rooftop.receive(TownPose(x:720,y:160,face:1,air:false),stamp:120)
+        rooftop.advance(0.33);precondition(rooftop.y==160)
+        rooftop.receive(TownPose(x:720,y:147,face:1,air:true),stamp:280)
+        for _ in 0...90 {rooftop.advance(dt)}
+        precondition(rooftop.y>=0 && rooftop.y<147)
+        rooftop.receive(TownPose(x:720,y:94,face:1,air:false),stamp:1200)
+        precondition(rooftop.y==94)
+    }
+    static func quietCamp(_ game:Game,_ mine:TownPerson,_ peer:TownPerson) {
+        let b=game.b
+        b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        var quiet=true,checks=0,positions=0,previews=0
+        game.friends.api={body,done in
+            let op=body["op"] as? String
+            if op=="campChat" {previews+=1;done(SocialReply(messages:[]));return}
+            if op=="campLeave" {return}
+            precondition(op=="campMove" || op=="campJoin")
+            if body["presenceOnly"] as? Bool==true {
+                for field in ["x","y","face","air","proof","ticket","known","renew"] {precondition(body[field]==nil)}
+                checks+=1;done(SocialReply(alone:quiet))
+            } else {
+                precondition(body["x"] as? Int==Int(b.x) && body["pauseWhenAlone"] as? Bool==true)
+                positions+=1;done(quiet ? SocialReply(alone:true):SocialReply(people:[mine,peer]))
+            }
+        }
+        game.updateTown(0.01)
+        game.town.bridge.makeLink={fatalError("No stream when alone")}
+        func move(_ seconds:Int) {
+            for i in 0..<(120*seconds) {
+                b.x=Double(320+i%500);b.y=Double(i%80);b.campAction=i%52==0 ? 1:nil
+                game.updateTown(1/120.0)
+            }
+        }
+        move(60)
+        precondition(game.town.online && checks<=16 && positions==0 && previews==1)
+        game.townAction(.tray(1));game.townAction(.react(1,2))
+        precondition(game.town.speech?.motion==2)
+        quiet=false;move(5)
+        precondition(!game.town.checkingPresence && game.town.guests.count==1 && positions>0)
+        func markers()->[CGPoint] {
+            var dots=[CGPoint]()
+            game.draw={ink,_,r,_,_,_,_ in
+                if case .panel(13,13,7,0xff444e,0xea102b,0xffc8bd)=ink {dots.append(CGPoint(x:r.midX,y:r.midY))}
+            }
+            game.render();game.draw=nil
+            return dots
+        }
+        let map=game.mapPanel
+        let actor=game.town.guests[0]
+        precondition(markers()==[map.point(actor.x,actor.y)])
+        actor.receive(TownPose(x:3020,y:390,face:-1,air:false))
+        precondition(markers()==[map.point(3020,390)])
+        quiet=true;move(1)
+        let after=positions
+        move(12)
+        precondition(game.town.checkingPresence && game.town.guests.isEmpty && after==positions && markers().isEmpty)
+        quiet=false;move(5)
+        game.town.selected=game.town.guests.first
+        game.last = .field;b.screen = .visitor
+        game.town.quiet()
+        quiet=true;game.updateTown(1/120.0)
+        precondition(b.screen == .field && game.town.selected == nil && game.town.checkingPresence)
+        print("PASS solo 60s, 0 pose writes, wake, offscreen and elevated minimap dots, quiet on departure")
+        game.leaveTown();game.friends.api=nil
     }
     static func main()throws {
         readReceipts();heads();try debt();partyCombat();duoSkills();duoClock()
@@ -549,17 +679,17 @@ import ImageIO
         do {
             final class Link:CampLink {
                 var event:((CampEvent)->Void)?
-                var writes=[(TownPose,Int?)]()
+                var writes=[(TownPose,Int?,Int?)]()
                 var didStop=false
                 func identify(_ pass:CampPass,_ zone:Int,_ emit:@escaping (CampEvent)->Void){
                     event=emit;emit(.identity("proof"))
                 }
                 func listen(){event?(.connected)}
-                func send(_ pose:TownPose,_ emote:Int?){writes.append((pose,emote))}
+                func send(_ pose:TownPose,_ emote:Int?,_ action:Int?){writes.append((pose,emote,action))}
                 func stop(){didStop=true}
             }
             let room=SocialCamp(),link=Link(),session=UUID().uuidString
-            room.joined=true
+            room.joined=true;room.checkingPresence=false
             room.bridge.makeLink={link}
             let pass=CampPass(projectID:"freitag-radar",appID:"1:388907590280:ios:ba6e1413c43ddfaaa7f53d",apiKey:"test",
                               databaseURL:"https://freitag-radar-default-rtdb.asia-southeast1.firebasedatabase.app",session:room.visit,seat:1)
@@ -573,7 +703,7 @@ import ImageIO
             for _ in 0..<50 {room.bridge.tick(0.02,mine.pose)}
             precondition(room.bridge.active && link.writes.count==1)
             for i in 1...50 {room.bridge.tick(0.02,TownPose(x:i,y:i,face:1,air:true))}
-            precondition((6...8).contains(link.writes.count))
+            precondition((9...10).contains(link.writes.count))
             precondition(room.bridge.react(1,2))
             room.bridge.tick(0.25,mine.pose)
             precondition(link.writes.last?.1==10)
@@ -584,8 +714,66 @@ import ImageIO
             frame=CampFrame(session:session,x:222,y:0,face:-1,air:false,t:7900)
             link.event?(.frame(2,frame,8000))
             precondition(room.guests.first?.pose.x==130)
+            // Movement times are regular on the sender; arrival alternates
+            // between short bursts and long gaps. No stalling between samples.
+            for fps in [30,60,120] {
+                let walk=Visitor(peer,h),dt=1/Double(fps)
+                var step=0,previous=walk.x
+                for tick in 0..<(fps*3) {
+                    let time=Double(tick)*dt
+                    if step<24 && time>=Double(step)*0.12 + [0.0,0.042,0.01,0.060][step%4] {
+                        step+=1
+                        let dest=TownPose(x:720+30*step,y:0,face:1,air:false)
+                        walk.receive(dest,stamp:Double(step)*120)
+                    }
+                    walk.advance(dt)
+                    if time>0.35 && time<2.8 {
+                        let velocity=(walk.x-previous)/dt
+                        precondition(velocity>80 && velocity<400,"walk \(velocity) at \(time)")
+                    }
+                    previous=walk.x
+                }
+                for _ in 0..<fps {walk.advance(dt)}
+                precondition(walk.x==1440 && walk.gait.weight==0)
+                walk.receive(TownPose(x:1430,y:0,face:-1,air:false),stamp:6200)
+                for _ in 0..<fps {walk.advance(dt)}
+                precondition(walk.facing == -1 && walk.x==1430)
+                walk.receive(TownPose(x:190,y:0,face:1,air:false),stamp:6500)
+                precondition(walk.x==190 && walk.gait.weight==0)
+            }
+            room.bridge.tick(0.01,mine.pose,0)
+            room.bridge.tick(0.14,mine.pose)
+            precondition(link.writes.last?.2==0)
+            let count=link.writes.count
+            room.bridge.tick(0.25,mine.pose)
+            precondition(link.writes.count==count)
+            let visitor=room.guests[0]
+            frame=CampFrame(session:session,x:133,y:200,face:1,air:true,t:8200,a:0,ts:8200)
+            link.event?(.frame(2,frame,8250))
+            room.apply([mine,guest])
+            precondition(visitor.shows.count==1 && visitor.motion.attack==nil)
+            visitor.advance(0.46)
+            precondition(visitor.motion.attack != nil && visitor.motion.style == .shoot)
+            frame=CampFrame(session:session,x:145,y:190,face:1,air:true,t:8350,a:0,ts:8200)
+            link.event?(.frame(2,frame,8400))
+            precondition(visitor.shows.count==1)
+            visitor.advance(2)
+            room.apply([mine,guest])
+            precondition(visitor.shows.isEmpty && visitor.motion.attack==nil)
+            frame=CampFrame(session:session,x:145,y:190,face:1,air:true,t:9000,a:6,ts:9000)
+            link.event?(.frame(2,frame,11000))
+            precondition(visitor.shows.isEmpty)
+            for id in [4,5,8,11,14,18,26] {precondition(!CampAction.valid(id))}
+            print("PASS buffered movement 30/60/120 FPS, stop, reverse, teleport, idle attack, stale/duplicate action")
             link.event?(.removed(2,"previous"));precondition(room.guests.count==1)
-            link.event?(.removed(2,session));room.apply([mine,guest]);precondition(room.guests.isEmpty)
+            link.event?(.removed(2,session))
+            precondition(room.guests.isEmpty && room.checkingPresence && link.didStop && !room.bridge.connected)
+            let before=link.writes.count
+            link.event?(.frame(2,frame,9001));room.bridge.tick(1,mine.pose,1)
+            precondition(link.writes.count==before && room.guests.isEmpty)
+            room.checkingPresence=false;link.didStop=false
+            room.bridge.accept(SocialReply(campPass:pass,mixed:false),renewing:false)
+            room.bridge.accept(SocialReply(mixed:false,renewed:true),renewing:true)
             link.event?(.offline);room.apply([mine,guest])
             precondition(!room.bridge.connected && room.guests.count==1)
             link.event?(.connected);room.bridge.accept(SocialReply(mixed:true),renewing:false)
@@ -595,6 +783,8 @@ import ImageIO
             precondition(!room.bridge.connected && link.didStop && room.bridge.proof==nil)
             print("PASS realtime camp grants, idle suppression, movement, reactions, stale packets, disconnect and mixed versions")
         }
+        jumpPlayback(peer,h)
+        quietCamp(g,mine,peer)
         let future="""
         {"people":[{"id":"\(me)","presence":"\(mine.presence)","mine":true,"remaining":0,
           "pose":{"x":400,"y":0,"face":1,"air":false},"hero":{"worn":"future"}}]}
@@ -650,6 +840,55 @@ import ImageIO
         g.town.beginRead();g.town.finishRead(SocialReply(messages:[previous]))
         precondition(g.town.latest?.id==latest.id)
         b.x=518;b.cam=0
+        do {
+            let prior=g.town.guests,queue=b.queue.count,effects=b.effects.count,hp=b.hp,mp=b.mp
+            for job in 0...3 {
+                let local=Battle(Profile(job:job))
+                local.load(1,visit:CampVisit(origin:1,viaGate:true))
+                local.cast(0)
+                precondition(local.campAction==CampAction.encode(0,local.heroMotion.style))
+                local.campAction=nil;local.cast(0);precondition(local.campAction==nil)
+                local.load(1);local.cast(0);precondition(local.campAction==nil)
+                for id in [1,2,3,6,7,9,10] {
+                    var trained=Profile(job:job)
+                    trained.level=100;trained.unlockedClass=3;trained.mastery.ranks[id]=1
+                    let battle=Battle(trained)
+                    battle.load(1,visit:CampVisit(origin:1,viaGate:true))
+                    battle.mp=0;battle.cast(id);precondition(battle.campAction==nil)
+                    battle.mp=100;battle.cast(id)
+                    precondition(battle.campAction.map{$0%16}==id)
+                    battle.campAction=nil;battle.cast(id);precondition(battle.campAction==nil)
+                }
+                for code in [0,1,2,3,6,7,9,10,12,13,16,17,22,25] {
+                    let actor=Visitor(peer,h)
+                    actor.model=Profile(job:job)
+                    g.town.guests=[actor]
+                    actor.receive(peer.pose,stamp:1000,action:code,at:1000,width:g.w)
+                    if [6,9].contains(code%16) {
+                        let field=actor.shows[0].invocation!.field!
+                        precondition(field.width==g.w && field.origin==Joint(720,60) && field.bottom == -145)
+                        local.x=720;local.y=0;local.face = -1;local.viewWidth=g.w
+                        local.cam=FieldCamera.left(at:720,viewWidth:g.w,worldWidth:CityCamp.width)
+                        let actual=local.masterField(-1)
+                        precondition(field.span==actual.span && field.left==actual.left)
+                        let skill=actor.shows[0].skill
+                        if skill.id==9 {precondition(actor.shows[0].invocation?.target==actual.supremeFocus(skill))}
+                    }
+                    actor.advance(0.075)
+                    if code%16==0 {precondition(actor.motion.attack != nil)}
+                    if job==3 && code%16==1 {precondition(actor.motion.doubleCutProgress != nil)}
+                    g.townArt(0,110)
+                    actor.advance(0.17);g.townArt(0,110)
+                    if (code==6 || code==1) && ProcessInfo.processInfo.environment["SNAP"] != nil {
+                        FriendsTests.snapshot(g,"camp-skill-\(job)-\(code)")
+                    }
+                    actor.advance(1.7);precondition(actor.shows.isEmpty)
+                }
+            }
+            g.town.guests=prior
+            precondition(b.queue.count==queue && b.effects.count==effects && b.hp==hp && b.mp==mp)
+            print("PASS all four visitor rigs, casts and cards are cosmetic only")
+        }
         func snapshot(_ name:String) {
             if ProcessInfo.processInfo.environment["SNAP"] != nil {FriendsTests.snapshot(g,name)}
         }
