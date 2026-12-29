@@ -399,6 +399,8 @@ struct Profile: Codable {
     var testSecretPass:Bool?
     #endif
     var quests:QuestLog?
+    var checkIn:CheckIn?
+    var giftEXP:Int?,giftJob:Int?
     var daily:DailyLog?
     var dailyBoxes:Int?
     var dailyBottles:Int?
@@ -521,6 +523,8 @@ struct Profile: Codable {
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
         (0...WalkLedger.upperBound).contains(worldGold ?? 0) && (0...WalkLedger.upperBound).contains(worldGems ?? 0) &&
         (0...WalkLedger.upperBound).contains(worldBoxes ?? 0) && (worldBoxes ?? 0)<=walkBag.wallet.gearBoxes &&
+        (checkIn?.valid ?? true) && (0...WalkLedger.upperBound).contains(giftEXP ?? 0) &&
+        (0...WalkLedger.upperBound).contains(giftJob ?? 0) &&
         (daily?.valid ?? true) && (0...WalkLedger.upperBound).contains(dailyBoxes ?? 0) &&
         (0...WalkLedger.upperBound).contains(dailyBottles ?? 0) &&
         validEquipment && (stockStones?.valid ?? true) && (quests?.valid ?? true) && validAdvancement
@@ -650,6 +654,10 @@ final class Saves {
     }
     // The four slots travel together in a cloud revision. Derive the account
     // limit once per save domain and isolate disposable admin copies.
+    func checkIns(for job:Int)->CheckIn? {
+        let scope=namespace(job)
+        return CheckIn.shared((0...3).compactMap{readSlot($0,scope:scope)?.checkIn})
+    }
     private var watchDays=[String:(day:Int,count:Int)]()
     func watchPurchases(for job:Int)->(day:Int,count:Int) {
         let scope=namespace(job)
@@ -700,6 +708,7 @@ final class Saves {
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
             priority = p.expDebt != last.expDebt || p.partyPaid != last.partyPaid || p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
                 p.daily?.day != last.daily?.day || p.daily?.accepted != last.daily?.accepted || p.daily?.claimed != last.daily?.claimed || p.dailyBoxes != last.dailyBoxes ||
+                p.checkIn != last.checkIn || p.giftEXP != last.giftEXP || p.giftJob != last.giftJob ||
                 p.dailyBottles != last.dailyBottles || p.eventItems != last.eventItems || p.secretPass != last.secretPass || p.secretMaps != last.secretMaps ||
                 p.bossFields?.contains(where:{ map,record in
                     if case .defeated(_,_,let id)=record {

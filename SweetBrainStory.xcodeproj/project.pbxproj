@@ -19,6 +19,9 @@
 		AE014420B310005500130001 /* BestiaryMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE014420B310005500140001 /* BestiaryMenu.swift */; };
 		AF015100B310005500130001 /* EquipmentBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF015100B310005500140001 /* EquipmentBook.swift */; };
 		AF015200B310005500130001 /* GearNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF015200B310005500140001 /* GearNames.swift */; };
+		AF017801B310005500130001 /* CheckIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF017801B310005500140001 /* CheckIn.swift */; };
+		AF018001B310005500130001 /* PatchNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF018001B310005500140001 /* PatchNotes.swift */; };
+		AF018101B310005500130001 /* BagUse.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF018101B310005500140001 /* BagUse.swift */; };
 		AF015201B310005500130001 /* DailyQuest.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF015201B310005500140001 /* DailyQuest.swift */; };
 		AF015202B310005500130001 /* DailyMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF015202B310005500140001 /* DailyMenu.swift */; };
 		AF015300B310005500130001 /* QualityAssurance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF015300B310005500140001 /* QualityAssurance.swift */; };
@@ -158,6 +161,9 @@
 		AE014420B310005500140001 /* BestiaryMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BestiaryMenu.swift; sourceTree = "<group>"; };
 		AF015100B310005500140001 /* EquipmentBook.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EquipmentBook.swift; sourceTree = "<group>"; };
 		AF015200B310005500140001 /* GearNames.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GearNames.swift; sourceTree = "<group>"; };
+		AF017801B310005500140001 /* CheckIn.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CheckIn.swift; sourceTree = "<group>"; };
+		AF018001B310005500140001 /* PatchNotes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PatchNotes.swift; sourceTree = "<group>"; };
+		AF018101B310005500140001 /* BagUse.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BagUse.swift; sourceTree = "<group>"; };
 		AF015201B310005500140001 /* DailyQuest.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DailyQuest.swift; sourceTree = "<group>"; };
 		AF015202B310005500140001 /* DailyMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DailyMenu.swift; sourceTree = "<group>"; };
 		AF015300B310005500140001 /* QualityAssurance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QualityAssurance.swift; sourceTree = "<group>"; };
@@ -329,6 +335,9 @@
 				AE014420B310005500140001 /* BestiaryMenu.swift */,
 				AF015100B310005500140001 /* EquipmentBook.swift */,
 				AF015200B310005500140001 /* GearNames.swift */,
+				AF017801B310005500140001 /* CheckIn.swift */,
+				AF018001B310005500140001 /* PatchNotes.swift */,
+				AF018101B310005500140001 /* BagUse.swift */,
 				AF015201B310005500140001 /* DailyQuest.swift */,
 				AF015202B310005500140001 /* DailyMenu.swift */,
 				AF015300B310005500140001 /* QualityAssurance.swift */,
@@ -509,6 +518,9 @@
 				AE014420B310005500130001 /* BestiaryMenu.swift in Sources */,
 				AF015100B310005500130001 /* EquipmentBook.swift in Sources */,
 				AF015200B310005500130001 /* GearNames.swift in Sources */,
+				AF017801B310005500130001 /* CheckIn.swift in Sources */,
+				AF018001B310005500130001 /* PatchNotes.swift in Sources */,
+				AF018101B310005500130001 /* BagUse.swift in Sources */,
 				AF015201B310005500130001 /* DailyQuest.swift in Sources */,
 				AF015202B310005500130001 /* DailyMenu.swift in Sources */,
 				AF015300B310005500130001 /* QualityAssurance.swift in Sources */,
@@ -542,7 +554,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 177;
+				CURRENT_PROJECT_VERSION = 181;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -571,7 +583,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 177;
+				CURRENT_PROJECT_VERSION = 181;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;

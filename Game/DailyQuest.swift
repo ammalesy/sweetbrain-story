@@ -43,7 +43,7 @@ struct DailyLog:Codable,Equatable {
 }
 
 enum DailyPrize:Equatable {
-    case bottle,exp(Int),boxes,gold(Int)
+    case bottle,exp(Int),boxes,gold(Int),gift(GiftPotion,Int)
 }
 struct DailyReceipt:Equatable {
     let prize:DailyPrize,bonus:Bool
@@ -125,10 +125,11 @@ extension Battle {
 }
 
 enum DailyAction:Equatable {
+    case gift(GiftPotion),useGift(GiftPotion)
     case meetQA,journal,accept(DailyTask,Int),collect(DailyTask,Int),confirm(Int),box,openBox,bottle,drink,back
 }
 struct DailyView {
-    enum Page:Equatable {case list,payment(Int),box,bottle,receipt(DailyReceipt)}
+    enum Page:Equatable {case list,payment(Int),box,bottle,gift(GiftPotion),receipt(DailyReceipt)}
     var page=Page.list
     var origin=Screen.field
 }
@@ -149,30 +150,43 @@ extension Game {
         case .journal:
             guard at == .quests,questView.page == .list else {return}
             show(.list)
-        case .box,.bottle:
+        case .box,.bottle,.gift:
             guard at == .bag,consumables,workshop==nil,!detailOpen,watchPrompt==nil,
                   walking.prompt==nil,walking.questBox==nil,walking.resultGear==nil,walking.resultCard==nil else {return}
-            if action == .bottle {
+            bagQuantity=1
+            if case .gift(let kind)=action {
+                guard kind.count(p)>0 else {return}
+                show(.gift(kind))
+            } else if action == .bottle {
                 guard (p.dailyBottles ?? 0)>0 else {return}
                 show(.bottle)
             } else {
                 guard (p.dailyBoxes ?? 0)>0 else {return}
                 show(.box)
             }
-        case .drink:
-            guard at == .daily,dailyView.page == .bottle,dailyView.origin == .bag else {return}
-            let level=p.level,tier=p.classIndex
+        case .useGift,.drink,.openBox:
+            guard at == .daily,dailyView.origin == .bag else {return}
+            if bagQuantity>1 {
+                switch action {
+                case .useGift(let kind):startBagRun(.gift(kind))
+                case .drink:startBagRun(.dailyEXP)
+                case .openBox:startBagRun(.gold)
+                default:break
+                }
+                return
+            }
+            let previous=p
             var next=p
-            guard let result=next.drinkDailyBottle(),next.valid else {return}
-            b.p=next;saves.write(next);dailyView.page = .receipt(result)
-            if next.level>level {b.applyLevelUp(from:tier,base:true,job:false)}
-            else {b.play(.loot)}
-        case .openBox:
-            guard at == .daily,dailyView.page == .box,dailyView.origin == .bag else {return}
-            var next=p
-            guard let result=next.openDailyBox(),next.valid else {return}
-            b.p=next;saves.write(next);dailyView.page = .receipt(result)
-            b.play(.event(.gold))
+            let receipt:DailyReceipt?
+            switch (action,dailyView.page) {
+            case (.useGift(let kind),.gift(let shown)) where kind==shown:receipt=kind.drink(&next)
+            case (.drink,.bottle):receipt=next.drinkDailyBottle()
+            case (.openBox,.box):receipt=next.openDailyBox()
+            default:return
+            }
+            guard let receipt,next.valid else {return}
+            b.p=next;saves.write(next);dailyView.page = .receipt(receipt)
+            clear();b.itemUsed(after:previous);return
         case .back:
             guard at == .daily else {return}
             switch dailyView.page {

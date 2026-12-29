@@ -29,6 +29,7 @@ enum EventSound:String,CaseIterable {
     case openPage="open-page",closePage="close-page"
     case forge="Forge-Charge",success="Forge-Success",failure="Forge-Failure",fusion="Fusion",fusionSuccess="Fusion-Success"
     case gold="Gold",card="Card-Reveal",level="Level-Up",job="Job-Up",warp="Warp"
+    case drink="Drink"
     var filename:String {"Events/"+rawValue+".wav"}
     var voice:Int {
         switch self {
@@ -38,12 +39,14 @@ enum EventSound:String,CaseIterable {
         case .card:return 3
         case .level,.job:return 4
         case .warp:return 5
+        case .drink:return 6
         }
     }
     func load(from art:URL) throws -> AVAudioPCMBuffer {
         let gain:Float
         switch self {
         case .gold:gain=0.225
+        case .drink:gain=0.32
         case .fusion:gain=0.22
         case .success,.fusionSuccess:gain=0.29
         case .openPage,.closePage:gain=0.50
@@ -90,11 +93,12 @@ struct EffectVoices {
     private static let generalCount=8
     static let contact=generalCount
     private static let eventBase=generalCount+4
-    private static let movement=eventBase+6
+    private static let movement=eventBase+7
     static let duoContact=movement+1,duoCast=movement+2
     static let count=movement+3
     private var duoUntil=0.0
     private var nextCoin=0.0
+    private var drinkUntil=0.0
 
     // Every strike replaces the previous contact. A spell can still be heard
     // through its own hits, without letting a late basic mask the spell.
@@ -104,6 +108,11 @@ struct EffectVoices {
             if sound == .gold {
                 guard now>=nextCoin else {return nil}
                 nextCoin=now+0.105
+            }
+            // AUTO can restore HP and MP in the same frame. Let one gulp finish.
+            if sound == .drink {
+                guard now>=drinkUntil else {return nil}
+                drinkUntil=now+duration
             }
             return Self.eventBase+sound.voice
         case .duo(.skill):

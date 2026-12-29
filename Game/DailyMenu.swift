@@ -35,6 +35,9 @@ extension Game {
             }
         case .box:
             dailyPrompt(.openBox,tr("daily.box"),tr("daily.roll"),tr("daily.open"),.dailyBox)
+        case .gift(let kind):
+            let note=kind.capped(p) ? tr("check.max"):tr("check.use",kind.amount.formatted(),kind.stat)
+            dailyPrompt(.useGift(kind),kind.label,note,tr("daily.drink"),kind.icon)
         case .bottle:
             let note=tr(p.dailyEXP>0 ? "daily.bottleInfo":"daily.max")
             dailyPrompt(.drink,tr("daily.bottle"),note,tr("daily.drink"),.dailyBottle)
@@ -111,6 +114,14 @@ extension Game {
     }
 
     private func dailyPrompt(_ command:DailyAction,_ title:String,_ note:String,_ accept:String,_ image:Ink) {
+        if let source=bagUse,source.stock(p)>1,source.limit(p)>0 {
+            let description:String
+            if case .gift(let kind)=source {description=tr("batch.per",kind.amount.formatted(),kind.stat)}
+            else {description=note}
+            let hint=tr(source == .gold ? "batch.roll":source == .dailyEXP ? "batch.recalculate":"batch.limit")
+            bagQuantityPanel(source,title,image,description,hint,confirm:.daily(command),cancel:.daily(.back))
+            return
+        }
         box(mid,303,631,409,26,0x483771,0x161832,0xc796ff)
         label(title,mid,462,27,violet,true,563)
         light("haze",0xb86bff,mid,363,254,0.53)
@@ -118,6 +129,7 @@ extension Game {
         label(note,mid,278,21,white,false,570)
         let detail:String
         switch command {
+        case .useGift(let kind):detail=tr("watch.stock",kind.count(p))
         case .openBox:detail="×\(p.dailyBoxes ?? 0)   •   "+tr("daily.one")
         case .drink:
             let gain=p.dailyEXP>0 ? "+\(p.dailyEXP.formatted()) EXP":"Lv. \(p.level)   •   MAX"
@@ -125,7 +137,10 @@ extension Game {
         default:detail=tr("daily.two")
         }
         label(detail,mid,237,20,gold,false,527)
-        if command == .drink && p.dailyEXP==0 {
+        let capped:Bool
+        if case .useGift(let kind)=command {capped=kind.capped(p)}
+        else {capped=command == .drink && p.dailyEXP==0}
+        if capped {
             pill(.daily(.back),tr("walk.done"),mid,161,281,true,true,51)
             return
         }
@@ -139,6 +154,9 @@ extension Game {
         case .bottle:icon = .dailyBottle;value=tr("daily.bottle")+" ×1";detail=tr("daily.stored")
         case .boxes:icon = .dailyBox;value=tr("daily.two");detail=tr("daily.stored")
         case .gold(let amount):icon = .walkIcon(4);value="+\(amount.formatted()) G";detail="\(p.coins.formatted()) G"
+        case .gift(let kind,let amount):
+            icon=kind.icon;value="+\(amount.formatted()) "+kind.stat
+            detail=kind == .base ? "Lv. \(p.level)":"Job Lv. \(p.mastery.level)"
         case .exp(let amount):
             icon = .dailyBottle;value="+\(amount.formatted()) EXP"
             detail=p.level==100 ? "Lv. 100   •   MAX":"Lv. \(p.level)   •   \(p.balanceXP.formatted()) / \(p.need.formatted()) EXP"

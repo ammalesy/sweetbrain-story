@@ -121,8 +121,9 @@ extension Game {
                 presentPurchase(PurchaseResult(item:.watch,count:1,currency:.gold,cost:p.coins-next.coins,
                     balance:next.coins,detail:tr("watch.stock",next.watch?.count ?? 0),started:b.clock))
             }
+            let old=p
             b.p=next
-            if !buying {walking.notice=tr("watch.active",p.expMultiplier);b.play(.loot)}
+            if !buying {walking.notice=tr("watch.active",p.expMultiplier);b.itemUsed(after:old)}
         }
         clear()
     }

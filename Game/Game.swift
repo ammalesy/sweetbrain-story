@@ -2,6 +2,8 @@ import Foundation
 import CoreGraphics
 
 enum Action:Equatable {
+    case bagCount(Int),bagResults(Int)
+    case patch(PatchAction)
     case raid(RaidAction)
     case watch(WatchAction)
     case account,rank(RankAction),friend(FriendAction),party,disbandParty,town(TownAction)
@@ -72,7 +74,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 177
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 181
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
@@ -80,6 +82,8 @@ final class Game {
     let friends=Friends()
     var disbandPrompt:PartyMembership?
     var town=SocialCamp()
+    var patches=PatchReader()
+    var fetchPatches:((Int,Language,@escaping (PatchPage?)->Void)->Void)?
     var ranking=RankingMenu()
     var fetchRanking:((String,Int,@escaping (RankPage?)->Void)->Void)?
     let saves:Saves
@@ -91,6 +95,7 @@ final class Game {
     var lessonList=false
     var nextLessonAt=0.0
     var lessonWaitingSince:Double?
+    var checkInView=CheckInView()
     var walking:Walking
     var astralTime=0.0,astralShock=0.0
     var b:Battle
@@ -110,6 +115,8 @@ final class Game {
     lazy var equipmentBook=EquipmentBook()
     var questView=QuestView()
     var dailyView=DailyView()
+    var bagQuantity=1
+    var bagRun:BagRun?
     var sale:BatchSale?
     var language:Language
     var words:Bundle
@@ -183,14 +190,21 @@ final class Game {
         b=Battle(profiles[selected] ?? Profile(job:selected),server:store.bossClock)
         b.screen = .select
         b.audio={ [weak self] value in self?.cues?(value) }
+        walking.changed={ [weak self] state in self?.claimWalkRewards(state) }
         gemStore.attach(self)
     }
     func play(_ hero:Int) {
         raidMenu.resetHero()
         purchaseResult=nil;disbandPrompt=nil;dailyView=DailyView()
+        bagRun=nil;bagQuantity=1
         watchPrompt=nil;entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         saves.startGuestPass()
+        checkInView=CheckInView()
         var profile=saves.loadOrCreate(hero)
+        profile.checkIn=saves.checkIns(for:hero)
+        if profile.checkIn==nil,let today=saves.bossClock.estimate.flatMap(EngineerWatch.day(at:)) {
+            profile.checkIn=CheckIn(start:today)
+        }
         let previousGold=profile.coins,previousGems=profile.walkBag.diamonds
         if !saves.isPractice(hero),let ledger=walking.ledger {profile.receive(ledger,owner:saves.accountID)}
         walking.resetPanel()
@@ -238,6 +252,7 @@ final class Game {
     }
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
+        if b.screen != .select,p.checkIn==nil,b.dailyDay != nil {beginCheckIn()}
         if b.raid != nil {simulateRaid(dt);return}
         if b.screen == .worldBoss {pollRaidMenu()}
         else if b.screen == .field,duel==nil,entry==nil,!b.cardDrops.requiresClose {pollRaidShortcut()}
@@ -247,6 +262,7 @@ final class Game {
         if campDuel != nil {b.clock+=dt;return}
         if let pending=disbandPrompt,pending != activeParty {disbandPrompt=nil;clear()}
         if showingReceipt || disbandPrompt != nil {b.clock+=dt;return}
+        if bagRun != nil {advanceBagRun();b.clock+=dt;return}
         if let duel {duel.tick(dt,width:w)} else {
             b.tick(dt)
             // An attack held while approaching a resident must not turn into
@@ -391,6 +407,26 @@ final class Game {
             b.screen = .field;last = .field;clear()
             if a == .resume {b.play(.event(.closePage));return}
         }
+        if bagRun != nil {bagRunAction(a);return}
+        if case .bagCount(let count)=a {
+            guard let source=bagUse,count>0,count<=source.limit(p) else {return}
+            bagQuantity=count;clear();b.play(.tap);return
+        }
+        if b.screen == .events && walking.exchanging {return}
+        if b.screen == .events && walking.consentPrompt {
+            switch a {
+            case .activity(.sharing(let allowed)):walking.setSharing(allowed)
+            case .activity(.cancel),.resume:walking.consentPrompt=false
+            default:return
+            }
+            clear();return
+        }
+        if b.screen == .events,checkInView.receipt != nil {
+            if a == .activity(.closeGift) || a == .resume {
+                checkInView.receipt=nil;clear();b.play(.tap)
+            }
+            return
+        }
         if b.screen == .daily {
             switch a {
             case .resume:dailyAction(.back)
@@ -400,18 +436,19 @@ final class Game {
             return
         }
         let old=b.screen,oldHP=p.maxHP
-        let previous=b,depth=windowDepth,coins=p.coins,outer=b.pendingTap==nil
-        if outer {b.pendingTap=false}
+        let previous=b,depth=windowDepth,coins=p.coins,outer=b.pendingFeedback==nil
+        if outer {b.pendingFeedback = .automatic}
         defer {
             if outer {
-                let tapped=previous.pendingTap==true
-                previous.pendingTap=nil
-                if b===previous && !showingReceipt {
+                let feedback=previous.pendingFeedback
+                previous.pendingFeedback=nil
+                if feedback == .item {previous.play(.event(.success))}
+                else if b===previous && !showingReceipt {
                     let next=windowDepth
                     if coins<p.coins {b.play(.event(.gold))}
                     if next != depth {b.play(.event(next>depth ? .openPage:.closePage))}
                     else if next>0 && old != b.screen {b.play(.event(a == .resume ? .closePage:.openPage))}
-                    else if tapped && coins>=p.coins {b.play(.tap)}
+                    else if feedback == .tap && coins>=p.coins {b.play(.tap)}
                 }
             }
         }
@@ -594,6 +631,12 @@ final class Game {
             dressing=false;detailOpen=false;portraitError=""
             last=old;b.screen = .friends;persist=false
             openFriends(party:a == .party)
+        case .bagCount,.bagResults:return
+        case .patch(let command):patchAction(command);return
+        case .menu(.patches):
+            guard old == .field else {return}
+            last = .field;b.screen = .patches;persist=false
+            loadPatches(0)
         case .menu(.equipmentBook):
             guard old == .field else {return}
             equipmentBook=EquipmentBook(job:p.job)
@@ -613,6 +656,8 @@ final class Game {
             }
             if m == .events {
                 guard old == .field else {return}
+                beginCheckIn()
+                checkInView=CheckInView(calendar:checkInActive)
                 walking.open();walking.animateAt=b.clock
                 if !saves.isPractice(p.job),let value=walking.ledger {
                     let before=p.walkBag.diamonds
@@ -652,7 +697,8 @@ final class Game {
             #if DEBUG
             if adminDraft != nil {adminDraft=nil;clear();return}
             #endif
-            if old == .equipmentBook {b.screen = .field;persist=false}
+            if old == .patches {patches=PatchReader();b.screen = .field;persist=false}
+            else if old == .equipmentBook {b.screen = .field;persist=false}
             else if old == .shop,let back=shopReturn {b.screen=back;shopReturn=nil}
             else if old == .shop && shopFromBag {b.screen = .bag;shopFromBag=false}
             else {b.screen=last;last = .field}
@@ -807,6 +853,7 @@ final class Game {
         shifted(panelOffset) {renderMenu()}
     }
     private func renderMenu() {
+        if let run=bagRun {bagResults(run);return}
         if b.screen == .more {moreMenu();return}
         cover(0x0a0b22,0.65)
         switch b.screen {
@@ -824,6 +871,7 @@ final class Game {
             album()
             if let id=enlargedCard {fullCard(id)}
         case .bestiary:bestiaryMenu()
+        case .patches:patchMenu()
         case .equipmentBook:equipmentMenu()
         case .daily:dailyMenu()
         case .quests:questMenu()

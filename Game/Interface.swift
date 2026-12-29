@@ -353,7 +353,7 @@ extension Game {
             send(tile,x+dx*r,y+dy*r,r*0.213,r*0.213,1,i==1 ? .pi/4:0)
         }
         button(.menu(.more),x,y,cell,cell)
-        if friends.hasAlerts {alertDot(x+16,y+16)}
+        if friends.hasAlerts || checkInDue {alertDot(x+16,y+16)}
     }
 
     static let moreItems:[(action:Action,title:String,icon:String)]=[
@@ -366,6 +366,7 @@ extension Game {
         (.duel(.open),"menu.duel","shield.fill"),
         (.menu(.bestiary),"hunt.title","book.fill"),
         (.menu(.equipmentBook),"equipment.title","books.vertical.fill"),
+        (.menu(.patches),"patch.title","newspaper.fill"),
         (.menu(.pause),"menu.settings","gearshape.fill")
     ]
 
@@ -383,6 +384,7 @@ extension Game {
             let isFriend=item.action == .menu(.friends)
             if item.action == .menu(.events) {
                 eventIcon(x,y+15,78)
+                if checkInDue {alertDot(x+28,y+43)}
             } else {
                 orb(item.action,item.icon,x,y+15,78,isFriend ? 0x8ffff2:gold,1,enabled:false)
             }

@@ -4,11 +4,12 @@ enum EventAction:Equatable {
     #if DEBUG
     case mainSave(WalkPrize)
     #endif
-    case sync,select(WalkPrize),confirm(WalkPrize),cancel
+    case calendar(Bool),claimDay(Int),closeGift
+    case sharing(Bool),sync,select(WalkPrize),confirm(WalkPrize),cancel
     case selectQuest(QuestBox),openQuest(QuestBox)
 }
 extension Walking {
-    func resetPanel() {notice=nil;prompt=nil;questBox=nil;resultCard=nil;resultGear=nil}
+    func resetPanel() {consentPrompt=false;notice=nil;prompt=nil;questBox=nil;resultCard=nil;resultGear=nil}
 }
 
 extension Game {
@@ -37,7 +38,16 @@ extension Game {
         guard store || (b.screen == .bag && consumables && workshop==nil && !detailOpen) else {return}
         guard walking.resultCard==nil,walking.resultGear==nil || command == .cancel else {return}
         defer {clear();buttons.removeAll(keepingCapacity:true)}
+        if store && checkInView.calendar && checkInActive {
+            switch command {case .calendar,.claimDay:break;default:return}
+        }
         switch command {
+        case .calendar(let show):
+            guard store,walking.prompt==nil,!show || checkInActive else {return}
+            checkInView=CheckInView(calendar:show)
+            walking.animateAt=b.clock;b.play(.tap)
+        case .claimDay(let index):claimCheckIn(index)
+        case .closeGift:return
         #if DEBUG
         case .mainSave(let item):
             // Never deliver a paid grant into the disposable admin profile.
@@ -47,59 +57,71 @@ extension Game {
             saves.write(p)
             guard saves.switchTrial(job) else {walking.resetPanel();walking.notice=tr("walk.retry");return}
             adminDraft=nil;play(job);act(.menu(.events))
-            if b.screen == .events {walking.prompt=item}
+            if b.screen == .events {checkInView.calendar=false;walking.prompt=item}
         #endif
+        case .sharing:return // Handled only in the consent dialog.
         case .sync:
-            guard store,walking.prompt==nil else {return}
+            guard store,walking.prompt==nil,!walking.isBusy else {return}
             walking.sync(request:true);b.play(.tap)
         case .cancel:
             walking.resetPanel();b.play(.tap)
         case .selectQuest(let box):
             guard !store,walking.prompt==nil,walking.questBox==nil,p.journal.count(box)>0 else {return}
-            walking.notice=nil;walking.questBox=box;b.play(.tap)
+            bagQuantity=1;walking.notice=nil;walking.questBox=box;b.play(.tap)
         case .openQuest(let box):
             guard !store,walking.questBox==box else {return}
+            if bagQuantity>1 {startBagRun(.quest(box));return}
             walking.resetPanel()
             var next=p
             guard let result=next.openQuestBox(box),next.valid else {walking.notice=tr("walk.cannot");return}
-            b.p=next;saves.write(p)
+            let old=p
+            b.p=next;saves.write(p);b.itemUsed(after:old)
             switch result {
-            case .card(let id):walking.resultCard=id;b.play(.event(.card))
-            case .gear(let gear):walking.resultGear=gear;b.play(.loot)
+            case .card(let id):walking.resultCard=id
+            case .gear(let gear):walking.resultGear=gear
             case .exp:break
             }
         case .select(let item):
             guard walking.prompt==nil,walking.questBox==nil,store || (item.storable && p.walkBag.count(item)>0) else {return}
-            walking.notice=nil;walking.prompt=item;b.play(.tap)
+            bagQuantity=1;walking.notice=nil;walking.prompt=item;b.play(.tap)
         case .confirm(let item):
             guard walking.prompt==item else {return}
+            if !store && bagQuantity>1 {startBagRun(.reward(item));return}
             let previousGems=p.walkBag.diamonds
             walking.resetPanel()
+            if store && walking.online {
+                guard !saves.isPractice(p.job),walking.canSpend,walking.balance>=item.cost else {return}
+                let job=p.job,previousCount=p.walkBag.delivered[item.rawValue]
+                walking.exchange(item,job:job){[weak self] paid in
+                    guard let self,self.p.job==job,self.b.screen == .events else {return}
+                    guard paid,self.p.walkBag.delivered[item.rawValue]>previousCount else {
+                        self.walking.notice=self.tr("walk.verify");return
+                    }
+                    if item != .diamond {self.walkReceipt(item)}
+                    self.clear()
+                }
+                return
+            }
             if store {
                 guard !saves.isPractice(p.job),walking.redeem(item,hero:&b.p) else {
                     walking.notice = !walking.eligible ? tr("walk.storage"):
                         walking.balance<item.cost ? tr("walk.missing",(item.cost-walking.balance).formatted()):tr("walk.retry")
                     return
                 }
-                if item != .diamond {
-                    let detail=item.storable ? tr("watch.stock",p.walkBag.count(item)):tr("receipt.gold",p.coins.formatted())
-                    presentPurchase(PurchaseResult(item:.reward(item),count:1,currency:.steps,
-                        cost:item.cost,balance:walking.balance,detail:detail,started:b.clock))
-                }
+                if item != .diamond {walkReceipt(item)}
             } else {
                 var next=p
                 guard let result=next.useReward(item),next.valid else {walking.notice=tr("walk.cannot");return}
-                b.p=next
+                let previous=p
+                b.p=next;b.itemUsed(after:previous)
                 switch result {
                 case .exp(let old,let new):
                     let level=item == .base ? "Lv.":"Job Lv."
                     walking.notice="+\(p.boostedEXP(item.amount).formatted()) "+(item == .base ? "EXP":"Job EXP")+"    •    \(level) \(old) → \(new)"
-                    if new>old && item == .base {b.hp=p.maxHP;b.mp=p.maxMP}
-                    if new>old {b.celebrate(base:item == .base,job:item == .job)} else {b.play(.loot)}
                 case .card(let id):
-                    walking.resultCard=id;b.play(.event(.card))
+                    walking.resultCard=id
                 case .gear(let gear):
-                    walking.resultGear=gear;b.play(.loot)
+                    walking.resultGear=gear
                 }
             }
             saves.write(p)
@@ -107,16 +129,58 @@ extension Game {
         }
     }
 
+    func claimWalkRewards(_ state:WalkState) {
+        // The server stores cumulative deliveries by hero. A lost purchase response
+        // can be recovered on the next read without paying or granting twice.
+        guard let wallet=state.wallet,let rows=state.grants,state.valid,
+              b.screen == .events,!saves.isPractice(p.job) else {return}
+        let before=p.walkBag.diamonds
+        var next=p
+        guard next.receiveWalk(rows[p.job],source:wallet.uuidString,central:true),next.valid else {return}
+        b.p=next;saves.write(next)
+        receivedDiamonds(p.walkBag.diamonds-before,job:p.job)
+    }
+    private func walkReceipt(_ item:WalkPrize) {
+        let detail=item.storable ? tr("watch.stock",p.walkBag.count(item)):tr("receipt.gold",p.coins.formatted())
+        presentPurchase(PurchaseResult(item:.reward(item),count:1,currency:.steps,
+            cost:item.cost,balance:walking.balance,detail:detail,started:b.clock))
+    }
+    private func walkConsent() {
+        buttons.removeAll(keepingCapacity:true)
+        cover(0x040920,0.84)
+        box(mid,300,678,410,27,0x304e72,0x101737,0x77eada)
+        send(.walkIcon(0),mid,443,71,71)
+        label(tr("walk.shareTitle"),mid,386,26,gold,true,619)
+        for (i,key) in ["walk.shareDays","walk.shareMax","walk.shareLegacy","walk.shareStop"].enumerated() {
+            label(tr(key),mid,332-Double(i)*32,18,i==1 ? 0x9bffed:white,false,614)
+        }
+        if walking.cloud==nil,let ledger=walking.ledger,ledger.reservedFor==nil || ledger.reservedFor==walking.owner {
+            label(tr("walk.carry",ledger.balance.formatted()),mid,204,15,gold,false,602)
+        }
+        let controls=walking.sharing
+        pill(.activity(.cancel),tr("walk.cancel"),mid-(controls ? 202:135),166,controls ? 180:240,false,true,54)
+        if controls {pill(.activity(.sharing(false)),tr("walk.stop"),mid,166,184,false,true,54)}
+        pill(.activity(.sharing(true)),tr(controls ? "walk.sync":"walk.allow"),mid+(controls ? 202:135),166,controls ? 180:240,true,true,54)
+    }
     func eventMenu() {
         walking.refreshIfDue()
         let t=p.reduced ? 0:b.clock
-        let entered=p.reduced ? 1:eased(b.clock-walking.animateAt,0,0.36)
         let balance=walking.balance,trial=saves.isPractice(p.job)
         cover(0x080f23)
         light("haze",0x155586,mid-383,428,869,0.55)
         light("haze",0x633471,mid+467,149,894,0.52)
         light("sigil",0x5290cf,mid-495,307,693,0.10,t*0.04)
-        frame(tr("walk.permanent"),"")
+        if checkInActive || checkInView.receipt != nil {
+            frame(tr("walk.menu"),"")
+            eventTabs()
+            if checkInView.calendar {
+                checkInMenu()
+                if let day=checkInView.receipt {checkInResult(day)}
+                return
+            }
+        } else {
+            frame(tr("walk.permanent"),"")
+        }
         currency(mid+232,519,125,false)
         box(mid,354,900,217,18,0xffdb94,0x337d8e,0xffdf91)
         send(.walkBanner,mid,354,896,213)
@@ -131,23 +195,21 @@ extension Game {
         let l=mid-260
         label(tr("walk.title"),l,426,28,0xffecaf,true,355)
         label(tr("walk.left",balance.formatted()),l,384,28,white,true,363)
-        let today=walking.today,limit=WalkLedger.dailyLimit
-        let portion=Double(today)/Double(limit)
-        bar(portion*entered,l,355,322,12,0x38f3d4)
-        if portion>0 {light("star",0xc8fff9,l-158+316*portion*entered,355,23,0.85,t)}
-        label(tr("walk.progress",today.formatted(),limit.formatted()),l,334,17,0xa8ffee,false,339)
-        let busy=walking.busy
-        let reconnect=walking.ledger?.connected != true || ["walk.empty","walk.unavailable"].contains(walking.status)
-        pill(.activity(.sync),tr(busy ? "walk.loading":reconnect ? "walk.connect":"walk.sync"),l,289,268,false,!busy,45)
+        let today=walking.lastSteps
+        box(l,344,318,35,16,0x103456,0x0c2345,0x58adbf,0.91)
+        label(tr("walk.progress",today.formatted()),l,344,18,0xa8ffee,false,304)
+        let busy=walking.isBusy || walking.exchanging
+        let reconnect=walking.online ? !walking.sharing:walking.ledger?.connected != true || ["walk.empty","walk.unavailable"].contains(walking.status)
+        pill(.activity(.sync),tr(busy ? "walk.loading":walking.online ? (reconnect ? "walk.cloud":"walk.manage"):reconnect ? "walk.connect":"walk.sync"),l,289,268,false,!busy,45)
         label(tr("walk.shop"),mid-352,222,21,gold,false,175)
         let status=trial ? "walk.trial":busy ? "walk.loading":walking.status
-        let note=walking.notice ?? (status=="walk.ready" ? tr(status,limit.formatted()):tr(status))
+        let note=walking.notice ?? tr(status)
         label(note,mid+90,222,16,walking.notice==nil ? pale:0x77ffcf,false,696)
         let offers:[WalkPrize]=[.base,.job,.box,.gearBox,.gold,.diamond]
         for (i,item) in offers.enumerated() {
             let n=item.rawValue,x=mid+(Double(i)-2.5)*151
             let hue=[0xffbf50,0xdd88ff,0x89a4ff,0xffc655,0x56f4ff,0xff97b8][n]
-            let earned=balance>=item.cost && walking.eligible
+            let earned=balance>=item.cost && walking.canSpend
             box(x,131,143,151,15,[0x563748,0x472962,0x3d326f,0x544035,0x164775,0x743049][n],0x0b1631,earned ? hue:0x58709a)
             light("haze",hue,x,160,111,0.42)
             let dy=p.reduced ? 0:sin(t*2.4+Double(n))*2.4
@@ -160,6 +222,11 @@ extension Game {
             send(.walkIcon(0),x-47,83,28,28)
             label(tr("walk.cost",item.cost.formatted()),x+13,83,17,earned ? navy:pale,false,94)
             button(.activity(.select(item)),x,131,143,151)
+        }
+        if walking.consentPrompt {walkConsent();return}
+        if walking.exchanging {
+            buttons.removeAll(keepingCapacity:true);cover(0x080b1e,0.77)
+            label(tr("walk.loading"),mid,300,25,white,true);return
         }
         eventPrompt()
     }
@@ -186,8 +253,25 @@ extension Game {
         let store=b.screen == .events,trial=saves.isPractice(p.job)
         let ready:Bool
         if let quest {ready=p.journal.count(quest)>0 && (item != .gearBox || p.bag.count<Profile.bagLimit)}
-        else {ready=store ? (!trial && walking.eligible && walking.balance>=item.cost):p.canUse(item)}
+        else {ready=store ? (!trial && walking.canSpend && walking.balance>=item.cost):p.canUse(item)}
         cover(0x040920,0.82)
+        if !store,ready,let source=bagUse,source.stock(p)>1 {
+            let detail,hint:String
+            if source.isGear {
+                detail=tr(quest == .gear(100) ? "quest.skyOdds":"walk.gearOdds")
+                let slots=tr("batch.slots",Profile.bagLimit-p.bag.count)
+                if case .gear(let level)=quest {hint=tr("quest.fixed",level)+"  •  "+slots}
+                else {hint=tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)+"  •  "+slots}
+            } else if source.isCard {
+                detail=tr("walk.odds");hint=tr(trial ? "batch.trial":"batch.card")
+            } else {
+                detail=tr("batch.per",p.boostedEXP(item.amount).formatted(),source.isJob ? "Job EXP":"EXP")
+                hint=tr("batch.limit")
+            }
+            bagQuantityPanel(source,quest.map{questBoxName($0)} ?? tr(item.nameKey),.walkIcon(item.icon),detail,hint,
+                confirm:.activity(quest.map(EventAction.openQuest) ?? .confirm(item)),cancel:.activity(.cancel))
+            return
+        }
         box(mid,300,587,442,26,0x274975,0x101530,0xffd373)
         label(tr(store ? "walk.redeem":"walk.use"),mid,482,23,gold)
         light("haze",0x429fff,mid,407,187,0.5)
@@ -203,6 +287,7 @@ extension Game {
         let hint:String
         if !ready {
             if !store {hint=item == .gearBox ? tr("walk.gearFull"):tr("walk.maximum",cap)}
+            else if walking.online && !trial && !walking.canSpend {hint=tr(walking.isBusy ? "walk.loading":walking.status)}
             else if trial || !walking.eligible {hint=tr(trial ? "walk.trial":"walk.storage")}
             else {hint=tr("walk.missing",(item.cost-walking.balance).formatted())}
         } else if case .gear(let level)=quest {
@@ -229,7 +314,7 @@ extension Game {
 
     // Compact before paging. A disappearing stack must not leave an empty page or an invisible tap target.
     enum BagSlot:Equatable {
-        case tool(ForgeTool),dailyBottle,dailyGold,watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
+        case gift(GiftPotion),tool(ForgeTool),dailyBottle,dailyGold,watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
         static let perPage=16
     }
     var stockedItems:[BagSlot] {
@@ -237,6 +322,7 @@ extension Game {
         if (p.watch?.count ?? 0)>0 {slots.insert(.watch,at:0)}
         if (p.dailyBoxes ?? 0)>0 {slots.insert(.dailyGold,at:0)}
         if (p.dailyBottles ?? 0)>0 {slots.insert(.dailyBottle,at:0)}
+        for kind in GiftPotion.allCases.reversed() where kind.count(p)>0 {slots.insert(.gift(kind),at:0)}
         var seen=Set<QuestBox>()
         for id in p.journal.unopened {
             if let box=Quest.byID[id]?.box,seen.insert(box).inserted {slots.append(.quest(box))}
@@ -267,6 +353,9 @@ extension Game {
             }
             let icon:Ink,name:String,tint:Int,count:Int,action:Action,bg:Int
             switch slots[k] {
+            case .gift(let kind):
+                icon=kind.icon;name=kind.label;tint=kind == .base ? 0x94faff:0xf0b4ff
+                count=kind.count(p);action = .daily(.gift(kind));bg=0x293e78
             case .dailyBottle:
                 icon = .dailyBottle;name=tr("daily.bottle");tint=0x91f4ff
                 count=p.dailyBottles ?? 0;action = .daily(.bottle);bg=0x50398a

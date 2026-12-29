@@ -92,7 +92,7 @@ extension Battle {
             let hue=Supply.colour(id)
             fx(.seal,x,y+52,hue,189,0.55)
             fx(.number,x,y+96,hue,23,1,0,65,0,Supply.name(id))
-            play(.loot);save?(p)
+            play(.event(.drink));save?(p)
             return true
         }
         let group=id/3,health=group==0
@@ -107,7 +107,7 @@ extension Battle {
         let hue=health ? 0x66ffc2:0x75e4ff
         fx(.seal,x,y+50,hue,156,0.48)
         fx(.number,x,y+93,hue,23,0.84,0,67,0,"+\(Int(ceil(restored))) "+(health ? "HP":"MP"))
-        play(.loot);save?(p)
+        play(.event(.drink));save?(p)
         return true
     }
 }

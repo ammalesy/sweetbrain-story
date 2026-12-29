@@ -126,6 +126,16 @@ import ImageIO
         }
         game.render();game.draw=nil
         precondition(deck==[48,188])
+        let savedLanguage=game.language
+        for language in [Language.th,.en] {
+            game.language=language
+            var strings=[String]()
+            game.draw={ink,_,_,_,_,_,_ in if case .label(let text,_,_,_)=ink {strings.append(text)}}
+            game.raidHUD(raid);game.draw=nil
+            precondition(strings.contains("HP  "+reply.hp.formatted()) && strings.contains(raid.total.formatted()))
+            precondition(!strings.contains{$0.contains("ลดไป") || $0.contains("Lost")})
+        }
+        game.language=savedLanguage
         let buff=game.buttons.first{$0.action == .inspectBuff(3)}!.bounds
         let watch=game.sidebarFrame(.watch),hunt=game.sidebarFrame(.hunt)
         precondition(!hunt.intersects(watch) && !hunt.intersects(buff) && !watch.intersects(buff))
@@ -231,6 +241,35 @@ import ImageIO
             precondition(r.total>0 && a.enemies.count==1 && a.p.bossFields==nil,"AUTO failed for job \(job)")
             print("AUTO job",job,"walked",Int(a.x-start),"damage",r.total)
             a.toggleHunt();precondition(!a.hunter.enabled)
+            var p=Profile(job:job);p.level=100;p.unlockedClass=3;p.mastery.level=120;p.recommend()
+            for id in [1,2,6,9] {p.mastery.ranks[id]=10}
+            p.mastery.slots=[0,1,2,6,9]
+            p.supplies=Supplies(counts:[0,0,100,0,0,100],shortcuts:[2,5])
+            p.autoOptions=AutoOptions(hp:85,mp:50)
+            let test=Battle(p,seed:123),fight=WorldFight(UUID(),0)
+            fight.setup(test,WorldFight.maxHP)
+            test.hp=p.maxHP*0.35;test.mp=p.maxMP*0.35
+            test.toggleHunt()
+            var last=0
+            for n in 1...7200 {
+                test.tick(1/60)
+                if n%1200==0 {
+                    precondition(fight.total>last && test.hp>0,"Stopped attacking job \(job) at \(n)")
+                    last=fight.total
+                }
+            }
+            precondition(test.p.supplies.counts[2]<99 && test.p.supplies.counts[5]<100)
+            precondition(test.cooldowns[9]>0 || test.cooldowns[6]>0)
+            print("AUTO full duration with boss attacks",job,fight.total)
+            let still=Battle(p,seed:321),manual=WorldFight(UUID(),0)
+            manual.setup(still,WorldFight.maxHP)
+            still.configureAuto(AutoOptions(hp:0,mp:0,walk:false,skills:false))
+            still.x=WorldFight.center-160;let x=still.x
+            still.hp=p.maxHP/4;still.mp=p.maxMP/4
+            still.toggleHunt()
+            for _ in 0..<150 {still.tick(1/60)}
+            precondition(still.x==x && still.p.supplies.counts==p.supplies.counts && manual.total>0)
+            precondition(still.cooldowns[6]<=0 && still.cooldowns[9]<=0)
         }
         print("World Boss OK: 4 jobs, 3 patterns, HP, reward replay, ranking and original field")
     }

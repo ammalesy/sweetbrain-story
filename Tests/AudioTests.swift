@@ -19,6 +19,9 @@ import Foundation
         precondition(node(.combat(.impact),0.87)==combat)
         let movement=node(.jump,0.25)!
         precondition(movement==node(.jump,0.30) && ![combat,spell,boss].contains(movement))
+        let drink=node(.event(.drink),0.3,0.7)!
+        precondition(node(.event(.drink),0.3)==nil && node(.event(.drink),0.9)==nil)
+        precondition(node(.event(.drink),1.01)==drink && ![movement,spell,combat,boss].contains(drink))
         let loot=node(.loot,1)!
         precondition(Set([combat,spell,boss,loot]).count==4)
         for _ in 0..<60 {
@@ -120,6 +123,39 @@ import Foundation
         print("PASS window pair, payouts, dual track, card, forge timing, fusion and voice limits")
     }
 
+    static func consumables(_ art:URL) {
+        let key="AudioUse."+UUID().uuidString,d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        let game=Game(art,Saves(d))
+        var heard=[Cue]()
+        game.cues={heard.append($0)}
+        game.play(0)
+        let b=game.b
+        heard=[]
+        precondition(!b.drink(0) && heard.isEmpty)
+        b.hp=1;b.mp=1;b.p.supplies.counts[6]=1;b.p.supplies.counts[7]=1
+        for i in 0..<4 {game.act(.drink(i));game.act(.drink(i))}
+        precondition(heard==Array(repeating:.event(.drink),count:4))
+        game.act(.menu(.bag));game.act(.category(true))
+        b.p.watch=EngineerWatch(day:1)
+        b.p.dailyBoxes=1;b.p.dailyBottles=1;b.p.giftEXP=1;b.p.giftJob=1
+        var bag=b.p.walkBag
+        bag.delivered=[1,1,1,0,0,1];b.p.eventItems=bag
+        func use(_ action:Action) {
+            heard=[];game.act(action);game.act(action)
+            precondition(heard==[.event(.success)],"Unexpected sound for \(action): \(heard)")
+        }
+        game.act(.watch(.inspect));use(.watch(.use))
+        for item in [WalkPrize.base,.job,.box,.gearBox] {
+            game.act(.activity(.select(item)));use(.activity(.confirm(item)))
+            game.walking.resetPanel()
+        }
+        for (open,consume) in [(DailyAction.gift(.base),DailyAction.useGift(.base)),(.gift(.job),.useGift(.job)),(.box,.openBox),(.bottle,.drink)] {
+            game.act(.daily(open));use(.daily(consume));game.act(.daily(.back))
+        }
+        precondition(b.promotion != nil)
+        print("PASS potion, buffs, watch, EXP, Job, card, equipment and gold box effects")
+    }
     static func lifecycle() {
         var focus=AudioFocus()
         precondition(!focus.wantsPlayback)
@@ -310,7 +346,7 @@ import Foundation
         precondition(moves==3)
         try worldBoss(art)
         try combat(art)
-        try awards(art)
+        try awards(art);consumables(art)
         let districts=[
             ["bkk_new","market","mountain"],["bkk100year","market100year","mountain100year"],
             ["tokyo","osaka","fuji"],["tokyo100year","osaka100year","fuji100year"],

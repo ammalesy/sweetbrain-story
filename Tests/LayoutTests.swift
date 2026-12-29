@@ -99,7 +99,7 @@ import ImageIO
                 let items=g.buttons.filter{$0.action != .resume}
                 precondition(items.map(\.action)==[.menu(.stats),.menu(.skills),.menu(.album),.menu(.events),
                                                  .menu(.friends),.menu(.ranking),.duel(.open),.menu(.bestiary),
-                                                 .menu(.equipmentBook),.menu(.pause)])
+                                                 .menu(.equipmentBook),.menu(.patches),.menu(.pause)])
                 for (i,item) in items.enumerated() {
                     precondition(item.bounds.midX==items[i%4].bounds.midX)
                     precondition(item.bounds.midY==items[i/4*4].bounds.midY)
@@ -118,7 +118,7 @@ import ImageIO
             render("atlas",shot:true)
             for lang in [Language.th,.en] {
                 g.language=lang;g.words=lang.resources(URL(fileURLWithPath:"Art",isDirectory:true))
-                for screen in [Screen.stats,.skills,.bag,.shop,.studio,.events,.bestiary,.equipmentBook,.ranking,.friends,.quests,.daily,.album,.pause,.defeat,.clear] {
+                for screen in [Screen.stats,.skills,.bag,.shop,.studio,.events,.bestiary,.equipmentBook,.patches,.ranking,.friends,.quests,.daily,.album,.pause,.defeat,.clear] {
                     b.screen=screen
                     render("\(screen)-\(lang.rawValue)",shot:lang == .th)
                 }

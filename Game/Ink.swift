@@ -17,7 +17,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
     case raidBanner,raidEye,raidImpact,raidFire,nine(NineFX)
-    case dailyBox,dailyBottle,qa(QAPart)
+    case oniBanner,dailyBox,dailyBottle,qa(QAPart)
     case danger(DangerMark)
     case monster(MonsterArt),wake(MonsterArt)
     case stickPlate,stickKnob
@@ -121,11 +121,14 @@ final class Paint {
     // Use the same fonts and padding as label rendering. CoreText handles Thai
     // word boundaries, combining marks, and emoji in the UTF-16 input.
     static func chatLines(_ text:String)->[String] {
-        let value=labelText(String(text.prefix(160)),17)
+        wrapped(String(text.prefix(160)),size:17,width:296)
+    }
+    static func wrapped(_ text:String,size:Int,width:Double)->[String] {
+        let value=labelText(text,size)
         let typesetter=CTTypesetterCreateWithAttributedString(value)
         var start=0,lines=[String]()
         while start<value.length {
-            let count=CTTypesetterSuggestLineBreak(typesetter,start,296)
+            let count=CTTypesetterSuggestLineBreak(typesetter,start,width)
             guard count>0 else {break}
             let line=(value.string as NSString).substring(with:NSRange(location:start,length:count))
             lines.append(line)
@@ -197,6 +200,13 @@ final class Paint {
             let w=sheet.width/3
             let icon=sheet.cropping(to:CGRect(x:(id%3)*w,y:0,width:w,height:sheet.height))!
             return canvas(180,180,1){g,b in g.draw(icon,in:b)}
+        case .oniBanner:
+            let image=fetch(.art("oniCheckIn"))
+            return canvas(268,410) {g,b in
+                g.addPath(CGPath(roundedRect:b,cornerWidth:16,cornerHeight:16,transform:nil));g.clip()
+                g.draw(image,in:rect(134,205,274,411))
+                g.drawLinearGradient(gradient(rgb(0x0d102a),rgb(0x100d30,0)),start:CGPoint(x:0,y:18),end:CGPoint(x:0,y:108),options:[.drawsBeforeStartLocation])
+            }
         case .walkBanner:
             let scene=fetch(.art("walkBanner"))
             return canvas(896,213) {g,b in

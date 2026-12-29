@@ -68,7 +68,7 @@ extension Game {
         label(WorldFight.name,cx,403,36,0xffedd2,true,503)
         let hp=s?.hp ?? 0,capacity=s?.capacity ?? WorldFight.maxHP
         bar(Double(hp)/Double(capacity),cx,363,469,17,0xed3459)
-        label(s==nil ? "—":"HP   "+hp.formatted()+"  /  "+capacity.formatted(),cx,337,18,white,true,450)
+        label(s==nil ? "—":"HP  "+hp.formatted(),cx,337,18,white,true,450)
         label((th ? "สถิติสูงสุดของคุณ  ":"Personal best  ")+(s?.best.formatted() ?? "—"),cx,307,17,gold,true,452)
         raidRewards(mid-159,158)
         let x=mid+292
@@ -183,8 +183,7 @@ extension Game {
         box(x,y,span,94,21,0x3c1f43,0x110f29,0xdb8183,0.96)
         label(WorldFight.name,x,y+26,20,0xffdcab,true,span-30)
         bar(Double(hp)/Double(capacity),x,y+2,span-32,16,0xf9385a)
-        let lost=(capacity-hp).formatted()
-        label("HP  "+hp.formatted()+(th ? "    ลดไป  ":"    Lost  ")+lost,x,y-23,16,white,true,span-24)
+        label("HP  "+hp.formatted(),x,y-23,18,white,true,span-24)
         box(rx,y,196,94,19,0x472335,0x1b1226,0xd7955c)
         label(raidClock(m.timeLeft),rx,y+25,20,m.timeLeft<=10 ? 0xff7b81:white,true)
         label(th ? "ดาเมจรวม":"TOTAL DAMAGE",rx,y+1,14,0xffc184)

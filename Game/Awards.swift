@@ -7,12 +7,12 @@ struct Promotion {
 }
 
 extension Battle {
-    func celebrate(base:Bool,job:Bool) {
+    func celebrate(base:Bool,job:Bool,sound:Bool=true) {
         guard base || job else {return}
         // One celebration even if the same strike levels both tracks or defeats a whole group.
         let recent=promotion.flatMap{age-$0.start<0.30 ? $0:nil}
         promotion=Promotion(start:recent?.start ?? age,base:base || recent?.base==true,job:job || recent?.job==true)
-        if recent==nil {play(.event(base ? .level:.job))}
+        if sound && recent==nil {play(.event(base ? .level:.job))}
     }
 }
 

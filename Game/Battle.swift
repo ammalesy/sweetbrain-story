@@ -1,6 +1,6 @@
 import Foundation
 
-enum Screen {case select,field,worldBoss,more,events,bag,shop,album,bestiary,equipmentBook,stats,atlas,pause,defeat,clear,skills,studio,quests,daily,ranking,friends,visitor}
+enum Screen {case select,field,worldBoss,more,patches,events,bag,shop,album,bestiary,equipmentBook,stats,atlas,pause,defeat,clear,skills,studio,quests,daily,ranking,friends,visitor}
 enum CombatSound:Hashable,CaseIterable {
     case miss,impact,skill(String),boss(Int,Pattern)
 
@@ -366,7 +366,8 @@ final class Battle {
     var message="",messageTime=0.0,skillName="",banner=0.0
     var seed:UInt64
     var save:((Profile)->Void)?
-    var pendingTap:Bool?
+    enum MenuFeedback {case automatic,tap,item}
+    var pendingFeedback:MenuFeedback?
     var promotion:Promotion?
     var audio:((Cue)->Void)?
     init(_ profile:Profile,seed:UInt64 = .random(in:1...UInt64.max),
@@ -421,7 +422,10 @@ final class Battle {
     func release(){left=false;right=false;held=false;buffer=0}
     func toast(_ text:String) { message=text;messageTime=1.7 }
     func play(_ cue:Cue) {
-        if cue == .tap,pendingTap != nil {pendingTap=true;return}
+        if cue == .tap,let feedback=pendingFeedback {
+            if feedback == .automatic {pendingFeedback = .tap}
+            return
+        }
         if p.levels.effects.gain>0 {audio?(cue)}
     }
     func fx(_ kind:VFX,_ px:Double,_ py:Double,_ color:Int,_ size:Double,_ life:Double,
@@ -719,9 +723,17 @@ final class Battle {
         toast("แฟชั่นใหม่  •  "+Wardrobe.names[id])
         fx(.drop,f.x,f.mid+55,Wardrobe.colors[set],71,0.92,(x-f.x)/0.92,(y+14-f.mid)/0.92,0,"look"+String(id))
     }
-    func applyLevelUp(from priorClass:Int,base:Bool,job:Bool) {
+    // Item use has a single confirmation cue, even when the reward levels up the hero.
+    func itemUsed(after old:Profile) {
+        if p.level>old.level || p.mastery.level>old.mastery.level {
+            applyLevelUp(from:old.classIndex,base:p.level>old.level,job:p.mastery.level>old.mastery.level,sound:false)
+        }
+        if pendingFeedback != nil {pendingFeedback = .item}
+        else {play(.event(.success))}
+    }
+    func applyLevelUp(from priorClass:Int,base:Bool,job:Bool,sound:Bool=true) {
         if base {hp=p.maxHP;mp=p.maxMP}
-        celebrate(base:base,job:job)
+        celebrate(base:base,job:job,sound:sound)
         if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
     }
     func lootGold(_ f:Foe)->Int {f.goldReward * (warpAllowed() ? 3:1)}

@@ -7,9 +7,11 @@ import SwiftUI
 
 private struct AccountReply:Decodable {
     var worldBoss:RaidReply?
+    var walk:WalkState?
     var warpUntil:Double?,warpRevision:Int?,warpSpent:Int?
     var social:SocialReply?
     var ranking:RankPage?
+    var patches:PatchPage?
     var config:LiveRules?
     var monsters:MonsterCatalog?
     var needsName:Bool?,adminRevision:Int?
@@ -48,6 +50,7 @@ private struct LoginTicket:Codable {
 }
 
 private enum AccountAPI {
+    static let sessionEnded=Notification.Name("AstraWorld.sessionEnded")
     static let build=Game.clientBuild
     static let client:URLSession = {
         let config=URLSessionConfiguration.ephemeral
@@ -58,7 +61,7 @@ private enum AccountAPI {
     static func call(_ action:String, _ body:[String:Any]=[:], token:String?=nil) async throws ->AccountReply {
         var request=URLRequest(url:URL(string:"https://astra-world-api.vercel.app/api/account")!)
         request.httpMethod="POST"
-        if action=="buyWarp" || action=="worldBoss" {request.timeoutInterval=8}
+        if action=="buyWarp" || action=="worldBoss" || action=="walk" || action=="patches" {request.timeoutInterval=8}
         if action=="friends",let op=body["op"] as? String,["campJoin","campMove"].contains(op) {
             request.timeoutInterval=8
         }
@@ -71,7 +74,16 @@ private enum AccountAPI {
         let (data,response)=try await client.data(for:request)
         guard let http=response as? HTTPURLResponse,http.url==request.url,data.count<4_500_000,
               let reply=try? JSONDecoder().decode(AccountReply.self,from:data) else {throw AccountIssue("network")}
-        guard http.statusCode==200 else {throw AccountIssue(reply.error ?? "network")}
+        guard http.statusCode==200 else {
+            // The regular five-second social heartbeat and raid sync cover
+            // gameplay. All authenticated requests, including resume, use this path.
+            if http.statusCode==401,reply.error=="session",let token,action != "logout" {
+                await MainActor.run {
+                    NotificationCenter.default.post(name:sessionEnded,object:token)
+                }
+            }
+            throw AccountIssue(reply.error ?? "network")
+        }
         return reply
     }
 }
@@ -128,6 +140,8 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         canResume=LoginTicket.read() != nil
         NotificationCenter.default.addObserver(self,selector:#selector(credentialRevoked),
             name:ASAuthorizationAppleIDProvider.credentialRevokedNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(sessionEnded(_:)),
+            name:AccountAPI.sessionEnded,object:nil)
         show()
         if let data=UserDefaults.standard.data(forKey:catalogCache),
            let catalog=try? JSONDecoder().decode(MonsterCatalog.self,from:data) {
@@ -224,6 +238,24 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             }
         }
     }
+    @objc private func sessionEnded(_ note:Notification) {
+        // A delayed reply for an old token must never end a newer login.
+        guard let rejected=note.object as? String,ticket?.token==rejected else {return}
+        if let game=current?.level.game {
+            english=game.language == .en
+            game.friends.api=nil
+            game.raidMenu.api=nil
+            game.leaveTown()
+            game.duel?.suspend()
+            if game.b.screen != .select {
+                store?.prioritySave=nil
+                store?.write(game.p)
+            }
+        }
+        exitSession()
+        notice=t("บัญชีนี้เข้าสู่ระบบจากเครื่องอื่นหรือเซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่",
+                 "This account signed in elsewhere or the session expired. Please sign in again.")
+    }
     @objc private func credentialRevoked(){
         guard ticket?.apple != nil || LoginTicket.read()?.apple != nil else {return}
         exitSession()
@@ -249,6 +281,12 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         controller.level.game.accountPanel={ [weak self] in self?.menu() }
         current=controller
         let game=controller.level.game
+        game.fetchPatches={ page,language,done in
+            Task { @MainActor in
+                let reply=try? await AccountAPI.call("patches",["language":language.rawValue,"page":page])
+                done(reply?.patches)
+            }
+        }
         game.needsName=needsRename
         game.checkName={ [weak self] job,name,done in self?.nameHero(job,name,done) }
         if needsRename {
@@ -257,6 +295,14 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         inMenu=false;notice=""
         window?.rootViewController=controller
         if signedIn {
+            game.walking.api={ [weak self,weak store] body,done in
+                Task { @MainActor in
+                    guard let self,let store,self.store===store,let session=self.ticket else {done(nil);return}
+                    let reply=try? await AccountAPI.call("walk",body,token:session.token)
+                    guard self.store===store,self.ticket?.token==session.token else {done(nil);return}
+                    done(reply?.walk)
+                }
+            }
             game.orderWarp={ [weak self,weak store] job,count,done in
                 Task { @MainActor in
                     guard let self,let store,self.store===store else {done(nil);return}
@@ -373,7 +419,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         case "credentials":notice=t("ใช้ชื่อ 4–24 ตัวและรหัสผ่าน 12–128 ตัว","Use a 4–24 character name and a 12–128 character password.")
         case "taken":notice=t("ชื่อผู้ใช้นี้ถูกใช้แล้ว","Username already taken.")
         case "limited":notice=t("ลองใหม่อีกครั้งใน 10 นาที","Try again in 10 minutes.")
-        case "linked":notice=t("Apple นี้เชื่อมกับบัญชีอื่นแล้ว","This Apple Account is linked to another player.")
+        case "linked":notice=t("Apple ID นี้ผูกกับบัญชีเกมแล้ว","This Apple ID is already linked to a game account.")
         case "apple":notice=t("ยืนยัน Apple ไม่สำเร็จ กรุณาลองอีกครั้ง","Apple verification failed. Please retry.")
         case "recent":notice=t("เพื่อความปลอดภัย ให้ออกจากระบบแล้วเข้าสู่ระบบอีกครั้งก่อนทำรายการ","Sign out and sign in again to confirm this action.")
         case "keychain":notice=t("บันทึกเซสชันไม่ได้ กรุณาปลดล็อกอุปกรณ์","Unlock your device to store the session.")
@@ -421,11 +467,14 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         }
     }
     func apple() {
+        if signedIn && linked {report(AccountIssue("linked"));return}
         guard !busy,appleFlow==nil,window != nil,pending==nil else {return}
         busy=true;notice=""
+        let original=ticket?.token
         Task {
             do {
                 let v=try await AccountAPI.call("challenge")
+                guard self.ticket?.token==original else {return}
                 guard let seed=v.nonce else {throw AccountIssue("apple")}
                 nonce=seed
                 let request=ASAuthorizationAppleIDProvider().createRequest()
@@ -439,10 +488,12 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     func presentationAnchor(for controller:ASAuthorizationController)->ASPresentationAnchor {window!}
     func authorizationController(controller:ASAuthorizationController,didCompleteWithError error:Error){
+        guard controller===appleFlow else {return}
         busy=false;appleFlow=nil;nonce=nil
         if (error as? ASAuthorizationError)?.code != .canceled {report(AccountIssue("apple"))}
     }
     func authorizationController(controller:ASAuthorizationController,didCompleteWithAuthorization authorization:ASAuthorization){
+        guard controller===appleFlow else {return}
         busy=false;appleFlow=nil
         guard let challenge=nonce,let credential=authorization.credential as? ASAuthorizationAppleIDCredential,
               let raw=credential.identityToken,let jwt=String(data:raw,encoding:.utf8) else {report(AccountIssue("apple"));return}
@@ -624,7 +675,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                         }
                     }
                     syncText=t("กรุณาเลือกชื่อใหม่","Choose a new name")
-                } else if code=="conflict" || code=="session" {
+                } else if code=="conflict" {
                     syncText=t("กรุณาเข้าสู่ระบบใหม่","Please sign in again")
                     notice=t("เก็บเซฟในเครื่องแล้ว กรุณาเข้าสู่ระบบใหม่","Saved locally. Please sign in again.")
                 } else {
@@ -657,6 +708,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         }
     }
     private func exitSession(){
+        appleFlow?.delegate=nil;appleFlow?.cancel();appleFlow=nil;nonce=nil;busy=false
         store?.saved=nil;store?.prioritySave=nil;store?.confirmDelivery=nil
         clockTask?.cancel();clockTask=nil;priorityPending=false
         timer?.cancel();timer=nil;uploading?.cancel();uploading=nil
