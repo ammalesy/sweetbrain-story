@@ -71,7 +71,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 168
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 169
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?

@@ -108,6 +108,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     private var policyTime=ProcessInfo.processInfo.systemUptime-120
     private let policyCache="astra.policy.v1"
     private let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0"
+    var versionText:String {"\(installed) (\(Game.clientBuild))"}
     private var guestKey:String {
         let d=UserDefaults.standard,k="astra.guestNameOwner"
         if let existing=d.string(forKey:k) {return existing}

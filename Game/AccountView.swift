@@ -55,6 +55,17 @@ struct AccountView:View {
             if model.canResume && !model.inMenu {returningPlayer}
             else {accountForm}
         }
+        .overlay(alignment:.bottomLeading) {
+            if !model.inMenu && focus==nil {
+                Text(verbatim:model.versionText)
+                    .font(.system(size:12,weight:.semibold,design:.rounded).monospacedDigit())
+                    .foregroundStyle(frost)
+                    .shadow(color:ink,radius:2,y:1)
+                    .padding(.leading,16).padding(.bottom,10)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("account.version")
+            }
+        }
         .background {
             ZStack {
                 ink
@@ -160,6 +171,7 @@ struct AccountView:View {
                         Link(t("ช่วยเหลือ","Support"),destination:URL(string:"https://ammalesy.github.io/astra-world/")!)
                     }.font(.footnote.weight(.medium)).shadow(color:.black,radius:2).frame(minHeight:32)
                 }
+                .padding(.bottom,model.inMenu || focus != nil ? 0:26)
                 .frame(maxWidth:.infinity).contentShape(Rectangle()).onTapGesture {focus=nil}
                 ScrollViewReader { proxy in
                     ScrollView(.vertical,showsIndicators:false) {
