@@ -262,7 +262,7 @@ final class CityCamp {
 }
 
 extension Battle {
-    var worldWidth:Double {camp == nil ? stage.width:CityCamp.width}
+    var worldWidth:Double {raid != nil ? WorldFight.width : (camp == nil ? stage.width:CityCamp.width)}
     func arrive(from origin:Int) {
         if let entry=gates.first(where:{$0.to==origin}) {
             x=entry.foot.x;y=entry.foot.y

@@ -336,7 +336,7 @@ import ImageIO
         tap(.menu(.shop))
         for id in [8,9] {
             tap(.openOrder(id));tap(.purchase(id))
-            precondition(game.purchaseResult?.cost==50_000)
+            precondition(game.purchaseResult?.cost==35_000)
             tap(.diamonds(.acknowledge))
         }
         tap(.resume)
@@ -352,7 +352,7 @@ import ImageIO
         tap(.diamonds(.rollPage(3)));tap(.diamonds(.acknowledge))
         tap(.menu(.bag))
         for action in [SaleAction.open,.filter(2),.all,.review,.confirm] {game.sellBatch(action)}
-        precondition(game.p.coins==11*plain.sale && game.p.bag.isEmpty)
+        precondition(game.p.coins==30_000+11*plain.sale && game.p.bag.isEmpty)
         tap(.category(true));tap(.smith(.tool(.chisel)));tap(.smith(.target(full.id)))
         game.act(.smith(.accept));precondition(game.p.worn==[full])
         tap(.smith(.chooseSocket(1)));tap(.smith(.back));precondition(game.p.stones[.chisel]==1)
@@ -657,7 +657,8 @@ import ImageIO
         let itemText=labels()
         precondition(!itemText.contains(game.tr("forge.compare")) && !itemText.contains(game.tr("forge.selected")))
         precondition(itemText.contains("140") && itemText.contains("+ 52"))
-        precondition(game.buttons.count==3 && game.buttons.contains{$0.action == .equip})
+        precondition(game.buttons.count==4 && game.buttons.contains{$0.action == .equip})
+        precondition(game.buttons.contains{$0.action == .smith(.protect(weapon.id,true))})
         work(.open(weapon.id));work(.strike);game.b.tick(1.1)
         snapshot(game,"ForgeMiss")
         precondition(game.workshop?.result?.outcome == .unchanged && game.p.stones.stones==88)

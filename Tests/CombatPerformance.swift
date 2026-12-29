@@ -9,7 +9,7 @@ import CoreGraphics
         for job in 0...3 {
             for stage in [10,20,30,40] {
                 var hero=Profile(job:job)
-                hero.level=100;hero.mastery.level=120;hero.highest=50;hero.stage=stage;hero.recommend()
+                hero.level=100;hero.unlockedClass=3;hero.mastery.level=120;hero.highest=50;hero.stage=stage;hero.recommend()
                 for skill in [6,9] {
                     hero.mastery.learn(skill,base:100)
                     let b=Battle(hero,seed:1717)
@@ -32,7 +32,7 @@ import CoreGraphics
         for warm in [false,true] {
             let store=Saves(defaults)
             var hero=Profile(job:1)
-            hero.level=100;hero.mastery.level=120;hero.highest=50;hero.stage=40;hero.recommend()
+            hero.level=100;hero.unlockedClass=3;hero.mastery.level=120;hero.highest=50;hero.stage=40;hero.recommend()
             for skill in [6,9] {hero.mastery.learn(skill,base:100)}
             for i in 0..<50 {hero.bag.append(Gear(slot:i%6,level:i+1,rarity:i%4))}
             store.write(hero)

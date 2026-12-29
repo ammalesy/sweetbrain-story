@@ -112,6 +112,22 @@ import Foundation
         pending[4](page)
         precondition(Job.all.map(\.title)==["นักดาบ","นักเวทย์","นักล่า","จอมโจร"])
         print("PASS fame tab, heart scores, sort and stale page protection")
+        game.act(.rank(.sort(.worldBoss)))
+        var raider=projected
+        raider.worldJob=raider.job;raider.worldDamage=1_402_306;raider.fame=0
+        pending.last!(RankPage(total:1,heroes:[raider]))
+        game.render()
+        precondition(orders.last=="worldBoss")
+        let target=game.buttons.first{$0.action == .rank(.view(0))}!.bounds
+        game.touch(44,CGPoint(x:target.midX,y:target.midY),true);game.touch(44,nil)
+        var sawRecord=false
+        game.draw={ink,_,_,_,_,_,_ in
+            if case .label(let text,_,_,_)=ink,text.contains("World Boss"),text.contains(1_402_306.formatted()) {sawRecord=true}
+        }
+        game.render();game.draw=nil
+        precondition(game.ranking.focus==0 && sawRecord)
+        game.act(.resume)
+        print("PASS World Boss row and record on the hero detail")
         game.act(.rank(.refresh));game.act(.resume);pending.last!(page)
         precondition(game.b.screen == .field && game.ranking.results==nil)
         print("PASS per-hero draw, duplicate frames, cloud, stale pages, ranking navigation")

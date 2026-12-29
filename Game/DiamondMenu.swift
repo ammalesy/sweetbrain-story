@@ -114,7 +114,7 @@ extension Game {
         case .equipment:icon = .walkIcon(WalkPrize.gearBox.icon)
         case .ore:icon = .jewel(0)
         case .chisel,.tin:icon = .tool(item.tool!)
-        case .warp:icon = .art("warpPass")
+        case .warp:send(.art("engineerPass"),x,y,size*1.15,size*0.767);return
         case .pass:
             light("sigil",0xe990ff,x,y,size*1.29,0.82,p.reduced ? 0:b.clock*0.32)
             light("ring",0xffc252,x,y,size*1.13,0.86)
@@ -190,7 +190,7 @@ extension Game {
             buttons.removeAll(keepingCapacity:true)
             cover(0x040b22,0.61)
             box(mid,300,440,104,20,0x2e486e,0x101b39,0x81ebff)
-            send(.art("warpPass"),mid-164,300,72,72)
+            send(.art("engineerPass"),mid-164,300,86,57)
             label(tr("warp.busy"),mid+38,300,21,white,false,325)
         }
     }
@@ -228,11 +228,43 @@ extension Game {
             confirm=tr(left<0 ? "gems.top":"gems.buy")
         }
         label(title,mid,456,27,gold,true,570)
-        label(detail,mid,296,19,white,false,578)
-        label(sub,mid,261,17,pale,false,570)
+        if case .item(.pass)=order {
+            label(detail,mid,302,20,white,false,572)
+            label(sub,mid,274,17,gold,false,570)
+            label(tr("gems.reveal"),mid,248,17,pale,false,570)
+        } else {
+            label(detail,mid,296,19,white,false,578)
+            label(sub,mid,261,17,pale,false,570)
+        }
         label(price,mid,215,22,0x92efff,true,566)
         pill(.diamonds(.cancel),tr("walk.cancel"),mid-136,154,247,false,true,51)
         pill(.diamonds(action),confirm,mid+136,154,247,true,true,51)
+    }
+    private func passOrder(_ count:Int,_ limit:Int,_ days:String,_ scope:String,_ total:Int) {
+        let cost=DiamondItem.warp.price,funds=p.walkBag.diamonds
+        let topUp=funds<cost,enabled=count<=limit
+        box(mid,300,738,534,27,0x164965,0x10172e,0xf7c971)
+        box(mid,498,698,100,17,0x174b5b,0x11273f,0x498385)
+        itemSymbol(.warp,mid-263,499,107)
+        label(tr("warp.name"),mid+60,519,28,gold,true,470)
+        label(tr("gems.unit",cost.formatted(),funds.formatted()),mid+60,481,18,0x9deeff,false,470)
+        let perks=[("map.fill","warp"),("clock.fill","watch"),("eye.fill","boss"),
+                   ("person.2.fill","duo"),("cart.fill","discount"),("shield.fill","gear"),
+                   ("dollarsign.circle.fill","gold")]
+        for (i,perk) in perks.enumerated() {
+            let x=mid+(i==perks.count-1 ? 0:(i%2==0 ? -173.0:173.0)),y=419-Double(i/2)*41
+            box(x,y,337,36,10,0x1d3a53,0x14243e)
+            symbol(perk.0,x-144,y,20,i<6 ? 0x80f7dc:gold)
+            label(tr("engineer."+perk.1),x+14,y,17,i<6 ? white:gold,false,282)
+        }
+        label(days+"   •   "+scope,mid,251,17,0xabf8ed,false,674)
+        quantityControls(count,limit,209){.diamonds(.quantity(.warp,$0))}
+        let message=enabled ? tr("gems.cost",total.formatted(),(funds-total).formatted()):
+            (topUp ? tr("gems.need",(cost-funds).formatted()):tr("gems.full"))
+        label(message,mid-66,145,18,enabled ? gold:0xffaaaa,false,365)
+        pill(.diamonds(.cancel),tr("walk.cancel"),mid-159,84,287,false,true,52)
+        let action:DiamondAction=topUp ? .page(.packs):.confirm(.item(.warp))
+        pill(.diamonds(action),topUp ? tr("gems.top"):tr("gems.buy")+" ×"+count.formatted(),mid+159,84,287,true,enabled || topUp,52)
     }
     private func diamondQuantityPrompt(_ item:DiamondItem) {
         let count=gemMenu.quantity,limit=shopLimit(item)
@@ -250,6 +282,10 @@ extension Game {
             detail=tr(tool.nameKey+".hint");sub=tr("tool.have",p.stones[tool].formatted())
         case .attack,.defense:detail=tr("gems.combatChance");sub=tr("gems.eachRoll")
         default:detail=tr("gems.chance");sub=tr("gems.eachRoll")
+        }
+        if item == .warp {
+            passOrder(count,limit,detail,sub,total)
+            return
         }
         box(mid,300,616,440,25,0x334979,0x11172e,0xffde91)
         itemSymbol(item,mid-229,458,78)
@@ -385,7 +421,7 @@ extension Game {
         let y=422.0,active=b.warpAllowed()
         box(mid,y,888,80,17,0x204f71,0x11243c,0x70d8e6)
         light("haze",0x02dbff,mid-391,y,113,0.42)
-        send(.art("warpPass"),mid-391,y,76,76)
+        send(.art("engineerPass"),mid-391,y,86,57)
         label(tr("warp.name"),mid-230,y+13,23,gold,true,230)
         label(tr("warp.shared"),mid-230,y-15,15,pale,false,232)
         fill(mid-96,y,1,50,0x78b2d2,0.7)
@@ -394,7 +430,7 @@ extension Game {
         let bx=mid+327
         box(bx,y,187,46,15,0xffec99,0xffad54,0xfff6c3)
         send(.walkIcon(5),bx-62,y,32,32)
-        label(tr(active ? "warp.extend":"warp.buy"),bx+17,y+1,19,navy,false,137)
+        label(tr(active ? "warp.extend":"warp.buy",DiamondItem.warp.price),bx+17,y+1,19,navy,false,137)
         button(.diamonds(.select(.item(.warp))),mid,y,888,80)
     }
     private func shopLimit(_ item:DiamondItem)->Int {
@@ -483,7 +519,7 @@ extension Game {
 
     func buyPotion(_ id:Int,_ count:Int) {
         var next=p
-        guard next.purchase(id,count),next.valid else {return}
+        guard next.purchase(id,count,pass:b.warpAllowed()),next.valid else {return}
         let paid=p.coins-next.coins
         ordering=nil;quantity=1
         saves.write(next)
@@ -609,5 +645,20 @@ extension Game {
             label(roll.option.caption,x-16,y,20,best ? gold:white,true,97)
             label("×"+roll.count.formatted(),x+dx/2-44,y,18,hue,false,68)
         }
+    }
+}
+
+extension Game {
+    func appleWaitPanel() {
+        buttons.removeAll(keepingCapacity:true)
+        cover(0x040719,0.78)
+        box(mid,301,394,168,23,0x303f67,0x101834,0x82c6f5)
+        send(.walkIcon(5),mid,328,48,48)
+        for i in 0..<12 {
+            let a=Double(i)*Double.pi/6
+            let opacity=p.reduced ? 0.7:0.58+0.42*cos(a+b.clock*5)
+            light("star",0x78ecff,mid+35*cos(a),328+35*sin(a),12,opacity)
+        }
+        label(language == .th ? "กำลังติดต่อ App Store…":"Contacting the App Store…",mid,256,22,white,false,352)
     }
 }

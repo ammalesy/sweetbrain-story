@@ -1,6 +1,6 @@
 import Foundation
 
-enum Screen {case select,field,more,events,bag,shop,album,bestiary,equipmentBook,stats,atlas,pause,defeat,clear,skills,studio,quests,daily,ranking,friends,visitor}
+enum Screen {case select,field,worldBoss,more,events,bag,shop,album,bestiary,equipmentBook,stats,atlas,pause,defeat,clear,skills,studio,quests,daily,ranking,friends,visitor}
 enum CombatSound:Hashable,CaseIterable {
     case miss,impact,skill(String),boss(Int,Pattern)
 
@@ -25,7 +25,10 @@ enum Cue:Hashable {
         return self == .ultimate
     }
 }
-enum VFX {case scan,portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star}
+enum VFX:Equatable {
+    case scan,portal,spark,wave,beam,seal,burst,number,drop,echo,lightning,columns,hawk,meteor,arrow,smoke,whirl,root,star
+    case monsterImpact(MonsterArt,ground:Bool=false)
+}
 struct Effect {
     var kind:VFX, x:Double, y:Double, color:Int, size:Double, life:Double
     var age=0.0, vx=0.0, vy=0.0, angle=0.0, text=""
@@ -173,6 +176,8 @@ struct Bullet {
     var kind:Pattern
     var delay=0.0
     var sourceLevel:Int?=nil,spell=false,fromBoss=false,sourceAccuracy:Int?=nil
+    // Keep the appearance at release even if the caster dies or respawns.
+    var motif:MonsterArt?=nil,began=0.0
 }
 final class Foe {
     let species:Int,base:Double,range:Double,mapID:Int,nativeLevel:Int
@@ -193,7 +198,7 @@ final class Foe {
     var recovering:Bool {recoveryClock != nil}
     var spawnID = -1
     var gait=Gait(),patrolTime=0.0,idleWeight=1.0
-    var info:Species {Species.all[species]}
+    var info:Species {species == WorldFight.id ? WorldFight.spec : Species.all[species]}
     var boss:Bool { species>=25 }
     var fury:Bool {boss && hp<=full*0.5}
     var attackRate:Double {boss ? (fury ? 2:1):0.85/3}
@@ -225,6 +230,12 @@ final class Foe {
         full=Double(reference.hp)
         hp=full; timer=0.45+Double(species%4)*0.15
     }
+    init(raidAt px:Double,heroLevel:Int,remaining:Int,capacity:Int=WorldFight.maxHP) {
+        species=WorldFight.id;home=px;x=px;y=0;base=0;range=0;mapID=0
+        nativeLevel=heroLevel;level=heroLevel;paceScale=0;pattern = .beam
+        reference=ClassicEnemy("nine",heroLevel,capacity,0,0,0,0,0,0,nil,999,0)
+        full=Double(reference.hp);hp=Double(remaining);revealed=true
+    }
     var mid:Double {y+info.size*0.44}
     func touchesHero(_ x:Double,_ y:Double)->Bool {
         abs(self.x-x)<15+info.size*0.26 && abs(mid-y-45)<37+info.size*0.30
@@ -240,6 +251,7 @@ final class Foe {
     var spell:Bool {reference.magic>0}
     var projectile:Double {spell ? Double(reference.magic):damage}
     func refreshStats() {
+        guard species != WorldFight.id else {return}
         let row=MonsterIndex.current?.row(species,mapID)
         paceScale=Double(LiveRules.current.rate(species,"speed"))/100
         habitat=row
@@ -290,11 +302,13 @@ enum Dash {
 }
 
 final class Battle {
+    var raid:WorldFight?
+    var movementLimit:Double {raid == nil ? worldWidth-38:WorldFight.center-112}
     var p:Profile
     var warpAllowed:()->Bool = {false}
     let server:BossClock?
     let now:()->TimeInterval
-    var inSecret:Bool {p.secretVisit != nil}
+    var inSecret:Bool {raid==nil && p.secretVisit != nil}
     var stage:Stage
     var camp:CityCamp?
     var invocations=[Invocation]()
@@ -379,6 +393,7 @@ final class Battle {
         p.campVisit=first==nil ? nil:visit
         camp=p.campVisit.map{CityCamp(stage,$0)}
         p.secretVisit=p.hasSecretPass && camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
+        if inSecret || p.knowsSecret(stage.id) {p.discoverSecret(stage.id)}
         ledges=inSecret ? []:camp?.ledges ?? stage.platforms
         gates=inSecret ? [Gate(to:stage.id,foot:Joint(380,0),passage:.exit)]:camp?.gates ?? stage.gates(on:ledges)
         camY=stage.boss==Species.axiom && !inSecret && camp==nil ? 28:0
@@ -446,7 +461,7 @@ final class Battle {
                 vx=face*Dash.speed
                 if Int(age*120)%3==0 {fx(.echo,x,y,p.hero.hue,105,0.18,0,0,face)}
             }
-            x=(x+vx*dt).clamped(38,worldWidth-38)
+            x=(x+vx*dt).clamped(38,movementLimit)
         }
         let old=y
         let motion=platformMotion.step(dt,x:x,y:&y,vy:&vy,ledges:ledges,skip:hunter.dropFrom)
@@ -456,10 +471,10 @@ final class Battle {
         gait.advanceHero(distance,dt)
         airBlend=(airBlend+(grounded ? -1:1)*dt*12).clamped(0,1)
         dashBlend=(dashBlend+(dash>0 ? 1:-1)*dt*14).clamped(0,1)
-        let target=FieldCamera.left(at:x,velocity:vx,viewWidth:viewWidth,worldWidth:worldWidth)
+        let target=FieldCamera.left(at:x+(raid == nil ? 0:155),velocity:vx,viewWidth:viewWidth,worldWidth:worldWidth)
         cam=FieldCamera.follow(cam,target,dt)
         // Reserve space below the minimap for the tall AXIOM helmet.
-        let tall=stage.boss==Species.axiom && !inSecret && camp==nil
+        let tall=raid==nil && stage.boss==Species.axiom && !inSecret && camp==nil
         let vertical=(y-71+vy*0.065).clamped(tall ? 28:0,Stage.ceiling-150)
         camY+=(vertical-camY)*(1-expDecay(10*dt))
         camY=camY.clamped(max(0,y-174),y+28)
@@ -660,8 +675,13 @@ final class Battle {
                     hp=min(p.maxHP,hp+drain)
                 }
             }
-            f.hp-=amount;f.flash=0.128
-            if f.boss {
+            if let raid {
+                let dealt=min(Int(f.hp),hit.amount)
+                raid.total+=dealt;raid.lastHit=age
+                f.hp-=Double(dealt)
+            } else {f.hp-=amount}
+            f.flash=0.128
+            if f.boss && raid==nil {
                 firstBossHit = !f.revealed
                 f.revealed=true;f.recoveryClock=nil
                 rememberBoss(f)
@@ -675,14 +695,14 @@ final class Battle {
             sparks(f.x,impactY,hue,master ? 2:critical ? 11:6)
             shake=max(shake,critical ? 5:2)
             if !bossFight && !f.boss && s.id == -1 && !p.reduced {freeze=max(freeze,0.008)}
-            if f.hp<=0 {
+            if f.hp<=0 && raid==nil {
                 // The defeated rig leaves the live list on this impact. It never
                 // collides, acquires a target, rolls loot or schedules a second spawn.
                 defeats.append(DefeatMotion(f,age,s.direction))
                 reward(f,persist:false)
             }
         }
-        enemies.removeAll{$0.hp<=0}
+        if raid==nil {enemies.removeAll{$0.hp<=0}}
         // Commit one complete profile per impact, including all loot and EXP.
         if killed != previousKills || firstBossHit {save?(p)}
     }
@@ -704,9 +724,10 @@ final class Battle {
         celebrate(base:base,job:job)
         if priorClass != p.classIndex {skillName=p.classTitle;banner=2}
     }
+    func lootGold(_ f:Foe)->Int {f.goldReward * (warpAllowed() ? 3:1)}
     func reward(_ f:Foe,persist:Bool=true) {
         killed+=1
-        let money=f.goldReward, reward=p.experience(for:f)
+        let money=lootGold(f), reward=p.experience(for:f)
         let xp=reward.base
         jobExp+=reward.job
         p.coins+=money;gold+=money;exp+=xp
@@ -756,6 +777,11 @@ final class Battle {
         recordKill(f)
         if persist {save?(p)}
     }
+    func contactArt(_ foe:Foe,_ px:Double,_ py:Double) {
+        guard let motif=foe.motif else {return}
+        let side=px<foe.x ? -1.0:1.0
+        fx(.monsterImpact(motif),px-side*16,py+43,foe.info.color,65,0.21,0,0,side<0 ? .pi:0)
+    }
     func hurt(_ damage:Double,_ from:Double,contact:Bool=false,sourceLevel:Int?=nil,spell:Bool=false,fromBoss:Bool=false,sourceAccuracy:Int?=nil) {
         guard shield<=0 && inv<=0 && hp>0 && cleared==0 else{return}
         if !contact,let sourceLevel, Double(random(10000)) < p.dodgeRate(level:sourceLevel,boss:fromBoss,accuracy:sourceAccuracy)*10000 {
@@ -775,6 +801,7 @@ final class Battle {
         sparks(x,y+40,0xff5366,10)
         if hp<=0 {
             p.cardBook?.healing?.duration=0
+            if raid != nil {release();return}
             if camp==nil {deathLoss=p.loseExperience()}
             stopRoute();screen = .defeat;release();save?(p)
         } else {beginHealingIfNeeded()}
@@ -790,7 +817,7 @@ final class Battle {
         if freeze>0 {freeze-=dt;return}
         age+=dt
         if let promotion,age-promotion.start>=Promotion.duration {self.promotion=nil}
-        if camp==nil && !inSecret {traveler.update(age)}
+        if raid==nil && camp==nil && !inSecret {traveler.update(age)}
         if !defeats.isEmpty {defeats.removeAll{age-$0.began >= $0.duration}}
         // Cosmetic timing must never advance the combat / drop RNG.
         if age>=nextBlink {
@@ -805,7 +832,7 @@ final class Battle {
         for i in invocations.indices {invocations[i].age+=dt}
         invocations.removeAll{$0.age >= $0.duration}
         timers(dt)
-        if camp==nil {advanceSpawns(dt)}
+        if raid==nil && camp==nil {advanceSpawns(dt)}
         swing-=dt;window-=dt;dash-=dt;dodge-=dt
         inv=inv<=dt+1e-9 ? 0:inv-dt
         blink=blink<=dt+1e-9 ? 0:blink-dt
@@ -824,7 +851,7 @@ final class Battle {
             else {guiding=false}
             city.tick(dt,age,Joint(x,y),p.reduced,guiding:guiding)
             updateCampStones(city)
-        } else {
+        } else if raid==nil {
             collectGear()
         }
 
@@ -840,10 +867,11 @@ final class Battle {
         // A boss card may have appeared during this very hit. Do not let
         // incoming damage or AUTO interrupt the reveal.
         if cardDrops.requiresClose {return}
-        ally?.tick(self,dt)
+        if raid==nil {ally?.tick(self,dt)}
         if cardDrops.requiresClose {return}
         if held && !enemies.isEmpty {cast(0)}
         else if hunter.fire {autoAttack()}
+        if let raid {raid.advance(self,dt);return}
         for f in enemies {
             think(f,dt)
             if f.boss {rememberBoss(f)}
@@ -853,7 +881,9 @@ final class Battle {
                 f.hp>0 && f.stun<=0 && f.duration<=0 && f.flight==nil &&
                 f.touchesHero(x,y)
             }) {
+                let before=hp
                 hurt(foe.damage,foe.x,contact:true,sourceLevel:foe.level)
+                if hp<before {contactArt(foe,x,y)}
             }
         }
         for i in bullets.indices {
@@ -862,7 +892,11 @@ final class Battle {
             bullets[i].life-=dt;bullets[i].x+=bullets[i].vx*dt;bullets[i].y+=bullets[i].vy*dt
             let b=bullets[i]
             if abs(b.x-x)<b.r+22 && abs(b.y-y-44)<b.r+37 {
+                let before=hp
                 hurt(b.damage,b.x,sourceLevel:b.sourceLevel,spell:b.spell,fromBoss:b.fromBoss,sourceAccuracy:b.sourceAccuracy);bullets[i].life=0
+                if hp<before,let motif=b.motif {
+                    fx(.monsterImpact(motif),b.x,b.y,b.color,min(124,5*b.r),0.25,0,0,atan2(b.vy,b.vx))
+                }
             }
         }
         bullets.removeAll{$0.life<=0 || $0.x<0 || $0.x>stage.width || $0.y < -28}

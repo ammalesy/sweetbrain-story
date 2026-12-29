@@ -67,7 +67,7 @@ import ImageIO
         precondition(DiamondPack.all.map(\.amount)==[35,77,116,193,385,578,770,1155,1925,3850])
         precondition(DiamondPack.all.map(\.cents)==[99,199,299,499,999,1499,1999,2999,4999,9999])
         precondition(Set(DiamondPack.all.map(\.productID)).count==10)
-        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,10,35,15,200,200])
+        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,349,35,15,200,200])
         var p=hero(1)
         precondition(!p.buyWithDiamonds(.pass) && !p.hasSecretPass)
         precondition(p.simulatePack(DiamondPack.all.last!))
@@ -189,6 +189,12 @@ import ImageIO
             tap(.diamonds(.acknowledge))
             precondition(g.gemResult==nil && g.p.walkBag.diamonds==before+pack.amount)
         }
+        // Include enough test currency for twelve 349-gem passes and the other bulk orders.
+        for _ in 0..<2 {
+            tap(.diamonds(.select(.pack(9))))
+            tap(.diamonds(.confirm(.pack(9))))
+            tap(.diamonds(.acknowledge))
+        }
         let total=g.p.walkBag.diamonds
         tap(.diamonds(.page(.items)))
         if !practice {
@@ -202,6 +208,7 @@ import ImageIO
             tap(.diamonds(.select(.item(item))))
             precondition(g.gemMenu.quantity==1)
             if item == .pass {
+                if !practice {snapshot(g,"SecretMapPass")}
                 g.act(.diamonds(.quantity(.pass,2)));g.render()
                 precondition(g.gemMenu.quantity==1 && g.buttons.count==2)
             } else {
@@ -230,7 +237,7 @@ import ImageIO
             tap(.diamonds(.acknowledge))
             precondition(!g.showingReceipt)
         }
-        precondition(g.p.walkBag.diamonds==total-1034 && g.p.hasSecretPass && g.p.stones.stones==1)
+        precondition(g.p.walkBag.diamonds==total-1373 && g.p.hasSecretPass && g.p.stones.stones==1)
         precondition(g.b.secretEntrance != nil && !d.bool(forKey:"shop.secret.v1"))
         g.render();precondition(!g.buttons.contains{$0.action == .diamonds(.select(.item(.pass)))})
         var restored=Saves(d).load(0)!
@@ -368,10 +375,10 @@ import ImageIO
         store.accountWarpUntil=base+period
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
         var p=hero(0),bag=p.walkBag
-        bag.wallet.purchased=70;p.eventItems=bag
+        bag.wallet.purchased=2443;p.eventItems=bag
         store.write(p);store.write(hero(1));g.play(0)
         precondition(period==2592000 && g.b.warpAllowed() && g.p.diamondLimit(.warp)==7)
-        precondition(!p.buyWithDiamonds(.warp) && p.walkBag.diamonds==70)
+        precondition(!p.buyWithDiamonds(.warp) && p.walkBag.diamonds==2443)
         g.b.load(1,visit:CampVisit(origin:1,viaGate:true))
         g.b.load(4);g.b.load(3)
         g.act(.menu(.atlas));g.act(.map(4));g.render()
@@ -391,20 +398,20 @@ import ImageIO
         }
         let submit=Action.diamonds(.confirm(.item(.warp)))
         g.act(submit);g.act(submit);g.act(.resume)
-        precondition(g.warpBuying && requests==1 && g.p.walkBag.diamonds==70 && g.b.screen == .shop)
+        precondition(g.warpBuying && requests==1 && g.p.walkBag.diamonds==2443 && g.b.screen == .shop)
         complete?(nil)
         precondition(!g.showingReceipt)
-        precondition(!g.warpBuying && g.p.walkBag.diamonds==70 && !g.b.warpAllowed())
+        precondition(!g.warpBuying && g.p.walkBag.diamonds==2443 && !g.b.warpAllowed())
         g.act(.diamonds(.select(.item(.warp))));g.act(.diamonds(.quantity(.warp,8)))
         precondition(g.gemMenu.quantity==1)
         g.act(.diamonds(.quantity(.warp,2)));snapshot(g,"WarpBuy")
         g.act(submit)
         precondition(requests==2 && g.warpBuying)
         store.accountWarpUntil=base+seconds+2*period
-        complete?(20)
-        precondition(g.purchaseResult?.count==2 && g.purchaseResult?.cost==20)
+        complete?(698)
+        precondition(g.purchaseResult?.count==2 && g.purchaseResult?.cost==698)
         g.act(.diamonds(.acknowledge))
-        precondition(g.b.warpAllowed() && store.warpRemaining(0)==2*period && g.p.walkBag.diamonds==50)
+        precondition(g.b.warpAllowed() && store.warpRemaining(0)==2*period && g.p.walkBag.diamonds==1745)
         g.act(.resume);precondition(g.b.screen == .atlas && g.location==4)
         g.act(.travel);precondition(g.b.stage.id==4 && g.b.screen == .field)
         seconds+=86400
@@ -413,10 +420,10 @@ import ImageIO
         g.play(0);g.act(.menu(.shop));g.act(.diamonds(.page(.items)))
         g.act(.diamonds(.select(.item(.warp))));g.act(.diamonds(.quantity(.warp,5)))
         g.act(submit)
-        store.accountWarpUntil!+=5*period;complete?(70)
+        store.accountWarpUntil!+=5*period;complete?(2443)
         precondition(g.p.walkBag.diamonds==0 && store.warpRemaining(2)==209*86400)
         g.play(3);precondition(g.b.warpAllowed())
-        precondition(store.realHero(0)?.walkBag.wallet.spent==70 && store.realHero(1)?.walkBag.wallet.spent==0)
+        precondition(store.realHero(0)?.walkBag.wallet.spent==2443 && store.realHero(1)?.walkBag.wallet.spent==0)
         seconds+=209*86400
         precondition(!g.b.warpAllowed())
         let local=Saves(d)

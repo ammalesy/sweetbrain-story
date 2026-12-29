@@ -235,7 +235,7 @@ extension Profile {
     }
     func item(_ id:UUID)->Gear? {worn.first{$0.id==id} ?? bag.first{$0.id==id}}
     func canDismantle(_ item:Gear)->Bool {
-        guard item.validUpgrade,item.plus>0,bag.contains(item),!worn.contains(where:{$0.id==item.id}),
+        guard !item.isProtected,item.validUpgrade,item.plus>0,bag.contains(item),!worn.contains(where:{$0.id==item.id}),
               coins<=Int.max-item.sale else {return false}
         let pouch=stones
         guard pouch.valid,pouch.stones<=StonePouch.limit-item.dismantleStones else {return false}
@@ -255,7 +255,7 @@ extension Profile {
         stones=stock
         return receipt
     }
-    func donors(_ target:Gear)->[Gear] {bag.filter{target.matches($0)}}
+    func donors(_ target:Gear)->[Gear] {bag.filter{!$0.isProtected && target.matches($0)}}
     // Find by permanent ID, recheck every resource, then commit exactly once.
     // The animation is presentation only. Nothing is debited on redraw or resume.
     mutating func smith(_ original:Gear,_ request:SmithRequest,

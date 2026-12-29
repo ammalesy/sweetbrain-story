@@ -55,6 +55,7 @@ import Foundation
 
             b.regularKills=13
             let hidden=b.secretEntrance!.foot
+            precondition(b.revealedSecret==nil && !b.p.knowsSecret(map))
             precondition(b.gates.count==(map==50 ? 1:2) && b.gates.allSatisfy{$0.passage==nil})
             b.x=hidden.x+100;precondition(b.nearGate==nil)
             b.x=hidden.x;b.y=55;b.grounded=false;precondition(b.nearGate==nil)
@@ -85,6 +86,13 @@ import Foundation
             b.screen = .defeat;g.act(.again)
             precondition(b.inSecret && b.ledges.isEmpty)
             g.act(.warp)
+            precondition(saves.load(0)!.knowsSecret(map) && b.revealedSecret?.foot==hidden)
+            precondition([10,20,30,40,50].filter{b.p.knowsSecret($0)}==[map])
+            var glowing=false
+            g.draw={key,_,_,_,_,_,_ in if key == .flare("sigil",0xffd32b){glowing=true}}
+            g.world();g.draw=nil
+            precondition(glowing)
+            b.p.secretPass=false;precondition(b.revealedSecret==nil);b.p.secretPass=true
             precondition(!b.inSecret && b.x==hidden.x && !b.ledges.isEmpty && b.regularKills==13)
             precondition(!b.p.hasVisited(map+1) && saves.load(0)!.highest==map)
             precondition(b.p.piles[0].items[0].id==ordinary.id)

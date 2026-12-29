@@ -1,7 +1,7 @@
 import Foundation
 
 enum GuideAction:Equatable {
-    case page(Int),entry(Int),habitat(Int),drops(Bool),gearSlot(Int)
+    case worldBoss,page(Int),entry(Int),habitat(Int),drops(Bool),gearSlot(Int)
 }
 
 // Resolve the very same endpoints as a real drop, without advancing battle RNG.
@@ -27,7 +27,7 @@ struct GearPreview {
 
 struct GuideSelection {
     let foe:Foe,stage:Stage
-    var showDrops=false,gearSlot=0
+    var showDrops=false,gearSlot=0,showWorldBoss=false
     let gear:[[GearPreview]]
     var page:Int {foe.boss ? 5:foe.species/5}
     var sites:[(map:Int,level:Int)] {MonsterCard.sources[foe.species]}
@@ -49,6 +49,9 @@ extension Game {
             guard b.screen == .bestiary else {return}
             let show=guide.showDrops,slot=guide.gearSlot
             switch action {
+            case .worldBoss:
+                guard guide.foe.boss else {return}
+                guide.showWorldBoss=true
             case .entry(let id):
                 guard Species.all.indices.contains(id) else {return}
                 let sites=MonsterCard.sources[id]
@@ -82,6 +85,7 @@ extension Game {
         pill(.guide(.page(page)),tr(f.boss ? "hunt.ordinary":"hunt.boss"),mid+282,519,166,f.boss,true,49)
         if !f.boss {symbol("crown.fill",mid+232,520,24,gold)}
         speciesList(log)
+        if guide.showWorldBoss {worldBossNotes();return}
         let c=mid+141
         label(f.info.name,c-209,439,24,f.boss ? gold:white,false,201)
         pill(.guide(.drops(false)),tr("hunt.stats"),c-8,440,196,!guide.showDrops,true,46)
@@ -93,9 +97,11 @@ extension Game {
     private func speciesList(_ log:Bestiary) {
         let x=mid-320,first=guide.page*5
         for id in first..<min(Species.all.count,first+5) {
-            let y=431.0-Double(id-first)*73,selected=id==guide.foe.species
+            let compact=guide.page==5
+            let y=compact ? 438.0-Double(id-first)*60:431.0-Double(id-first)*73
+            let selected = !guide.showWorldBoss && id==guide.foe.species
             let color=Species.all[id].color
-            box(x,y,265,67,16,selected ? 0x464675:0x273858,selected ? 0x272d53:0x111b35,selected ? gold:0x465b85)
+            box(x,y,265,compact ? 56:67,16,selected ? 0x464675:0x273858,selected ? 0x272d53:0x111b35,selected ? gold:0x465b85)
             if selected {
                 light("haze",color,x-86,y,108,0.33,0,0.54)
                 fill(x-125,y,4,41,gold)
@@ -108,13 +114,33 @@ extension Game {
                 let mark=prize == .card ? "rectangle.portrait.on.rectangle.portrait":"diamond"
                 symbol(mark+(won ? ".fill":""),x+63+Double(prize.rawValue)*20,y-14,15,won ? gold:0x657da1)
             }
-            button(.guide(.entry(id)),x,y,265,70)
+            button(.guide(.entry(id)),x,y,265,compact ? 59:70)
+        }
+        if guide.page==5 {
+            box(x,138,265,56,16,0x59253f,0x1d1230,guide.showWorldBoss ? gold:0xaf5b60)
+            send(.raidEye,x-89,138,49,49)
+            label("World Boss",x+24,138,20,gold,true,181)
+            button(.guide(.worldBoss),x,138,265,59)
         }
         orb(.guide(.page((guide.page+5)%6)),"chevron.left",x-105,78,46)
         orb(.guide(.page((guide.page+1)%6)),"chevron.right",x+105,78,46)
         let realm=guide.page==5 ? tr("hunt.boss"):guide.stage.area
         label(realm,x,88,16,white,false,149)
         for i in 0...5 {symbol("diamond.fill",x+Double(i)*16-40,64,i==guide.page ? 11:7,i==guide.page ? gold:0x607599)}
+    }
+
+    private func worldBossNotes() {
+        let x=mid+141,th=language == .th
+        box(x,368,568,193,16,0x422450,0x16112f,0x96535a)
+        send(.raidBanner,x,368,565,190)
+        send(.art("worldNine"),x+181,368,183,183)
+        label(WorldFight.name,x-91,432,25,gold,true,356)
+        label("HP  "+(raidMenu.state?.capacity ?? WorldFight.maxHP).formatted(),x-91,399,19,0xff8996,true,350)
+        label(th ? "แนะนำ Lv.35 ขึ้นไป  •  เกิดทุก 2 ชั่วโมง":"Lv.35+ recommended  •  Every 2 hours",x-91,368,16,white,false,355)
+        let attempts=EngineerPass.attempts(b.warpAllowed())
+        label(th ? "วันละ \(attempts) ครั้งต่อไอดี  •  ครั้งละ 2 นาที":"\(attempts) attempts per account daily  •  2 min each",x-91,339,16,white,false,355)
+        label(th ? "ลำแสงรุ้ง   •   หัวรบนิวเคลียร์   •   ลูกพลังกระจาย":"Prism beam   •   Nuclear strike   •   Spread shots",x-91,305,16,0xffd4ac,false,355)
+        raidRewards(x,158)
     }
 
     private func sites(_ c:Double,_ y:Double,_ width:Double) {
@@ -138,7 +164,7 @@ extension Game {
         let hit=Int((p.hitRate(row,level:f.level)*100).rounded())
         label("HP \(row.hp.formatted())    MP \(row.mp)    ATK \(row.physical)    MATK \(row.magic)",x,341,17,0xffc4b2,false,438)
         label("DEF \(row.armor)    MDEF \(row.resistance)    ACC \(row.accuracy)    AVOID \(row.avoid)",x,317,16,white,false,438)
-        label("EXP +\(reward.base)    JOB +\(reward.job)    \(f.goldReward.formatted()) G    HIT \(hit)%    SPD \(Int(f.pace))",x,294,16,gold,false,440)
+        label("EXP +\(reward.base)    JOB +\(reward.job)    \(b.lootGold(f).formatted()) G    HIT \(hit)%    SPD \(Int(f.pace))",x,294,16,gold,false,440)
         fill(x,280,428,1,0x40527b)
         if f.boss {
             let moves=Species.cycles[f.species-25].map{tr("hunt.pattern.\($0.rawValue)")}.joined(separator:"   ›   ")
@@ -235,7 +261,7 @@ extension Game {
         label(tr("drop.\(card.dropKind.rawValue)"),c-175,338,17,white,false,149)
         label(b.dropLabel(card.dropKind),c-55,338,19,gold,false,92)
         fill(c+4,338,1,27,0x647699)
-        label(tr("hunt.gold")+"  \(f.goldReward.formatted()) G",c+113,338,18,white,false,197)
+        label(tr("hunt.gold")+"  \(b.lootGold(f).formatted()) G",c+113,338,18,white,false,197)
         label("100%",c+253,338,19,gold)
         equipmentDrops(f,c)
         let ores:[LootKind]=f.boss ? [.stoneTen,.bossOption]:[.stoneOne,.optionStone]

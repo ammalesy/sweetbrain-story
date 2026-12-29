@@ -182,6 +182,7 @@ extension Game {
             let changed=test.level != p.level || test.mastery.level != p.mastery.level
             let gems=test.walkBag.diamonds-p.walkBag.diamonds
             saves.write(p);saves.beginTrial(test)
+            raidMenu.resetHero()
             b.p=test
             receivedDiamonds(gems,job:test.job)
             b.celebrate(base:baseUp,job:jobUp)

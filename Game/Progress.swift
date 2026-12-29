@@ -25,6 +25,8 @@ struct Gear: Codable, Equatable, Identifiable {
     static func bossLevel(_ species:Int)->Int {(species-Species.bosses.lowerBound+1)*20}
     static func equipmentLevel(_ level:Int)->Int {max(1,level.clamped(1,100)/10*10)}
     var rarity:Int
+    var protected:Bool?
+    var isProtected:Bool {protected==true}
     var star:Bool?
     var bossID:Int?
     var upgrade:Upgrade?
@@ -32,7 +34,7 @@ struct Gear: Codable, Equatable, Identifiable {
     private var rolledAP:Int?
     static let royalAP=2...10
     private enum CodingKeys:String,CodingKey {
-        case id,slot,sourceLevel="level",rarity,star,bossID,upgrade,baseRoll,rolledAP
+        case id,slot,sourceLevel="level",rarity,star,bossID,upgrade,baseRoll,rolledAP,protected
     }
     init(slot:Int,level:Int,rarity:Int,star:Bool?=nil,bossID:Int?=nil,upgrade:Upgrade?=nil) {
         self.slot=slot;sourceLevel=level;self.rarity=rarity
@@ -179,9 +181,10 @@ extension Gear {
         return item
     }
     // One mutually exclusive draw per kill, including bosses.
-    static func drop(level:Int,bossID:Int?,roll:Int,slot:Int,draw:(Int)->Int = {Int.random(in:0..<$0)})->Gear? {
-        let rare=(bossID==nil ? LootKind.star:LootKind.bossStar).base
-        let normal=(bossID==nil ? LootKind.gear:LootKind.bossGear).base
+    static func drop(level:Int,bossID:Int?,roll:Int,slot:Int,pass:Bool=false,draw:(Int)->Int = {Int.random(in:0..<$0)})->Gear? {
+        let scale=pass ? 13:1
+        let rare=(bossID==nil ? LootKind.star:LootKind.bossStar).base*scale
+        let normal=(bossID==nil ? LootKind.gear:LootKind.bossGear).base*scale
         guard (0..<(rare+normal)).contains(roll) else{return nil}
         return loot(level:level,slot:slot,starred:roll<rare,bossID:bossID,draw:draw)
     }
@@ -194,6 +197,7 @@ extension Gear {
         sourceLevel=try c.decode(Int.self,forKey:.sourceLevel)
         rarity=try c.decode(Int.self,forKey:.rarity)
         star=try c.decodeIfPresent(Bool.self,forKey:.star)
+        protected=try c.decodeIfPresent(Bool.self,forKey:.protected)
         bossID=try c.decodeIfPresent(Int.self,forKey:.bossID)
         upgrade=try c.decodeIfPresent(Upgrade.self,forKey:.upgrade)
         baseRoll=try c.decodeIfPresent(BaseRoll.self,forKey:.baseRoll)
@@ -293,6 +297,7 @@ struct Profile: Codable {
     // Combat-only overlays for a borrowed copy. Never store in a save.
     var partyHP:Int?
     var partyAP:Int?
+    var worldGold:Int?,worldGems:Int?,worldBoxes:Int?
     var expDebt:Int?
     var balanceXP:Int {xp-(expDebt ?? 0)}
     @discardableResult mutating func loseExperience()->Int {
@@ -358,6 +363,7 @@ struct Profile: Codable {
         } else if !hasVisited(number) {mapVisits?.append(number)}
     }
     private var validVisits:Bool {
+        if let maps=secretMaps,!maps.allSatisfy({(1...50).contains($0) && Stage($0).boss != nil}) {return false}
         if let camps=campVisits {
             guard camps.count<=Stage.chapters.count,camps.allSatisfy({Stage.chapters.indices.contains($0)}),
                   Set(camps).count==camps.count else {return false}
@@ -378,6 +384,15 @@ struct Profile: Codable {
     var lessons:LessonRecord?
     var campVisit:CampVisit?
     var bossFields:[Int:BossRecord]?
+    // Only an actual visit, or saved loot from that same hidden floor, reveals the gate.
+    private(set) var secretMaps:Set<Int>?
+    mutating func discoverSecret(_ map:Int) {
+        if secretMaps==nil {secretMaps=[]}
+        secretMaps?.insert(map)
+    }
+    func knowsSecret(_ map:Int)->Bool {
+        secretMaps?.contains(map)==true || fieldLoot?[-map]?.isEmpty==false
+    }
     var secretVisit:SecretVisit?
     var secretPass:Bool?
     #if DEBUG
@@ -494,7 +509,7 @@ struct Profile: Codable {
         return true
     }
     mutating func sell(_ idx:Int) {
-        if bag.indices.contains(idx) {coins+=bag.remove(at:idx).sale}
+        if bag.indices.contains(idx),!bag[idx].isProtected {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
         (watch?.valid ?? true) && (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && (0...9_007_199_254_740_991).contains(expDebt ?? 0) && partyHP==nil && partyAP==nil && (partyPaid ?? 0)>=0 && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
@@ -504,6 +519,8 @@ struct Profile: Codable {
         (bossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
         (version<4 || xp<max(1,need)) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
+        (0...WalkLedger.upperBound).contains(worldGold ?? 0) && (0...WalkLedger.upperBound).contains(worldGems ?? 0) &&
+        (0...WalkLedger.upperBound).contains(worldBoxes ?? 0) && (worldBoxes ?? 0)<=walkBag.wallet.gearBoxes &&
         (daily?.valid ?? true) && (0...WalkLedger.upperBound).contains(dailyBoxes ?? 0) &&
         (0...WalkLedger.upperBound).contains(dailyBottles ?? 0) &&
         validEquipment && (stockStones?.valid ?? true) && (quests?.valid ?? true) && validAdvancement
@@ -633,14 +650,17 @@ final class Saves {
     }
     // The four slots travel together in a cloud revision. Derive the account
     // limit once per save domain and isolate disposable admin copies.
-    private var watchDays=[String:Int]()
-    func lastWatchDay(for job:Int)->Int {
+    private var watchDays=[String:(day:Int,count:Int)]()
+    func watchPurchases(for job:Int)->(day:Int,count:Int) {
         let scope=namespace(job)
-        if let day=watchDays[scope] {return day}
-        let day=(0...3).compactMap{readSlot($0,scope:scope)?.watch?.day}.max() ?? -1
-        watchDays[scope]=day
-        return day
+        if let cached=watchDays[scope] {return cached}
+        let records=(0...3).compactMap{readSlot($0,scope:scope)?.watch}
+        let day=records.map(\.day).max() ?? -1
+        let count=records.filter{$0.day==day}.reduce(0){$0+$1.boughtToday}
+        watchDays[scope]=(day,count)
+        return (day,count)
     }
+    func lastWatchDay(for job:Int)->Int {watchPurchases(for:job).day}
     #if DEBUG
     func resetTrialWatchDay() {watchDays["admin."]=nil}
     #endif
@@ -680,7 +700,7 @@ final class Saves {
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
             priority = p.expDebt != last.expDebt || p.partyPaid != last.partyPaid || p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
                 p.daily?.day != last.daily?.day || p.daily?.accepted != last.daily?.accepted || p.daily?.claimed != last.daily?.claimed || p.dailyBoxes != last.dailyBoxes ||
-                p.dailyBottles != last.dailyBottles || p.eventItems != last.eventItems || p.secretPass != last.secretPass ||
+                p.dailyBottles != last.dailyBottles || p.eventItems != last.eventItems || p.secretPass != last.secretPass || p.secretMaps != last.secretMaps ||
                 p.bossFields?.contains(where:{ map,record in
                     if case .defeated(_,_,let id)=record {
                         if case .defeated(_,_,let previous)=last.bossFields?[map] {return previous != id}
@@ -691,7 +711,7 @@ final class Saves {
             defaults.set(old,forKey:scope+"backup.\(p.job)")
         }
         defaults.set(data,forKey:key)
-        if let day=p.watch?.day,let cached=watchDays[scope],day>cached {watchDays[scope]=day}
+        if p.watch != nil {watchDays[scope]=nil}
         #if DEBUG
         if p.testSecretPass==true {defaults.set(true,forKey:"shop.secret.debug.v1")}
         #endif

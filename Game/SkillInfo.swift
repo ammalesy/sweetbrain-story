@@ -50,7 +50,7 @@ extension Game {
         let wrap=space/Double(count)<38
         let columns=wrap ? (count+1)/2:count
         // A wrapped row starts after Duo, even with no watch or a wider companion panel.
-        let secondLeft=wrap ? sidebarFrame(.duo).maxX+4:left
+        let secondLeft=wrap ? sidebarFrame(b.raid==nil ? .duo:.hunt).maxX+4:left
         let step=min(55,space/Double(columns),(mid-145-secondLeft)/Double(max(1,count-columns)))
         let scale=step/55
         var x=left+step/2,index=0

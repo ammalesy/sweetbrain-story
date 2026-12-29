@@ -87,8 +87,8 @@ import ImageIO
             func checkMore() {
                 let shortcuts=g.buttons.filter{$0.bounds.midX>g.mapPanel.frame.maxX && abs($0.bounds.midY-559-g.hudRise)<1}
                     .sorted{$0.bounds.midX<$1.bounds.midX}
-                precondition(shortcuts.map(\.action)==[.menu(.atlas),.menu(.bag),.menu(.shop),.menu(.more)])
-                let mapIcon=shortcuts[0].bounds
+                precondition(shortcuts.map(\.action)==[.menu(.worldBoss),.menu(.atlas),.menu(.bag),.menu(.shop),.menu(.more)])
+                let mapIcon=shortcuts[1].bounds
                 precondition(mapIcon.minX>g.mapPanel.frame.maxX && !g.buttons.contains{$0.action == .menu(.events)})
                 g.touch(7,CGPoint(x:mapIcon.midX,y:mapIcon.midY),true);g.touch(7,nil)
                 precondition(b.screen == .atlas)

@@ -16,6 +16,7 @@ extension Pattern {
 }
 
 extension Foe {
+    func leapLift(_ t:Double)->Double {pattern == .leap ? sin(t*Double.pi)*(boss ? 218:118):0}
     var rainSpread:Int {boss ? 3:0}
     var mineSpread:Int {boss ? 1:0}
     var mineRadius:Double {57}
@@ -81,12 +82,20 @@ extension Battle {
                 return
             }
             f.x=f.origin+(f.target-f.origin)*t
-            f.y=f.takeoff+(f.pattern == .leap ? sin(t*Double.pi)*(f.boss ? 218:118):0)
-            if abs(dx)<f.collisionWidth && abs(dy)<f.info.size*0.38+38 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)}
-            if Int(age*120)%6==0 {fx(.smoke,f.x,f.y+15,c,f.info.size,0.2)}
+            f.y=f.takeoff+f.leapLift(t)
+            if abs(dx)<f.collisionWidth && abs(dy)<f.info.size*0.38+38 {
+                let before=hp
+                hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)
+                if hp<before {contactArt(f,x,y)}
+            }
+            if f.boss && Int(age*120)%6==0 {fx(.smoke,f.x,f.y+15,c,f.info.size,0.2)}
             if t>=1 {
                 f.duration=0;shake=max(shake,f.boss ? 6:1)
-                fx(.burst,f.x,f.y+20,c,f.boss ? 248:126,0.3);sparks(f.x,f.y+13,c,11)
+                if let art=f.motif {
+                    fx(.monsterImpact(art),f.x,f.y+16,c,2*f.collisionWidth,0.35)
+                } else {
+                    fx(.burst,f.x,f.y+20,c,f.boss ? 248:126,0.3);sparks(f.x,f.y+13,c,11)
+                }
                 if f.boss {fire(f,.wave)}
             }
             return
@@ -151,10 +160,10 @@ extension Battle {
             let aimed=boss && (pattern == .fan || pattern == .bolt || pattern == .triple)
             // Keep travel distance constant as field projectile speeds change.
             let life=aimed ? max(3.1,hypot(f.target-px,f.aimY-py)/(v*speed)+0.1):3.1/f.projectileScale
-            bullets.append(Bullet(x:px,y:py,vx:v*cos(a)*speed,vy:v*sin(a)*speed,damage:f.projectile,r:r,color:hue,life:life,kind:pattern,delay:delay,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
+            bullets.append(Bullet(x:px,y:py,vx:v*cos(a)*speed,vy:v*sin(a)*speed,damage:f.projectile,r:r,color:hue,life:life,kind:pattern,delay:delay,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy,motif:f.motif,began:age+delay))
         }
         if boss {fx(.seal,f.x,f.mid,hue,322,0.47);shake=5}
-        sparks(f.x,f.mid,hue,boss ? 24:7)
+        sparks(f.x,f.mid,hue,boss ? 24:3)
         switch pattern {
         case .beam:
             // One damage check at release. The residual light never hits twice.
@@ -180,14 +189,16 @@ extension Battle {
             } else {shot(f.x,f.y+27,f.target<f.x ? .pi:0,20)}
         case .quake:
             let radius=f.quakeRadius
-            fx(.columns,f.x,f.y+16,hue,radius*1.9,0.47)
+            if let art=f.motif {
+                fx(.monsterImpact(art,ground:true),f.x,f.y+16,hue,2*radius,0.47)
+            } else {fx(.columns,f.x,f.y+16,hue,radius*1.9,0.47)}
             if abs(x-f.x)<radius && abs(y-f.y)<94 {hurt(f.damage,f.x,sourceLevel:f.level,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy)}
             if boss {fire(f,.wave)}
         case .mine:
             for n in -f.mineSpread...f.mineSpread {
                 let tx=f.target+Double(n)*172
-                fx(.whirl,tx,f.aimY,hue,157,0.69)
-                bullets.append(Bullet(x:tx,y:f.aimY,vx:0,vy:0,damage:f.projectile,r:f.mineRadius,color:hue,life:0.58,kind:.mine,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy))
+                if boss {fx(.whirl,tx,f.aimY,hue,157,0.69)}
+                bullets.append(Bullet(x:tx,y:f.aimY,vx:0,vy:0,damage:f.projectile,r:f.mineRadius,color:hue,life:0.58,kind:.mine,sourceLevel:f.level,spell:f.spell,fromBoss:f.boss,sourceAccuracy:f.reference.accuracy,motif:f.motif,began:age))
             }
         case .rain:
             for i in -f.rainSpread...f.rainSpread {

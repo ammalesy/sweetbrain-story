@@ -165,7 +165,10 @@ extension Profile {
 }
 
 extension Game {
-    var musicTrack:String {b.screen == .select ? MapMusic.menuTrack:b.stage.bgm}
+    var musicTrack:String {
+        if b.screen == .select {return MapMusic.menuTrack}
+        return b.raid == nil ? b.stage.bgm:MapMusic.worldBossTrack
+    }
 
     private func volumeTrack(_ channel:SoundChannel)->CGRect {
         rect(mid+channel.offset+32,317,294,14)
@@ -221,6 +224,7 @@ struct AudioFocus {
 // Login, hero selection and the field share a player so changing screens need not restart a track.
 final class MapMusic {
     static let menuTrack="osaka100year"
+    static let worldBossTrack="Beneath_the_Crumbled_Sky"
     private let root:URL
     private let queue=DispatchQueue(label:"world.astra.music",qos:.userInitiated)
     private let fade=0.65

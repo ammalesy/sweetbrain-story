@@ -15,6 +15,7 @@ struct DirectMessage:Decodable,Identifiable {
 struct SocialReply:Decodable {
     var error:String?,ok:Bool?,pending:Bool?,rows:[FriendRow]?,hero:RankedHero?
     var duoGems:[Int]?,duoSeconds:Double?,duoActive:Double?,duoReset:Double?,mana:Double?
+    var duoLimit:Int?
     var cooldown:Double?,owner:String?,lease:String?,life:Double?,seq:Int?,build:PartyBuild?
     var messages:[DirectMessage]?
     var unread:Bool?,unreadID:String?,cleared:Bool?
@@ -120,15 +121,17 @@ final class Friends {
     }
     var borrower:Int?
     private var balance=0.0,anchor=0.0
+    private(set) var dailyHours:Int?
     private(set) var expires:Double?,reset:Double?
     var waitUntil=0.0
     func beginCharacter(_ job:Int) {
         epoch+=1;borrower=job;membership=nil;refreshIn=0
-        expires=nil;reset=nil;balance=0;waitUntil=0;detail=nil
+        expires=nil;reset=nil;balance=0;waitUntil=0;detail=nil;dailyHours=nil
     }
     func acceptTime(_ data:SocialReply,at start:Double) {
         guard let left=data.duoSeconds,let midnight=data.duoReset,let active=data.duoActive,
-              (0...7200).contains(left),(0...86400).contains(midnight),(0...left).contains(active) else {return}
+              (0...18000).contains(left),(0...86400).contains(midnight),(0...left).contains(active) else {return}
+        dailyHours=data.duoLimit==18000 || left>7200 ? 5:2
         anchor=start;balance=left;reset=start+midnight
         expires=active>0 ? start+active:nil
     }
@@ -470,8 +473,9 @@ extension Game {
             if !onPage {disbandButton(mid+218,517,150,44)}
         } else {
             frame(heading,"")
+            let hours=f.dailyHours ?? (b.warpAllowed() ? 5:2)
             let caption=f.exhausted ? (th ? "ยืมได้อีกครั้งตอนเที่ยงคืน":"Resets at midnight ICT"):
-                f.remaining>0 ? (th ? "รอ  ":"Cooldown  ")+f.timer:(th ? "ยืมได้วันละ 2 ชั่วโมง":"2 hours per day")
+                f.remaining>0 ? (th ? "รอ  ":"Cooldown  ")+f.timer:(th ? "ยืมได้วันละ \(hours) ชั่วโมง":"\(hours) hours per day")
             label(caption,mid+39,530,19,white,true,454)
             label((th ? "เวลาที่เหลือวันนี้  ":"Time left today  ")+f.durationText,mid+39,504,16,gold,true,454)
         }

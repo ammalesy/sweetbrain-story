@@ -1,7 +1,7 @@
 import Foundation
 
 enum SmithAction:Equatable {
-    case tool(ForgeTool),chooseSocket(Int)
+    case protect(UUID,Bool),tool(ForgeTool),chooseSocket(Int)
     case combine,color(Int),removeStone(Int),mix,again
     case open(UUID),back,pick(Int),page(Int),target(UUID),socket,repair,toggle(UUID)
     case review,accept,strike,done,sell(UUID),dismantle(UUID),confirmDismantle
@@ -44,6 +44,16 @@ extension Game {
         guard b.screen == .bag,sale==nil,!dressing else {return}
         if workshop==nil {
             switch command {
+            case .protect(let id,let protect):
+                guard detailOpen,!consumables,let item=p.item(id),item.isProtected != protect else {return}
+                if let slot=chosenSlot {
+                    guard let k=p.worn.firstIndex(where:{$0.slot==slot && $0.id==id}) else {return}
+                    b.p.worn[k].protected=protect ? true:nil
+                } else {
+                    guard p.bag.indices.contains(index),p.bag[index].id==id else {return}
+                    b.p.bag[index].protected=protect ? true:nil
+                }
+                saves.write(p);saves.prioritySave?()
             case .tool(let tool):
                 guard consumables,!detailOpen,p.stones[tool]>0 else {return}
                 workshop=Workshop(mode:.targets,tool:tool)
@@ -70,12 +80,12 @@ extension Game {
             case .dismantle(let id):
                 guard detailOpen,!consumables,chosenSlot==nil,p.bag.indices.contains(index) else {return}
                 let item=p.bag[index]
-                guard item.id==id,item.plus>0,item.validUpgrade else {return}
+                guard !item.isProtected,item.id==id,item.plus>0,item.validUpgrade else {return}
                 workshop=Workshop(mode:.dismantle,target:id,snapshot:item)
             case .open(let id),.sell(let id):
                 guard detailOpen,let gear=p.item(id) else {return}
                 if case .sell=command {
-                    guard chosenSlot==nil,p.bag.indices.contains(index),p.bag[index]==gear else {return}
+                    guard !gear.isProtected,chosenSlot==nil,p.bag.indices.contains(index),p.bag[index]==gear else {return}
                     workshop=Workshop(mode:.sale,target:id,snapshot:gear)
                 } else {workshop=Workshop(mode:.forge,target:id)}
             default:return
@@ -190,7 +200,7 @@ extension Game {
         case .accept:
             guard let gear,gear==w.snapshot else {return}
             if w.mode == .sale {
-                guard let k=p.bag.firstIndex(where:{$0.id==gear.id}) else {return}
+                guard !gear.isProtected,let k=p.bag.firstIndex(where:{$0.id==gear.id}) else {return}
                 b.p.sell(k)
                 workshop=nil;detailOpen=false;index=0;chosenSlot=nil
                 saves.write(p);return
@@ -456,6 +466,14 @@ extension Game {
         }
     }
 
+    private func protectionButton(_ item:Gear,_ x:Double,_ y:Double) {
+        let active=item.isProtected
+        let action=Action.smith(.protect(item.id,!active))
+        box(x,y,119,43,14,active ? 0x875729:0x354e74,0x162237,active ? gold:0x92adca)
+        symbol(active ? "lock.fill":"lock.open.fill",x-39,y,19,active ? gold:pale)
+        label(tr(active ? "gear.unlock":"gear.lock"),x+12,y,17,active ? gold:white,true,79)
+        button(action,x,y,119,47)
+    }
     func details(_ item:Gear) {
         buttons.removeAll()
         cover(0x04091b,0.84)
@@ -464,14 +482,15 @@ extension Game {
         let able=item.level<=p.level
         let old=p.worn.first{$0.slot==item.slot}
         label(tr("forge.compare"),mid-308,524,25,gold,false,231)
-        label(tr("forge.score",item.score-(old?.score ?? 0)),mid+63,524,19,blue,false,450)
+        label(tr("forge.score",item.score-(old?.score ?? 0)),mid+25,524,19,blue,false,400)
+        protectionButton(item,mid+308,524)
         orb(.detailsClose,"xmark",mid+414,524,45)
         comparePane(old,mid-221,tr("forge.worn"),nil)
         comparePane(item,mid+221,tr("forge.selected"),old)
         let enhanced=item.plus>0
         let sell:Action=item.invested ? .smith(.sell(item.id)):.sell
-        pill(sell,tr("forge.sale",item.sale),mid-(enhanced ? 328:300),90,enhanced ? 209:259)
-        if enhanced {pill(.smith(.dismantle(item.id)),tr("salvage.open"),mid-114,90,188)}
+        pill(sell,tr("forge.sale",item.sale),mid-(enhanced ? 328:300),90,enhanced ? 209:259,false,!item.isProtected)
+        if enhanced {pill(.smith(.dismantle(item.id)),tr("salvage.open"),mid-114,90,188,false,!item.isProtected)}
         pill(.smith(.open(item.id)),tr(item.locked ? "forge.repair":"forge.title"),mid+(enhanced ? 106:0),90,enhanced ? 220:293,true)
         let action=able ? tr("forge.equip"):tr("forge.level",item.level)
         pill(.equip,action,mid+(enhanced ? 332:300),90,enhanced ? 204:259,false,able)
@@ -482,13 +501,15 @@ extension Game {
         box(mid,300,756,488,27,0x314667,0x0f1731,g.frameColor)
         box(mid,300,742,474,22,0x243458,0x101832,0x526487)
         label(tr("forge.worn"),mid-260,495,21,0x86f4cc,false,180)
-        label(g.name(for:p.job)+g.rankSuffix,mid+47,495,25,accent,false,406)
+        label(g.name(for:p.job)+g.rankSuffix,mid-18,495,25,accent,false,314)
+        protectionButton(g,mid+207,495)
         orb(.detailsClose,"xmark",mid+321,495,45)
         fill(mid,458,660,1,0x526487)
         let artX=mid-203,x=mid+128
         light("haze",accent,artX,330,245,0.36)
         light("sigil",accent,artX,330,193,0.52,p.reduced ? 0:b.clock*0.13)
         picture(g,artX,330,146)
+        if g.isProtected {symbol("lock.fill",artX+70,268,23,gold)}
         if g.locked {gearRank(g,artX-118,440,scale:1.5)}
         label("Lv. \(g.level)   •   "+g.tier,artX,214,19,accent,false,254)
         let points=g.scoreParts

@@ -11,6 +11,13 @@ struct DiamondPack:Equatable {
     var productID:String {"com.nuizoro.sweetbrainstory.diamonds.\(cents)"}
 }
 
+// Account time is still backed by warp_until so existing days and renewals survive the upgrade.
+enum EngineerPass {
+    static func price(_ base:Int,active:Bool)->Int {active ? max(1,base*7/10):base}
+    static func watches(_ active:Bool)->Int {active ? 3:1}
+    static func attempts(_ active:Bool)->Int {active ? 8:3}
+}
+
 enum DiamondItem:Int,CaseIterable {
     case cards,equipment,ore,strength,intellect,luck,dexterity,pass,warp,chisel,tin,attack,defense
     var tool:ForgeTool? {
@@ -23,7 +30,7 @@ enum DiamondItem:Int,CaseIterable {
         case .attack,.defense:return 200
         case .ore:return 5
         case .pass:return 399
-        case .warp:return 10
+        case .warp:return 349
         default:return 35
         }
     }

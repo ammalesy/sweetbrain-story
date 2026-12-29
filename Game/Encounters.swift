@@ -195,7 +195,7 @@ extension Battle {
     }
     func teleport() {
         guard screen == .field,hp>0,p.teleportRank>0,remaining(Skill.teleport)<=0 else {return}
-        let destination=(x+face*viewWidth*Skill.travelFraction).clamped(38,worldWidth-38)
+        let destination=(x+face*viewWidth*Skill.travelFraction).clamped(38,movementLimit)
         guard abs(destination-x)>0.001 else {return}
         let start=x,skill=p.skill(Skill.teleport)
         stopRoute()

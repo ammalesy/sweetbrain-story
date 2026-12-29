@@ -363,22 +363,31 @@ extension Battle {
         #endif
         return kind.base
     }
-    func dropLabel(_ kind:LootKind)->String {LootKind.label(odds(kind))}
+    // One extra decimal place keeps small star rates exact (0.25% becomes 0.325%).
+    private func displayedRate(_ kind:LootKind)->Double {
+        let base=Double(odds(kind))/100
+        switch kind {
+        case .gear,.star,.bossGear,.bossStar:return warpAllowed() ? min(100,base*1.3):base
+        default:return base
+        }
+    }
+    func dropLabel(_ kind:LootKind)->String {String(format:"%g%%",displayedRate(kind))}
     func gearSlotChance(_ kind:LootKind)->String {
-        String(format:"%.4g%%",Double(odds(kind))/100/Double(Gear.slots.count))
+        String(format:"%.4g%%",displayedRate(kind)/Double(Gear.slots.count))
     }
     func gearLoot(_ f:Foe)->[Gear] {
         let boss=f.boss ? f.species:nil
+        let pass=warpAllowed(),range=pass ? 100000:10000
         #if DEBUG
         let plain:LootKind=f.boss ? .bossGear:.gear,rare:LootKind=f.boss ? .bossStar:.star
         if odds(plain) != plain.base || odds(rare) != rare.base {
             return [plain,rare].compactMap { kind in
-                guard random(10000)<odds(kind) else {return nil}
+                guard random(range)<odds(kind)*(pass ? 13:1) else {return nil}
                 return Gear.loot(level:f.gearLevel,slot:random(6),starred:kind==rare,bossID:boss,draw:random)
             }
         }
         #endif
-        guard let gear=Gear.drop(level:f.gearLevel,bossID:boss,roll:random(10000),slot:random(6),draw:random) else {return []}
+        guard let gear=Gear.drop(level:f.gearLevel,bossID:boss,roll:random(range),slot:random(6),pass:pass,draw:random) else {return []}
         return [gear]
     }
     func potionLoot()->[Int] {

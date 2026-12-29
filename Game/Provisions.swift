@@ -63,17 +63,17 @@ struct Supplies:Codable,Equatable {
 }
 
 extension Profile {
-    func buyLimit(_ id:Int)->Int {
-        if let tool=ForgeTool(rawValue:id) {return min(StonePouch.limit-stones[tool],coins/ForgeTool.price)}
+    func buyLimit(_ id:Int,pass:Bool=false)->Int {
+        if let tool=ForgeTool(rawValue:id) {return min(StonePouch.limit-stones[tool],coins/EngineerPass.price(ForgeTool.price,active:pass))}
         guard supplies.counts.indices.contains(id) else {return 0}
-        return min(Supplies.limit-supplies.counts[id],coins/Supply.cost(id))
+        return min(Supplies.limit-supplies.counts[id],coins/EngineerPass.price(Supply.cost(id),active:pass))
     }
-    func canBuy(_ id:Int,_ quantity:Int)->Bool {
-        quantity>0 && quantity<=buyLimit(id)
+    func canBuy(_ id:Int,_ quantity:Int,pass:Bool=false)->Bool {
+        quantity>0 && quantity<=buyLimit(id,pass:pass)
     }
-    @discardableResult mutating func purchase(_ id:Int,_ quantity:Int)->Bool {
-        guard canBuy(id,quantity) else {return false}
-        coins-=quantity*Supply.cost(id)
+    @discardableResult mutating func purchase(_ id:Int,_ quantity:Int,pass:Bool=false)->Bool {
+        guard canBuy(id,quantity,pass:pass) else {return false}
+        coins-=quantity*EngineerPass.price(Supply.cost(id),active:pass)
         if let tool=ForgeTool(rawValue:id) {stones[tool]+=quantity}
         else {supplies.counts[id]+=quantity}
         return true
@@ -174,6 +174,7 @@ extension Game {
         if id>=6 {return Supply.name(id)}
         return tr(["potion.small","potion.medium","potion.large"][id%3],id<3 ? "HP":"MP")
     }
+    private func shopPrice(_ id:Int)->Int {EngineerPass.price(Supply.cost(id),active:b.warpAllowed())}
     func shopMenu() {
         shopHeader()
         if gemMenu.page != .potions {diamondMenu();return}
@@ -188,7 +189,7 @@ extension Game {
             label(potionName(id),x+37,y+46,19,tint,false,124)
             label(buff ? tr("potion.duration"):tr("potion.value",Supply.percent[tier]),x+37,y+20,16,white,false,123)
             label(tr("potion.have",amount.formatted()),x+37,y-4,15,pale,false,123)
-            pill(.openOrder(id),tr("potion.price",Supply.cost(id).formatted()),x,y-41,192,true,true,42)
+            pill(.openOrder(id),tr("potion.price",shopPrice(id).formatted()),x,y-41,192,true,true,42)
         }
         watchOffer()
         for (i,tool) in ForgeTool.allCases.enumerated() {
@@ -196,17 +197,17 @@ extension Game {
             box(x,124,212,79,15,0x2d4367,0x101932,tool.tint)
             send(.tool(tool),x-72,124,55,55)
             label(tr(tool.nameKey),x+21,142,17,tool.tint,true,147)
-            label(tr("tool.price",ForgeTool.price.formatted()),x+21,109,17,white,false,137)
+            label(tr("tool.price",shopPrice(tool.rawValue).formatted()),x+21,109,17,white,false,137)
             button(.openOrder(tool.rawValue),x,124,212,79)
         }
-        label(shopNotice.isEmpty ? tr("potion.cap"):shopNotice,mid,63,17,shopNotice.isEmpty ? pale:gold)
+        label(shopNotice.isEmpty ? (b.warpAllowed() ? tr("engineer.discount")+"    •    ":"")+tr("potion.cap"):shopNotice,mid,63,17,shopNotice.isEmpty ? pale:gold)
         if let id=ordering {orderSheet(id)}
         watchSheet()
     }
     private func orderSheet(_ id:Int) {
         buttons.removeAll()
         cover(0x060920,0.77)
-        let limit=p.buyLimit(id),total=quantity*Supply.cost(id)
+        let limit=p.buyLimit(id,pass:b.warpAllowed()),total=quantity*shopPrice(id)
         box(mid,300,570,378,26,0x3a507c,0x10152b,0xffdc93)
         box(mid,300,555,363,21,0x23345b,0x141c38,0x556e99)
         let tool=ForgeTool(rawValue:id)
@@ -215,14 +216,14 @@ extension Game {
             label(tr(tool.nameKey+".hint"),mid+40,382,16,pale,false,402)
         } else {art("potion\(id)",mid-198,413,89)}
         label(tr("potion.qty",potionName(id)),mid+42,tool==nil ? 436:450,26,tool?.tint ?? Supply.colour(id),false,418)
-        label(tr(tool==nil ? "potion.unit":"tool.unit",Supply.cost(id).formatted(),p.coins.formatted()),mid+42,tool==nil ? 398:414,18,pale,false,418)
+        label(tr(tool==nil ? "potion.unit":"tool.unit",shopPrice(id).formatted(),p.coins.formatted()),mid+42,tool==nil ? 398:414,18,pale,false,418)
         fill(mid,364,486,1,0x6483ad)
         quantityControls(quantity,limit,311,Action.quantity)
         let full=tool.map{p.stones[$0]>=StonePouch.limit} ?? (p.supplies.counts[id]>=Supplies.limit)
         let message=limit==0 ? tr(full ? "gems.full":tool==nil ? "potion.funds":"tool.funds"):tr("potion.total",total.formatted(),(p.coins-total).formatted())
         label(message,mid-57,245,19,limit==0 ? 0xff91a6:gold,false,346)
         pill(.cancelOrder,tr("walk.cancel"),mid-120,174,220,false,true,54)
-        pill(.purchase(id),tr("potion.confirm",quantity),mid+120,174,220,true,p.canBuy(id,quantity),54)
+        pill(.purchase(id),tr("potion.confirm",quantity),mid+120,174,220,true,p.canBuy(id,quantity,pass:b.warpAllowed()),54)
     }
     func quantityControls(_ count:Int,_ limit:Int,_ y:Double,_ action:(Int)->Action) {
         box(mid,y,108,57,12,0x090f26,0x1b2945,0x516a93)

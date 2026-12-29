@@ -6,6 +6,7 @@ import StoreKit
 final class DiamondStore {
     private weak var game:Game?
     private(set) var busy=false
+    private(set) var awaitingApple=false
     #if os(iOS) && !DEBUG
     private var products=[String:Product]()
     private var listener:Task<Void,Never>?
@@ -89,12 +90,14 @@ final class DiamondStore {
         guard let product=products[pack.productID],AppStore.canMakePayments,
               !game.saves.isPractice(game.p.job) else {note("gems.unavailable");return}
         let token=game.saves.paymentToken(game.p.job)
-        busy=true
+        busy=true;awaitingApple=true
         Task { @MainActor [weak self] in
             guard let self else {return}
-            defer {self.busy=false}
+            defer {self.busy=false;self.awaitingApple=false}
             do {
-                switch try await product.purchase(options:[.appAccountToken(token)]) {
+                let result=try await product.purchase(options:[.appAccountToken(token)])
+                self.awaitingApple=false
+                switch result {
                 case .success(let delivery):
                     if !(await self.deliver(delivery)) {self.note("gems.verify")}
                 case .pending:self.note("gems.pending")

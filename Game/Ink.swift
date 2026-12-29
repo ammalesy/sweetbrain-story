@@ -16,8 +16,10 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
+    case raidBanner,raidEye,raidImpact,raidFire,nine(NineFX)
     case dailyBox,dailyBottle,qa(QAPart)
     case danger(DangerMark)
+    case monster(MonsterArt),wake(MonsterArt)
     case stickPlate,stickKnob
     case campSticker(CampSticker,Int)
     case focus(Int,Int)
@@ -139,6 +141,8 @@ final class Paint {
             return sprite.layer(part,from:fetch(.art(sprite.asset)))
         case .campSticker(let icon,let phase):return icon.texture(phase)
         case .danger(let marker):return marker.texture()
+        case .monster(let art):return art.texture()
+        case .wake(let art):return art.trailTexture()
         case .stickPlate:return Self.stickPlate()
         case .stickKnob:return Self.stickKnob()
         case .focus(let width,let height):
@@ -235,6 +239,76 @@ final class Paint {
         case let .bossFace(id,layer):return faceLayer(id,layer)
         case .head(let look):return styledHead(look)
         case .forged(let name,let family,let star,let strung):return forge(name,family,star,strung)
+        case .raidEye:
+            // Mask the original iris and ivory eyelids in the 1254-point Nine atlas.
+            let nine=fetch(.art("worldNine"))
+            return canvas(96,96,3){g,_ in
+                let eye=CGMutablePath()
+                eye.move(to:CGPoint(x:171,y:610))
+                eye.addCurve(to:CGPoint(x:550,y:390),control1:CGPoint(x:335,y:604),control2:CGPoint(x:418,y:402))
+                eye.addQuadCurve(to:CGPoint(x:706,y:390),control:CGPoint(x:628,y:370))
+                eye.addCurve(to:CGPoint(x:1085,y:610),control1:CGPoint(x:838,y:402),control2:CGPoint(x:921,y:604))
+                eye.addCurve(to:CGPoint(x:706,y:800),control1:CGPoint(x:922,y:622),control2:CGPoint(x:834,y:788))
+                eye.addQuadCurve(to:CGPoint(x:550,y:800),control:CGPoint(x:628,y:820))
+                eye.addCurve(to:CGPoint(x:171,y:610),control1:CGPoint(x:422,y:788),control2:CGPoint(x:334,y:622))
+                eye.closeSubpath()
+                g.translateBy(x:48,y:48);g.scaleBy(x:0.098,y:-0.125);g.translateBy(x:-628,y:-595)
+                g.setLineJoin(.round)
+                for (color,width) in [(0x281530,56.0),(0xfffcfa,34.0)] {
+                    g.addPath(eye);g.setStrokeColor(rgb(color));g.setLineWidth(width);g.strokePath()
+                }
+                g.addPath(eye);g.clip()
+                g.translateBy(x:0,y:1254);g.scaleBy(x:1,y:-1)
+                g.draw(nine,in:CGRect(x:0,y:0,width:1254,height:1254))
+            }
+        case .raidFire:
+            // One cached texture, rotated by the HUD. Keep the bright core
+            // behind the bezel so it never washes out the eye.
+            return canvas(96,96,2){g,_ in
+                g.translateBy(x:48,y:48)
+                let orange=gradient(rgb(0xff7013),rgb(0xf01323,0))
+                g.drawRadialGradient(orange,startCenter:.zero,startRadius:31,endCenter:.zero,endRadius:44,options:[])
+                let heights=[13.0,7,10,5,12,7,5,11,6,9,5,12,7,10,5,8]
+                for (index,height) in heights.enumerated() {
+                    g.saveGState()
+                    g.rotate(by:Double(index)*2 * .pi / Double(heights.count))
+                    g.translateBy(x:0,y:30)
+                    func flame(_ scale:Double,_ color:Int) {
+                        g.saveGState()
+                        g.scaleBy(x:scale,y:scale)
+                        g.move(to:CGPoint(x:-10,y:-1))
+                        g.addCurve(to:CGPoint(x:9,y:height),control1:CGPoint(x:-7,y:height),control2:CGPoint(x:3,y:height*0.4))
+                        g.addCurve(to:CGPoint(x:10,y:-2),control1:CGPoint(x:5,y:height*0.6),control2:CGPoint(x:1,y:3))
+                        g.closePath();g.setFillColor(rgb(color));g.fillPath()
+                        g.restoreGState()
+                    }
+                    flame(1,0xff3716)
+                    flame(0.78,0xff9413)
+                    flame(0.50,0xffeb77)
+                    if index%3==0 {
+                        g.setFillColor(rgb(0xffde6a));g.fillEllipse(in:rect(-6,height+1,2.5,3.2))
+                    }
+                    g.restoreGState()
+                }
+                g.setStrokeColor(rgb(0xffed90));g.setLineWidth(3.8)
+                g.strokeEllipse(in:rect(0,0,64,64))
+            }
+        case .nine(let layer):return layer.render()
+        case .raidImpact:
+            return canvas(122,48){g,_ in
+                let rim=rect(61,24,106,34)
+                g.setFillColor(rgb(0xe7092e,0.54));g.fillEllipse(in:rim)
+                for (color,width) in [(0x530622,11.0),(0xff1836,7.0),(0xffbba1,2.0)] {
+                    g.setLineWidth(width);g.setStrokeColor(rgb(color));g.strokeEllipse(in:rim)
+                }
+            }
+        case .raidBanner:
+            let bg=fetch(.art("worldRuin"))
+            return canvas(886,192){g,r in
+                g.addPath(CGPath(roundedRect:r,cornerWidth:17,cornerHeight:17,transform:nil));g.clip()
+                g.draw(bg,in:CGRect(x:0,y:-80,width:886,height:362))
+                g.drawLinearGradient(gradient(rgb(0x100c24,0.99),rgb(0x301537,0.05)),start:CGPoint(x:155,y:0),end:CGPoint(x:710,y:0),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+            }
         case .art(let name):
             let url=root.appendingPathComponent(name+".png")
             guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {

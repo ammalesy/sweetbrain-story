@@ -8,7 +8,7 @@ struct LessonRecord:Codable,Equatable {
     var muted=false
 }
 enum Lesson:String,CaseIterable {
-    case basics,attributes,skills,gear,forge,infuse,potions,cards,journey,boss,tools,style
+    case basics,attributes,skills,gear,forge,infuse,potions,cards,journey,boss,tools,style,worldBoss
     var icon:Int {
         switch self {
         case .basics,.skills:return 5
@@ -17,7 +17,7 @@ enum Lesson:String,CaseIterable {
         case .potions:return 6
         case .cards:return 4
         case .journey:return 2
-        case .boss:return 12
+        case .boss,.worldBoss:return 12
         case .tools:return 11
         case .style:return 7
         }
@@ -99,6 +99,8 @@ extension Game {
             var steps=[LessonStep("map",.menu(.atlas))]
             if b.nearGate != nil {steps.append(.init("warp",.warp))}
             return steps
+        case .worldBoss:
+            return ["raidEntry","raidClock","raidAttacks","raidLoot","raidBox"].map{LessonStep($0,.menu(.worldBoss))}
         case .boss:return [.init("danger",.evade),more,.init("pursuit",.menu(.bestiary))]
         case .tools:return [more,.init("events",.menu(.events)),.init("journal",.menu(.bestiary)),.init("settings",.menu(.pause))]
         case .style:return [.init("closet",bag,go:true),.init("wear",.fashion),.init("hair",.menu(.studio))]
@@ -121,6 +123,7 @@ extension Game {
             case .potions:ready=b.hp<=p.maxHP*0.6 || b.mp<p.maxMP*0.25
             case .cards:ready=p.cardBook?.collected ?? 0 > 0
             case .journey:ready=b.stage.hasNext && (b.stage.id>1 || b.nearGate?.to==b.stage.id+1)
+            case .worldBoss:ready=false // Available from the library without interrupting a run.
             case .boss:ready=b.enemies.contains{$0.boss}
             case .tools:ready=p.level>=5
             case .style:ready = !p.looks.owned.isEmpty
@@ -206,19 +209,29 @@ extension Game {
         button(.tutorial(.close),mid+423,519,62,62)
         let record=p.lessons ?? LessonRecord()
         for (i,topic) in Lesson.allCases.enumerated() {
-            let x=mid+Double(i%3-1)*298,y=418-Double(i/3)*86
+            let x=mid+Double(i%3-1)*298,y=429-Double(i/3)*71
             let ready = !route(topic).isEmpty,seen=record.seen.contains(topic.rawValue)
-            box(x,y,285,76,15,ready ? 0x354d76:0x233456,0x111b34,ready ? 0x6688ba:0x354669)
+            if topic == .worldBoss {
+                box(mid,y,881,62,15,0x502443,0x1f1536,0xba7469)
+                lessonIcon(topic,mid-400,y,53,1)
+                label("World Boss",mid-292,y,21,gold,true,150)
+                label(WorldFight.name,mid,y,19,white,false,329)
+                label(tr(seen ? "guide.again":"guide.view"),mid+337,y,17,0xffdab5,false,155)
+                button(.tutorial(.replay(topic)),mid,y,881,64)
+                continue
+            }
+            box(x,y,285,62,15,ready ? 0x354d76:0x233456,0x111b34,ready ? 0x6688ba:0x354669)
             lessonIcon(topic,x-102,y,53,ready ? 1:0.5)
             label(tr("guide."+topic.rawValue),x+23,y+12,19,ready ? white:pale,false,177)
             label(tr(!ready ? "guide.need":seen ? "guide.again":"guide.view"),x+23,y-15,15,!ready ? pale:seen ? 0x89efda:gold,false,181)
-            if ready {button(.tutorial(.replay(topic)),x,y,285,76)}
+            if ready {button(.tutorial(.replay(topic)),x,y,285,64)}
         }
         label(tr(record.muted ? "guide.off":"guide.on"),mid-159,81,18,record.muted ? pale:0x7aefde,false,548)
         pill(.tutorial(.toggle),tr(record.muted ? "guide.enable":"guide.skipAll"),mid+274,82,300,record.muted,true,51)
     }
     private func lessonIcon(_ topic:Lesson,_ x:Double,_ y:Double,_ size:Double,_ alpha:Double) {
         switch topic {
+        case .worldBoss:send(.raidEye,x,y,size,size,alpha)
         case .basics:skillIcon(p.skill(0),x,y,size,alpha)
         case .forge:send(.jewel(0),x,y,size,size,alpha)
         case .infuse:send(.jewel(2),x,y,size,size,alpha)

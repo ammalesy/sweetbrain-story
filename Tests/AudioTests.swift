@@ -93,7 +93,7 @@ import Foundation
         precondition(heard.last == .event(.card))
         b.cardDrops=CardDrops();game.act(.menu(.bag))
         b.p.bag=[Gear(slot:1,level:1,rarity:0)]
-        heard=[];game.act(.sell)
+        game.act(.gear(0));heard=[];game.act(.sell)
         precondition(heard.contains(.event(.gold)))
         b.p.stones.add(25)
         game.workshop=Workshop(mode:.forge,target:b.p.worn[0].id)
@@ -301,15 +301,16 @@ import Foundation
             precondition(game.b.inSecret && game.musicTrack==tracks.last)
         }
         let files=try FileManager.default.contentsOfDirectory(atPath:art.appendingPathComponent("BGM").path)
-        precondition(Set(files.filter{$0.hasSuffix(".mp3")})==Set(districts.joined().map{$0+".mp3"}))
-        for name in districts.joined() {
+        let allTracks=Array(districts.joined())+[MapMusic.worldBossTrack]
+        precondition(Set(files.filter{$0.hasSuffix(".mp3")})==Set(allTracks.map{$0+".mp3"}))
+        for name in allTracks {
             let url=art.appendingPathComponent("BGM/"+name+".mp3")
             let file=try AVAudioFile(forReading:url)
             precondition(Double(file.length)>file.processingFormat.sampleRate*30)
             let player=try MapMusic.prepare(url)
             precondition(player.duration>30 && player.numberOfLoops == -1 && player.volume==0)
         }
-        print("Opened all 15 MP3s in AVAudioPlayer with infinite looping. Verified 50 fields, 5 camps and 5 hidden floors.")
+        print("Opened all 16 MP3s in AVAudioPlayer with infinite looping. Verified 50 fields, 5 camps and 5 hidden floors.")
         let original=Profile(job:0)
         precondition(original.levels.music.value==65 && original.levels.effects.value==100)
         var legacy=original

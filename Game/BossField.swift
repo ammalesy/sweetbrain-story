@@ -106,10 +106,13 @@ struct SecretVisit:Codable {
 }
 
 extension Battle {
-    // This gate exists for proximity checks only. It is never a world
-    // sprite, a minimap marker or a shortcut in the atlas.
+    // Discovery changes only the world art. Keep the entrance out of navigation.
+    var revealedSecret:Gate? {
+        guard p.knowsSecret(stage.id) else {return nil}
+        return secretEntrance
+    }
     var secretEntrance:Gate? {
-        guard p.hasSecretPass,camp==nil,!inSecret,stage.boss != nil else {return nil}
+        guard raid==nil,p.hasSecretPass,camp==nil,!inSecret,stage.boss != nil else {return nil}
         let fraction=[0.32,0.72,0.43,0.81,0.67][stage.zone]
         return Gate(to:stage.id,foot:Joint(stage.width*fraction,0),passage:.entrance)
     }

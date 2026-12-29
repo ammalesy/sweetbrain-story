@@ -41,6 +41,7 @@ struct RankedHero:Decodable {
     let appearance:RankAppearance,others:[ClassRates]
     let unlockedClass:Int?
     var fame:Int?=nil
+    var worldDamage:Int?=nil,worldJob:Int?=nil
     private var tier:Int {unlockedClass ?? Skill.legacyClass(level)}
     var model:Profile {
         var hero=Profile(job:job)
@@ -64,7 +65,7 @@ struct RankPage:Decodable {
     let total:Int,heroes:[RankedHero]
     var valid:Bool {(0...600_000_000).contains(total) && heroes.count<=Self.size && heroes.allSatisfy(\.valid)}
 }
-enum RankingOrder:String,CaseIterable {case level,wins,fame}
+enum RankingOrder:String,CaseIterable {case level,wins,fame,worldBoss}
 enum RankAction:Equatable {case sort(RankingOrder),refresh,page(Int),view(Int)}
 struct RankingMenu {
     var order=RankingOrder.level,page=0,focus:Int?
@@ -118,14 +119,16 @@ extension Game {
             rankDetail(data.heroes[i],i+1+ranking.page*RankPage.size);return
         }
         let fame=ranking.order == .fame
-        let subtitle=fame ? (th ? "ถูกยืมเข้า Duo แต่ละครั้ง รับชื่อเสียง +1":"Earn 1 fame each time someone borrows you for Duo"):
+        let world=ranking.order == .worldBoss
+        let subtitle=world ? (th ? "ดาเมจสูงสุดใน 1 รอบ • Astra Number Nine Pro":"Best single run • Astra Number Nine Pro") : fame ? (th ? "ถูกยืมเข้า Duo แต่ละครั้ง รับชื่อเสียง +1":"Earn 1 fame each time someone borrows you for Duo"):
             (th ? "อันดับผู้เล่น  •  สถิติจากอาชีพที่มีอัตราชนะสูงสุด":"Player rankings  •  Best win rate per account")
         frame("Ranking",subtitle)
         orb(.rank(.refresh),"arrow.clockwise",mid+346,519,47,blue,enabled:ranking.request==nil && fetchRanking != nil)
-        let tabs=th ? ["เลเวลสูงสุด","อัตราชนะสูงสุด","ชื่อเสียง"]:["Highest level","Highest win rate","Fame"]
+        var tabs=th ? ["เลเวลสูงสุด","อัตราชนะสูงสุด","ชื่อเสียง"]:["Highest level","Highest win rate","Fame"]
+        tabs.append("World Boss")
         for (i,order) in RankingOrder.allCases.enumerated() {
-            let x=mid+Double(i-1)*296
-            pill(.rank(.sort(order)),tabs[i],x,441,282,order==ranking.order,true,46)
+            let x=mid+(Double(i)-1.5)*222
+            pill(.rank(.sort(order)),tabs[i],x,441,210,order==ranking.order,true,46)
             if order == .fame {symbol("heart.fill",x-(th ? 67:53),441,23,fame ? 0xc8375e:0xff7f9e)}
         }
         guard let data=ranking.results,!data.heroes.isEmpty else {
@@ -142,8 +145,9 @@ extension Game {
         }
         let columns:[Double]=[-403,-266,-94,26,159,288,367]
         let headers=th ? ["อันดับ","ชื่อผู้เล่น","Lv. สูงสุด","แต้ม PvP","ชนะ / แพ้ / เสมอ","ชนะ %","แพ้ %"]:["Rank","Player","Max Lv.","PvP pts","W / L / D","Win %","Loss %"]
-        if fame {
-            let headings=th ? ["อันดับ","ชื่อผู้เล่น","อาชีพ","Lv. สูงสุด","ชื่อเสียง"]:["Rank","Player","Class","Max Lv.","Fame"]
+        if fame || world {
+            var headings=th ? ["อันดับ","ชื่อผู้เล่น","อาชีพ","Lv. สูงสุด","ชื่อเสียง"]:["Rank","Player","Class","Max Lv.","Fame"]
+            if world {headings[4]=th ? "ดาเมจสูงสุด":"Best damage"}
             for (i,x) in [-403.0,-241,-37,128,300].enumerated() {
                 label(headings[i],mid+x,392,16,i==4 ? 0xffa9c0:blue,false,150)
             }
@@ -155,14 +159,19 @@ extension Game {
             let medal=[gold,0xc5def4,0xffac7f]
             let tint=n<=3 ? medal[n-1]:pale
             box(mid,y,874,42,11,n==1 ? 0x524258:0x2c4165,0x192746,n<=3 ? tint:0x405680)
-            if fame {
+            if fame || world {
+                let job=world ? max(0,min(3,h.worldJob ?? h.job)):h.job
                 label(String(n),mid-403,y,17,tint,false,54)
                 if let weapon=h.shiningWeapon {picture(weapon,mid-338,y,27,job:h.job)}
                 label(h.name,mid-241,y,19,Job.all[h.job].hue,false,162)
-                label(th ? Job.all[h.job].title:["Blade","Mage","Archer","Assassin"][h.job],mid-37,y,17,white,false,151)
+                label(th ? Job.all[job].title:["Blade","Mage","Archer","Assassin"][job],mid-37,y,17,white,false,151)
                 label(String(h.maxLevel),mid+128,y,17,white,false,96)
-                symbol("heart.fill",mid+243,y,21,0xff698e)
-                label((h.fame ?? 0).formatted(),mid+313,y,19,0xffc2d3,true,112)
+                if world {
+                    label((h.worldDamage ?? 0).formatted(),mid+300,y,19,gold,true,181)
+                } else {
+                    symbol("heart.fill",mid+243,y,21,0xff698e)
+                    label((h.fame ?? 0).formatted(),mid+313,y,19,0xffc2d3,true,112)
+                }
             } else {
                 let values=["\(n)",h.name,"\(h.maxLevel)",r.points.formatted(),"\(r.wins) / \(r.losses) / \(r.draws)",r.rate(r.wins),r.rate(r.losses)]
                 for j in columns.indices {
@@ -194,6 +203,9 @@ extension Game {
             symbol("heart.fill",x-87,441,18,0xff759a)
             label((th ? "ชื่อเสียง ":"Fame ")+fame.formatted(),x+9,441,16,0xffbfd2,true,167)
         } else {label(caption,x,441,16,gold,false,224)}
+        if b.screen == .ranking {
+            label("World Boss  •  "+(h.worldDamage ?? 0).formatted(),x,418,15,gold,true,226)
+        }
         let lit=h.shiningWeapon != nil
         light("haze",color,x,345,220,lit ? 0.19:0.4)
         light("sigil",color,x,341,166,lit ? 0.20:0.41,t*0.18)

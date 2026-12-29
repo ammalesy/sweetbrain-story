@@ -97,6 +97,10 @@
 		ED84550A0895AAA0BEE17A21 /* Ranking.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A22 /* Ranking.swift */; };
 		ED84550A0895AAA0BEE17A31 /* Awards.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED84550A0895AAA0BEE17A32 /* Awards.swift */; };
 		F5B53679D0ED43AF83A285E0 /* SceneArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 529239246ACEA7797A787467 /* SceneArt.swift */; };
+		AC17A000D0ED43AF83A285E0 /* WorldBoss.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC17B0006ACEA7797A787467 /* WorldBoss.swift */; };
+		AC17A001D0ED43AF83A285E0 /* WorldBossArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC17B0016ACEA7797A787467 /* WorldBossArt.swift */; };
+		AB17A000D0ED43AF83A285E0 /* MonsterArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB17B000D0ED43AF83A285E0 /* MonsterArt.swift */; };
+		AB17A000D0ED43AF83A285E1 /* MonsterEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB17B000D0ED43AF83A285E1 /* MonsterEffects.swift */; };
 		FC084D0F6EC8C022BAB455BC /* AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E580F4CF64ABE28493F1DDC /* AI.swift */; };
 /* End PBXBuildFile section */
 
@@ -124,6 +128,10 @@
 		37CCA3000D810BD2811E7CB6 /* Rig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Rig.swift; sourceTree = "<group>"; };
 		46A2C29BE33453C204213DDC /* Game.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
 		529239246ACEA7797A787467 /* SceneArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneArt.swift; sourceTree = "<group>"; };
+		AC17B0006ACEA7797A787467 /* WorldBoss.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorldBoss.swift; sourceTree = "<group>"; };
+		AC17B0016ACEA7797A787467 /* WorldBossArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorldBossArt.swift; sourceTree = "<group>"; };
+		AB17B000D0ED43AF83A285E0 /* MonsterArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MonsterArt.swift; sourceTree = "<group>"; };
+		AB17B000D0ED43AF83A285E1 /* MonsterEffects.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MonsterEffects.swift; sourceTree = "<group>"; };
 		67D448572790B0FC643F0871 /* Menus.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Menus.swift; sourceTree = "<group>"; };
 		6CA6FE66517DE9F36E5FE308 /* World.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = World.swift; sourceTree = "<group>"; };
 		7E580F4CF64ABE28493F1DDC /* AI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AI.swift; sourceTree = "<group>"; };
@@ -265,6 +273,10 @@
 				67D448572790B0FC643F0871 /* Menus.swift */,
 				B167BD1B55DADE71B33F110A /* Progress.swift */,
 				529239246ACEA7797A787467 /* SceneArt.swift */,
+				AC17B0006ACEA7797A787467 /* WorldBoss.swift */,
+				AC17B0016ACEA7797A787467 /* WorldBossArt.swift */,
+				AB17B000D0ED43AF83A285E0 /* MonsterArt.swift */,
+				AB17B000D0ED43AF83A285E1 /* MonsterEffects.swift */,
 				6CA6FE66517DE9F36E5FE308 /* World.swift */,
 				010FEEEFA1742AAB8B9909B2 /* MasterArt.swift */,
 				010FEEEFA1742AAB8B9909B1 /* Provisions.swift */,
@@ -441,6 +453,10 @@
 				41C19FC53D066E20E9E32E3B /* Menus.swift in Sources */,
 				72AA1AF1FE76DB645721308C /* Progress.swift in Sources */,
 				F5B53679D0ED43AF83A285E0 /* SceneArt.swift in Sources */,
+				AC17A000D0ED43AF83A285E0 /* WorldBoss.swift in Sources */,
+				AC17A001D0ED43AF83A285E0 /* WorldBossArt.swift in Sources */,
+				AB17A000D0ED43AF83A285E0 /* MonsterArt.swift in Sources */,
+				AB17A000D0ED43AF83A285E1 /* MonsterEffects.swift in Sources */,
 				B99DF6179C75E305240A0E18 /* World.swift in Sources */,
 				C10C8FFDA14B559AD22C09A2 /* MasterArt.swift in Sources */,
 				C10C8FFDA14B559AD22C09A1 /* Provisions.swift in Sources */,
@@ -526,7 +542,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 169;
+				CURRENT_PROJECT_VERSION = 176;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -536,7 +552,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;
@@ -555,7 +571,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 169;
+				CURRENT_PROJECT_VERSION = 176;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -565,7 +581,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nuizoro.sweetbrainstory;
 				PRODUCT_NAME = SweetBrainStory;
 				SDKROOT = iphoneos;

@@ -379,7 +379,7 @@ import CoreGraphics
                 }
             }
         }
-        print("12 topics on 3 landscape widths in Thai and English, skip, skip all, resume, replay and touch bounds passed")
+        print("13 topics on 3 landscape widths in Thai and English, skip, skip all, resume, replay and touch bounds passed")
         var legacy=Profile(job:2)
         legacy.level=44;legacy.coins=819;legacy.bag=before.bag
         saves.write(legacy)

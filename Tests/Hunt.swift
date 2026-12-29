@@ -377,6 +377,7 @@ import ImageIO
         let id="Supplies."+UUID().uuidString,d=UserDefaults(suiteName:id)!
         defer {d.removePersistentDomain(forName:id)}
         let saves=Saves(d)
+        d.set(1.0,forKey:"shop.warp.guest") // Verify standard prices with an expired pass.
         var old=Profile(job:1)
         old.coins=142
         var json=try! JSONSerialization.jsonObject(with:JSONEncoder().encode(old)) as! [String:Any]

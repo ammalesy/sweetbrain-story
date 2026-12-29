@@ -415,8 +415,9 @@ extension Game {
             if let second=g.upgrade?.second {
                 send(.jewel(second.stat+1),left+11+step,footer,stoneSize,stoneSize)
             }
-            let reserved=step*Double(g.socketCount)
-            label("Lv. \(g.level)",x+reserved/2,footer,14,g.level>p.level ? 0xff869b:col,true,w-reserved-8)
+            let reserved=step*Double(g.socketCount),lockWidth=g.isProtected ? 18.0:0.0
+            label("Lv. \(g.level)",x+(reserved-lockWidth)/2,footer,14,g.level>p.level ? 0xff869b:col,true,w-reserved-lockWidth-8)
+            if g.isProtected {symbol("lock.fill",x+w/2-12,footer+2,16,gold)}
             let right=x+w/2-13,top=y+h/2-13
             if g.starred {symbol("star.fill",right,top,17,gold)}
             if royal {symbol("crown.fill",right,g.starred ? top-17:top,16,0xf4bdff)}
@@ -464,7 +465,7 @@ extension Game {
         }
         let hint=first>=p.bag.count ? tr("bag.emptySlots",first+1,end):"แตะไอเทมเพื่อดูรายละเอียดและเทียบค่าสถานะ"
         label(hint,r,102,15,pale)
-        pill(.bulk(.open),tr("sell.open"),r-107,63,207,false,p.bag.contains{!$0.invested},43)
+        pill(.bulk(.open),tr("sell.open"),r-107,63,207,false,p.bag.contains{!$0.invested && !$0.isProtected},43)
         pill(.best,"ใส่ของดีที่สุด",r+108,63,205,true,true,43)
         guard detailOpen else{return}
         let item=chosenSlot.flatMap{slot in p.worn.first{$0.slot==slot}} ?? (p.bag.indices.contains(index) ? p.bag[index]:nil)

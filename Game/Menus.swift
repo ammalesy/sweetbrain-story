@@ -53,7 +53,7 @@ extension Game {
         }
         let open=p.hasVisited(location)
         label(tr("atlas.visited",p.visitedFields.count),cx,106,18,pale,false,400)
-        send(.art("warpPass"),cx-112,77,31,31)
+        send(.art("engineerPass"),cx-112,77,36,24)
         label(warpStatus,cx+18,77,16,pass ? 0x91f6dd:gold,false,225)
         if open && !pass {warpShopButton(mid+221,90,335)}
         else {pill(.travel,tr(open ? "atlas.travel":"atlas.unvisited"),mid+221,90,335,true,open)}

@@ -141,33 +141,40 @@ extension Game {
         }
     }
 
+    func drawTerrain(_ theme:Int,_ scroll:Double,_ base:Double) {
+        let ground=Ink.art("path\(theme)")
+        let trim=[0.15,0.13,0.11,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][theme]
+        let step=878.0
+        if base>0 {
+            fill(mid,(base-10)/2,w,base-10,0x171226)
+            let tile=Int(floor(scroll/step))
+            for i in tile...(tile+Int(ceil(w/step))) {
+                send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+44,188)
+            }
+        }
+        for l in b.ledges where base+l.y > -25 && base+l.y<h+82 && abs(l.x-scroll-mid)<mid+l.w {
+            send(ground,l.x-scroll,base+l.y-24+trim*48,l.w+4,48)
+        }
+    }
+
     func world() {
         let st=b.stage, c=p.hero.hue, now=b.age
         let shake = p.reduced ? 0:b.shake
         let scroll=b.cam+sin(now*120)*shake,base=145-b.camY+cos(now*85)*shake*0.66
         paint.showTown(b.camp?.zone)
-        if let city=b.camp {campTown(city,scroll,base)}
+        if b.raid != nil {ruinScene(scroll,base)}
+        else if let city=b.camp {campTown(city,scroll,base)}
         else {
             sky(st,b.cam/max(1,st.width-w))
             if b.burst>0 {cover(0x100b39,(p.reduced ? 0.22:0.66)*sin(b.burst/0.68*Double.pi))}
-            let ground=Ink.art(st.path)
-            let trim=[0.15,0.13,0.11,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][st.theme]
-            let step=878.0
-            if base>0 {
-                fill(mid,(base-10)/2,w,base-10,0x171226)
-                let tile=Int(floor(scroll/step))
-                for i in tile...(tile+Int(ceil(w/step))) {
-                    send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+44,188)
-                }
-            }
-            for l in b.ledges where base+l.y > -25 && base+l.y<h+82 && abs(l.x-scroll-mid)<mid+l.w {
-                send(ground,l.x-scroll,base+l.y-24+trim*48,l.w+4,48)
-            }
+            drawTerrain(st.theme,scroll,base)
         }
-        for gate in b.gates {
+        func drawGate(_ gate:Gate) {
             let tx=gate.foot.x-scroll,ty=base+gate.foot.y+62
             let forward=b.camp==nil ? gate.to>st.id:gate.to==st.id
-            let color=forward ? 0x5bf7ff:0xd39bff
+            let secret=gate.passage == .entrance
+            let color=secret ? 0xffd32b:(forward ? 0x5bf7ff:0xd39bff)
+            if secret {light("haze",0xffbe18,tx,ty,152,0.48)}
             light("haze",0x162247,tx,ty,119,0.94,0,1.34,false,false)
             light("sigil",color,tx,ty,107,0.72,now*0.9)
             light("ring",color,tx,ty-59,140,0.82,0,0.2)
@@ -176,9 +183,11 @@ extension Game {
                 light("star",color,tx+sin(t*9)*35,ty-58+139*t,18,0.9)
             }
             if b.screen != .field || b.nearGate?.foot != gate.foot {
-                label(gate.passage == .exit ? tr("secret.exit"):gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
+                label(secret ? tr("secret.enter"):gate.passage == .exit ? tr("secret.exit"):gate.campMap != nil ? tr("camp.gate"):"MAP "+gate.name,tx,ty+71,17,white,true)
             }
         }
+        for gate in b.gates {drawGate(gate)}
+        if let gate=b.revealedSecret {drawGate(gate)}
         for event in b.invocations where event.skill.wormhole {
             astralCollapse(event,event.target+Joint(-scroll,base),1)
         }
@@ -190,6 +199,7 @@ extension Game {
             }
         }
         for f in b.enemies {
+            if let raid=b.raid {drawNine(raid,f,scroll,base);continue}
             let px=f.x-scroll,py=base+f.y,sz=f.info.size,col=f.info.color
             let firing=f.pattern == .beam && f.duration>0
             let charge=f.cast>0 && f.charge>0 ? 1-f.cast/f.charge:0
@@ -206,11 +216,17 @@ extension Game {
             }
             if f.fury && f.species != Species.axiom {light("sun",col,px,py+sz/2,sz*1.5,0.42,now)}
             if f.cast>0 {
-                light("sigil",col,px,py+sz*0.5,sz*1.30,0.36+0.28*charge,p.reduced ? 0:-now*3)
+                if f.motif==nil {
+                    light("sigil",col,px,py+sz*0.5,sz*1.30,0.36+0.28*charge,p.reduced ? 0:-now*3)
+                } else {
+                    light("haze",col,px,py+sz*0.44,sz*1.55,(0.22+0.52*charge)*(p.reduced ? 0.46:1),0,0.85,false,false)
+                }
                 danger(f,scroll,base,charge)
                 label("!",px,py+sz+39,31,0xff6256,true)
             }
+            if f.duration>0,let art=f.motif {monsterRush(art,f,px,py)}
             creature(f,px,py,sz)
+            if f.cast>0,let art=f.motif {monsterCharge(art,f,px,py,charge)}
             if firing {coreBeam(f,scroll,base)}
             if f.flash>0 {light("haze",0xffddb4,px,py+sz/2,sz*1.15,f.flash*(p.reduced ? 0.8:2.6),0,1,false,false)}
             if f.stun>0 {light("sigil",0x56ff8e,px,py+24,sz*1.74,0.9,now,0.42)}
@@ -226,8 +242,8 @@ extension Game {
             if let rain=city.stoneRain {campStones(rain,scroll,base)}
         }
         else {
-            if !b.inSecret {traveler(scroll,base)}
-            groundGear(scroll,base)
+            if b.raid==nil && !b.inSecret {traveler(scroll,base)}
+            if b.raid==nil {groundGear(scroll,base)}
         }
         let px=b.x-scroll,py=b.y+base
         light("haze",0x210a26,px,base+(b.grounded ? b.y:0),130,0.7,0,0.21,false,false)
@@ -247,7 +263,7 @@ extension Game {
             light("ring",0x66e9ff,px,py+4,134,0.92,0,0.29)
             light("sigil",0x7fc8ff,px,py+50,148,0.44,p.reduced ? 0:now)
         }
-        npcNames(scroll,base)
+        if b.raid==nil {npcNames(scroll,base)}
         if b.camp != nil {townArt(scroll,base)}
         companionArt(scroll,base)
         promotionArt(px,py,front:false)
@@ -266,6 +282,14 @@ extension Game {
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
         for shot in b.bullets where shot.delay<=0 {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)
+            if b.raid != nil && shot.kind == .rain {
+                fallingWarhead(x,y)
+                continue
+            }
+            if let art=shot.motif {
+                monsterShot(art,shot,x,y,angle)
+                continue
+            }
             let sz=shot.r*3.8
             light("haze",shot.color,x,y,sz*1.86,0.94,0,1,false,false)
             light(shot.kind == .wave ? "blade":shot.kind == .mine ? "sigil":"sun",shot.color,x,y,sz,1,shot.kind == .wave ? angle:now*5)
@@ -292,6 +316,8 @@ extension Game {
         let x=e.x-scroll,y=e.y+base,k=e.t,s=e.size,c=e.color,a=1-k,ang=e.angle
         if x < -s || x>w+s {return}
         switch e.kind {
+        case .monsterImpact(let art,let ground):
+            monsterImpact(art,x,y,c,s,k,ang,ground:ground)
         case .portal:
             let span=s*(0.72+0.36*sin(k * .pi))
             let intensity=a*(p.reduced ? 0.39:0.92)

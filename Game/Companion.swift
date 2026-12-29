@@ -180,6 +180,7 @@ final class Companion {
                 let guardFactor=model.job==0 ? (buffs[3]>0 ? 0.76:1)*(buffs[7]>0 ? 0.90:1):(model.job==1 && buffs[7]>0 ? 0.70:1)
                 if concealed {buffs[2]=0}
                 hurt=0.16;hp=max(0,hp-max(1,amount*guardFactor))
+                b.contactArt(attacker,x,y)
                 if hp<=0 {
                     b.fx(.burst,x,y+65,0x8ce6ff,188,0.55)
                     b.toast("เพื่อนหมดพลัง  •  ยืมได้อีกครั้งใน 30 นาที")

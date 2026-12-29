@@ -157,7 +157,7 @@ extension Game {
             (activeParty != nil || friends.remaining>0 ? 196:136)
         case .quests:width=p.journal.latest != nil ? 196:136
         }
-        let y=462+hudRise-Double(row.rawValue)*54
+        let y=462+hudRise-(b.raid != nil && row == .hunt ? 54:Double(row.rawValue)*54)
         // The leftmost ground gate sits behind AUTO on short displays.
         // Reserve its prompt for the whole time the player is within reach.
         var left=inset
@@ -260,7 +260,7 @@ extension Game {
         label("\(Int(ceil(b.hp))) / \(Int(p.maxHP))",x+37,539,14,white,true)
         bar(b.mp/p.maxMP,x+37,516,185,15,0x38bde8)
         label("MP  \(Int(b.mp))",x+37,516,13,white,true)
-        button(.menu(.stats),x,541,286,94)
+        if b.raid==nil {button(.menu(.stats),x,541,286,94)}
         if p.points>0 {box(x-129,502,35,32,15,0xffe673,0xffa22f);label("+",x-129,502,25,navy)}
     }
     var nearbyQuest:Quest? {
@@ -336,9 +336,11 @@ extension Game {
     }
 
     private func fieldShortcuts() {
-        let cell=54.0,diameter=cell-8,y=559+hudRise
-        let pitch=min(60,(right-mapPanel.frame.maxX-8-cell)/3)
+        let available=right-mapPanel.frame.maxX-8
+        let cell=min(54,available/5),diameter=cell-8,y=559+hudRise
+        let pitch=min(60,(available-cell)/4)
         let x=right-cell/2
+        raidShortcut(x-4*pitch,y,diameter)
         orb(.menu(.atlas),"map.fill",x-3*pitch,y,diameter)
         orb(.menu(.bag),"bag.fill",x-2*pitch,y,diameter)
         orb(.menu(.shop),"cart.fill",x-pitch,y,diameter)
@@ -397,6 +399,7 @@ extension Game {
     func hud() {
         let st=b.stage
         shifted(hudRise) {heroStatus()}
+        if let raid=b.raid {buffStrip();combatPad();raidHUD(raid);return}
         let boss=b.enemies.first{$0.boss}
         let nearBoss=boss.map{b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900)} ?? false
         minimap(st,boss,nearBoss:nearBoss)
@@ -504,7 +507,7 @@ extension Game {
             let size=diam*(pressed.values.contains(action) ? 0.92:1)
             let id=duel?.local.slots[i] ?? b.slotID(i)
             if id<0 {
-                orb(.menu(.skills),"plus",px,py,diam,pale,0.62,enabled:fighter==nil)
+                orb(.menu(.skills),"plus",px,py,diam,pale,0.62,enabled:fighter==nil && b.raid==nil)
                 continue
             }
             let skill=p.skill(id),cd=fighter?.cooldown[id] ?? b.remaining(id)

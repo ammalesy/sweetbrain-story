@@ -9,7 +9,7 @@ struct GearFilter:Codable,Equatable {
     var low=1,high=100,mode=0
     var valid:Bool {low>=1 && low<=high && high<=100 && (0...2).contains(mode)}
     func matches(_ g:Gear)->Bool {
-        !g.invested && (low...high).contains(g.level) && (mode==2 || (mode==1)==g.starred)
+        !g.isProtected && !g.invested && (low...high).contains(g.level) && (mode==2 || (mode==1)==g.starred)
     }
     mutating func change(_ command:SaleAction) {
         switch command {

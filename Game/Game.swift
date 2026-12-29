@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 
 enum Action:Equatable {
+    case raid(RaidAction)
     case watch(WatchAction)
     case account,rank(RankAction),friend(FriendAction),party,disbandParty,town(TownAction)
     case recallParty,cancelDisband,confirmDisband
@@ -71,7 +72,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 169
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 176
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
@@ -93,6 +94,7 @@ final class Game {
     var walking:Walking
     var astralTime=0.0,astralShock=0.0
     var b:Battle
+    let raidMenu=RaidMenu()
     let paint:Paint
     var last=Screen.field,selected=0,zone=0,location=1,index=0,page=0,chosenSlot:Int?
     var consumables=false,itemPage=0,quantity=1,shopNotice="",shopFromBag=false
@@ -184,6 +186,7 @@ final class Game {
         gemStore.attach(self)
     }
     func play(_ hero:Int) {
+        raidMenu.resetHero()
         purchaseResult=nil;disbandPrompt=nil;dailyView=DailyView()
         watchPrompt=nil;entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
         saves.startGuestPass()
@@ -214,6 +217,11 @@ final class Game {
     // Decode spell artwork on entry or when a loadout has changed.
     func prepareSpells() {
         var keys=[Ink]()
+        if b.camp==nil {
+            for id in b.stage.pair {
+                if let art=MonsterArt(rawValue:id) {keys += [.monster(art),.wake(art)]}
+            }
+        }
         for id in p.mastery.slots where id>=0 {
             guard let spell=p.skill(id).spell else {continue}
             let key=Ink.art("spell\(p.job==3 && id==6 ? 18:spell)")
@@ -230,6 +238,9 @@ final class Game {
     }
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
+        if b.raid != nil {simulateRaid(dt);return}
+        if b.screen == .worldBoss {pollRaidMenu()}
+        else if b.screen == .field,duel==nil,entry==nil,!b.cardDrops.requiresClose {pollRaidShortcut()}
         updateFriends(dt)
         updateTown(dt)
         if campDuel != nil || !town.mail.isEmpty {updateCampDuel()}
@@ -260,11 +271,13 @@ final class Game {
         if let duel {
             duel.control(.controls(0,false));clear();return
         }
+        if b.raid != nil {sendRaid("sync");saves.write(p);clear();return}
         if !showingReceipt && disbandPrompt==nil && lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
         if b.screen != .select {saves.write(p)}
         clear()
     }
     func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
+        guard !gemStore.awaitingApple else {return}
         if disbandPrompt != nil || campDuel != nil {
             if began,let pt,let button=buttons.first(where:{$0.bounds.contains(pt)}) {act(button.action)}
             return
@@ -335,11 +348,19 @@ final class Game {
         b.left=stick?.axis == -1;b.right=stick?.axis == 1;b.held=skillPress.values.contains{$0.immediate}
     }
     func act(_ a:Action) {
+        if b.raid != nil {
+            if b.raid?.closing==true && a != .raid(.leave) {return}
+            switch a {
+            case .raid,.hit,.jump,.skill,.evade,.drink,.joystick,.toggleHunt,.inspectBuff:break
+            default:return
+            }
+        }
+        if b.screen == .worldBoss,raidMenu.starting {return}
         if campDuel != nil {
             if case .town(.challenge(let accept))=a {answerCampDuel(accept)}
             return
         }
-        guard !warpBuying else {return}
+        guard !warpBuying,!gemStore.awaitingApple else {return}
         if let pending=disbandPrompt {
             guard a == .confirmDisband || a == .cancelDisband || a == .resume else {return}
             disbandPrompt=nil;clear()
@@ -403,6 +424,8 @@ final class Game {
         var adjustedAP=false
         var persist=true
         switch a {
+        case .raid(let action):raidAction(action);return
+        case .menu(.worldBoss):raidAction(.open);return
         case .watch(let command):watchAction(command);return
         case .town(let command):townAction(command);return
         case .friend(let command):friendAction(command);return
@@ -503,7 +526,7 @@ final class Game {
         case .cancelOrder:ordering=nil;quantity=1;clear();persist=false
         case .quantity(let count):
             guard let id=ordering else {return}
-            quantity=count.clamped(1,max(1,p.buyLimit(id)));persist=false
+            quantity=count.clamped(1,max(1,p.buyLimit(id,pass:b.warpAllowed())));persist=false
         case .purchase(let id):
             guard old == .shop,gemMenu.page == .potions,ordering==id else {return}
             buyPotion(id,quantity)
@@ -659,7 +682,10 @@ final class Game {
             adjustedAP=true
             apFeedback=apSummary(previous)
         case .best:b.p.best();chosenSlot=nil
-        case .sell:detailOpen=false;clear();if chosenSlot==nil,p.bag.indices.contains(index),!p.bag[index].invested {b.p.sell(index)}
+        case .sell:
+            guard old == .bag,detailOpen,workshop==nil,chosenSlot==nil,p.bag.indices.contains(index),
+                  !p.bag[index].isProtected,!p.bag[index].invested else {return}
+            detailOpen=false;clear();b.p.sell(index)
         case .equip:
             detailOpen=false;clear()
             if let s=chosenSlot,let k=p.worn.firstIndex(where:{$0.slot==s}),p.bag.count<Profile.bagLimit {
@@ -760,7 +786,7 @@ final class Game {
         if let entry {shifted(panelOffset) {namePage(entry)};return}
         if b.screen == .select {shifted(panelOffset) {heroSelect()};return}
         if lessonList {shifted(panelOffset) {tutorialIndex()};return}
-        if !showingReceipt && disbandPrompt==nil && campDuel==nil {offerLesson()}
+        if b.raid==nil && !showingReceipt && disbandPrompt==nil && campDuel==nil {offerLesson()}
         defer {
             if let lesson {spotlight(lesson)}
             shifted(panelOffset) {
@@ -768,6 +794,7 @@ final class Game {
                 if disbandPrompt != nil {disbandPanel()}
                 else if let purchaseResult {purchasePanel(purchaseResult)}
                 else if showingDiamondResult {diamondResultPanel()}
+                if gemStore.awaitingApple {appleWaitPanel()}
             }
         }
         if b.screen == .events {shifted(panelOffset) {eventMenu()};return}
@@ -783,6 +810,7 @@ final class Game {
         if b.screen == .more {moreMenu();return}
         cover(0x0a0b22,0.65)
         switch b.screen {
+        case .worldBoss:worldBossMenu()
         case .visitor:visitorPanel()
         case .friends:friendsMenu()
         case .ranking:rankingMenu()

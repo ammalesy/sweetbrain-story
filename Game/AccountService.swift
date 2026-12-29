@@ -6,6 +6,7 @@ import Security
 import SwiftUI
 
 private struct AccountReply:Decodable {
+    var worldBoss:RaidReply?
     var warpUntil:Double?,warpRevision:Int?,warpSpent:Int?
     var social:SocialReply?
     var ranking:RankPage?
@@ -57,7 +58,7 @@ private enum AccountAPI {
     static func call(_ action:String, _ body:[String:Any]=[:], token:String?=nil) async throws ->AccountReply {
         var request=URLRequest(url:URL(string:"https://astra-world-api.vercel.app/api/account")!)
         request.httpMethod="POST"
-        if action=="buyWarp" {request.timeoutInterval=8}
+        if action=="buyWarp" || action=="worldBoss" {request.timeoutInterval=8}
         if action=="friends",let op=body["op"] as? String,["campJoin","campMove"].contains(op) {
             request.timeoutInterval=8
         }
@@ -164,6 +165,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 game.b.enemies.forEach{$0.refreshStats()}
                 let previous=game.guide
                 game.guide=GuideSelection(previous.foe.species,previous.stage.id)
+                game.guide.showWorldBoss=previous.showWorldBoss
                 game.guide.showDrops=previous.showDrops
                 game.guide.gearSlot=previous.gearSlot
                 if game.b.screen == .equipmentBook {game.equipmentBook.refreshSources()}
@@ -259,6 +261,17 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 Task { @MainActor in
                     guard let self,let store,self.store===store else {done(nil);return}
                     await self.buyWarp(store,job:job,count:count,done:done)
+                }
+            }
+            game.raidMenu.api={ [weak self,weak store] body,done in
+                Task { @MainActor in
+                    guard let self,let store,self.store===store,let session=self.ticket else {done(nil);return}
+                    if body["op"] as? String=="start" {
+                        guard await self.drain(store),self.store===store,self.ticket?.token==session.token else {done(nil);return}
+                    }
+                    let result=try? await AccountAPI.call("worldBoss",body,token:session.token)
+                    guard self.store===store,self.ticket?.token==session.token else {done(nil);return}
+                    done(result?.worldBoss)
                 }
             }
             game.friends.api={ [weak self,weak store] body,done in
@@ -542,7 +555,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             if store===target && target.defaults.bool(forKey:CloudSave.dirtyKey) {flush(priority:true)}
         }
         let revision=target.defaults.integer(forKey:CloudSave.revisionKey)
-        let body:[String:Any]=["job":job,"count":count,"revision":revision,"order":UUID().uuidString]
+        let body:[String:Any]=["job":job,"count":count,"revision":revision,"order":UUID().uuidString,"unitPrice":DiamondItem.warp.price]
         let expected=hero.walkBag.wallet.spent+count*DiamondItem.warp.price
         for attempt in 0..<2 {
             do {
