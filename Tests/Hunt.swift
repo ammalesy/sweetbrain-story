@@ -63,6 +63,50 @@ import ImageIO
         precondition(partner.opacity==1 && partner.motion.attack != nil)
         print("PASS Vanish, 70% opacity, threat, contact, incoming shots, Duo and independent Rift Ryujin")
     }
+    static func swordProtection() {
+        for rank in 1...10 {
+            var p=hero(0)
+            p.mastery.ranks[10]=rank
+            let duration=rank<=5 ? 10.0:20.0
+            let b=Battle(p,seed:1)
+            b.inv=0;b.hp=p.maxHP*0.25
+            b.mp=0;b.cast(10);precondition(b.shieldTime==0)
+            b.mp=p.maxMP;b.cast(10)
+            precondition(b.shieldTime==duration && p.skill(10).text.contains("อมตะ \(Int(duration)) วิ"))
+            b.hurt(99,0,contact:true)
+            precondition(b.hp==p.maxHP*0.25 && b.inv==0)
+            b.screen = .pause;b.tick(1);b.screen = .field
+            b.timers(duration-0.01);b.cast(10)
+            let prior=b.hp
+            b.hurt(99,0,spell:true)
+            precondition(b.hp==prior && b.shieldTime>0)
+            b.timers(0.01)
+            precondition(b.shieldTime==0 && b.buffs[10]>0 && b.hp>prior)
+            precondition(abs(b.hp-p.maxHP*(0.25+duration*0.02))<1e-6)
+            let before=b.hp
+            b.hurt(99,0);precondition(b.hp==before-99)
+        }
+        for job in 1...3 {
+            var p=hero(job);p.mastery.learn(10,base:100)
+            let b=Battle(p,seed:1);b.cast(10)
+            precondition(b.shieldTime==0 && b.buffs[10]>0)
+        }
+        var p=hero(0);p.mastery.ranks[10]=6
+        for elapsed in [0.0,18.0] {
+            let b=Battle(p,seed:3)
+            b.cast(10);b.timers(elapsed);b.cast(6)
+            precondition(b.queue.count==3)
+            b.resolve(b.queue[2])
+            precondition(b.shield==5 && b.shieldTime==max(20-elapsed,5))
+            b.timers(2);precondition(b.shieldTime==max(18-elapsed,3))
+            b.load(1);precondition(b.shieldTime==0)
+        }
+        let b=Battle(p,seed:4),raid=WorldFight(UUID(),0)
+        raid.setup(b,WorldFight.maxHP);b.inv=0;b.cast(10)
+        raid.beam=0.5;raid.advance(b,0.01);precondition(b.hp==p.maxHP)
+        b.timers(20);raid.advance(b,0.01);precondition(b.hp<p.maxHP)
+        print("PASS sword immunity: all ranks, HP regen, overlaps, expiry, resets, other jobs and raid beam")
+    }
     static func buffTimings() {
         for job in 0...3 {
             let ids=job==3 ? [2,3,7,10]:[3,7,10]
@@ -346,7 +390,7 @@ import ImageIO
         try! engineerWatch()
         elixirs()
         setbuf(stdout,nil)
-        vanish();buffTimings()
+        swordProtection();vanish();buffTimings()
         for j in 0...3 {
             for direction in [-1.0,1.0] {
                 let b=Battle(hero(j),seed:1)
@@ -374,7 +418,7 @@ import ImageIO
                 for n in targets.indices {precondition(hits[n]==(expected.contains(n) ? 3:0),"job \(j) index \(n) hits \(hits)")}
                 precondition(later.hp==later.full)
                 b.inv=0;let before=b.hp;b.hurt(99,800)
-                precondition((j==0 && b.shield>2.55 && b.hp==before) || (j != 0 && b.hp<before))
+                precondition((j==0 && b.shield>4.55 && b.shield<=5 && b.hp==before) || (j != 0 && b.hp<before))
                 if j==0 {
                     b.timers(b.shield);b.hurt(99,800)
                     precondition(b.hp<before)
@@ -487,11 +531,15 @@ import ImageIO
                 tap(.toggleHunt)
                 precondition(b.shield>0)
                 b.combo=16;b.window=1
-                var labels=[String]()
-                game.draw={ink,_,_,_,_,_,_ in
+                var labels=[String](),floorShield=false
+                game.draw={ink,_,rect,_,_,_,_ in
                     if case .label(let text,_,_,_)=ink {labels.append(text)}
+                    if case .flare("ring",0x92ffff)=ink {floorShield=rect.height<rect.width*0.4}
+                    if case .flare("ring",0x61faff)=ink {preconditionFailure("vertical shield ring")}
+                    if case .flare("sigil",0x67afff)=ink {preconditionFailure("vertical shield sigil")}
                 }
                 game.render();game.draw=nil
+                precondition(floorShield)
                 precondition(labels.contains{$0.contains("COMBO")} && !labels.contains{$0.hasPrefix("อมตะ")})
                 precondition(game.buttons.contains{$0.action == .inspectBuff(12)})
                 snapshot(game,"Shield")

@@ -110,7 +110,17 @@ struct DuelFighter:Codable {
     var viewLeft:Double {scroll ?? DuelMatch.viewLeft(at:x)}
     var canDescend:Bool {motion.grounded && y>0 && root<=0}
     var hidden:Bool {buff[2]>0}
-    var immune:Bool {shield>0 || Dash.protected(dodge)}
+    // Older peers reject a whole snapshot if the legacy shield field exceeds 4s.
+    // Keep it positive while protected and send the exact longer time to new peers.
+    private(set) var extendedShield:Double?
+    var shieldTime:Double {
+        get {extendedShield ?? shield}
+        set {
+            shield=min(4,newValue)
+            extendedShield=newValue>4 ? newValue:nil
+        }
+    }
+    var immune:Bool {shieldTime>0 || Dash.protected(dodge)}
     func opacity(protection:Double)->Double {
         hidden ? Skill.vanishOpacity:(Dash.protected(dodge) ? 0.64:1)*protection
     }
@@ -122,6 +132,7 @@ struct DuelFighter:Codable {
         (0...1).contains(motion.jumps) && (0...0.14).contains(motion.buffer) && (0...0.1).contains(motion.grace) &&
         (0...Stage.ceiling).contains(motion.descentFrom ?? 0) &&
         cooldown.count==Skill.seeker+1 && buff.count==11 && (cooldown+buff).allSatisfy{(0...130).contains($0)}
+        && (extendedShield.map{shield==4 && $0>4 && $0<=Skill.maxOathProtection} ?? true)
         && (0.1...0.4).contains(swingLength) && [swing,attack,flinch,dodge,dash,shield,root,stride].allSatisfy{(0...4).contains($0)}
     }
 }
@@ -363,6 +374,7 @@ final class DuelMatch {
             }
         } else if skill.buff {
             s.buff[id]=skill.duration
+            s.shieldTime=max(s.shieldTime,skill.oathProtection)
             if side==0,s.hidden,bot != nil {
                 held[1]=false;axis[1]=0;climbTarget=nil
             }
@@ -403,7 +415,7 @@ final class DuelMatch {
         var a=frame.players[i],target=frame.players[k]
         var landed=false
         defer {if e.id==0 {play(i,landed ? 0:-1)}}
-        if e.id==6 && h.job==0 && hit.first {a.shield=3;frame.players[i]=a}
+        if e.id==6 && h.job==0 && hit.first {a.shieldTime=max(a.shieldTime,Skill.tempestProtection);frame.players[i]=a}
         guard !frame.protected,!target.immune else {return}
         let melee=h.job==0 || h.job==3
         let dx=(target.x-e.x)*e.dir,dy=abs(target.y-e.y)
@@ -537,7 +549,7 @@ final class DuelMatch {
         var s=frame.players[i]
         func decay(_ t:Double)->Double {t<=dt+1e-9 ? 0:t-dt}
         s.swing=decay(s.swing);s.attack=decay(s.attack);s.flinch=decay(s.flinch)
-        s.dash=decay(s.dash);s.dodge=decay(s.dodge);s.root=decay(s.root);s.shield=decay(s.shield)
+        s.dash=decay(s.dash);s.dodge=decay(s.dodge);s.root=decay(s.root);s.shieldTime=decay(s.shieldTime)
         for n in s.cooldown.indices where s.cooldown[n]>0 {s.cooldown[n]=decay(s.cooldown[n])}
         for n in s.buff.indices where s.buff[n]>0 {s.buff[n]=decay(s.buff[n])}
         if hero.job==0 && s.buff[10]>0 {s.hp=min(hero.maxHP,s.hp+hero.health*0.02*dt)}

@@ -338,7 +338,9 @@ final class Battle {
     var campAction:Int?
     var swingDuration=0.30, swingID = -1
     var swingProgress:Double { (1-swing/swingDuration).clamped(0,1) }
-    var shield=0.0,contactGrace=0.0,flinch=0.0
+    var shield=0.0,oathShield=0.0,contactGrace=0.0,flinch=0.0
+    // Each skill expires independently. Casting a shorter shield cannot end the other one.
+    var shieldTime:Double {max(shield,oathShield)}
     var elixirCheckpoint=0.0
     var drinkWait=[0.0,0.0]
     var hunter=Hunter()
@@ -402,7 +404,7 @@ final class Battle {
         platformMotion=PlatformMotion();dash=0;dodge=0;window=0;freeze=0;blink=0
         nextBlink=Double.random(in:1.6...4.2);eyesUntil=0
         chain=0;combo=0;shake=0;burst=0;swing=0;attack=0;banner=0
-        shield=0;contactGrace=0;flinch=0;stopHunt()
+        shield=0;oathShield=0;contactGrace=0;flinch=0;stopHunt()
         waiting=[];regularKills=0;bossSlain=false;jobExp=0;contacts=0
         buffs=Array(repeating:0.0,count:12)
         promotion=nil;deathLoss=0;killed=0;exp=0;gold=0;found=[];pickups=[];foundLook=nil;cleared=0;age=0;messageTime=0
@@ -619,8 +621,7 @@ final class Battle {
         let radius:Double=p.job==1 ? (s.id<0 ? 98:s.id==13 ? 233:164):(s.id<0 ? 39:68)
         let master=s.targets != nil
         if master && s.id==2 && s.phase==2 && p.job==0 {
-            shield=3
-            fx(.seal,x,y+54,0x70f8ff,212,0.44)
+            shield=Skill.tempestProtection
         }
         let candidates=s.targets?.filter{$0.hp>0} ?? enemies.filter { f in
             let dx=f.x-cx,dy=f.contactY(cy)-cy,pad=f.boss ? f.bodyRadius:28.0
@@ -795,7 +796,7 @@ final class Battle {
         fx(.monsterImpact(motif),px-side*16,py+43,foe.info.color,65,0.21,0,0,side<0 ? .pi:0)
     }
     func hurt(_ damage:Double,_ from:Double,contact:Bool=false,sourceLevel:Int?=nil,spell:Bool=false,fromBoss:Bool=false,sourceAccuracy:Int?=nil) {
-        guard shield<=0 && inv<=0 && hp>0 && cleared==0 else{return}
+        guard shieldTime<=0 && inv<=0 && hp>0 && cleared==0 else{return}
         if !contact,let sourceLevel, Double(random(10000)) < p.dodgeRate(level:sourceLevel,boss:fromBoss,accuracy:sourceAccuracy)*10000 {
             inv=0.64
             fx(.number,x,y+97,0x86edfc,24,0.72,0,85,0,"MISS")
@@ -888,7 +889,7 @@ final class Battle {
             think(f,dt)
             if f.boss {rememberBoss(f)}
         }
-        if contactGrace<=0 && inv<=0 && shield<=0 && dash<=0 {
+        if contactGrace<=0 && inv<=0 && shieldTime<=0 && dash<=0 {
             if let foe=enemies.first(where:{ f in
                 f.hp>0 && f.stun<=0 && f.duration<=0 && f.flight==nil &&
                 f.touchesHero(x,y)

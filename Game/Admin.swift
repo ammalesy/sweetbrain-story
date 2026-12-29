@@ -187,7 +187,7 @@ extension Game {
             receivedDiamonds(gems,job:test.job)
             b.celebrate(base:baseUp,job:jobUp)
             if changed {
-                b.queue=[];b.invocations=[];b.attack=0;b.swing=0;b.shield=0
+                b.queue=[];b.invocations=[];b.attack=0;b.swing=0;b.shield=0;b.oathShield=0
                 b.cooldowns=Array(repeating:0,count:12);b.buffs=Array(repeating:0,count:12)
                 b.hp=p.maxHP;b.mp=p.maxMP
             }

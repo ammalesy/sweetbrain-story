@@ -40,13 +40,7 @@ extension Game {
         let fade=min(1,remaining*5)
         let alpha=fade*(p.reduced ? 0.50:0.82)
         light("haze",0x138798,x,y,201*scale,0.53*alpha,0,1,false,false)
-        light("ring",0x61faff,x,y,159*scale,alpha,0,1.09)
-        light("sigil",0x67afff,x,y,180*scale,0.41*alpha,remaining*0.6)
         light("ring",0x92ffff,x,y-48*scale,152*scale,alpha,0,0.3)
-        for n in 0..<4 {
-            let a=Double(n)*1.571+(p.reduced ? 0:remaining*2.4)
-            light("star",0xbffbff,x+cos(a)*73*scale,y+sin(a)*78*scale,36*scale,alpha,a)
-        }
         send(.art("spell0"),x+56*scale,y-29*scale,75*scale,75*scale,alpha,0,false,true)
     }
 

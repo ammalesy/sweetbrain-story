@@ -43,7 +43,7 @@ extension Game {
         let elixirs=(Supply.attack...Supply.armor).filter{p.elixirTime($0)>0 && p.supplies.counts[$0]==0}
         let healing=b.camp==nil && p.bossRank(25)>0 ? p.book.healing:nil
         let veil=b.camp==nil && p.bossRank(28)>0
-        let count=b.buffs.filter{$0>0}.count+elixirs.count+(b.shield>0 ? 1:0)+(healing==nil ? 0:1)+(veil ? 1:0)
+        let count=b.buffs.filter{$0>0}.count+elixirs.count+(b.shieldTime>0 ? 1:0)+(healing==nil ? 0:1)+(veil ? 1:0)
         guard count>0 else {return}
         // Wrap beside Duo when a single row would squash three-digit timers.
         let space=mid-145-left
@@ -61,6 +61,7 @@ extension Game {
         }
         func badge(_ code:Int,_ duration:Double) {
             if code==25 || code==28 {cardPortrait(code,x,y,40*scale)}
+            else if code==12 && b.oathShield>b.shield {symbol("shield.fill",x,y,33*scale,blue)}
             else {art("skill\(p.skill(code==12 ? 6:code).icon)",x,y,43*scale)}
             let seconds=Int(ceil(duration-1e-9))
             let width=min(step,seconds>=100 ? 41.0:35.0),center=x+max(0,(step-41)/2)
@@ -71,7 +72,7 @@ extension Game {
             advance()
         }
         for i in b.buffs.indices where b.buffs[i]>0 {badge(i,b.buffs[i])}
-        if b.shield>0 {badge(12,b.shield)}
+        if b.shieldTime>0 {badge(12,b.shieldTime)}
         for id in elixirs {
             art("potion\(id)",x,y,40*scale)
             box(x,y-14,min(48,step),21,8,0x19223c,0x0c132b,Supply.colour(id))
@@ -107,11 +108,13 @@ extension Game {
             info=String(format:p.veiled ? "ซ่อนตัวอีก %.1f วิ":"พร้อมอีก %.1f วิ",p.veiled ? p.book.veilTime:p.book.veilWait)+"  •  คูลดาวน์ 3 นาที"
             accent=blue;icon=0
         } else if fromBuff && code==12 {
-            guard b.shield>0 else {inspectID=nil;return}
-            name="Crimson Tempest"
+            guard b.shieldTime>0 else {inspectID=nil;return}
+            let oath=b.oathShield>b.shield
+            let skill=p.skill(oath ? 10:6)
+            name=skill.name
             description="โล่ป้องกันความเสียหายทั้งหมด"
-            detail="เริ่มหลังการโจมตีครั้งที่สาม  •  อมตะ 3 วินาที"
-            info=String(format:"เหลือ %.1f วิ",b.shield);accent=blue;icon=6
+            detail=oath ? skill.text:"เริ่มหลังการโจมตีครั้งที่สาม  •  อมตะ \(Int(Skill.tempestProtection)) วินาที"
+            info=String(format:"เหลือ %.1f วิ",b.shieldTime);accent=blue;icon=skill.icon
         } else {
             let skill=p.skill(code)
             if fromBuff && (!b.buffs.indices.contains(code) || b.buffs[code]<=0) {inspectID=nil;return}

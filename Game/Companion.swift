@@ -73,7 +73,7 @@ final class Companion {
             cooldowns[i]=max(0,cooldowns[i]-dt)
             buffs[i]=max(0,buffs[i]-dt)
         }
-        shield=max(0,shield-dt);teleport-=dt
+        shield=shield<=dt+1e-9 ? 0:shield-dt;teleport-=dt
     }
     private var duration:Double {attackID==0 ? min(0.40,model.hero.delay-0.01):0.34}
     var motion:HeroMotion {
@@ -263,6 +263,7 @@ final class Companion {
             let skill=model.skill(code)
             guard skill.buff,buffs[code]<=0,mp>=Double(skill.mp) else {continue}
             cast(b,skill);buffs[code]=skill.duration
+            shield=max(shield,skill.oathProtection)
             if skill.spell != nil {
                 b.invocations.append(Invocation(skill:skill,origin:center,target:center,dir:face,companion:true))
             } else {b.fx(.smoke,x,y+50,0x928eff,169,0.38)}
@@ -348,7 +349,7 @@ final class Companion {
     private func resolve(_ b:Battle,_ pulse:Pulse) {
         let skill=pulse.skill
         var landed=false
-        if skill.id==6 && model.job==0 && pulse.phase==2 {shield=3}
+        if skill.id==6 && model.job==0 && pulse.phase==2 {shield=max(shield,Skill.tempestProtection)}
         for foe in pulse.targets {
             let planned=pulse.plan[ObjectIdentifier(foe)]?[pulse.phase]
             if strike(b,foe,skill,planned) {landed=true}

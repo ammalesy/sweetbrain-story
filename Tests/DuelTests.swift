@@ -125,6 +125,34 @@ import Network
         precondition(room.position(1).y==0)
         print("PASS 60/120 Hz prediction, 133+ ms RTT and paired states, corrections, rejection, casts, legacy host")
     }
+    static func swordProtection() throws {
+        for side in 0...1 {
+            for rank in [1,5,6,10] {
+                var p=hero(0);p.mastery.ranks[10]=rank;p.mastery.slots=[0,6,10,-1,-1]
+                let h=DuelHero(p),m=DuelMatch(h,h)
+                let seconds=rank<=5 ? 10:20
+                m.frame.time=6;m.frame.players[1].x=m.frame.players[0].x+90
+                m.input(side,.cast(10));m.input(1-side,.cast(0));m.input(side,.cast(6))
+                precondition(m.snapshot.valid && m.frame.players[side].shieldTime==Double(seconds))
+                var wire=DuelStream()
+                let packets=try wire.read(DuelStream.encode(.state(m.snapshot)))
+                guard case .state(let copy)=packets.first else {preconditionFailure()}
+                precondition(copy.valid && copy.players[side].shield<=4 && copy.players[side].shieldTime==Double(seconds))
+                var invalid=copy;invalid.players[side].shieldTime=21;precondition(!invalid.valid)
+                for _ in 1..<(seconds*120) {m.tick(dt)}
+                let player=m.frame.players[side]
+                precondition(player.hp==h.maxHP && player.immune && m.snapshot.valid)
+                m.tick(dt);precondition(!m.frame.players[side].immune && m.frame.players[side].buff[10]>0)
+            }
+            let h=DuelHero(hero(0)),m=DuelMatch(h,h)
+            m.frame.time=6;m.input(side,.cast(6))
+            for _ in 0..<120 where !m.frame.players[side].immune {m.tick(dt)}
+            precondition(m.frame.players[side].shieldTime==5 && m.snapshot.valid)
+            for _ in 0..<600 {m.tick(dt)}
+            precondition(!m.frame.players[side].immune)
+        }
+        print("PASS sword immunity: both PvP sides, wire, 5/10/20s protection, overlap and expiry")
+    }
     static func vanish() {
         let blade=DuelHero(hero(0)),knife=DuelHero(hero(3))
         for side in [0,1] {
@@ -971,7 +999,7 @@ import Network
     static func main() throws {
         setbuf(stdout,nil)
         if CommandLine.arguments.contains("--network") {try network();try network(camp:true);return}
-        try campAndClock();try prediction();vanish();playback();artwork();cadence();rules();arena();platforms();try wire();try ui()
+        try swordProtection();try campAndClock();try prediction();vanish();playback();artwork();cadence();rules();arena();platforms();try wire();try ui()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.5) {ctx,_ in

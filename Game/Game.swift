@@ -74,7 +74,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 185
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 186
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var requestGuestExit:(()->Void)?
@@ -603,7 +603,7 @@ final class Game {
             selectedSkill=id;persist=false
         case .assignSkill(let slot):b.p.bindSkill(selectedSkill,to:slot)
         case .upgrade:b.p.mastery.learn(selectedSkill,base:p.trainingLevel)
-        case .refund:b.p.mastery.reset();b.buffs=Array(repeating:0,count:12);b.queue.removeAll{$0.id>=20}
+        case .refund:b.p.mastery.reset();b.shield=0;b.oathShield=0;b.buffs=Array(repeating:0,count:12);b.queue.removeAll{$0.id>=20}
         case .hairGroup(let index):hairGroup=index;persist=false
         case .hair(let hair):
             guard Appearance.selectable.contains(hair) else {return}

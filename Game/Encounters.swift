@@ -238,6 +238,7 @@ extension Battle {
     }
     func buff(_ skill:Skill) {
         buffs[skill.id]=skill.duration
+        oathShield=max(oathShield,skill.oathProtection)
         // Already committed attacks finish at the original aim point.
         if concealed {for foe in enemies {foe.active=false}}
         if skill.spell != nil {
@@ -268,7 +269,8 @@ extension Battle {
             if buffs[i]>0 {buffs[i]=buffs[i]<=dt+1e-9 ? 0:buffs[i]-dt}
             if cooldowns[i]>0 {cooldowns[i]=cooldowns[i]<=dt+1e-9 ? 0:cooldowns[i]-dt}
         }
-        shield=max(0,shield-dt)
+        shield=shield<=dt+1e-9 ? 0:shield-dt
+        oathShield=oathShield<=dt+1e-9 ? 0:oathShield-dt
         contactGrace=max(0,contactGrace-dt)
         flinch=max(0,flinch-dt)
         for i in drinkWait.indices {drinkWait[i]=max(0,drinkWait[i]-dt)}

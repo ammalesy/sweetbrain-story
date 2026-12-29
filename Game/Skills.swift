@@ -78,6 +78,11 @@ struct Skill {
     static func active(_ id:Int)->Bool { (0...seeker).contains(id) && ![4,5,8,11].contains(id) }
     let job,id,rank:Int
     var active:Bool {Self.active(id)}
+    static let tempestProtection=5.0, maxOathProtection=20.0
+    var oathProtection:Double {
+        guard job==0,id==10,rank>0 else {return 0}
+        return rank<=5 ? 10:Self.maxOathProtection
+    }
     static let vanishOpacity=0.70
     private var vanish:Bool {job==3 && id==2}
     var buff:Bool {[3,7,10].contains(id) || vanish}
@@ -140,7 +145,12 @@ struct Skill {
         let factor=[1.0,2.25,3.2,0,0,0,0,0,0.54,0,0,0.86][id]
         return factor*(job==3 && active && id>0 ? 1.85:1)*(1+Double(rank-1)*(id==0 ? 0.024:0.065))
     }
-    var text:String {id==Self.seeker ? "เปิดเผยเฉพาะ Vanish ด้านหน้าในแนวราบ":id==Self.teleport ? "วาร์ปไปข้างหน้า 70% ของความกว้างจอ":Self.notes[job][id]}
+    var text:String {
+        if id==Self.seeker {return "เปิดเผยเฉพาะ Vanish ด้านหน้าในแนวราบ"}
+        if id==Self.teleport {return "วาร์ปไปข้างหน้า 70% ของความกว้างจอ"}
+        let note=Self.notes[job][id]
+        return oathProtection>0 ? note+" • อมตะ \(Int(oathProtection)) วิ":note
+    }
     var detail:String {
         if id==Self.seeker {return String(format:"Daruma-Q  •  0 MP  •  รอ %g วิ",cooldown)}
         if id==Self.teleport {return String(format:"Takomaru  •  0 MP  •  รอ %g วิ",cooldown)}
@@ -148,7 +158,7 @@ struct Skill {
             return String(format:"%d HIT รวม %g%% ATK  •  %d MP  •  รอ %g วิ",impactCount,multiplier*100,mp,cooldown)
         }
         if auto {return "ทุก \(id==8 ? 5:9) ครั้งที่โจมตีถูก • \(Int((multiplier*100).rounded()))% ATK"}
-        if buff {return String(format:"นาน %g วิ   •   %d MP   •   รอ %g วิ",duration,mp,cooldown)}
+        if buff {return String(format:(oathProtection>0 ? "ฟื้น HP ":"")+"นาน %g วิ   •   %d MP   •   รอ %g วิ",duration,mp,cooldown)}
         if !active {return "\(id==4 ? "พลังเสริม":"ความเชี่ยวชาญ")   +\(rank*(id==4 ? [2,3,2,1][job]:[2,2,1,2][job]))%"}
         return String(format:"%.0f%% ATK   •   %d MP   •   รอ %g วิ",multiplier*100,mp,cooldown)
     }
@@ -159,7 +169,7 @@ struct Skill {
         ["Twin Fang","Rift Slash","Vanish","Night Focus","Keen Edge","Venom Lore","Shadow Sweep","Mist Walker","Shade Bite","Silent Requiem","Blood Moon","Last Whisper"]
     ]
     static let notes=[
-        ["ฟาดหรือแทงเป้าหมายด้านหน้าระดับเดียวกัน","ฟันเพลิงใส่เป้าหมายตรงหน้า","ทุบศัตรูระยะใกล้ ฟื้น 5% HP","ลดความเสียหายที่รับ 24%","เพิ่ม HP สูงสุด","เพิ่มพลังป้องกัน","ปาคลื่นดาบถึงขอบจอ 3 ครั้ง แล้วอมตะ 3 วิ","เพิ่ม ATK 20% และลดดาเมจ 10%","เปลวไฟซ้ำเป้าหมายเดิม","ฟันทุกชั้นข้างหน้า 50% จอ ฟื้น HP 8% ครั้งเดียว","ฟื้น 2% HP ต่อวินาที","ดาบแสงซ้ำพร้อมฟื้น 1% HP"],
+        ["ฟาดหรือแทงเป้าหมายด้านหน้าระดับเดียวกัน","ฟันเพลิงใส่เป้าหมายตรงหน้า","ทุบศัตรูระยะใกล้ ฟื้น 5% HP","ลดความเสียหายที่รับ 24%","เพิ่ม HP สูงสุด","เพิ่มพลังป้องกัน","ปาคลื่นดาบถึงขอบจอ 3 ครั้ง แล้วอมตะ \(Int(tempestProtection)) วิ","เพิ่ม ATK 20% และลดดาเมจ 10%","เปลวไฟซ้ำเป้าหมายเดิม","ฟันทุกชั้นข้างหน้า 50% จอ ฟื้น HP 8% ครั้งเดียว","ฟื้น HP 2% ต่อวินาที","ดาบแสงซ้ำพร้อมฟื้น 1% HP"],
         ["ดาวเวทกระจายแนวราบด้านหน้า","ระเบิดดาวกลางกลุ่มศัตรู","ดึงศัตรูเข้าศูนย์กลาง 4 จังหวะ","ฟื้น MP 18.4 ต่อวินาทีขณะบัฟทำงาน","เพิ่ม MP สูงสุด","เพิ่มพลังเวท","อุกกาบาตยักษ์ลูกเดียวถล่มทั้งจอ 3 ครั้ง","ลดความเสียหายที่รับ 30%","ดาวตกใส่ศัตรูใกล้จุดปะทะ","รูหนอนปล่อยแสงใส่ศัตรูทั้งจอ 3 ครั้ง","เพิ่มพลังเวท 32%","โนวาระเบิดรอบเป้าหมาย"],
         ["ยิงศรแนวราบด้านหน้า","ยิงสามดอกซ้อนใส่จุดเดียว","ตรึงศัตรูในวงเล็ก 2 วินาที","เพิ่มโอกาสคริติคอล 16%","เพิ่มพลังโจมตี","เพิ่มโอกาสคริติคอล","ยิงศรกระจายเป็นสามเหลี่ยมด้านหน้า 3 ครั้ง","เพิ่มความเร็วเคลื่อนที่ 25%","ศรลมซ้ำจุดปะทะ","ยิงศรแสงโจมตีศัตรูทุกตัวบนจอ","เพิ่ม ATK 30%","ฝนศรในวงเล็ก"],
         ["ฟันสลับมือใส่เป้าหมายด้านหน้าระดับเดียวกัน","ฟันสองครั้งต่อเนื่องระยะประชิด","ซ่อนตัวจนกว่าจะโจมตีหรือถูกโจมตีโดน","เพิ่มโอกาสคริติคอล 15%","เพิ่มโอกาสคริติคอล","เพิ่มพลังโจมตี","ปาดเงาแนวราบถึงขอบจอ 3 ครั้ง","เพิ่มความเร็วเคลื่อนที่ 30%","เงามีดฟันเป้าหมายซ้ำ","เฉือนทุกชั้นข้างหน้า 50% จอ 4 ครั้ง","ATK +22% ดูดเลือด 4% สูงสุด 0.5% HP ต่อครั้ง","มีดเงาสายฟ้าปิดท้าย"]

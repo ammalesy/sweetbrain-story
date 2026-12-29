@@ -209,7 +209,7 @@ extension Game {
             var model=room.models[i]
             model.reduced=p.reduced
             avatar(model,px,py,DuelRoom.heroHeight,s.face,opacity,motion)
-            if s.shield>0 {shieldArt(px,py+54,s.shield)}
+            if s.shieldTime>0 {shieldArt(px,py+54,s.shieldTime)}
             if !s.hidden {
                 let name=hero.name
                 let separation=frame.players[1-i].hidden ? 180:abs(positions[0].x-positions[1].x)*scale
@@ -362,9 +362,6 @@ extension Game {
                 }
                 if e.id==9 && e.age<0.68 {
                     light("sigil",hue,current.x,current.y+49,302,0.94,p.reduced ? 0:frame.time*2)
-                }
-                if e.id==6 && hero.job==0 && caster.shield>0 {
-                    emit(Effect(kind:.seal,x:current.x,y:current.y+54,color:0x70f8ff,size:212,life:0.44,age: -(skill.contactTime()+0.20+2*skill.impactInterval)))
                 }
             }
             if e.age<cast.duration {

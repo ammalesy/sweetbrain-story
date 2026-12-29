@@ -250,9 +250,6 @@ extension Game {
         }
         let px=b.x-scroll,py=b.y+base
         light("haze",0x210a26,px,base+(b.grounded ? b.y:0),130,0.7,0,0.21,false,false)
-        if b.inv>0 && b.age>1 && b.blink<=0 && !Dash.protected(b.dodge) {
-            light("ring",c,px,py+54,141,0.7)
-        }
         if b.burst>0 {light("sigil",c,px,py+49,302,0.94,now*2)}
         // Put ground glyphs behind the fighter and keep the sword silhouette clear.
         for e in b.effects where e.age>=0 && e.kind == .seal {effect(e,scroll,base)}
@@ -282,7 +279,7 @@ extension Game {
             characterName(p.displayName,px,py-WorldPlate.nameOffset*WorldPlate.scale,white)
             worldTitle(p.equippedTitle,px,py)
         }
-        if b.shield>0 {shieldArt(px,py+54,b.shield)}
+        if b.shieldTime>0 {shieldArt(px,py+54,b.shieldTime)}
         for shot in b.bullets where shot.delay<=0 {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)
             if b.raid != nil && shot.kind == .rain {

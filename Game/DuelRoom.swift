@@ -55,7 +55,7 @@ struct DuelPlayback {
             // toward a later attack, or introduce a buff before it is cast.
             a.swing=max(0,a.swing-elapsed);a.flinch=max(0,a.flinch-elapsed)
             a.dash=max(0,a.dash-elapsed);a.dodge=max(0,a.dodge-elapsed)
-            a.shield=max(0,a.shield-elapsed);a.root=max(0,a.root-elapsed)
+            a.shieldTime=max(0,a.shieldTime-elapsed);a.root=max(0,a.root-elapsed)
             a.attack=max(0,a.attack-elapsed)
             for k in a.cooldown.indices where a.cooldown[k]>0 {a.cooldown[k]=max(0,a.cooldown[k]-elapsed)}
             for k in a.buff.indices where a.buff[k]>0 {a.buff[k]=max(0,a.buff[k]-elapsed)}
