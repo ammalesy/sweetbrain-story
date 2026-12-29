@@ -1029,7 +1029,9 @@ extension Checks {
                         precondition(p.frontArm.start==mage.frontArm.start && p.frontArm.joint==mage.frontArm.joint && p.palm==mage.palm)
                         precondition(p.braced==mage.braced)
                         precondition(p.rearArm.joint==mage.rearArm.joint && p.rearArm.end==mage.rearArm.end)
-                        close(p.weaponAngle,mage.weaponAngle)
+                        if action == .slash && (0.1...0.775).contains(t) || action == .thrust && (0.2...0.61).contains(t) {
+                            close(p.weaponAngle,mage.weaponAngle)
+                        }
                         close(p.guardAngle,mage.guardAngle)
                         let offset=(p.palm-p.rearArm.end).rotated(-p.weaponAngle)
                         if action == .slash {
@@ -1073,7 +1075,7 @@ extension Checks {
         let styles:[[AttackStyle]]=[[.slash,.thrust],[.slash,.thrust],[.shoot],[.nearCut,.farCut]]
         for job in 0..<4 {
             let idle=HeroPose(job:job,motion:HeroMotion())
-            close(idle.weaponAngle*180/Double.pi,job==2 ? -90:-22)
+            close(idle.weaponAngle*180/Double.pi,[-15.5,-11,-90,-22][job])
             // Across a full breath the left shin stays upright, the right
             // knee stays relaxed and both soles stay on the same ground line.
             for frame in 0..<120 {

@@ -254,7 +254,118 @@ import ImageIO
         print("Stone combinations: 4 colors, all 11 rolls, duplicates, limits, stale picks, save and TH/EN touch flow passed")
     }
 
+    static func forgeTools() {
+        for boss in [nil,25,26,27,28,29] {
+            for slot in Gear.slots.indices {
+                let level=boss.map{($0-24)*20} ?? 10
+                let plain=Gear(slot:slot,level:level,rarity:0,star:false,bossID:boss)
+                let rare=Gear(slot:slot,level:level,rarity:0,star:true,bossID:boss)
+                var seller=Profile(job:0)
+                seller.coins=0;seller.bag=[rare];seller.sell(0)
+                precondition(seller.coins==plain.sale*10 && seller.bag.isEmpty)
+            }
+        }
+        var hero=Profile(job:0),funds=WalkBag()
+        hero.level=100;hero.coins=100_000;hero.reduced=true
+        hero.lessons=LessonRecord(muted:true)
+        funds.wallet.purchased=450;hero.eventItems=funds
+        var weapon=Gear(slot:0,level:100,rarity:0,star:true,bossID:29)
+        var u=Upgrade(rank:20)
+        u.awardStars{_,_ in 0};weapon.upgrade=u
+        hero.worn=[weapon]
+        let attack=Affix(4,50),defense=Affix(5,100)
+        for key in 0..<Affix.total {
+            let stone=Affix(key:key)
+            precondition(stone.valid && stone.key==key)
+        }
+        precondition(hero.valid && hero.purchase(8,1) && hero.coins==50_000)
+        precondition(hero.purchase(9,1) && hero.coins==0 && !hero.purchase(8,1))
+        precondition(hero.buyWithDiamonds(.chisel) && hero.walkBag.diamonds==415)
+        precondition(hero.buyWithDiamonds(.tin) && hero.walkBag.diamonds==400)
+        precondition(hero.stones[.chisel]==2 && hero.stones[.tin]==2)
+        for item in [DiamondItem.attack,.defense] {
+            for invalid in [49,101] {
+                var draws=[invalid,75]
+                precondition(!hero.buyWithDiamonds(item,quantity:2,roll:{draws.removeLast()}))
+                precondition(hero.walkBag.diamonds==400 && hero.stones.available.isEmpty)
+            }
+        }
+        precondition(hero.buyWithDiamonds(.attack,roll:{50}) && hero.walkBag.diamonds==200)
+        precondition(hero.buyWithDiamonds(.defense,roll:{100}) && hero.walkBag.diamonds==0)
+        let baseAttack=hero.atk,baseDefense=hero.defense
+        precondition(hero.smith(weapon,.infuse(attack)) != nil)
+        precondition(hero.smith(hero.worn[0],.infuse(defense)) != nil)
+        precondition(hero.atk==baseAttack+50 && hero.defense==baseDefense+100)
+        let full=hero.worn[0]
+        let restored=try! JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(hero))
+        precondition(restored.valid && restored.worn==hero.worn && restored.stones==hero.stones)
+        precondition(hero.smith(weapon,.tin)==nil && hero.smith(full,.chisel(2))==nil)
+        precondition(hero.smith(full,.tin,random:{$0-1})?.outcome == .rerolled)
+        let rolled=hero.worn[0]
+        precondition(rolled.plus==20 && rolled.allAP==full.allAP && rolled.infusedStones==[attack,defense])
+        precondition(rolled.upgrade?.star10==Affix(3,5) && rolled.upgrade?.star20==Affix(3,15))
+        precondition(hero.stones[.tin]==1 && hero.stones[.chisel]==2)
+        precondition(hero.smith(rolled,.chisel(1))?.outcome == .removed)
+        precondition(hero.worn[0].infusedStones==[attack] && hero.stones[.chisel]==1 && hero.stones.available.isEmpty)
+        let ordinary=Affix(1,7)
+        hero.stones.add(1,option:ordinary)
+        precondition(hero.smith(hero.worn[0],.infuse(ordinary)) != nil)
+        precondition(hero.worn[0].infusedStones==[ordinary,attack] && hero.valid)
+        precondition(hero.smith(hero.worn[0],.chisel(0)) != nil && hero.stones[.chisel]==0)
+        precondition(hero.smith(hero.worn[0],.chisel(0))==nil && hero.worn[0].infusedStones==[attack])
+        var hat=Gear(slot:1,level:10,rarity:0,star:true)
+        var locked=Upgrade(rank:10,locked:true,socket:ordinary)
+        locked.awardStars{_,_ in 0};hat.upgrade=locked;hero.bag=[hat];hero.stones[.chisel]=1
+        precondition(hero.smith(hat,.chisel(0))==nil && hero.stones[.chisel]==1)
+        precondition(hero.smith(hat,.tin,random:{$0-1}) != nil)
+        precondition(hero.bag[0].locked && hero.bag[0].upgrade?.star20==nil && hero.bag[0].upgrade?.star10==Affix(3,5))
+        precondition(hero.bag[0].infusedStones==[ordinary] && hero.valid)
+        let key="ForgeTools."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
+        defer {defaults.removePersistentDomain(forName:key)}
+        let saves=Saves(defaults)
+        hero.worn=[full];hero.coins=100_000;hero.stones=StonePouch()
+        let rare=Gear(slot:0,level:10,rarity:0,star:true),plain=Gear(slot:0,level:10,rarity:0,star:false)
+        hero.bag=[rare,plain];saves.write(hero)
+        let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        game.play(0);game.w=1067
+        func tap(_ action:Action) {
+            game.render()
+            guard let hit=game.buttons.first(where:{$0.action==action}) else {fatalError("missing \(action) in \(game.b.screen)")}
+            game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
+        }
+        tap(.menu(.shop))
+        for id in [8,9] {
+            tap(.openOrder(id));tap(.purchase(id))
+            precondition(game.purchaseResult?.cost==50_000)
+            tap(.diamonds(.acknowledge))
+        }
+        tap(.resume)
+        var stock=StonePouch()
+        for v in 50...100 {stock.add(1,option:Affix(4,v))}
+        let rolls=PurchaseResult.breakdown(4,from:StonePouch(),to:stock)
+        precondition(rolls.count==51)
+        game.presentPurchase(PurchaseResult(item:.shop(.attack),count:51,currency:.diamonds,cost:10200,
+            balance:0,detail:"",started:game.b.clock,rolls:rolls))
+        for n in 1...4 {
+            tap(.diamonds(.rollPage(n)));precondition(game.purchaseResult?.page==n)
+        }
+        tap(.diamonds(.rollPage(3)));tap(.diamonds(.acknowledge))
+        tap(.menu(.bag))
+        for action in [SaleAction.open,.filter(2),.all,.review,.confirm] {game.sellBatch(action)}
+        precondition(game.p.coins==11*plain.sale && game.p.bag.isEmpty)
+        tap(.category(true));tap(.smith(.tool(.chisel)));tap(.smith(.target(full.id)))
+        game.act(.smith(.accept));precondition(game.p.worn==[full])
+        tap(.smith(.chooseSocket(1)));tap(.smith(.back));precondition(game.p.stones[.chisel]==1)
+        tap(.smith(.target(full.id)));tap(.smith(.chooseSocket(0)));tap(.smith(.accept))
+        game.act(.smith(.accept))
+        precondition(game.p.worn[0].infusedStones==[defense] && game.p.stones[.chisel]==0)
+        tap(.smith(.done));tap(.smith(.tool(.tin)));tap(.smith(.accept));tap(.smith(.done))
+        let saved=saves.load(0)!
+        precondition(saved.valid && saved.stones[.tin]==0 && saved.worn==game.p.worn && saved.worn[0].allAP==full.allAP)
+        print("10x resale, tool orders, rerolls, socket removal, combat stats and receipt pages passed")
+    }
     static func main() {
+        forgeTools()
         combinations()
         dismantling()
         royalBonus()
@@ -447,6 +558,7 @@ import ImageIO
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
         game.play(0)
         bossBows(game)
+        restingWeapons(game)
         bossFinishes(game)
         func tap(_ a:Action) {
             game.render()
@@ -691,7 +803,70 @@ import ImageIO
         print("TH/EN Admin touch bounds on 3 viewport widths, grant x10,000, reduced motion and gear selection from stones passed")
         print("Touch replay, all 60 stones, grant queue, rate clamps and presets, mid-animation save, no double spending, repair, compare, AP formulas and trial isolation passed")
     }
+    static func restingWeapons(_ game:Game) {
+        // The staff's casting focus is short of its tip. Measure the visible end
+        // along the shaft and allow only the side ornaments to overlap the floor.
+        func check(_ gear:Gear,_ job:Int) {
+            let tier=gear.set
+            let name=job==0 ? "sword\(tier)":"arms\(tier/2)"
+            let image=game.paint.fetch(gear.texture(name))
+            let data=image.dataProvider!.data!,px=CFDataGetBytePtr(data)!
+            let w=Double(image.width),h=Double(image.height)
+            var rim=[Joint]()
+            for row in 0..<image.height {
+                let start=row*image.bytesPerRow
+                let cols=0..<image.width
+                guard let left=cols.first(where:{px[start+4*$0+3]>4}),
+                      let right=cols.last(where:{px[start+4*$0+3]>4}) else {continue}
+                for x in [left,right+1] {
+                    for y in [image.height-row-1,image.height-row] {
+                        rim.append(Joint(Double(x)/w,Double(y)/h))
+                    }
+                }
+            }
+            precondition(!rim.isEmpty)
+            let royal=gear.bossID != nil
+            let mount=HeroPose(job:job,motion:HeroMotion(),tier:tier,royal:royal).mount
+            let width=mount.height*mount.widthFactor*w/h
+            let outline=rim.map { point in
+                Joint((point.x-mount.gripX)*width,(point.y-mount.gripY)*mount.height).rotated(-mount.axis)
+            }
+            let end=outline.map(\.x).max()!
+            let tip=outline.filter{$0.x>=end-1}
+            for frame in 0..<32 {
+                let t=Double(frame)/32
+                let idle=HeroMotion(idleTime:t*4*Double.pi/2.2)
+                for (motion,armor) in [(idle,false),(idle,true),(HeroMotion.running(t),false),(HeroMotion(airborne:1),false)] {
+                    let pose=HeroPose(job:job,motion:motion,tier:tier,royal:royal,bladeArmor:armor)
+                    let sole=max(0,min(pose.frontLeg.end.y,pose.rearLeg.end.y)-4.6)
+                    let dx=sin(pose.weaponAngle),dy=cos(pose.weaponAngle)
+                    func clearance(_ points:[Joint])->Double {
+                        pose.palm.y-sole+points.reduce(Double.infinity){min($0,$1.x*dx+$1.y*dy)}
+                    }
+                    precondition(pose.weaponAngle < -0.06 && pose.weaponTip.y>sole && clearance(tip)>0,
+                                 "\(name) tip clearance \(clearance(tip)) at frame \(frame), \(motion)")
+                    precondition(clearance(outline) >= -5,
+                                 "\(name) side clearance \(clearance(outline)) at frame \(frame), \(motion)")
+                }
+            }
+        }
+        for job in [0,1] {
+            for star in [false,true] {
+                for level in stride(from:10,through:100,by:10) {
+                    check(Gear(slot:0,level:level,rarity:0,star:star),job)
+                }
+                for id in Species.bosses {
+                    check(Gear(slot:0,level:Gear.bossLevel(id),rarity:0,star:star,bossID:id),job)
+                }
+            }
+        }
+        print("Sword and staff clearance passed for all levels, boss weapons and starred variants")
+    }
     static func bossFinishes(_ game:Game) {
+        let staff=WeaponMount.bossMount(1)
+        precondition(abs(staff.height-100.8)<0.001 && staff.gripX==0.5)
+        precondition(abs(staff.gripY-(1-577.0/836))<0.001)
+        precondition(abs(staff.reach-443*100.8/836)<0.001)
         for rank in [0,14,15,19,20] {
             let gold:WeaponGlow?=rank<15 ? nil:rank==20 ? .full:.standard
             let red:WeaponGlow?=rank<15 ? nil:rank==20 ? .crimsonFull:.crimson
@@ -719,7 +894,7 @@ import ImageIO
                     let data=image.dataProvider!.data!
                     precondition(designs.insert(data as Data).inserted)
                     if job==3 || (job==0 && id==Species.axiom) {
-                        let grip=WeaponMount.bossMount(job,ready:0)
+                        let grip=WeaponMount.bossMount(job)
                         let y=Int((1-grip.gripY)*Double(image.height))
                         let x=Int(grip.gripX*Double(image.width))
                         let pixels=CFDataGetBytePtr(data)!
@@ -766,7 +941,7 @@ import ImageIO
                 }
             }
         }
-        // Oversized art may cross the ground. Never compensate by moving the hands.
+        // Rest angles may differ. Bones and grip points stay on the original animation.
         for job in [0,1,3] {
             for step in 0...100 {
                 let t=Double(step)/100
@@ -775,7 +950,10 @@ import ImageIO
                              HeroMotion(attack:t,style:.farCut)]
                 for m in samples {
                     let regular=HeroPose(job:job,motion:m),boss=HeroPose(job:job,motion:m,royal:true)
-                    precondition(regular.weaponAngle==boss.weaponAngle && regular.guardAngle==boss.guardAngle)
+                    precondition(regular.guardAngle==boss.guardAngle)
+                    if job==3 || m.attack==AttackStyle.contact {
+                        precondition(regular.weaponAngle==boss.weaponAngle)
+                    }
                     for (a,b) in [(regular.frontArm,boss.frontArm),(regular.rearArm,boss.rearArm)] {
                         precondition(a.start==b.start && a.joint==b.joint && a.end==b.end)
                     }

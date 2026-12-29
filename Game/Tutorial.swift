@@ -117,7 +117,7 @@ extension Game {
             case .skills:ready=p.mastery.points>0 && (0..<12).contains{$0/3<=p.classIndex && p.mastery.ranks[$0]<10}
             case .gear:ready = !p.bag.isEmpty
             case .forge:ready=p.stones.stones>0
-            case .infuse:ready=p.stones.counts.contains{$0>0}
+            case .infuse:ready = !p.stones.available.isEmpty
             case .potions:ready=b.hp<=p.maxHP*0.6 || b.mp<p.maxMP*0.25
             case .cards:ready=p.cardBook?.collected ?? 0 > 0
             case .journey:ready=b.stage.hasNext && (b.stage.id>1 || b.nearGate?.to==b.stage.id+1)

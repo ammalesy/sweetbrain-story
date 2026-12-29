@@ -181,6 +181,32 @@ import ImageIO
             let overhead=g.buttons.last{$0.action == .daily(.meetQA)}!.bounds
             precondition(overhead.minY>145+TownSprite.humanHeight && abs(overhead.midX-qa.x+b.cam)<1)
         }
+        // Fold, unfold and fold again with the hero standing behind the chat row.
+        let folded=GameViewport(size:CGSize(width:678,height:466),side:84,bottom:34,displayScale:3,compactBoth:true)
+        let open=GameViewport(size:CGSize(width:951,height:669),bottom:21,displayScale:3)
+        let phone=GameViewport(size:CGSize(width:844,height:390),side:47,bottom:21,displayScale:3,compactBoth:true)
+        // A size-class-only change must refresh the viewport, even before the bounds change.
+        let regular=GameViewport(size:CGSize(width:678,height:466),side:84,bottom:34,displayScale:3)
+        g.resize(regular)
+        precondition(regular != folded && g.campBarY==regular.bottom+30)
+        b.load(1,visit:CampVisit(origin:1,viaGate:true))
+        for v in [folded,open,folded,phone] {
+            g.resize(v)
+            b.cam=0;b.camY=0;b.x=g.mid-100;b.y=0
+            var title=CGRect.null
+            g.draw={ink,_,r,_,_,_,_ in
+                if case .panel(153,27,_,_,_,_)=ink,abs(r.midX-b.x)<0.01 {title=r}
+            }
+            g.render();g.draw=nil
+            let chat=g.buttons.first{$0.action == .town(.chat)}!.bounds
+            precondition(!title.isNull && chat.contains(CGPoint(x:title.midX,y:chat.midY)))
+            for action in [Action.town(.chat),.town(.tray(0)),.town(.tray(1))] {
+                let hit=g.buttons.first{$0.action==action}!.bounds
+                precondition(hit.midY==chat.midY && hit.maxY+4<=title.minY && hit.minY>23)
+            }
+            if v != folded {precondition(chat.midY==max(48,v.bottom+30))}
+            checks+=1
+        }
         print("Checked",checks,"layouts")
     }
 }

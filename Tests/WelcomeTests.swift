@@ -17,6 +17,44 @@ import CoreGraphics
         let out=CGImageDestinationCreateWithURL(url as CFURL,"public.png" as CFString,1,nil)!
         CGImageDestinationAddImage(out,image,nil);precondition(CGImageDestinationFinalize(out))
     }
+    static func namePadding(_ game:Game) {
+        defer {game.draw=nil}
+        for (size,scale) in [(CGSize(width:1180,height:820),2.0),(CGSize(width:852,height:393),3.0)] {
+            let viewport=GameViewport(size:size,tablet:scale==2,displayScale:scale)
+            game.resize(viewport)
+            let pixels=viewport.scale*scale
+            for (text,size,outline,width) in [("I",16,true,184.0),("Nuizoro",16,true,184),
+                                             ("กุ้งเกี๊ยว",17,true,189),("Quality Assurance",15,false,162),
+                                             ("วังน้ำผึ้ง",15,false,86),("WWWWWWWWWWWW",16,true,98)] {
+                var plate:CGRect?,checked=false
+                game.draw={key,image,r,_,alpha,_,_ in
+                    if case .nameplate=key {
+                        precondition(alpha==0.60 && r.width<=width*WorldPlate.scale+0.001)
+                        plate=r
+                    }
+                    guard case .label=key,let plate else {return}
+                    // Use rasterized glyphs so transparent texture margins cannot mask an error.
+                    let data=image.dataProvider!.data!,bytes=CFDataGetBytePtr(data)!
+                    var x0=image.width,y0=image.height,x1=0,y1=0
+                    for y in 0..<image.height {
+                        for x in 0..<image.width where bytes[y*image.bytesPerRow+4*x+3]>100 {
+                            x0=min(x0,x);x1=max(x1,x+1);y0=min(y0,y);y1=max(y1,y+1)
+                        }
+                    }
+                    let dx=r.width/Double(image.width),dy=r.height/Double(image.height)
+                    let margins=[r.minX+Double(x0)*dx-plate.minX,plate.maxX-r.minX-Double(x1)*dx,
+                                 plate.maxY-r.maxY+Double(y0)*dy,r.maxY-Double(y1)*dy-plate.minY]
+                    for m in margins {
+                        precondition(abs(m*pixels-8)<1,"\(text) measured padding \(m*pixels)")
+                    }
+                    checked=true
+                }
+                game.worldName(text,500,300,size,0xffffff,outline,width)
+                precondition(checked)
+            }
+        }
+        print("Eight physical pixels around Thai and Latin names on tablet and phone")
+    }
     static func nameplatePositions(_ game:Game) {
         let b=game.b
         let initial=(b.x,b.y,b.cam,b.camY,b.gates,b.traveler)
@@ -30,17 +68,35 @@ import CoreGraphics
             b.x=b.cam+x
             for height in [0.0,210.0] {
                 b.y=height;b.camY=height/2
-                var namePoint:CGPoint?,titlePoint:CGPoint?
-                game.draw={ink,_,frame,_,_,_,_ in
+                var nameFrame:CGRect?,titleFrame:CGRect?,banner:CGRect?,plates=[CGRect]()
+                game.draw={ink,image,frame,_,alpha,_,_ in
+                    if case .nameplate=ink {
+                        precondition(alpha==0.60)
+                        let data=image.dataProvider!.data!,pixels=CFDataGetBytePtr(data)!
+                        let row=image.height/2*image.bytesPerRow
+                        for x in 0..<image.width {
+                            let i=row+x*4
+                            precondition(pixels[i]==0 && pixels[i+1]==0 && pixels[i+2]==0 && pixels[i+3]==255)
+                        }
+                        plates.append(frame)
+                    }
+                    if case .panel(151,25,_,_,_,let edge)=ink,edge==game.p.equippedTitle.colors.1 {
+                        banner=frame
+                    }
                     guard case .label(let text,_,_,_)=ink else {return}
-                    let center=CGPoint(x:frame.midX,y:frame.midY)
-                    if text==game.p.displayName {namePoint=center}
-                    if text==title {titlePoint=center}
+                    if text==game.p.displayName {nameFrame=frame}
+                    if text==title {titleFrame=frame}
                 }
                 game.render()
                 let feet=145+b.y-b.camY
-                precondition(namePoint==CGPoint(x:x,y:feet-16))
-                precondition(titlePoint==CGPoint(x:x,y:feet-44+0.5))
+                guard let name=nameFrame,let badge=titleFrame else {fatalError("Missing player labels")}
+                precondition(abs(name.midX-x)<0.01 && abs(name.midY-feet+16*0.7)<0.01)
+                precondition(abs(badge.midX-x)<0.01 && abs(badge.midY-feet+43.5*0.7)<0.01)
+                // Transparent padding in a label texture can extend beyond the plate.
+                guard let upper=plates.first(where:{abs($0.midY-name.midY)<0.01}),let lower=banner
+                else {fatalError("Missing player plates")}
+                precondition(abs(lower.width-151*0.7)<0.01 && abs(lower.height-25*0.7)<0.01)
+                precondition(upper.minY>lower.maxY && lower.width>badge.width)
             }
         }
         print("Name and title stay below the feet across movement, warp and combat controls")
@@ -50,6 +106,8 @@ import CoreGraphics
         defer {d.removePersistentDomain(forName:suite)}
         let saves=Saves(d),art=URL(fileURLWithPath:"Art",isDirectory:true)
         let game=Game(art,saves)
+        namePadding(game)
+        game.resize(GameViewport(size:CGSize(width:1200,height:600)))
         var hero=Profile(job:1)
         hero.nickname="Lumi";hero.lessons=LessonRecord(muted:true)
         let titles=HeroTitle.allCases
@@ -78,6 +136,34 @@ import CoreGraphics
         game.act(.equipTitle(.chosen));precondition(game.p.equippedTitle == .rookie)
         for lang in Language.allCases {
             game.language=lang;game.words=lang.resources(art)
+            for title in titles {
+                // World titles must use the same colored frame and rare trim as previews.
+                var frames=[CGRect](),panels=[Ink]()
+                game.draw={ink,_,r,_,_,_,_ in
+                    if case .nameplate=ink {fatalError("Title rendered as a name")}
+                    if case .panel=ink {panels.append(ink)}
+                    frames.append(r)
+                }
+                game.titlePlate(title,500,300,151,25)
+                let full=frames,preview=panels
+                precondition(preview.contains(.panel(151,25,9,title.colors.0,0x171632,title.colors.1)))
+                frames=[];panels=[]
+                game.worldTitle(title,500,300+44*0.7)
+                game.draw=nil
+                precondition(panels==preview && !full.isEmpty && full.count==frames.count)
+                for (index,pair) in zip(full,frames).enumerated() {
+                    let (original,small)=pair
+                    if index==frames.count-1 {
+                        // Only text with unusually tall marks may need an additional fit.
+                        precondition(small.width<=original.width*0.7+0.01 && small.width>original.width*0.45)
+                        precondition(abs(small.width/original.width-small.height/original.height)<0.001)
+                    } else {
+                        precondition(abs(small.width-original.width*0.7)<0.01 && abs(small.height-original.height*0.7)<0.01)
+                    }
+                    precondition(abs(small.midX-500-(original.midX-500)*0.7)<0.01)
+                    precondition(abs(small.midY-300-(original.midY-300)*0.7)<0.01)
+                }
+            }
             for width in [1067.0,1200,1440] {
                 game.w=width;game.render()
                 let live=game.buttons.filter{if case .equipTitle=$0.action {return true};return false}
@@ -179,9 +265,18 @@ import CoreGraphics
         tap(.job(1));tap(.start);precondition(saves.load(1)==nil)
         tap(.closeName);precondition(saves.load(1)==nil && game.entry==nil)
         tap(.start)
-        for invalid in ["","    ","\u{200b}","\u{202E}test",String(repeating:"A",count:15),"A\nB"] {
+        for invalid in ["","    ","\u{200b}","\u{202E}test",String(repeating:"A",count:13),String(repeating:"A",count:14),String(repeating:"A",count:15),"A\nB"] {
             game.entry?.text=invalid;game.act(.saveName)
             precondition(game.entry != nil && saves.load(1)==nil)
+        }
+        // The server also has an independent 128-byte payload limit.
+        precondition(NameEntry(hero:1,creating:true,text:String(repeating:"👩‍💻",count:12)).clean==nil)
+        for twelve in [String(repeating:"A",count:12),String(repeating:"กิ้",count:12),"👩‍💻12345678901"] {
+            precondition(twelve.count==12)
+            for creating in [true,false] {
+                precondition(NameEntry(hero:1,creating:creating,text:twelve).clean==twelve)
+                precondition(NameEntry(hero:1,creating:creating,text:twelve+"x").clean==nil)
+            }
         }
         game.entry?.text="น้องสมองหวาน"
         for w in [1067.0,1300,1440] {
@@ -209,7 +304,9 @@ import CoreGraphics
         battle.tick(3);game.render();precondition(game.lesson==nil)
         tap(.menu(.stats));snapshot(game,"NameStats");tap(.changeName)
         game.entry?.text="discard";tap(.closeName);precondition(game.p.displayName=="น้องสมองหวาน")
-        tap(.changeName);game.entry?.text="  Light ๙  ";tap(.saveName);tap(.resume)
+        tap(.changeName);game.entry?.text="1234567890123";game.act(.saveName)
+        precondition(game.entry != nil && game.p.displayName=="น้องสมองหวาน")
+        game.entry?.text="  Light ๙  ";tap(.saveName);tap(.resume)
         precondition(saves.load(1)?.displayName=="Light ๙")
         game=Game(art,saves);checkEntryLabel();tap(.start);game.render()
         precondition(game.entry==nil && game.lesson==nil && game.p.displayName=="Light ๙" && game.b.camp==nil)

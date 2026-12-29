@@ -552,7 +552,7 @@ extension GameController {
             }
             alert.addAction(UIAlertAction(title:thai ? "ยกเลิก":"Cancel",style:.cancel))
             alert.addAction(UIAlertAction(title:thai ? "ค้นหา":"Search",style:.default){ [weak alert] _ in
-                if let name=alert?.textFields?.first?.text {done(String(name.prefix(14)))}
+                if let name=alert?.textFields?.first?.text {done(String(name.prefix(NameEntry.legacyLimit)))}
             })
             self.present(alert,animated:true)
         }

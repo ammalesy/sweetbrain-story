@@ -3,7 +3,7 @@ import Foundation
 enum DiamondPage {case potions,items,packs}
 enum DiamondOrder:Equatable {case item(DiamondItem),pack(Int)}
 enum DiamondAction:Equatable {
-    case offerWarp,page(DiamondPage),select(DiamondOrder),quantity(DiamondItem,Int),cancel,confirm(DiamondOrder),acknowledge
+    case rollPage(Int),offerWarp,page(DiamondPage),select(DiamondOrder),quantity(DiamondItem,Int),cancel,confirm(DiamondOrder),acknowledge
 }
 struct DiamondMenu {
     var page=DiamondPage.potions
@@ -22,7 +22,7 @@ extension Game {
         }
         guard b.screen == .shop,ordering==nil else {return}
         switch action {
-        case .offerWarp:return
+        case .offerWarp,.rollPage:return
         case .page(let page):
             if let order=gemMenu.order {
                 guard case .item(let item)=order,page == .packs,p.walkBag.diamonds<item.price else {return}
@@ -65,7 +65,7 @@ extension Game {
         if item == .warp {purchaseWarp(count);return}
         var next=p
         guard let saved=saves.load(p.job),saved.walkBag==p.walkBag,
-              saved.hasSecretPass==p.hasSecretPass,next.buyWithDiamonds(item,quantity:count) else {
+              saved.hasSecretPass==p.hasSecretPass,saved.stones==p.stones,next.buyWithDiamonds(item,quantity:count) else {
             shopNotice=tr("gems.failed");return
         }
         #if DEBUG
@@ -103,7 +103,8 @@ extension Game {
         case .ore:return tr("forge.ore")
         case .pass:return tr("gems.pass")
         case .warp:return tr("warp.name")
-        default:return tr("gems.stone",Profile.perks[item.stat!])
+        case .chisel,.tin:return tr(item.tool!.nameKey)
+        default:return tr("gems.stone",Affix.names[item.stat!])
         }
     }
     private func itemSymbol(_ item:DiamondItem,_ x:Double,_ y:Double,_ size:Double) {
@@ -112,6 +113,7 @@ extension Game {
         case .cards:icon = .walkIcon(WalkPrize.box.icon)
         case .equipment:icon = .walkIcon(WalkPrize.gearBox.icon)
         case .ore:icon = .jewel(0)
+        case .chisel,.tin:icon = .tool(item.tool!)
         case .warp:icon = .art("warpPass")
         case .pass:
             light("sigil",0xe990ff,x,y,size*1.29,0.82,p.reduced ? 0:b.clock*0.32)
@@ -157,24 +159,28 @@ extension Game {
             }
         } else {
             warpBanner()
-            let inventory:[DiamondItem]=[.cards,.equipment,.ore,.pass,.strength,.intellect,.luck,.dexterity]
+            let inventory:[DiamondItem]=[.cards,.equipment,.ore,.pass,.strength,.intellect,.luck,.dexterity,
+                                         .chisel,.tin,.attack,.defense]
             for (i,item) in inventory.enumerated() {
-                let x=mid+(Double(i%4)-1.5)*225,y=i<4 ? 306.0:165.0
+                let x=mid+(Double(i%4)-1.5)*225,y=329.0-Double(i/4)*96
                 let owned=item == .pass && p.hasSecretPass
-                let tint=[0xb698ff,0xffacdf,0x85d9ff,0xffd270,0xff9477,0x85c4ff,0xdca7ff,0x70efce][i]
-                box(x,y,213,132,17,item == .pass ? 0x57356f:0x293e66,0x101832,tint)
-                label(diamondName(item),x,y+44,18,white,true,199)
-                light("haze",tint,x,y+9,87,0.40)
-                itemSymbol(item,x,y+10,item == .pass ? 36:44)
-                let hint=item.stat != nil ? tr("gems.roll"):item == .pass ? tr("gems.once"):item == .ore ? tr("gems.forge"):tr("gems.box")
-                label(hint,x,y-18,14,tint,false,197)
+                let tint=item.tool?.tint ?? item.stat.map{SmithArt.colors[$0+1]} ?? (item == .pass ? gold:0x89ddff)
+                box(x,y,213,89,15,item == .pass ? 0x57356f:0x293e66,0x101832,tint)
+                light("haze",tint,x-70,y+2,73,0.4)
+                itemSymbol(item,x-70,y+2,item == .pass ? 43:57)
+                label(diamondName(item),x+32,y+25,17,white,true,137)
+                let hint:String
+                if let tool=item.tool {hint=tr(tool.nameKey+".short")}
+                else if item.stat != nil {hint=tr(item.rolls==Affix.combatRange ? "gems.combat":"gems.roll")}
+                else {hint=tr(item == .pass ? "gems.once":item == .ore ? "gems.forge":"gems.box")}
+                label(hint,x+32,y+2,14,tint,false,137)
                 let ready=p.walkBag.diamonds>=item.price && !owned
-                box(x,y-44,166,32,14,ready ? 0xffec99:0x30436b,ready ? 0xffad54:0x192341,ready ? 0xfff6c3:0x5476a4)
-                if owned {label(tr("gems.owned"),x,y-44,17,0x86ffbb,false,155)}
+                box(x+32,y-23,127,29,12,ready ? 0xffec99:0x30436b,ready ? 0xffad54:0x192341)
+                if owned {label(tr("gems.owned"),x+32,y-23,16,0x86ffbb,false,120)}
                 else {
-                    send(.walkIcon(5),x-25,y-44,27,27)
-                    label(item.price.formatted(),x+15,y-44,19,ready ? navy:0x87eaff)
-                    button(.diamonds(.select(.item(item))),x,y,213,132)
+                    send(.walkIcon(5),x+8,y-23,24,24)
+                    label(item.price.formatted(),x+47,y-23,18,ready ? navy:0x87eaff)
+                    button(.diamonds(.select(.item(item))),x,y,213,89)
                 }
             }
         }
@@ -239,6 +245,10 @@ extension Game {
         case .cards:detail=tr("walk.odds");sub=tr("gems.storeBox")
         case .equipment:detail=tr("walk.gearOdds");sub=tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
         case .ore:detail=tr("gems.forge");sub=tr("gems.stock",p.stones.stones.formatted())
+        case .chisel,.tin:
+            let tool=item.tool!
+            detail=tr(tool.nameKey+".hint");sub=tr("tool.have",p.stones[tool].formatted())
+        case .attack,.defense:detail=tr("gems.combatChance");sub=tr("gems.eachRoll")
         default:detail=tr("gems.chance");sub=tr("gems.eachRoll")
         }
         box(mid,300,616,440,25,0x334979,0x11172e,0xffde91)
@@ -448,12 +458,16 @@ struct PurchaseResult {
     let started:Double
     var rolls=[Roll]()
 
-    // An order can contain 9,999 stones but only eleven distinct values.
+    var page=0
+    static let perPage=12
+    var lastPage:Int {max(0,rolls.count-1)/Self.perPage}
+
     // Compare the committed stacks, including stacks the buyer already owned.
     static func breakdown(_ stat:Int,from before:StonePouch,to after:StonePouch)->[Roll] {
-        (5...15).reversed().compactMap { value in
+        let values=stat==Affix.attack || stat==Affix.defense ? Affix.combatRange:5...15
+        return values.reversed().compactMap { value in
             let option=Affix(stat,value)
-            let delta=after.counts[option.key]-before.counts[option.key]
+            let delta=after.count(option.key)-before.count(option.key)
             return delta>0 ? Roll(option:option,count:delta):nil
         }
     }
@@ -473,12 +487,14 @@ extension Game {
         let paid=p.coins-next.coins
         ordering=nil;quantity=1
         saves.write(next)
-        guard let saved=saves.load(next.job),saved.coins==next.coins,saved.supplies==next.supplies else {
+        guard let saved=saves.load(next.job),saved.coins==next.coins,saved.supplies==next.supplies,saved.stones==next.stones else {
             clear();shopNotice=tr("gems.failed");return
         }
         b.p=next
+        let tool=ForgeTool(rawValue:id)
+        let stock=tool.map{p.stones[$0]} ?? p.supplies.counts[id]
         presentPurchase(PurchaseResult(item:.potion(id),count:count,currency:.gold,cost:paid,
-            balance:p.coins,detail:tr("potion.have",p.supplies.counts[id].formatted()),started:b.clock))
+            balance:p.coins,detail:tr(tool==nil ? "potion.have":"tool.have",stock.formatted()),started:b.clock))
     }
 
     private func itemReceipt(_ item:DiamondItem,_ count:Int,previous:StonePouch?=nil) {
@@ -488,6 +504,7 @@ extension Game {
         case .warp:detail=tr("warp.receipt",(count*30).formatted(),warpStatus)
         case .cards,.equipment:detail=tr("gems.box")
         case .ore:detail=tr("gems.stock",p.stones.stones.formatted())
+        case .chisel,.tin:detail=tr("tool.have",p.stones[item.tool!].formatted())
         default:detail=tr("receipt.rolls")
         }
         var result=PurchaseResult(item:.shop(item),count:count,currency:.diamonds,
@@ -505,7 +522,9 @@ extension Game {
             itemSymbol(item,x,y,size)
             name=diamondName(item)
         case .potion(let id):
-            art("potion\(id)",x,y,size);name=potionName(id)
+            if let tool=ForgeTool(rawValue:id) {send(.tool(tool),x,y,size,size)}
+            else {art("potion\(id)",x,y,size)}
+            name=potionName(id)
         case .watch:
             art("engineerWatch",x,y,size);name=EngineerWatch.name
         case .reward(let item):
@@ -538,7 +557,13 @@ extension Game {
             let title=receiptItem(result,mid-120,y,66*scale)
             label(title,mid+47,y+12,26,white,true,270)
             label(result.detail,mid+47,y-16,17,pale,false,270)
-            rollGrid(rolls,hue)
+            let page=result.page
+            rollGrid(Array(rolls.dropFirst(page*PurchaseResult.perPage).prefix(PurchaseResult.perPage)),hue)
+            if result.lastPage>0 {
+                label("\(page+1) / \(result.lastPage+1)",mid+185,95,17,pale)
+                if page>0 {orb(.diamonds(.rollPage(page-1)),"chevron.left",mid-259,95,43)}
+                if page<result.lastPage {orb(.diamonds(.rollPage(page+1)),"chevron.right",mid+259,95,43)}
+            }
         } else {
             let cy=top-98+sin(t*2.6)*3
             light("haze",hue,mid,cy,254,0.46)
@@ -578,7 +603,7 @@ extension Game {
             let row=i/columns,length=min(columns,rolls.count-row*columns)
             let x=mid+(Double(i%columns)-Double(length-1)/2)*dx
             let y=322+(Double(rows-1)/2-Double(row))*dy
-            let best=roll.option.value==15
+            let best=roll.option.maxed
             box(x,y,dx-10,48,13,best ? 0x624a42:0x324b76,0x121d3b,best ? gold:0x54719a)
             send(.jewel(roll.option.stat+1),x-dx/2+30,y,34,34)
             label(roll.option.caption,x-16,y,20,best ? gold:white,true,97)

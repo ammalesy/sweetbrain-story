@@ -6,10 +6,13 @@ struct NameEntry {
     var text:String
     var checking=false
     var notice=""
-    static let limit=14
-    var clean:String? {
+    static let limit=12
+    // Keep existing names intact when loading saves or reading another player's identity.
+    static let legacyLimit=14
+    var clean:String? {Self.validate(text,limit:Self.limit)}
+    static func validate(_ text:String,limit:Int)->String? {
         let value=text.trimmingCharacters(in:.whitespacesAndNewlines).precomposedStringWithCanonicalMapping
-        guard (1...Self.limit).contains(value.count),value.utf8.count<=128,
+        guard (1...limit).contains(value.count),value.utf8.count<=128,
               !value.unicodeScalars.contains(where:{s in
                   s.properties.isBidiControl || s.properties.generalCategory == .control ||
                   s.properties.generalCategory == .lineSeparator || s.properties.generalCategory == .paragraphSeparator
@@ -168,7 +171,16 @@ final class NameField:UITextField,UITextFieldDelegate {
         game?.entry?.notice=""
         // While composing, prevent a tap on Save from committing an older value.
         // UIKit retains the full composition and will report its committed text.
-        game?.entry?.text=markedTextRange==nil ? (text ?? ""):""
+        guard markedTextRange==nil else {game?.entry?.text="";return}
+        let input=text ?? ""
+        // Limit the committed string by whole characters, including Thai combining marks.
+        // Do not shorten a pre-existing name just because the keyboard was dismissed.
+        let trimmed=input.trimmingCharacters(in:.whitespacesAndNewlines)
+        let previous=game?.entry?.text ?? ""
+        if trimmed.count>NameEntry.limit && input != previous && input.count>=previous.count {
+            text=String(trimmed.prefix(NameEntry.limit))
+        }
+        game?.entry?.text=text ?? ""
     }
     func textFieldDidEndEditing(_ textField:UITextField) {changed()}
     func textFieldShouldReturn(_ textField:UITextField)->Bool {

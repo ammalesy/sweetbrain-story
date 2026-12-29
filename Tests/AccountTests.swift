@@ -24,6 +24,17 @@ import Foundation
         ])
         let imported=try CloudSave.restore(String(decoding:archive,as:UTF8.self),to:other,revision:1)
         precondition(imported.sharedName=="Latest" && imported.load(2)?.nickname=="Latest")
+        for n in [13,14] {
+            let oldName=String(repeating:"a",count:n)
+            active.nameHeroes(oldName)
+            precondition(active.sharedName=="Latest")
+            let legacyArchive=String(decoding:archive,as:UTF8.self).replacingOccurrences(of:"Latest",with:oldName)
+            let loaded=try CloudSave.restore(legacyArchive,to:other,revision:n)
+            precondition(loaded.sharedName==oldName && loaded.load(0)?.displayName==oldName)
+            let copy=try CloudSave.restore(CloudSave(loaded).encode(),to:other,revision:n+1)
+            precondition(copy.sharedName==oldName && copy.load(2)?.displayName==oldName)
+        }
+        precondition(Saves.checkedName("123456789012345")==nil)
         let stale=active.load(0)!
         active.nameHeroes("ดาวเหนือ")
         active.write(stale)

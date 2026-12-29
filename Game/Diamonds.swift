@@ -12,10 +12,15 @@ struct DiamondPack:Equatable {
 }
 
 enum DiamondItem:Int,CaseIterable {
-    case cards,equipment,ore,strength,intellect,luck,dexterity,pass,warp
+    case cards,equipment,ore,strength,intellect,luck,dexterity,pass,warp,chisel,tin,attack,defense
+    var tool:ForgeTool? {
+        switch self {case .chisel:return .chisel;case .tin:return .tin;default:return nil}
+    }
+    var rolls:ClosedRange<Int> {self == .attack || self == .defense ? Affix.combatRange:5...15}
     var price:Int {
         switch self {
-        case .cards,.equipment:return 15
+        case .cards,.equipment,.tin:return 15
+        case .attack,.defense:return 200
         case .ore:return 5
         case .pass:return 399
         case .warp:return 10
@@ -24,6 +29,8 @@ enum DiamondItem:Int,CaseIterable {
     }
     var stat:Int? {
         switch self {
+        case .attack:return Affix.attack
+        case .defense:return Affix.defense
         case .strength:return 0
         case .intellect:return 2
         case .luck:return 3
@@ -80,6 +87,7 @@ extension Profile {
         spendable+=bag.trialDiamonds ?? 0
         #endif
         let funded=min(spendable,bag.diamonds)/item.price
+        if let tool=item.tool {return min(funded,StonePouch.limit-stones[tool])}
         switch item {
         case .cards:return min(funded,WalkLedger.upperBound-bag.wallet.cardBoxes)
         case .equipment:return min(funded,WalkLedger.upperBound-bag.wallet.gearBoxes)
@@ -89,29 +97,32 @@ extension Profile {
         default:
             guard let stat=item.stat else {return 0}
             // Bound the number of independent rolls on the game thread.
-            let counts=stones.counts
-            let space=(5...15).reduce(0){$0+StonePouch.limit-counts[Affix(stat,$1).key]}
+            let stock=stones
+            let space=item.rolls.reduce(0){$0+StonePouch.limit-stock.count(Affix(stat,$1).key)}
             return min(funded,space,9_999)
         }
     }
 
     // Debit and delivery are validated and written in the same profile.
     @discardableResult mutating func buyWithDiamonds(_ item:DiamondItem,quantity:Int=1,
-                                                     roll:()->Int={Int.random(in:5...15)})->Bool {
+                                                     roll:(()->Int)?=nil)->Bool {
         guard quantity>0,quantity<=diamondLimit(item) else {return false}
         var next=self,bag=walkBag
         switch item {
         case .cards:bag.wallet.cardBoxes+=quantity
         case .equipment:bag.wallet.gearBoxes+=quantity
         case .ore:next.stones.add(quantity)
+        case .chisel,.tin:
+            guard let tool=item.tool else {return false}
+            next.stones[tool]+=quantity
         case .pass:next.secretPass=true
         case .warp:return false // Only the account purchase path can deliver time.
         default:
             guard let index=item.stat else {return false}
             var pouch=stones
             for _ in 0..<quantity {
-                let option=Affix(index,roll())
-                guard (5...15).contains(option.value),pouch.counts[option.key]<StonePouch.limit else {return false}
+                let option=Affix(index,roll?() ?? Int.random(in:item.rolls))
+                guard item.rolls.contains(option.value),pouch.count(option.key)<StonePouch.limit else {return false}
                 pouch.add(1,option:option)
             }
             next.stones=pouch

@@ -105,7 +105,7 @@ struct WeaponMount {
     }
     // Boss sheets are upright. Register the blade point and orb in source
     // pixels so that the hand, attack trail and emitted spell agree.
-    static func bossMount(_ job:Int,ready:Double)->Self {
+    static func bossMount(_ job:Int)->Self {
         if job==0 {
             return mount(104.4,400,836,200,679,200,3)
         }
@@ -114,7 +114,8 @@ struct WeaponMount {
             let tip=BossDagger.bladeBase+(BossDagger.height-3-BossDagger.bladeBase)*BossDagger.scale
             return mount(62*h/BossDagger.height,w,h,w/2,h-BossDagger.grip,w/2,h-tip)
         }
-        return mount(112,400,836,200,552+105*ready,200,134)
+        // One wrist anchor on the wrapped shaft, 25 source pixels toward the butt.
+        return mount(112*0.90,400,836,200,577,200,134)
     }
     private static let bow=Self(height:Bow.height,gripX:0,gripY:0,axis:0,reach:Bow.arrow-Bow.depth,widthFactor:1)
     // Measure from the middle of the handle to each focus or point in the
@@ -125,37 +126,29 @@ struct WeaponMount {
     }
     struct Staff {
         let source,grip,focus,extensionVector,size:Joint
-        let axis,groundGrip:Double
+        let axis:Double
+        let mount:WeaponMount
         static let extra=68.0
-        // Move the resting grip toward the butt, in source pixels along the shaft.
-        // The wrist and the sword's angle curve stay fixed.
-        static let carrySetback=18.0
-        init(_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double,groundGrip:Double) {
+        // The texture is lengthened along the shaft. Register the same point on
+        // that shaft for idle, both attacks and recovery. Only the rig moves.
+        init(_ w:Double,_ h:Double,_ x:Double,_ y:Double,_ tx:Double,_ ty:Double,shaftOffset:Double) {
             source=Joint(w,h);grip=Joint(x,h-y);focus=Joint(tx,h-ty)
             axis=(focus-grip).angle
             extensionVector=Joint(Self.extra,0).rotated(axis)
             size=Joint(ceil(w+extensionVector.x),ceil(h+extensionVector.y))
-            self.groundGrip=groundGrip
+            let hand=grip+Joint(shaftOffset,0).rotated(axis)
+            let scale=61/h
+            mount=WeaponMount(height:size.y*scale,gripX:hand.x/size.x,gripY:hand.y/size.y,
+                              axis:axis,reach:(focus+extensionVector-hand).length*scale,widthFactor:1)
         }
         var center:Joint {grip+extensionVector*0.5}
-        func mount(ready:Double)->WeaponMount {
-            // Slide along the shaft during wind-up and recovery. At contact
-            // the original grip near the butt keeps the full casting reach.
-            let carryGrip=groundGrip-Self.carrySetback
-            let offset=carryGrip+(Self.extra*0.08-carryGrip)*ready
-            let hand=grip+extensionVector*(offset/Self.extra)
-            let scale=61/source.y
-            return WeaponMount(height:size.y*scale,gripX:hand.x/size.x,gripY:hand.y/size.y,
-                               axis:axis,reach:(focus+extensionVector-hand).length*scale,widthFactor:1)
-        }
-        // Each groundGrip marks where the rim lines up with the sword tip
-        // before applying the common carry setback.
+        // Source pixels along the extended shaft, eight closer to the butt.
         static let designs=[
-            Staff(164,163,43,121,123,42,groundGrip:69),
-            Staff(150,164,39,121,116,40,groundGrip:70),
-            Staff(155,164,38,124,116,38,groundGrip:63.5),
-            Staff(155,164,41,120,103,55,groundGrip:79),
-            Staff(157,164,40,123,119,38,groundGrip:73)
+            Staff(164,163,43,121,123,42,shaftOffset:43),
+            Staff(150,164,39,121,116,40,shaftOffset:44),
+            Staff(155,164,38,124,116,38,shaftOffset:37.5),
+            Staff(155,164,41,120,103,55,shaftOffset:53),
+            Staff(157,164,40,123,119,38,shaftOffset:47)
         ]
         static func design(_ name:String)->Self? {
             guard name.hasPrefix("arms"),let i=Int(name.dropFirst(4)),designs.indices.contains(i) else {return nil}
@@ -167,9 +160,9 @@ struct WeaponMount {
         mount(39,160,164,31,130,158,2),mount(39,156,164,32,130,154,2),
         mount(39,164,163,32,131,162,2)
     ]
-    static func resolve(_ job:Int,_ tier:Int,ready:Double)->Self {
+    static func resolve(_ job:Int,_ tier:Int)->Self {
         switch job {
-        case 1:return Staff.designs[tier/2].mount(ready:ready)
+        case 1:return Staff.designs[tier/2].mount
         case 2:return bow
         case 3:return knives[tier/2]
         default:return sword
@@ -186,6 +179,16 @@ struct WeaponMount {
 // elbows are solved in the same local space before the character is mirrored.
 enum SwordGrip {
     static let separation=8.6
+    // Down from horizontal, measured to the end of the blade or staff.
+    // Let wide guards and side ornaments overlap the ground line a little.
+    static func restAngle(_ job:Int,_ tier:Int,_ royal:Bool)->Double {
+        let down:Double
+        if job==0 {down=royal ? 13.0:15.5}
+        else if royal {down=7.5}
+        // The crescent has a low pendant beneath the grip.
+        else {down=tier/2==1 ? 9.75:11.0}
+        return -down * .pi/180
+    }
     static func support(_ t:Double)->Double {
         eased(t,0,0.10)*(1-eased(t,0.775,0.92))
     }
@@ -334,12 +337,13 @@ struct HeroPose {
         let idle=bow ? stance*(1-ready):stance
         let breath=idle*sin(m.idleTime*2.20)
         let sway=idle*sin(m.idleTime*1.10)
-        // The long sword and staff share the entire pose, including the
-        // carry angle. WeaponMount compensates for each sprite's native axis.
+        // Drive the arms from the original animation. Rotate only the resting
+        // weapon around the palm once the supporting hand is off the hilt.
         let longGrip=job==0 || job==1
         let carry=bow ? 0:AttackStyle.rest+0.022*breath+run*(0.095+0.005*sin(step-0.5))+air*0.13
+        let rest=longGrip ? SwordGrip.restAngle(job,tier,royal)-0.008*breath+0.032*run+0.055*air:carry
         let far=action == .farCut
-        mount=royal && !bow ? WeaponMount.bossMount(job,ready:ready):WeaponMount.resolve(job,tier,ready:ready)
+        mount=royal && !bow ? WeaponMount.bossMount(job):WeaponMount.resolve(job,tier)
         let shift=run*0.18+m.dash*0.21+air*0.10
         // The plated sword tunics have a straighter neckline than the base shirt.
         // Fade the correction with the idle pose so no attack or stride snaps.
@@ -443,7 +447,7 @@ struct HeroPose {
             rearArm=Chain(rear,rear+Joint(radius,0).rotated(angle),14.6,17,-1)
         } else if stab {
             nock = .zero
-            weaponAngle=carry*(1-ready)
+            weaponAngle=rest*(1-ready)
             // Chamber at the belt. Pass below the shoulder on the way out
             // so the elbow stays down instead of flipping behind the head.
             let chamber=starter ? Joint(-3,-18).rotated(bodyLean):Joint(-10,-10)
@@ -459,7 +463,7 @@ struct HeroPose {
             rearArm=Chain(rear,rear+free,14.6,17,-1)
         } else if longGrip {
             nock = .zero
-            weaponAngle=blade.angle
+            weaponAngle=blade.angle+(rest-carry)*(1-supportWeight)
             let lead=Chain(front,front+SwordGrip.swing(t,carried),14.6,17,-1)
             frontArm=lead
             let pommel=lead.end-Joint(SwordGrip.separation,0).rotated(blade.angle)

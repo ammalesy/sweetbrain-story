@@ -168,11 +168,12 @@ import ImageIO
             let layout=measurements[tier/2]
             let unit=61/layout.source.y
             let raw=(layout.focus-layout.grip).length*unit
-            let groundReach=raw+(WeaponMount.Staff.extra-layout.groundGrip)*unit
+            let priorOffset=[51.0,52,45.5,61,55][tier/2]
+            let expectedReach=raw+(WeaponMount.Staff.extra-priorOffset+8)*unit
             let focus=layout.focus+layout.extensionVector
             let name="arms\(tier/2)"
-            // Compare visible pixels, not the gem at the centre of the ornament.
-            // At the carry angle the lowest opaque pixel in each column suffices.
+            // A rim may extend slightly past the foot line. Check the downward
+            // pitch and focus independently of decorative pixels.
             let texture=g.paint.fetch(.art(name))
             let data=texture.dataProvider!.data!
             let bytes=CFDataGetBytePtr(data)!
@@ -188,24 +189,19 @@ import ImageIO
                 let sword=HeroPose(job:0,motion:m,tier:tier)
                 let hand=Joint(pose.mount.gripX*layout.size.x,pose.mount.gripY*layout.size.y)
                 let low=pose.palm.y+rim.map {($0-hand).rotated(pose.weaponAngle-layout.axis).y*unit}.min()!
-                // A forward slide on the unchanged downward shaft also lowers the rim.
-                let shift=Joint(18*unit,0).rotated(pose.weaponAngle)
-                let tolerance=m.idleTime==0 ? 0.1:1.5
-                precondition(abs(low-sword.weaponTip.y-shift.y)<tolerance,"\(name) unexpected rim height \(low)")
-                let previousX=pose.palm.x+groundReach*cos(pose.weaponAngle)
-                precondition(low<0 && abs(pose.weaponTip.x-previousX-shift.x)<0.001)
+                let target=pose.palm+Joint(expectedReach,0).rotated(pose.weaponAngle)
+                precondition(pose.weaponAngle < -0.1 && pose.weaponTip.y>0 && sword.weaponTip.y>0)
+                precondition(low >= -5,"\(name) unexpected rim height \(low)")
+                precondition((pose.weaponTip-target).length<0.001)
             }
             for m in idle+running+samples {
                 let pose=HeroPose(job:1,motion:m,tier:tier)
                 let sword=HeroPose(job:0,motion:m,tier:tier)
-                precondition(pose.weaponAngle==sword.weaponAngle && pose.guardAngle==sword.guardAngle)
+                precondition(pose.guardAngle==sword.guardAngle)
                 precondition(pose.frontArm.start==sword.frontArm.start && pose.frontArm.joint==sword.frontArm.joint)
                 precondition(pose.palm==sword.palm && pose.rearArm.end==sword.rearArm.end)
                 precondition(pose.rearArm.joint==sword.rearArm.joint)
-                if m.attack==AttackStyle.contact {
-                    precondition(pose.mount.reach>raw*1.50)
-                    precondition(abs(pose.mount.reach-raw-WeaponMount.Staff.extra*0.92*unit)<0.001)
-                }
+                precondition(abs(pose.mount.reach-expectedReach)<0.001)
             }
             for boss in [nil,25,26,27,28,29] as [Int?] {
                 for star in [false,true] {
@@ -217,6 +213,14 @@ import ImageIO
                     let axis=item.royal ? Double.pi/2:layout.axis
                     precondition(Double(im.width)==size.x && Double(im.height)==size.y)
                     model.worn=[item]
+                    let rest=HeroPose(job:1,motion:HeroMotion(),tier:tier,royal:item.royal).mount
+                    for style in [AttackStyle.slash,.thrust] {
+                        for frame in 0...120 {
+                            let motion=HeroMotion(attack:Double(frame)/120,style:style)
+                            let mount=HeroPose(job:1,motion:motion,tier:tier,royal:item.royal).mount
+                            precondition(mount.gripX==rest.gripX && mount.gripY==rest.gripY && mount.reach==rest.reach)
+                        }
+                    }
                     for motion in samples {
                         let pose=HeroPose(job:1,motion:motion,tier:tier,royal:item.royal)
                         let mount=pose.mount

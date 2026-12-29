@@ -22,7 +22,7 @@ struct QualityAssurance {
     }
 
     func isNear(_ player:Joint)->Bool {abs(x-player.x)<Self.reach && abs(player.y)<68}
-    var plate:CGRect {rect(x,-14,162,25)}
+    var plate:CGRect {WorldPlate.npc(Joint(x,0),162)}
 
     mutating func tick(_ dt:Double,_ age:Double,_ player:Joint,_ reduced:Bool) {
         let near=isNear(player)
@@ -76,7 +76,7 @@ extension CityCamp {
         if people.indices.contains(Self.engineerIndex) {
             let engineer=people[Self.engineerIndex]
             if plate.intersects(engineer.sprite.nameplate(at:engineer.foot).insetBy(dx:-3,dy:0)) {
-                return plate.offsetBy(dx:0,dy:-28)
+                return plate.offsetBy(dx:0,dy:-28*WorldPlate.scale)
             }
         }
         return plate

@@ -38,22 +38,25 @@ struct Button {
 // then give the field and HUD all the remaining space without stretching.
 struct GameViewport:Equatable {
     static let menuHeight=600.0
-    let scale,width,height,inset,bottom,top:Double
-    let tablet:Bool
+    let scale,width,height,inset,bottom,top,displayScale:Double
+    let tablet,compactBoth:Bool
 
-    init(size:CGSize,side:Double=0,top:Double=0,bottom:Double=0,tablet:Bool=false) {
+    init(size:CGSize,side:Double=0,top:Double=0,bottom:Double=0,tablet:Bool=false,displayScale:Double=1,
+         compactBoth:Bool=false) {
         // The largest common panel is 966 wide. Leave room for margins,
         // seven menu columns, the minimap and the stats panel on a tablet.
         let available=max(1,size.width-2*side)
         let scale=min(max(1,size.height)/Self.menuHeight,available/(tablet ? 1152:990),
                       max(1,size.height-top-bottom)/554)
         self.scale=scale
+        self.displayScale=displayScale
         width=size.width/scale
         height=max(Self.menuHeight,size.height/scale)
         inset=max(16,side/scale+7)
         self.bottom=max(12,bottom/scale)
         self.top=top/scale
         self.tablet=tablet
+        self.compactBoth=compactBoth
     }
     var panelOffset:Double {
         let extra=height-Self.menuHeight
@@ -68,7 +71,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 162
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 168
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
@@ -135,12 +138,16 @@ final class Game {
     var cues:((Cue)->Void)?
     var w=1300.0,inset=80.0,bottom=25.0
     private(set) var h=GameViewport.menuHeight
+    private(set) var worldPixel=1.0
+    private(set) var compactBoth=false
     private(set) var panelOffset=0.0,hudRise=0.0,barOffset=0.0
     private var drawOffset=0.0
     var canvasCenter:Double {h/2-drawOffset}
 
     func resize(_ viewport:GameViewport) {
         w=viewport.width;h=viewport.height;inset=viewport.inset;bottom=viewport.bottom
+        worldPixel=1/(viewport.scale*viewport.displayScale)
+        compactBoth=viewport.compactBoth
         panelOffset=viewport.panelOffset
         hudRise=h-GameViewport.menuHeight-viewport.top
         barOffset=viewport.tablet ? viewport.bottom:0
@@ -263,8 +270,8 @@ final class Game {
             return
         }
         if showingReceipt {
-            if began,let pt,buttons.contains(where:{$0.action == .diamonds(.acknowledge) && $0.bounds.contains(pt)}) {
-                act(.diamonds(.acknowledge))
+            if began,let pt,let hit=buttons.last(where:{$0.bounds.contains(pt)}) {
+                act(hit.action)
             }
             return
         }
@@ -341,6 +348,10 @@ final class Game {
             return
         }
         if showingReceipt {
+            if case .diamonds(.rollPage(let n))=a,let result=purchaseResult,
+               (0...result.lastPage).contains(n) {
+                purchaseResult?.page=n;clear();return
+            }
             if a == .diamonds(.acknowledge) {
                 if purchaseResult != nil {
                     purchaseResult=nil;clear();b.play(.event(.closePage))
@@ -486,7 +497,8 @@ final class Game {
         case .drink(let row):b.drink(row);return
         case .category(let tab):walking.resetPanel();itemPage=0;consumables=tab;detailOpen=false;clear();persist=false
         case .openOrder(let id):
-            guard old == .shop,gemMenu.page == .potions,ordering==nil,p.supplies.counts.indices.contains(id) else {return}
+            guard old == .shop,gemMenu.page == .potions,ordering==nil,
+                  p.supplies.counts.indices.contains(id) || ForgeTool(rawValue:id) != nil else {return}
             ordering=id;quantity=1;shopNotice="";clear();persist=false
         case .cancelOrder:ordering=nil;quantity=1;clear();persist=false
         case .quantity(let count):

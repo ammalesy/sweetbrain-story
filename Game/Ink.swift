@@ -30,10 +30,11 @@ enum Ink:Hashable {
     case bossFace(Int,FaceLayer)
     case bow(Int),shaft,lids(Int),mouth(Int,FaceExpression)
     case panel(Int,Int,Int,Int,Int,Int)
+    case nameplate(Int,Int,Int)
     case label(String,Int,Int,Bool)
     case glyph(String,Int)
     case flare(String,Int)
-    case jewel(Int),anvil,brokenHammer,walkIcon(Int),walkBanner
+    case tool(ForgeTool),jewel(Int),anvil,brokenHammer,walkIcon(Int),walkBanner
 }
 func canvas(_ w:Double,_ h:Double,_ scale:Double=2,_ body:(CGContext,CGRect)->Void)->CGImage {
     let ctx=CGContext(data:nil,width:Int(ceil(w*scale)),height:Int(ceil(h*scale)),bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -50,6 +51,9 @@ final class Paint {
     // Dynamic damage numbers have their own eviction budget. Permanent art
     // can exceed that count without invalidating the HUD on every draw.
     private var labels=[Ink]()
+    // CoreText centers the painted glyphs in a larger transparent texture.
+    // Keep their bounds, including the stroke and any Thai tone marks.
+    private(set) var labelSizes=[Ink:CGSize]()
     private var cursor=0
     // The field and atlas may show different districts simultaneously.
     // Keep those two backdrops plus the previous one for quick travel.
@@ -64,7 +68,7 @@ final class Paint {
         townZone=zone
     }
     var evicted:((Ink)->Void)?
-    func purge() {town.removeAll();weaponEdges.removeAll();cache.removeAll();labels.removeAll();scenery.removeAll();cursor=0}
+    func purge() {town.removeAll();weaponEdges.removeAll();cache.removeAll();labels.removeAll();labelSizes.removeAll();scenery.removeAll();cursor=0}
     var root:URL
     init(_ url:URL) {root=url}
     func fetch(_ ink:Ink)->CGImage {
@@ -89,7 +93,7 @@ final class Paint {
             if labels.count<320 {labels.append(ink)}
             else {
                 let stale=labels[cursor]
-                cache[stale]=nil;evicted?(stale)
+                cache[stale]=nil;labelSizes[stale]=nil;evicted?(stale)
                 labels[cursor]=ink;cursor=(cursor+1)%labels.count
             }
         }
@@ -146,6 +150,7 @@ final class Paint {
                 g.setShadow(offset:.zero,blur:9,color:rgb(0xffb843))
                 g.setStrokeColor(rgb(0xffe389));g.setLineWidth(3);g.addPath(ring);g.strokePath()
             }
+        case .tool(let tool):return SmithArt.tool(tool)
         case .jewel(let i):return SmithArt.jewel(i)
         case .anvil:return SmithArt.anvil()
         case .brokenHammer:return SmithArt.brokenHammer()
@@ -369,25 +374,34 @@ final class Paint {
                     }
                 }
             }
-        case let .panel(w,h,r,top,bottom,edge):
+        case let .nameplate(w,h,r):
             return canvas(Double(w),Double(h)) {g,b in
-                let k = edge<0 ? 0.0:1.1
+                g.addPath(CGPath(roundedRect:b,cornerWidth:Double(r),cornerHeight:Double(r),transform:nil))
+                g.setFillColor(rgb(0));g.fillPath()
+            }
+        case let .panel(w,h,r,top,bottom,edge):
+            let stroke=2.1
+            return canvas(Double(w),Double(h)) {g,b in
+                let k = edge<0 ? 0.0:stroke/2+0.05
                 let shape=CGPath(roundedRect:b.insetBy(dx:k,dy:k),cornerWidth:Double(r),cornerHeight:Double(r),transform:nil)
                 g.saveGState();g.addPath(shape);g.clip()
                 g.drawLinearGradient(gradient(rgb(bottom),rgb(top)),start:.zero,end:CGPoint(x:0,y:h),options:[])
                 g.restoreGState()
-                if edge>=0 {g.addPath(shape);g.setStrokeColor(rgb(edge));g.setLineWidth(2.1);g.strokePath()}
+                if edge>=0 {g.addPath(shape);g.setStrokeColor(rgb(edge));g.setLineWidth(stroke);g.strokePath()}
             }
         case let .label(text,sz,hue,outline):
             let size=Double(sz)
             let line=CTLineCreateWithAttributedString(Self.labelText(text,sz))
             let bounds=CTLineGetBoundsWithOptions(line,[.useGlyphPathBounds,.excludeTypographicLeading])
+            let stroke=max(3,size*0.157)
+            let extra=outline ? stroke:0
+            labelSizes[ink]=CGSize(width:bounds.width+extra,height:bounds.height+extra)
             let width=ceil(CTLineGetTypographicBounds(line,nil,nil,nil))+12
             return canvas(width,size*2+6) {g,b in
                 let pos=CGPoint(x:b.midX-bounds.midX,y:b.midY-bounds.midY)
                 g.textMatrix = .identity
                 if outline {
-                    g.setLineWidth(max(3,size*0.157));g.setLineJoin(.round);g.setStrokeColor(rgb(0x171327,0.93))
+                    g.setLineWidth(stroke);g.setLineJoin(.round);g.setStrokeColor(rgb(0x171327,0.93))
                     g.setTextDrawingMode(.stroke);g.textPosition=pos;CTLineDraw(line,g)
                 }
                 g.setTextDrawingMode(.fill);g.setFillColor(rgb(hue));g.textPosition=pos;CTLineDraw(line,g)

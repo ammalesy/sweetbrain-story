@@ -151,9 +151,11 @@ final class StoryScene:SKScene {
     }
     override func update(_ currentTime:TimeInterval) {
         guard let sk=view,size.width>0,size.height>0 else{return}
-        let edge=sk.safeAreaInsets
+        let edge=sk.safeAreaInsets,traits=sk.traitCollection
         let next=GameViewport(size:size,side:max(edge.left,edge.right),top:edge.top,
-                              bottom:edge.bottom,tablet:sk.traitCollection.userInterfaceIdiom == .pad)
+                              bottom:edge.bottom,tablet:traits.userInterfaceIdiom == .pad,
+                              displayScale:sk.contentScaleFactor,
+                              compactBoth:traits.horizontalSizeClass == .compact && traits.verticalSizeClass == .compact)
         if previous==0 || viewport != next {
             for id in keys.values {game.cancelTouch(id)}
             keys.removeAll()

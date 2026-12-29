@@ -1,6 +1,7 @@
 import Foundation
 
 enum SmithAction:Equatable {
+    case tool(ForgeTool),chooseSocket(Int)
     case combine,color(Int),removeStone(Int),mix,again
     case open(UUID),back,pick(Int),page(Int),target(UUID),socket,repair,toggle(UUID)
     case review,accept,strike,done,sell(UUID),dismantle(UUID),confirmDismantle
@@ -17,6 +18,7 @@ struct Workshop {
     static let readyTime=chargeTime+0.26
     var mode:SmithPage
     var target:UUID?
+    var tool:ForgeTool?,selectedSocket:Int?
     var fromTargetList=false
     var option:Affix?
     var donors=Set<UUID>(),page=0
@@ -28,23 +30,29 @@ struct Workshop {
     var pendingSound:EventSound?
     var started=0.0
     func choices(_ p:Profile)->[Gear] {
-        (p.worn+p.bag).filter {option==nil || $0.canInfuse}
+        (p.worn+p.bag).filter {gear in
+            if let tool {return tool.fits(gear)}
+            return option==nil || gear.canInfuse
+        }
     }
 }
 extension SmithOutcome {
-    var color:Int {[0xffdc70,0x97cfff,0xff5b72,0x71ffbc,0xc29aff][rawValue]}
+    var color:Int {[0xffdc70,0x97cfff,0xff5b72,0x71ffbc,0xc29aff,0x8deeff,0xffdc70][rawValue]}
 }
 extension Game {
     func smith(_ command:SmithAction) {
         guard b.screen == .bag,sale==nil,!dressing else {return}
         if workshop==nil {
             switch command {
+            case .tool(let tool):
+                guard consumables,!detailOpen,p.stones[tool]>0 else {return}
+                workshop=Workshop(mode:.targets,tool:tool)
             case .combine:
                 guard consumables,!detailOpen else {return}
                 var w=Workshop(mode:.combine)
                 w.mixStat=(0..<4).first{stat in
                     p.stones.counts[stat*15..<(stat+1)*15].reduce(0,+)>=3
-                } ?? (p.stones.available.first ?? 0)/15
+                } ?? (p.stones.counts.firstIndex(where:{$0>0}) ?? 0)/15
                 workshop=w
             case .page(let n):
                 guard consumables,!detailOpen else {return}
@@ -56,7 +64,7 @@ extension Game {
                     workshop=Workshop(mode:.targets)
                 }
                 else {
-                    guard p.stones.counts.indices.contains(key),p.stones.counts[key]>0 else {return}
+                    guard p.stones.count(key)>0 else {return}
                     workshop=Workshop(mode:.targets,option:Affix(key:key))
                 }
             case .dismantle(let id):
@@ -123,6 +131,7 @@ extension Game {
             guard command == .done || command == .back,
                   p.reduced || b.clock-w.started>=Workshop.readyTime else {return}
             w.result=nil;w.mode = .forge;w.page=0;w.option=nil;w.donors=[];w.snapshot=nil
+            w.tool=nil;w.selectedSocket=nil;w.fromTargetList=false
             workshop=w;b.play(.tap);return
         }
         let gear=w.target.flatMap{p.item($0)}
@@ -134,7 +143,11 @@ extension Game {
             case .forge,.targets,.sale,.dismantle,.combine:workshop=nil;return
             case .options,.repair:w.mode = .forge;w.option=nil;w.donors=[]
             case .review:
-                if w.option==nil {w.mode = .repair}
+                if w.tool != nil {
+                    w.mode=w.fromTargetList ? .targets:.forge
+                    if w.fromTargetList {w.target=nil} else {w.tool=nil}
+                    w.selectedSocket=nil
+                } else if w.option==nil {w.mode = .repair}
                 else if !w.fromTargetList {w.mode = .options;w.option=nil}
                 else {w.mode = .targets;w.target=nil}
                 w.snapshot=nil
@@ -147,13 +160,20 @@ extension Game {
             w.page=n.clamped(0,max(0,count-1)/12)
         case .pick(let key):
             guard w.mode == .options,let gear,gear.canInfuse,
-                  p.stones.counts.indices.contains(key),p.stones.counts[key]>0 else {return}
+                  p.stones.count(key)>0 else {return}
             w.option=Affix(key:key);w.page=0
             w.mode = .review;w.snapshot=gear;w.fromTargetList=false
         case .target(let id):
             guard w.mode == .targets,let target=w.choices(p).first(where:{$0.id==id}) else {return}
-            w.target=id;w.page=0;w.mode=w.option==nil ? .forge:.review
-            if w.option != nil {w.snapshot=target;w.fromTargetList=true}
+            w.target=id;w.page=0;w.mode=w.option==nil && w.tool==nil ? .forge:.review
+            if w.mode == .review {w.snapshot=target;w.fromTargetList=true}
+        case .tool(let tool):
+            guard w.mode == .forge,let gear,tool.fits(gear),p.stones[tool]>0 else {return}
+            w.tool=tool;w.selectedSocket=nil;w.snapshot=gear;w.fromTargetList=false;w.mode = .review
+        case .chooseSocket(let index):
+            guard w.mode == .review,w.tool == .chisel,let gear,gear==w.snapshot,
+                  gear.infusedStones.indices.contains(index) else {return}
+            w.selectedSocket=index
         case .socket:
             guard w.mode == .forge,let gear,gear.canInfuse else {return}
             w.mode = .options;w.page=0
@@ -176,7 +196,11 @@ extension Game {
                 saves.write(p);return
             }
             guard w.mode == .review else {return}
-            request=w.option.map{.infuse($0)} ?? .repair(w.donors)
+            if w.tool == .chisel {
+                guard let index=w.selectedSocket else {return}
+                request = .chisel(index)
+            } else if w.tool == .tin {request = .tin}
+            else {request=w.option.map{.infuse($0)} ?? .repair(w.donors)}
         case .strike:
             guard w.mode == .forge else {return}
             request = .strike
@@ -193,7 +217,7 @@ extension Game {
             switch result.outcome {
             case .success:end = .success
             case .locked,.unchanged:end = .failure
-            case .infused,.repaired:end = .fusionSuccess
+            case .infused,.repaired,.removed,.rerolled:end = .fusionSuccess
             }
             if p.reduced {b.play(.event(end))}
             else {
@@ -259,16 +283,16 @@ extension Game {
             send(.jewel(o.stat+1),x-iconSize,y,iconSize,iconSize)
             let tx=x+(compact ? 21:28)
             label(o.caption,tx,y+(compact ? 11:13),compact ? 17:20,color,false,width-iconSize-10)
-            label("×\(stock.counts[key].formatted())",tx,y-(compact ? 11:14),compact ? 14:16,white,false,width-iconSize-10)
+            label("×\(stock.count(key).formatted())",tx,y-(compact ? 11:14),compact ? 14:16,white,false,width-iconSize-10)
             button(.smith(.pick(key)),x,y,width,height+2)
         }
     }
     private func equipmentList(_ w:Workshop,_ items:[Gear],_ fixing:Gear?) {
         smithFrame(tr(fixing==nil ? "forge.choose":"forge.repair"))
-        let prompt=fixing.map{tr("forge.donors",Gear.slots[$0.slot],$0.level)} ?? (w.option?.caption ?? tr("forge.ore"))
+        let prompt=w.tool.map{tr($0.nameKey)} ?? fixing.map{tr("forge.donors",Gear.slots[$0.slot],$0.level)} ?? (w.option?.caption ?? tr("forge.ore"))
         label(prompt,mid-25,519,19,blue,false,383)
         pager(w,items.count)
-        if items.isEmpty {label(tr(fixing==nil ? "forge.noSlot":"forge.noDonor"),mid,309,20,pale,false,849)}
+        if items.isEmpty {label(tr(w.tool.map{$0.nameKey+".empty"} ?? (fixing==nil ? "forge.noSlot":"forge.noDonor")),mid,309,20,pale,false,849)}
         let start=min(w.page,max(0,items.count-1)/12)*12
         for (i,item) in items.dropFirst(start).prefix(12).enumerated() {
             let x=mid+Double(i%4)*222-333,y=405.0-Double(i/4)*112
@@ -276,7 +300,7 @@ extension Game {
             box(x,y,214,102,15,selected ? 0x2c715e:0x304168,0x0f1a32,item.frameColor)
             gearCell(item,x-61,y,78,84)
             label(item.name(for:p.job),x+40,y+25,17,white,false,111)
-            let sub=w.option != nil ? tr("forge.socketCount",item.socketCount):item.setName
+            let sub=w.option != nil || w.tool == .chisel ? tr("forge.socketCount",item.socketCount):item.setName
             label(sub,x+40,y,15,item.color,false,115)
             label(selected ? "✓":equipped ? tr("forge.worn"):item.invested ? tr("forge.used"):item.tier,x+40,y-25,15,selected ? 0x7affc3:gold,false,116)
             button(.smith(fixing==nil ? .target(item.id):.toggle(item.id)),x,y,214,102)
@@ -284,9 +308,10 @@ extension Game {
         if let gear=fixing {
             label(tr("forge.cost",w.donors.count,gear.repairCost),mid-140,95,20,gold,false,525)
             pill(.smith(.review),tr("forge.review"),mid+289,95,272,true,w.donors.count==gear.repairCost)
-        } else {label(tr("forge.targetHint"),mid,93,18,pale)}
+        } else {label(tr(w.tool.map{$0.nameKey+".hint"} ?? "forge.targetHint"),mid,93,18,pale,false,800)}
     }
     private func smithReview(_ w:Workshop,_ item:Gear) {
+        if let tool=w.tool {toolReview(w,item,tool);return}
         let sale=w.mode == .sale
         smithFrame(tr(sale ? "sell.confirm":w.option==nil ? "forge.repair":"forge.socket"))
         gearCell(item,mid-212,366,141,146)
@@ -321,6 +346,8 @@ extension Game {
         let color=show.locked ? 0xff6479:show.color
         let activity:String,headline:String
         switch w.result?.outcome {
+        case .removed:activity="tool.removing";headline="tool.chisel"
+        case .rerolled:activity="tool.rolling";headline="tool.tin"
         case .infused:activity="forge.infusing";headline="forge.socket"
         case .repaired:activity="forge.repairing";headline="forge.repair"
         default:activity="forge.working";headline=pending || w.result==nil ? "forge.title":"forge.result"
@@ -342,6 +369,24 @@ extension Game {
                 bar(age/Workshop.chargeTime,r,277,318,12,gold)
                 return
             }
+            if let tool=w.tool {
+                label(tr(tool.nameKey+".done"),r,403,27,tool.tint,true,410)
+                if tool == .tin {
+                    for (i,line) in result.after.starLabels.enumerated() {
+                        let y=336.0-Double(i)*70
+                        label(result.before.starLabels[i],r,y,16,pale,false,397)
+                        label("→  "+line,r,y-29,21,gold,true,397)
+                    }
+                } else if let n=w.selectedSocket {
+                    let removed=result.before.infusedStones[n]
+                    send(.jewel(removed.stat+1),r,333,59,59)
+                    label(removed.caption,r,276,24,white,true,396)
+                    label(tr("forge.socketCount",gear.socketCount),r,234,18,blue)
+                }
+                label(tr("tool.remaining",tr(tool.nameKey),p.stones[tool].formatted()),r,179,16,pale,false,410)
+                if p.reduced || age>=Workshop.readyTime {pill(.smith(.done),tr("forge.continue"),r,94,428,true)}
+                return
+            }
             let code=result.outcome.rawValue,c=result.outcome.color
             let detail:String
             switch result.outcome {
@@ -351,8 +396,8 @@ extension Game {
             }
             label(tr("forge.out.\(code)"),r,409,31,c,false,413)
             if result.outcome == .infused {
-                let opt=gear.upgrade?.socket2 ?? gear.upgrade?.socket
-                label(tr("forge.socketStep",gear.socketCount),r,352,23,gold)
+                let opt=w.option
+                label(tr("forge.socketCount",gear.socketCount),r,352,23,gold)
                 label(opt?.caption ?? "",r,304,28,0x87ffce)
             } else {
                 label("+\(result.before.plus)   →   +\(gear.plus)",r,348,33,white)
@@ -374,6 +419,13 @@ extension Game {
             } else {label(detail,r,185,17,pale,false,406)}
             if p.reduced || age>=Workshop.readyTime {pill(.smith(.done),tr("forge.continue"),r,94,428,true)}
             return
+        }
+        for (i,tool) in ForgeTool.allCases.enumerated() where tool.fits(gear) && p.stones[tool]>0 {
+            let cx=x+(i==0 ? -99.0:99)
+            box(cx,433,184,43,13,0x384872,0x151e41,tool.tint)
+            send(.tool(tool),cx-68,433,37,37)
+            label(tr(tool.nameKey)+" ×"+p.stones[tool].formatted(),cx+20,433,15,tool.tint,true,134)
+            button(.smith(.tool(tool)),cx,433,184,44)
         }
         let full=gear.plus==20,roll=p.rates[gear.band],owned=p.stones.stones
         label(full ? tr("forge.max"):tr("forge.next",gear.plus+1),r,431,23,gold,false,419)
@@ -449,7 +501,7 @@ extension Game {
             label(row.name,x-133,y,17,pale)
             itemValue(row,x+26,y,22)
         }
-        let note=g.locked ? tr("forge.locked"):g.setName+(g.starred ? "   •   "+tr("forge.rare"):"")
+        let note=g.locked ? tr("forge.locked"):g.setName
         label(note,x,top-Double(rows.count)*47,17,accent,false,384)
         fill(x,255,376,1,0x495a7d)
         socketRow(g,x,224)
@@ -460,7 +512,7 @@ extension Game {
         pill(.smith(.open(g.id)),tr(g.locked ? "forge.repair":"forge.title"),mid+165,113,308,true)
     }
     private func socketRow(_ g:Gear,_ x:Double,_ y:Double) {
-        let slots=[g.upgrade?.socket,g.upgrade?.socket2]
+        let slots=[g.upgrade?.first,g.upgrade?.second]
         for (index,affix) in slots.enumerated() {
             let cx=x+(index==0 ? -91.0:91.0)
             if let affix {
@@ -512,7 +564,7 @@ extension Game {
         }
         socketRow(g,x,199)
         let bonus=g.starLabels
-        let info=g.starred ? (bonus.isEmpty ? tr("forge.rare"):bonus.joined(separator:"    •    ")):tr("forge.growth")
+        let info=g.starred ? (bonus.isEmpty ? tr("forge.star"):bonus.joined(separator:"    •    ")):tr("forge.growth")
         label(info,x,165,16,g.starred ? gold:pale,false,391)
     }
 }
@@ -663,5 +715,42 @@ extension Game {
         label(tr("mix.output",Profile.perks[w.mixStat]),right,205,20,color,false,306)
         label(tr(w.materials.count==3 && !ready ? "mix.full":"mix.hint"),right,168,16,pale,false,307)
         pill(.smith(.mix),tr("mix.confirm"),right,111,293,true,ready,52)
+    }
+}
+
+extension Game {
+    private func toolReview(_ w:Workshop,_ gear:Gear,_ tool:ForgeTool) {
+        smithFrame(tr(tool.nameKey),tr("tool.have",p.stones[tool].formatted()))
+        box(mid,302,808,319,20,0x263b62,0x10152f,0x587298)
+        gearCell(gear,mid-290,349,141,148)
+        label(gear.name(for:p.job)+gear.rankSuffix,mid+64,425,22,gear.color,true,506)
+        label(tr(tool.nameKey+".hint"),mid+64,385,17,white,false,521)
+        let slots=gear.infusedStones
+        if tool == .chisel {
+            for (n,stone) in slots.enumerated() {
+                let x=mid+64+Double(2*n-slots.count+1)*122
+                let selected=w.selectedSocket==n
+                box(x,311,232,83,15,selected ? 0x724033:0x35476c,0x141d38,selected ? gold:0x738db4)
+                send(.jewel(stone.stat+1),x-74,311,54,54)
+                label(tr("tool.slot",n+1),x+21,330,15,pale,false,112)
+                label(stone.caption,x+21,298,20,SmithArt.colors[stone.stat+1],true,126)
+                symbol(selected ? "checkmark.circle.fill":"circle",x+94,328,19,selected ? gold:pale)
+                button(.smith(.chooseSocket(n)),x,311,232,83)
+            }
+        } else {
+            for (i,line) in gear.starLabels.enumerated() {
+                let y=334-Double(i)*47
+                box(mid+64,y,473,41,11,0x43344a,0x251d38,0x896849)
+                label(line,mid-31,y,18,gold,true,239)
+                label(i==0 ? "→  +1 – 5":"→  +6 – 15",mid+196,y,18,white,false,165)
+            }
+        }
+        fill(mid,246,735,1,0x53678c)
+        send(.tool(tool),mid-317,195,63,63)
+        label(tr(tool.nameKey+".warning"),mid+26,212,19,0xffbd92,true,610)
+        label(tr("tool.keep"),mid+26,177,16,pale,false,611)
+        let valid=gear==w.snapshot && p.stones[tool]>0 && tool.fits(gear) && (tool == .tin || w.selectedSocket != nil)
+        pill(.smith(.back),tr("sell.cancel"),mid-148,91,263)
+        pill(.smith(.accept),tr(tool.nameKey+".confirm"),mid+148,91,263,true,valid)
     }
 }

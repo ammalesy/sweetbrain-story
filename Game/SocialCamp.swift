@@ -534,7 +534,11 @@ extension Game {
         pill(.town(.invite),title,x,145,258,true,ready,54)
         pill(.town(.duel),"PvP Co-op",x,79,258,false,true,54)
     }
-    var campBarY:Double {max(48,bottom+30)}
+    var campBarY:Double {
+        let preferred=max(48,bottom+30)
+        // Keep the 52-high targets below the grounded title (lower edge at y ≈ 104).
+        return compactBoth ? min(preferred,72):preferred
+    }
     func townBar() {
         let y=campBarY,dim=town.online ? 0.94:0.55
         let smileX=min(mid+110,right-420)
@@ -606,10 +610,8 @@ extension Game {
             visitor.model.reduced=p.reduced
             showCampSkills(visitor,scroll,base)
             avatar(visitor.model,x,y,HeroPose.height,Double(visitor.facing),0.96,visitor.motion)
-            let width=min(164,Double(paint.fetch(.label(visitor.hero.name,16,white,true)).width)*0.5+22)
-            box(x,y-16,width,24,10,0x155c71,0x0e203f,0x6ef3db,0.95)
-            label(visitor.hero.name,x,y-16,16,0xbaffec,true,width-12)
-            titlePlate(visitor.title,x,y-44,151,25)
+            worldName(visitor.hero.name,x,y-16*WorldPlate.scale,16,0xbaffec,true,164)
+            worldTitle(visitor.title,x,y)
             if b.screen == .field {button(.town(.view(visitor.id)),x,y+48,90,144)}
         }
     }

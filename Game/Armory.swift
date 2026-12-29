@@ -409,10 +409,10 @@ extension Game {
             picture(g,x,y,artSize)
             gearRank(g,left,y+h/2)
             let step=13.0,stoneSize=12.0
-            if let first=g.upgrade?.socket {
+            if let first=g.upgrade?.first {
                 send(.jewel(first.stat+1),left+11,footer,stoneSize,stoneSize)
             }
-            if let second=g.upgrade?.socket2 {
+            if let second=g.upgrade?.second {
                 send(.jewel(second.stat+1),left+11+step,footer,stoneSize,stoneSize)
             }
             let reserved=step*Double(g.socketCount)

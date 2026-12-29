@@ -229,7 +229,7 @@ extension Game {
 
     // Compact before paging. A disappearing stack must not leave an empty page or an invisible tap target.
     enum BagSlot:Equatable {
-        case dailyBottle,dailyGold,watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
+        case tool(ForgeTool),dailyBottle,dailyGold,watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
         static let perPage=16
     }
     var stockedItems:[BagSlot] {
@@ -241,6 +241,7 @@ extension Game {
         for id in p.journal.unopened {
             if let box=Quest.byID[id]?.box,seen.insert(box).inserted {slots.append(.quest(box))}
         }
+        for tool in ForgeTool.allCases where p.stones[tool]>0 {slots.append(.tool(tool))}
         if p.stones.stones>0 {slots.append(.ore)}
         slots.append(contentsOf:p.stones.available.map(BagSlot.option))
         return slots
@@ -286,13 +287,16 @@ extension Game {
                 tint=item == .gearBox ? 0xffa4bd:[gold,0xe18aff,0x95d5ff][item.rawValue]
                 count=p.walkBag.count(item)
                 action = .activity(.select(item));bg=0x34355b
+            case .tool(let tool):
+                icon = .tool(tool);name=tr(tool.nameKey);tint=tool.tint;count=stock[tool]
+                action = .smith(.tool(tool));bg=0x3d4266
             case .ore:
                 icon = .jewel(0);name=tr("forge.ore");tint=0x77ffe9
                 count=stock.stones;action = .smith(.pick(-1));bg=0x34355b
             case .option(let key):
                 let affix=Affix(key:key)
                 icon = .jewel(affix.stat+1);name=affix.caption
-                tint=SmithArt.colors[affix.stat+1];count=stock.counts[key]
+                tint=SmithArt.colors[affix.stat+1];count=stock.count(key)
                 action = .smith(.pick(key));bg=0x293f64
             }
             box(cx,cy,112,76,12,bg,0x101932,tint)

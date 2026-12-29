@@ -419,19 +419,26 @@ import ImageIO
         let x=foot.x-b.cam,y=foot.y+145-b.camY
         for dx in [-152.0,-42,0,42,152] {
             b.x=foot.x+dx;b.y=foot.y
-            var npc=[CGRect](),hero=[CGRect]()
+            var npc=[CGRect](),hero=[CGRect](),nameBackground:CGRect?,npcBackground:CGRect?
             var order=[String]()
             game.draw={ink,_,r,_,alpha,_,_ in
+                if case .nameplate=ink {nameBackground=r}
                 guard case .label(let name,_,_,_)=ink,alpha>0 else {return}
-                if name==npcName {npc.append(r);order.append(name)}
+                if name==npcName {npc.append(r);order.append(name);npcBackground=nameBackground}
                 if name==playerName {hero.append(r);order.append(name)}
             }
             game.world()
             game.draw=nil
             precondition(npc.count==1 && hero.count==1)
-            precondition(abs(npc[0].midX-x)<0.01 && abs(npc[0].midY-y+(sprite.role==7 ? 15:14))<0.01)
+            let plate=sprite.nameplate(at:foot)
+            precondition(abs(plate.width-(sprite.role==7 ? 127.0:86)*0.7)<0.01)
+            precondition(abs(plate.height-(sprite.role==7 ? 27.0:25)*0.7)<0.01)
+            precondition(abs(npc[0].midX-x)<0.01 && abs(npc[0].midY-y+(sprite.role==7 ? 15.0:14)*0.7)<0.01)
+            guard let frame=npcBackground else {fatalError("Missing NPC name background")}
+            precondition(frame.width<=plate.width+0.01 && frame.height<=plate.height+0.01)
+            precondition(abs(frame.midX-x)<0.01 && abs(frame.midY-npc[0].midY)<0.01)
             precondition(order == [npcName,playerName])
-            precondition(abs(hero[0].midX-x-dx)<0.01 && abs(hero[0].midY-y+16)<0.01)
+            precondition(abs(hero[0].midX-x-dx)<0.01 && abs(hero[0].midY-y+16*0.7)<0.01)
             if dx==0 {precondition(npc[0].intersects(hero[0]))}
         }
     }
@@ -511,6 +518,14 @@ import ImageIO
             checkNames(game,b.traveler.sprite,b.traveler.foot)
             enter(b,target)
             for npc in b.camp!.people {checkNames(game,npc.sprite,npc.foot)}
+            let city=b.camp!
+            precondition(abs(city.qaPlate.width-162*0.7)<0.01 && abs(city.qaPlate.height-25*0.7)<0.01)
+            if city.people.indices.contains(CityCamp.engineerIndex) {
+                let foot=Joint(city.qa.x,0)
+                city.people[CityCamp.engineerIndex].foot=foot
+                let engineer=city.people[CityCamp.engineerIndex].sprite.nameplate(at:foot)
+                precondition(city.qaPlate.maxY<engineer.minY && engineer.minY-city.qaPlate.maxY<3)
+            }
             print("Zone \(z): player name stays centered and in front of resident and traveller names")
             enter(b,target)
             checkTown(game,b.camp!)

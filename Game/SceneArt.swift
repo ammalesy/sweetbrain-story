@@ -1,13 +1,48 @@
 import Foundation
 import CoreGraphics
 
+// Keep the original texture resolution for small Thai marks.
+enum WorldPlate {
+    static let scale=0.70,opacity=0.60
+    static func npc(_ foot:Joint,_ width:Double,_ height:Double=25)->CGRect {
+        rect(foot.x,foot.y-(height/2+1.5)*scale,width*scale,height*scale)
+    }
+}
+
 extension TownSprite {
     func nameplate(at foot:Joint)->CGRect {
-        role==7 ? rect(foot.x,foot.y-15,127,27):rect(foot.x,foot.y-14,86,25)
+        role==7 ? WorldPlate.npc(foot,127,27):WorldPlate.npc(foot,86)
     }
 }
 
 extension Game {
+    // Background hugs the visible glyphs, independently of transparent canvas
+    // margins. Apply the padding after fitting text, in physical screen pixels.
+    func worldName(_ text:String,_ x:Double,_ y:Double,_ size:Int,_ color:Int,_ outline:Bool,
+                   _ maxWidth:Double,_ maxHeight:Double=27) {
+        guard !text.isEmpty else {return}
+        let key=Ink.label(text,size,color,outline),image=paint.fetch(key)
+        guard let ink=paint.labelSizes[key],ink.width>0,ink.height>0 else {return}
+        let inset=8*worldPixel
+        let fit=min(WorldPlate.scale,(maxWidth*WorldPlate.scale-2*inset)/ink.width,
+                    (maxHeight*WorldPlate.scale-2*inset)/ink.height)
+        guard fit>0 else {return}
+        let width=ink.width*fit+2*inset,height=ink.height*fit+2*inset
+        let radius=min(7,min(width,height)*0.35)
+        let background=Ink.nameplate(Int(width.rounded()),Int(height.rounded()),Int(radius.rounded()))
+        send(background,x,y,width,height,WorldPlate.opacity)
+        send(key,x,y,Double(image.width)*fit/2,Double(image.height)*fit/2)
+    }
+
+    func plateLabel(_ text:String,_ x:Double,_ y:Double,_ size:Int,_ color:Int,_ outline:Bool,
+                    _ maxWidth:Double,_ maxHeight:Double) {
+        guard !text.isEmpty else {return}
+        let key=Ink.label(text,size,color,outline),image=paint.fetch(key)
+        let height=max(1,ceil(Double(paint.labelSizes[key]?.height ?? CGFloat(size))))
+        let fit=min(1,2*maxWidth/Double(image.width),maxHeight/height)*WorldPlate.scale/2
+        send(key,x,y,Double(image.width)*fit,Double(image.height)*fit)
+    }
+
     // The scenery runs in world time and never touches the combat random stream.
     func sky(_ stage:Stage,_ offset:Double,_ title:Bool=false) {
         let theme=stage.theme,variant=stage.variant
@@ -89,20 +124,21 @@ extension Game {
     }
     // NPC plates stay anchored to their feet, behind player plates.
     private func npcNames(_ scroll:Double,_ base:Double) {
-        func drawName(_ sprite:TownSprite,_ foot:Joint,_ tint:Int) {
-            let plate=sprite.nameplate(at:foot).offsetBy(dx:-scroll,dy:base)
-            guard plate.intersects(CGRect(x:0,y:0,width:w,height:h)) else {return}
-            box(plate.midX,plate.midY,plate.width,plate.height,11,0x262f49,0x131832,tint)
-            label(tr(sprite.nameKey),plate.midX,plate.midY,15,tint,false,plate.width-8)
+        func drawName(_ bounds:CGRect,_ name:String,_ tint:Int,qa:Bool=false) {
+            let r=bounds.offsetBy(dx:-scroll,dy:base)
+            guard r.intersects(CGRect(x:0,y:0,width:w,height:h)) else {return}
+            worldName(name,r.midX,r.midY,15,qa ? 0xecd1ff:tint,false,
+                      r.width/WorldPlate.scale,r.height/WorldPlate.scale)
         }
         if let city=b.camp {
-            for npc in city.people {drawName(npc.sprite,npc.foot,city.tint)}
-            let r=city.qaPlate.offsetBy(dx:-scroll,dy:base)
-            if r.maxX>0,r.minX<w,r.maxY>0 {
-                box(r.midX,r.midY,r.width,r.height,11,0x3e2a58,0x1c163b,0xc18bf3)
-                label(QualityAssurance.name,r.midX,r.midY,15,0xecd1ff,false,r.width-9)
+            for npc in city.people {
+                drawName(npc.sprite.nameplate(at:npc.foot),tr(npc.sprite.nameKey),city.tint)
             }
-        } else if !b.inSecret {drawName(b.traveler.sprite,b.traveler.foot,b.traveler.tint)}
+            drawName(city.qaPlate,QualityAssurance.name,0xc18bf3,qa:true)
+        } else if !b.inSecret {
+            let npc=b.traveler
+            drawName(npc.sprite.nameplate(at:npc.foot),tr(npc.sprite.nameKey),npc.tint)
+        }
     }
 
     func world() {
@@ -224,13 +260,8 @@ extension Game {
             if b.screen != .field || !b.nearQA {dailyMarker(city.qa.x-scroll,base+TownSprite.humanHeight)}
         }
         if b.camp != nil || (!b.concealed && !p.veiled) {
-            let name=p.displayName
-            let width=min(184,Double(paint.fetch(.label(name,16,white,true)).width)*0.5+20)
-            // Both plates follow the feet, even beneath the HUD controls.
-            let nameY=py-16
-            box(px,nameY,width,24,10,0x0b3553,0x0c1832,0x6cbcdc)
-            label(name,px,nameY,16,white,true,width-12)
-            titlePlate(p.equippedTitle,px,nameY-28,151,25)
+            worldName(p.displayName,px,py-16*WorldPlate.scale,16,white,true,184)
+            worldTitle(p.equippedTitle,px,py)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}
         for shot in b.bullets where shot.delay<=0 {

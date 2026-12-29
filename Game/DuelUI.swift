@@ -214,10 +214,8 @@ extension Game {
                 let name=hero.name
                 let separation=frame.players[1-i].hidden ? 180:abs(positions[0].x-positions[1].x)*scale
                 let space=abs(positions[0].y-positions[1].y)>56 ? 170:max(98,min(170,separation-5))
-                let size=min(space,Double(paint.fetch(.label(name,16,white,true)).width)/2+27)
-                box(px,py-17,size,24,11,0x283456,0x131735,c)
-                label(name,px,py-17,16,white,true,size-11)
-                titlePlate(HeroTitle(rawValue:hero.title) ?? .rookie,px,py-44,min(space,145),23)
+                worldName(name,px,py-17*WorldPlate.scale,16,white,true,space)
+                worldTitle(HeroTitle(rawValue:hero.title) ?? .rookie,px,py,min(space,145),23)
             }
         }
         for fx in foreground {effect(fx,0,0)}

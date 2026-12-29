@@ -114,7 +114,7 @@ struct Gear: Codable, Equatable, Identifiable {
         return GearScore(base:Int(base.rounded()),enhancement:extra,options:options.reduce(apScore){$0+$1.score})
     }
     var score:Int {scoreParts.total}
-    var sale:Int { (rarity+1)*(sourceLevel+9)*(starred ? 3:1)*(royal ? 5:1) }
+    var sale:Int { (rarity+1)*(sourceLevel+9)*(starred ? 10:1)*(royal ? 5:1) }
     var bonuses:String {statRows.map(\.caption).joined(separator:"   •   ")+(hasRoyalAP ? "   •   ALL AP +\(allAP)":"")}
 }
 
@@ -535,10 +535,10 @@ final class Saves {
     }()
     static func checkedName(_ value:String?)->String? {
         guard let value else {return nil}
-        return NameEntry(hero:0,creating:false,text:value).clean
+        return NameEntry.validate(value,limit:NameEntry.legacyLimit)
     }
     func nameHeroes(_ value:String) {
-        guard let name=Self.checkedName(value),name != sharedName else {return}
+        guard let name=NameEntry.validate(value,limit:NameEntry.limit),name != sharedName else {return}
         defaults.set(name,forKey:Self.nameKey)
         sharedName=name
         saved?()

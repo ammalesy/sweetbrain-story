@@ -121,15 +121,11 @@ extension Game {
         let sold=watchSold,ready=shopDay != nil
         let price=tr("watch.price",EngineerWatch.price.formatted())
         let title=sold ? tr("watch.sold"):ready ? price:tr("watch.sync")
-        box(mid,124,878,79,17,0x215470,0x11223b,0xc69b55)
-        light("haze",0x69fbff,mid-391,124,93,0.36)
-        art("engineerWatch",mid-391,124,69)
-        label(EngineerWatch.name,mid-251,139,23,gold,true,188)
-        label(tr("watch.stock",p.watch?.count ?? 0),mid-251,110,16,white,false,183)
-        fill(mid-137,124,1,49,0x7396b0)
-        label(tr("watch.bonus"),mid+40,139,20,0x92ffed,false,329)
-        label(tr("watch.daily"),mid+40,110,16,pale,false,329)
-        pill(.watch(.offer),title,mid+331,124,193,true,ready && !sold,48)
+        box(mid-222,124,434,79,17,0x215470,0x11223b,0xc69b55)
+        art("engineerWatch",mid-403,124,62)
+        label(EngineerWatch.name,mid-269,142,19,gold,true,186)
+        label(tr("watch.bonus"),mid-269,110,15,0x92ffed,false,192)
+        pill(.watch(.offer),title,mid-88,126,142,true,ready && !sold,51)
     }
 
     func watchSheet() {

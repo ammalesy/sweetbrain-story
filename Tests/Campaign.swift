@@ -137,7 +137,7 @@ import Foundation
         precondition(draws.isEmpty && ring.atk==20 && ring.hp==90 && ring.crit==2)
         let old=Data(#"{"id":"A2A8070D-9FD1-4C61-B7FF-228EB2D1DF83","slot":0,"level":57,"rarity":0,"star":true,"bossID":26,"upgrade":{"rank":5,"locked":true,"socket":{"stat":1,"value":7}}}"#.utf8)
         let fixed=try! decoder.decode(Gear.self,from:old)
-        precondition(fixed.level==50 && fixed.set==5 && fixed.sale==990 && fixed.atk==142)
+        precondition(fixed.level==50 && fixed.set==5 && fixed.sale==3300 && fixed.atk==142)
         precondition(fixed.locked && fixed.plus==5 && fixed.upgrade?.socket==Affix(1,7))
         precondition(fixed.matches(Gear.loot(level:50,slot:0,starred:false,bossID:nil){_ in 0}))
         var profile=Profile(job:0)

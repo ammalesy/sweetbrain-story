@@ -2,13 +2,26 @@ import Foundation
 
 struct Affix:Codable,Equatable {
     let stat:Int,value:Int
-    var key:Int {stat*15+value-1}
+    static let attack=4,defense=5
+    static let names=Profile.perks+["ATK","DEF"]
+    static let combatRange=50...100
+    static let ordinaryCount=60
+    static let total=ordinaryCount+2*combatRange.count
+    var combat:Bool {stat==Self.attack || stat==Self.defense}
+    var key:Int {
+        combat ? Self.ordinaryCount+(stat-Self.attack)*Self.combatRange.count+value-Self.combatRange.lowerBound:stat*15+value-1
+    }
     static let scorePerPoint=3
     var score:Int {value*Self.scorePerPoint}
-    var valid:Bool {(0..<4).contains(stat) && (1...15).contains(value)}
-    var caption:String {"\(Profile.perks[stat]) +\(value)"+(value==15 ? " ★":"")}
+    var valid:Bool {combat ? Self.combatRange.contains(value):(0..<4).contains(stat) && (1...15).contains(value)}
+    var maxed:Bool {value==(combat ? Self.combatRange.upperBound:15)}
+    var caption:String {"\(Self.names[stat]) +\(value)"+(maxed ? " ★":"")}
     init(_ stat:Int,_ value:Int) {self.stat=stat;self.value=value}
-    init(key:Int) {self.init(key/15,key%15+1)}
+    init(key:Int) {
+        if key<Self.ordinaryCount {self.init(key/15,key%15+1);return}
+        let n=key-Self.ordinaryCount
+        self.init(Self.attack+n/Self.combatRange.count,Self.combatRange.lowerBound+n%Self.combatRange.count)
+    }
     // Conditional weights apply only after the independent option drop succeeds.
     static func band(boss:Bool,roll:Int)->ClosedRange<Int> {
         if roll < (boss ? 95:97) {return 1...4}
@@ -17,13 +30,59 @@ struct Affix:Codable,Equatable {
     }
 }
 
+enum ForgeTool:Int,CaseIterable {
+    case chisel=8,tin
+    static let price=50_000
+    var nameKey:String {self == .chisel ? "tool.chisel":"tool.tin"}
+    var tint:Int {self == .chisel ? 0xffca74:0xaeeaff}
+    func fits(_ gear:Gear)->Bool {
+        switch self {
+        case .chisel:return gear.slot==0 && gear.socketCount>0
+        case .tin:return gear.starred && gear.plus>=10 && gear.upgrade?.star10 != nil
+        }
+    }
+}
+
 struct StonePouch:Codable,Equatable {
     static let limit=999_999_999
-    var stones=0,counts=Array(repeating:0,count:60)
-    var valid:Bool {counts.count==60 && (0...Self.limit).contains(stones) && counts.allSatisfy{(0...Self.limit).contains($0)}}
-    var available:[Int] {counts.indices.filter{counts[$0]>0}.sorted{a,b in
-        a/15==b/15 ? a>b:a<b
-    }}
+    var stones=0,counts=Array(repeating:0,count:Affix.ordinaryCount)
+    // Keep the legacy 4 × 15 grid intact for older saves and admin edits.
+    private var combatCounts:[Int]?
+    private var chisels:Int?,tin:Int?
+    init(stones:Int=0) {self.stones=stones}
+    subscript(tool:ForgeTool)->Int {
+        get {tool == .chisel ? (chisels ?? 0):(tin ?? 0)}
+        set {if tool == .chisel {chisels=newValue} else {tin=newValue}}
+    }
+    static let combatCount=Affix.total-Affix.ordinaryCount
+    var valid:Bool {
+        let range=0...Self.limit
+        return counts.count==Affix.ordinaryCount && range.contains(stones) && counts.allSatisfy(range.contains)
+            && (combatCounts.map{$0.count==Self.combatCount && $0.allSatisfy(range.contains)} ?? true)
+            && ForgeTool.allCases.allSatisfy{range.contains(self[$0])}
+    }
+    func count(_ key:Int)->Int {
+        if counts.indices.contains(key) {return counts[key]}
+        guard (Affix.ordinaryCount..<Affix.total).contains(key),let combatCounts else {return 0}
+        return combatCounts[key-Affix.ordinaryCount]
+    }
+    private mutating func setCount(_ key:Int,_ amount:Int) {
+        if key<Affix.ordinaryCount {counts[key]=amount;return}
+        if combatCounts==nil {combatCounts=Array(repeating:0,count:Self.combatCount)}
+        combatCounts![key-Affix.ordinaryCount]=amount
+    }
+    mutating func consume(_ stone:Affix)->Bool {
+        guard stone.valid,count(stone.key)>0 else {return false}
+        setCount(stone.key,count(stone.key)-1)
+        return true
+    }
+    var available:[Int] {
+        let end=combatCounts==nil ? Affix.ordinaryCount:Affix.total
+        return (0..<end).filter{count($0)>0}.sorted{a,b in
+            let left=Affix(key:a),right=Affix(key:b)
+            return left.stat==right.stat ? a>b:a<b
+        }
+    }
     // Work on a copy so repeated picks and failed rolls cannot lose any stones.
     func afterSelecting(_ keys:[Int])->StonePouch? {
         guard let first=keys.first else {return self}
@@ -54,7 +113,8 @@ struct StonePouch:Codable,Equatable {
         guard amount>0 else {return}
         if let o=option {
             guard o.valid else {return}
-            counts[o.key]+=min(amount,Self.limit-counts[o.key])
+            let n=count(o.key)
+            setCount(o.key,n+min(amount,Self.limit-n))
         } else {stones+=min(amount,Self.limit-stones)}
     }
 }
@@ -64,7 +124,21 @@ struct Upgrade:Codable,Equatable {
     // Keep the first socket's original save key for build 16.
     var socket:Affix?,socket2:Affix?,star10:Affix?,star20:Affix?
 
-    // Each threshold has its own roll, separate from both permanent sockets.
+    // New sockets are encoded separately so older clients still decode the character.
+    var combatSocket:Affix?,combatSocket2:Affix?
+    var first:Affix? {socket ?? combatSocket}
+    var second:Affix? {socket2 ?? combatSocket2}
+    mutating func setSockets(_ first:Affix?,_ second:Affix?) {
+        // Keep the normal socket in slot one for readers that only know the four AP stones.
+        if first?.combat==true,let second,!second.combat {
+            setSockets(second,first);return
+        }
+        socket=first?.combat==true ? nil:first
+        socket2=second?.combat==true ? nil:second
+        combatSocket=first?.combat==true ? first:nil
+        combatSocket2=second?.combat==true ? second:nil
+    }
+    // Each threshold has its own roll, separate from both sockets.
     mutating func awardStars(_ draw:(_ index:Int,_ bound:Int)->Int) {
         if rank>=10 && star10==nil {star10=Affix(draw(0,4),1+draw(1,5))}
         if rank>=20 && star20==nil {star20=Affix(draw(2,4),6+draw(3,10))}
@@ -74,21 +148,24 @@ struct Upgrade:Codable,Equatable {
 extension Gear {
     var plus:Int {upgrade?.rank ?? 0}
     var locked:Bool {upgrade?.locked ?? false}
-    var invested:Bool {plus>0 || upgrade?.socket != nil || locked}
-    var socketCount:Int {upgrade?.socket2 != nil ? 2:upgrade?.socket != nil ? 1:0}
+    var invested:Bool {plus>0 || socketCount>0 || locked}
+    var socketCount:Int {upgrade?.second != nil ? 2:upgrade?.first != nil ? 1:0}
     var canInfuse:Bool {socketCount<2}
     var options:[Affix] {
         guard let u=upgrade else {return []}
-        return [u.socket,u.socket2,u.star10,u.star20].compactMap{$0}
+        return [u.first,u.second,u.star10,u.star20].compactMap{$0}
     }
     var validUpgrade:Bool {
         guard let u=upgrade else {return true}
         guard (0...20).contains(u.rank),(!u.locked || (0...19).contains(u.rank)),
-              u.socket?.valid != false,u.socket2?.valid != false,
-              u.socket2==nil || u.socket != nil else {return false}
+              u.socket?.combat != true,u.socket2?.combat != true,
+              u.combatSocket.map({$0.combat && u.socket==nil}) ?? true,
+              u.combatSocket2.map({$0.combat && u.socket2==nil}) ?? true,
+              u.first?.valid != false,u.second?.valid != false,
+              u.second==nil || u.first != nil else {return false}
         guard (u.star10 != nil)==(starred && plus>=10),(u.star20 != nil)==(starred && plus>=20) else {return false}
         if let a=u.star10, !a.valid || a.value>5 {return false}
-        if let a=u.star20, !a.valid || a.value<6 {return false}
+        if let a=u.star20, !a.valid || a.combat || a.value<6 {return false}
         return true
     }
     var band:Int {min(3,plus/5)}
@@ -97,7 +174,15 @@ extension Gear {
     // Sum completed steps before rounding. Lost attempts and repairs are never counted.
     var spentOnSuccess:Int {(0..<plus).reduce(0){$0+Self.stoneCosts[$1/5]}}
     var dismantleStones:Int {spentOnSuccess/2}
-    var infusedStones:[Affix] {[upgrade?.socket,upgrade?.socket2].compactMap{$0}}
+    var infusedStones:[Affix] {[upgrade?.first,upgrade?.second].compactMap{$0}}
+    func stoneBonus(_ stat:Int)->Int {
+        guard let u=upgrade else {return 0}
+        func bonus(_ stone:Affix?)->Int {
+            guard let stone,stone.stat==stat else {return 0}
+            return stone.value
+        }
+        return bonus(u.first)+bonus(u.second)
+    }
     var repairCost:Int {band<=1 ? 2:5}
     func matches(_ other:Gear)->Bool {other.id != id && other.slot==slot && other.level==level}
     var nextPreview:Gear {
@@ -115,7 +200,7 @@ struct DismantleReceipt:Equatable {
     static let returnChance=50
 }
 
-enum SmithOutcome:Int {case success,unchanged,locked,repaired,infused}
+enum SmithOutcome:Int {case success,unchanged,locked,repaired,infused,removed,rerolled}
 struct ForgeRate:Codable,Equatable {
     var success:Int,lock:Int
     var miss:Int {100-success-lock}
@@ -128,7 +213,7 @@ struct ForgeRate:Codable,Equatable {
     }
 }
 enum SmithRequest:Equatable {
-    case strike,infuse(Affix),repair(Set<UUID>)
+    case strike,infuse(Affix),repair(Set<UUID>),chisel(Int),tin
 }
 struct SmithResult {
     let before:Gear,after:Gear,outcome:SmithOutcome
@@ -156,7 +241,7 @@ extension Profile {
         guard pouch.valid,pouch.stones<=StonePouch.limit-item.dismantleStones else {return false}
         // Reserve space for both possible returns, even if both sockets are identical.
         let groups=Dictionary(grouping:item.infusedStones,by:{$0.key})
-        return groups.allSatisfy{pouch.counts[$0.key]<=StonePouch.limit-$0.value.count}
+        return groups.allSatisfy{pouch.count($0.key)<=StonePouch.limit-$0.value.count}
     }
     mutating func dismantle(_ snapshot:Gear,random:(Int)->Int = {Int.random(in:0..<$0)})->DismantleReceipt? {
         guard canDismantle(snapshot),let index=bag.firstIndex(of:snapshot) else {return nil}
@@ -189,9 +274,19 @@ extension Profile {
                 if original.starred {u.awardStars {_,bound in random(bound)}}
             }
         case .infuse(let o):
-            guard o.valid,original.canInfuse,stock.counts[o.key]>0 else {return nil}
-            if u.socket==nil {u.socket=o} else {u.socket2=o}
-            stock.counts[o.key]-=1;state = .infused
+            guard original.canInfuse,stock.consume(o) else {return nil}
+            if let first=u.first {u.setSockets(first,o)} else {u.setSockets(o,nil)}
+            state = .infused
+        case .chisel(let index):
+            guard ForgeTool.chisel.fits(original),stock[.chisel]>0,
+                  original.infusedStones.indices.contains(index) else {return nil}
+            u.setSockets(index==0 ? u.second:u.first,nil)
+            stock[.chisel]-=1;state = .removed
+        case .tin:
+            guard ForgeTool.tin.fits(original),stock[.tin]>0 else {return nil}
+            u.star10=nil;u.star20=nil
+            u.awardStars {_,bound in random(bound)}
+            stock[.tin]-=1;state = .rerolled
         case .repair(let ids):
             guard u.locked,ids.count==original.repairCost,
                   Set(donors(original).map(\.id)).isSuperset(of:ids),

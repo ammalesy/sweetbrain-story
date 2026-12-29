@@ -419,8 +419,8 @@ extension Game {
             light("haze",0x210a26,x,y,124,0.65*alpha,0,0.20,false,false)
         }
         avatar(ally.model,x,y,HeroPose.height,ally.face,alpha*ally.opacity,ally.motion)
-        if t<0.3 {
-            label(ally.model.nickname ?? "",x,y-17,17,0x8df5ef,true,177)
+        if t<0.3,let name=ally.model.nickname,!name.isEmpty {
+            worldName(name,x,y-17*WorldPlate.scale,17,0x8df5ef,true,189)
         }
     }
 }

@@ -33,7 +33,7 @@ struct DuelHero:Codable {
     var maxHP:Double {health*10}
     var valid:Bool {
         guard Job.all.indices.contains(job),(1...100).contains(level),(0...Skill.tierLimit(level)).contains(tier),
-              NameEntry(hero:job,creating:false,text:name).clean==name,
+              Saves.checkedName(name)==name,
               Appearance.styles.indices.contains(hair),Appearance.dyes.indices.contains(tone),
               (0...100).contains(weapon),Gear.colors.indices.contains(rarity),HeroTitle(rawValue:title) != nil,
               Species.bosses.contains(weaponBoss ?? 25),(0...20).contains(weaponRank ?? 0),

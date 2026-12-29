@@ -52,29 +52,41 @@ extension Profile {
 }
 
 extension Game {
-    func titlePlate(_ title:HeroTitle,_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
+    func worldTitle(_ title:HeroTitle,_ x:Double,_ footY:Double,_ width:Double=151,_ height:Double=25) {
+        titlePlate(title,x,footY-44*WorldPlate.scale,width,height,inWorld:true)
+    }
+
+    func titlePlate(_ title:HeroTitle,_ x:Double,_ y:Double,_ width:Double,_ height:Double,inWorld:Bool=false) {
+        // Status and title selection show full-size previews.
+        let s=inWorld ? WorldPlate.scale:1
         let (face,edge,ink)=title.colors
         let rare=title == .chosen || title == .sovereign || title == .champion
         let jewel=title == .sovereign ? 0x85fff2:edge
         let radius=Int(height*0.38)
-        box(x,y-1.5,width+2,height+2,radius+1,0x100d25,0x100d25)
-        box(x,y,width,height,radius,face,0x171632,edge)
-        if rare {
-            box(x,y,width-7,height-6,radius-2,face,0x211636,edge,0.56)
+        // Scale the same panel textures as the menu, including their borders.
+        func panel(_ w:Double,_ h:Double,_ r:Int,_ top:Int,_ base:Int,_ border:Int,
+                   offset:Double=0,alpha:Double=1) {
+            let key=Ink.panel(Int(w.rounded()),Int(h.rounded()),r,top,base,border)
+            send(key,x,y+offset*s,w*s,h*s,alpha)
         }
+        panel(width+2,height+2,radius+1,0x100d25,0x100d25,-1,offset:-1.5)
+        panel(width,height,radius,face,0x171632,edge)
+        if rare {panel(width-7,height-6,radius-2,face,0x211636,edge,alpha:0.56)}
         for sign in [-1.0,1] {
-            let cx=x+sign*(width/2-11)
+            let cx=x+sign*(width/2-11)*s
             if rare {
                 for i in 0..<2 {
                     let d=Double(i)
-                    send(.panel(22,6,3,ink,edge,-1),cx+sign*(9-d*2),y+4-d*6,19-5*d,4,1,sign*(0.44-0.36*d))
+                    send(.panel(22,6,3,ink,edge,-1),cx+sign*(9-d*2)*s,y+(4-d*6)*s,(19-5*d)*s,4*s,1,sign*(0.44-0.36*d))
                 }
             }
-            let size=rare ? 9.0:5.0
+            let size=(rare ? 9.0:5.0)*s
             send(.panel(12,12,2,ink,jewel,-1),cx,y,size,size,1,.pi/4)
-            if title == .sovereign {light("star",jewel,cx,y,22,0.86)}
+            if title == .sovereign {light("star",jewel,cx,y,22*s,0.86)}
         }
-        label(tr("title."+title.rawValue),x,y+0.5,height>30 ? 19:15,ink,true,width-(rare ? 45:35))
+        let text=tr("title."+title.rawValue),limit=width-(rare ? 45:35)
+        if inWorld {plateLabel(text,x,y+0.5*s,15,ink,true,limit,height-5)}
+        else {label(text,x,y+0.5,height>30 ? 19:15,ink,true,limit)}
     }
     func titleMenu() {
         let titles=HeroTitle.allCases

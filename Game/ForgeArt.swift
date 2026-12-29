@@ -3,7 +3,7 @@ import CoreGraphics
 
 // Small, reusable Core Graphics sprites. All motion uses cached textures.
 enum SmithArt {
-    static let colors=[0x62ebff,0xff7965,0x77ffc6,0xc79aff,0xffd264]
+    static let colors=[0x62ebff,0xff7965,0x77ffc6,0xc79aff,0xffd264,0xff4257,0xe0ebff]
     private static func face(_ g:CGContext,_ points:[(Double,Double)],_ c:Int,_ edge:Int?=nil,_ alpha:Double=1) {
         g.beginPath()
         for (i,p) in points.enumerated() {
@@ -21,7 +21,7 @@ enum SmithArt {
             let p=[(50.0,96.0),(82,78),(91,45),(69,15),(50,5),(31,15),(9,45),(18,78)]
             face(g,p,0x1a1639,0x14162d)
             g.translateBy(x:50,y:50)
-            if i>0 {g.rotate(by:Double(i-1)*Double.pi/16)}
+            if i>0 && i<5 {g.rotate(by:Double(i-1)*Double.pi/16)}
             g.translateBy(x:-50,y:-50);g.setLineWidth(2)
             face(g,p,tone,i==0 ? 0xaaf9ff:0xffdb85)
             for n in p.indices {
@@ -32,6 +32,15 @@ enum SmithArt {
             face(g,[(24,51),(50,82),(76,51),(50,18)],0x15123d,nil,0.48)
             if i==0 {
                 face(g,[(55,81),(30,45),(46,45),(43,21),(70,56),(54,56)],0xf8ffff)
+            } else if i==5 {
+                face(g,[(30,21),(22,30),(39,45),(30,55),(36,61),(43,54),(62,76),(77,78),(75,63),(53,44),(59,37),(53,31),(44,40)],0xffedbb,0x79102c)
+                face(g,[(44,52),(65,74),(75,76),(49,47)],0xffffff)
+                face(g,[(30,26),(26,30),(39,42),(43,38)],0x902749)
+            } else if i==6 {
+                face(g,[(50,79),(75,69),(72,43),(62,29),(50,20),(38,29),(28,43),(25,69)],0xf9ffff,0x324063)
+                face(g,[(50,72),(68,65),(65,45),(58,34),(50,28),(42,34),(35,45),(32,65)],0x576c96)
+                face(g,[(50,72),(68,65),(65,45),(58,34),(50,28)],0xa7bfdd)
+                face(g,[(50,65),(54,55),(63,52),(54,48),(50,37),(46,48),(37,52),(46,55)],0xffffff)
             } else {
                 face(g,[(18,58),(50,29),(82,58),(80,40),(50,15),(20,40)],0x99521f,0x573054)
                 face(g,[(18,58),(50,32),(82,58),(78,48),(50,24),(22,48)],0xffd768,0xffeca8)
@@ -39,6 +48,34 @@ enum SmithArt {
                 face(g,[(50,75),(51,55),(41,59)],0xffffff)
             }
             face(g,[(28,88),(31,78),(42,75),(31,72),(28,61),(25,72),(14,75),(25,78)],0xffffff)
+        }
+    }
+    static func tool(_ tool:ForgeTool)->CGImage {
+        canvas(100,100) {g,_ in
+            g.setLineJoin(.round);g.setLineWidth(3)
+            if tool == .chisel {
+                g.translateBy(x:50,y:50);g.rotate(by:-0.74);g.translateBy(x:-50,y:-50)
+                face(g,[(40,62),(60,62),(58,25),(65,7),(35,7),(42,25)],0x85b7d2,0x172645)
+                face(g,[(43,52),(52,52),(50,23),(40,12)],0xe7fbff)
+                face(g,[(41,15),(59,15),(64,8),(36,8)],0xffffff)
+                face(g,[(36,88),(39,57),(61,57),(64,88),(58,94),(42,94)],0xad4430,0x402039)
+                face(g,[(40,88),(44,58),(49,58),(48,91)],0xff9960)
+                for y in [52.0,86] {
+                    face(g,[(34,y),(66,y),(66,y+8),(34,y+8)],0xffb548,0x603520)
+                    face(g,[(36,y+4),(64,y+4),(64,y+7),(36,y+7)],0xffefaa)
+                }
+            } else {
+                for (x,y) in [(6.0,17.0),(40.0,12.0),(23.0,42.0)] {
+                    g.saveGState();g.translateBy(x:x,y:y)
+                    face(g,[(0,9),(27,0),(54,15),(47,34),(27,40),(6,27)],0x96b4cf,0x223350)
+                    face(g,[(6,27),(27,40),(47,34),(26,20)],0xf2ffff)
+                    face(g,[(26,20),(47,34),(54,15),(27,0)],0x537498)
+                    face(g,[(6,27),(26,20),(27,16),(5,23)],0xd3f9ff)
+                    face(g,[(10,12),(13,19),(21,16),(19,9)],0x51688d)
+                    g.restoreGState()
+                }
+            }
+            face(g,[(19,87),(22,76),(33,73),(22,70),(19,59),(16,70),(5,73),(16,76)],0xfff9be)
         }
     }
     // The two halves of the handle have a wide, jagged break at icon scale.

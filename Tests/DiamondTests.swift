@@ -67,7 +67,7 @@ import ImageIO
         precondition(DiamondPack.all.map(\.amount)==[35,77,116,193,385,578,770,1155,1925,3850])
         precondition(DiamondPack.all.map(\.cents)==[99,199,299,499,999,1499,1999,2999,4999,9999])
         precondition(Set(DiamondPack.all.map(\.productID)).count==10)
-        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,10])
+        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,10,35,15,200,200])
         var p=hero(1)
         precondition(!p.buyWithDiamonds(.pass) && !p.hasSecretPass)
         precondition(p.simulatePack(DiamondPack.all.last!))
@@ -101,7 +101,7 @@ import ImageIO
         precondition(!p.buyWithDiamonds(.pass,quantity:2) && !p.hasSecretPass && p.walkBag==funds)
         precondition(p.buyWithDiamonds(.cards,quantity:8) && p.walkBag.count(.box)==8)
         precondition(p.buyWithDiamonds(.equipment,quantity:6) && p.walkBag.count(.gearBox)==6)
-        for item in DiamondItem.allCases where item.stat != nil {
+        for item in DiamondItem.allCases where item.stat != nil && item.rolls == 5...15 {
             var rolls=[5,15,5]
             precondition(p.buyWithDiamonds(item,quantity:3,roll:{rolls.removeFirst()}))
             precondition(rolls.isEmpty && p.stones.counts[Affix(item.stat!,5).key]==2)
@@ -222,7 +222,7 @@ import ImageIO
             precondition(result.balance==before-item.price && result.currency == .diamonds)
             if let stat=item.stat {
                 let roll=result.rolls.first!
-                precondition(roll.count==1 && roll.option.stat==stat && g.p.stones.counts[roll.option.key]==1)
+                precondition(roll.count==1 && roll.option.stat==stat && g.p.stones.count(roll.option.key)==1)
             }
             g.act(.resume);g.act(.diamonds(.page(.packs)));bounds()
             precondition(g.buttons.map(\.action)==[.diamonds(.acknowledge)] && g.gemMenu.page == .items)
@@ -230,7 +230,7 @@ import ImageIO
             tap(.diamonds(.acknowledge))
             precondition(!g.showingReceipt)
         }
-        precondition(g.p.walkBag.diamonds==total-584 && g.p.hasSecretPass && g.p.stones.stones==1)
+        precondition(g.p.walkBag.diamonds==total-1034 && g.p.hasSecretPass && g.p.stones.stones==1)
         precondition(g.b.secretEntrance != nil && !d.bool(forKey:"shop.secret.v1"))
         g.render();precondition(!g.buttons.contains{$0.action == .diamonds(.select(.item(.pass)))})
         var restored=Saves(d).load(0)!
@@ -266,7 +266,7 @@ import ImageIO
                 precondition(result.rolls.reduce(0){$0+$1.count}==12)
                 var pouch=prior.stones
                 for roll in result.rolls {
-                    precondition(roll.option.stat==stat && (5...15).contains(roll.option.value))
+                    precondition(roll.option.stat==stat && item.rolls.contains(roll.option.value))
                     pouch.add(roll.count,option:roll.option)
                 }
                 precondition(pouch==saved.stones)
@@ -277,7 +277,8 @@ import ImageIO
             case .equipment:precondition(saved.walkBag.count(.gearBox)==12)
             case .ore:precondition(saved.stones.stones==13)
             case .warp:precondition(g.b.warpAllowed())
-            default:precondition(saved.stones.counts.reduce(0,+)==prior.stones.counts.reduce(0,+)+12)
+            case .chisel,.tin:precondition(saved.stones[item.tool!]==prior.stones[item.tool!]+12)
+            default:precondition(saved.stones.available.reduce(0){$0+saved.stones.count($1)}==prior.stones.available.reduce(0){$0+prior.stones.count($1)}+12)
             }
         }
         for job in 0...3 {
