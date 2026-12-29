@@ -1394,8 +1394,8 @@
 "watch.daily" = "%d/%d left today per account • Resets at midnight ICT";
 "watch.bonus" = "2× EXP and Job EXP for 40 min";
 "watch.duration" = "40 minutes of play time. The timer pauses when you leave.";
-"watch.stack" = "Stack to ×4, then ×6. Each extra watch adds 40 min at ×6.";
-"watch.reset" = "Refresh to 40 min. Keep any longer time remaining.";
+"watch.stack" = "Reset to 40 min at ×4 and ×6. Further uses add 40 min.";
+"watch.reset" = "Increasing the multiplier resets the timer to 40 minutes.";
 "watch.time" = "Time left   %@  →  %@";
 "watch.funds" = "Not enough gold to buy an Engineer Watch.";
 "watch.extend" = "Already at ×6. Add 40 minutes to the remaining time.";

@@ -60,8 +60,7 @@ struct EngineerWatch:Codable,Equatable {
             remaining+=Self.duration
         } else {
             stacks+=1
-            // Preserve any longer timer purchased before the change.
-            remaining=max(remaining,Self.duration)
+            remaining=Self.duration
         }
     }
     mutating func tick(_ dt:Double) {

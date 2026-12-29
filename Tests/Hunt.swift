@@ -299,8 +299,14 @@ import ImageIO
         legacy.watch=try JSONDecoder().decode(EngineerWatch.self,from:Data(#"{"day":20801,"count":1,"stacks":6,"remaining":7100}"#.utf8))
         precondition(legacy.valid && legacy.expMultiplier==6 && legacy.useWatch())
         precondition(legacy.watch?.remaining==9500 && legacy.valid && legacy.expMultiplier==6)
-        legacy.watch=try JSONDecoder().decode(EngineerWatch.self,from:Data(#"{"day":20801,"count":1,"stacks":1,"remaining":5000}"#.utf8))
-        precondition(legacy.useWatch() && legacy.expMultiplier==4 && legacy.watch?.remaining==5000)
+        // A longer legacy timer resets on both upgrades, including the first use that reaches ×6.
+        for stacks in 1...2 {
+            let data=Data(#"{"day":20801,"count":1,"stacks":\#(stacks),"remaining":5000}"#.utf8)
+            legacy.watch=try JSONDecoder().decode(EngineerWatch.self,from:data)
+            precondition(legacy.watch?.remaining==5000 && legacy.useWatch())
+            precondition(legacy.expMultiplier==(stacks+1)*2 && legacy.watch?.remaining==2400)
+            precondition(legacy.watch?.count==0 && legacy.valid)
+        }
         var saved=b.p
         saved.level=40;saved.mastery.level=45
         func base(_ p:Profile)->Int {Experience.base[..<p.level].reduce(0,+)+p.xp}
