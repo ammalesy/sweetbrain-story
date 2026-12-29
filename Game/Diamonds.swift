@@ -27,7 +27,7 @@ enum DiamondItem:Int,CaseIterable {
     var price:Int {
         switch self {
         case .cards,.equipment,.tin:return 15
-        case .attack,.defense:return 200
+        case .attack,.defense:return 1_000
         case .ore:return 5
         case .pass:return 399
         case .warp:return 349

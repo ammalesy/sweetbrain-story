@@ -77,7 +77,7 @@ final class WorldFight {
     var targets=[Double]()
     static let blastTime=0.78
     var blasts=[(x:Double,y:Double,start:Double)]()
-    private var playedBlast=false
+    private var shookOnImpact=false
     var phrase=0,speakAt=1.0,speakUntil=0.0
     init(_ id:UUID,_ damage:Int) {ticket=id;total=damage}
 
@@ -118,11 +118,11 @@ final class WorldFight {
         if tell>0 {
             tell=max(0,tell-dt)
             if tell==0 {
-                b.play(.cast)
+                b.play(.worldBoss(pattern))
                 switch pattern {
                 case .beam:beam=0.55;b.shake=6
                 case .rain:
-                    playedBlast=false
+                    shookOnImpact=false
                     let power=Self.damage(.rain,b.p)
                     for (index,x) in targets.enumerated(){
                         b.bullets.append(Bullet(x:x,y:545,vx:0,vy:-570,damage:power,
@@ -160,9 +160,8 @@ final class WorldFight {
                 if shot.kind == .rain {
                     let impactY=hit ? b.y+38:8
                     blasts.append((shot.x,impactY,b.age))
-                    if !playedBlast {
-                        playedBlast=true
-                        b.play(.combat(.boss(25,.quake)))
+                    if !shookOnImpact {
+                        shookOnImpact=true
                         if !b.p.reduced {b.shake=max(5,b.shake)}
                     }
                     b.sparks(shot.x,impactY,shot.color,10)

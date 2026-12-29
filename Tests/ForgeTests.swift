@@ -268,7 +268,7 @@ import ImageIO
         var hero=Profile(job:0),funds=WalkBag()
         hero.level=100;hero.coins=100_000;hero.reduced=true
         hero.lessons=LessonRecord(muted:true)
-        funds.wallet.purchased=450;hero.eventItems=funds
+        funds.wallet.purchased=2_050;hero.eventItems=funds
         var weapon=Gear(slot:0,level:100,rarity:0,star:true,bossID:29)
         var u=Upgrade(rank:20)
         u.awardStars{_,_ in 0};weapon.upgrade=u
@@ -280,17 +280,17 @@ import ImageIO
         }
         precondition(hero.valid && hero.purchase(8,1) && hero.coins==50_000)
         precondition(hero.purchase(9,1) && hero.coins==0 && !hero.purchase(8,1))
-        precondition(hero.buyWithDiamonds(.chisel) && hero.walkBag.diamonds==415)
-        precondition(hero.buyWithDiamonds(.tin) && hero.walkBag.diamonds==400)
+        precondition(hero.buyWithDiamonds(.chisel) && hero.walkBag.diamonds==2_015)
+        precondition(hero.buyWithDiamonds(.tin) && hero.walkBag.diamonds==2_000)
         precondition(hero.stones[.chisel]==2 && hero.stones[.tin]==2)
         for item in [DiamondItem.attack,.defense] {
             for invalid in [49,101] {
                 var draws=[invalid,75]
                 precondition(!hero.buyWithDiamonds(item,quantity:2,roll:{draws.removeLast()}))
-                precondition(hero.walkBag.diamonds==400 && hero.stones.available.isEmpty)
+                precondition(hero.walkBag.diamonds==2_000 && hero.stones.available.isEmpty)
             }
         }
-        precondition(hero.buyWithDiamonds(.attack,roll:{50}) && hero.walkBag.diamonds==200)
+        precondition(hero.buyWithDiamonds(.attack,roll:{50}) && hero.walkBag.diamonds==1_000)
         precondition(hero.buyWithDiamonds(.defense,roll:{100}) && hero.walkBag.diamonds==0)
         let baseAttack=hero.atk,baseDefense=hero.defense
         precondition(hero.smith(weapon,.infuse(attack)) != nil)
@@ -344,7 +344,7 @@ import ImageIO
         for v in 50...100 {stock.add(1,option:Affix(4,v))}
         let rolls=PurchaseResult.breakdown(4,from:StonePouch(),to:stock)
         precondition(rolls.count==51)
-        game.presentPurchase(PurchaseResult(item:.shop(.attack),count:51,currency:.diamonds,cost:10200,
+        game.presentPurchase(PurchaseResult(item:.shop(.attack),count:51,currency:.diamonds,cost:51*DiamondItem.attack.price,
             balance:0,detail:"",started:game.b.clock,rolls:rolls))
         for n in 1...4 {
             tap(.diamonds(.rollPage(n)));precondition(game.purchaseResult?.page==n)

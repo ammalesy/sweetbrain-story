@@ -67,7 +67,18 @@ import ImageIO
         precondition(DiamondPack.all.map(\.amount)==[35,77,116,193,385,578,770,1155,1925,3850])
         precondition(DiamondPack.all.map(\.cents)==[99,199,299,499,999,1499,1999,2999,4999,9999])
         precondition(Set(DiamondPack.all.map(\.productID)).count==10)
-        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,349,35,15,200,200])
+        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,349,35,15,1_000,1_000])
+        for item in [DiamondItem.attack,.defense] {
+            var buyer=hero(1),funds=WalkBag()
+            funds.wallet.purchased=999
+            buyer.eventItems=funds
+            precondition(buyer.diamondLimit(item)==0 && !buyer.buyWithDiamonds(item))
+            precondition(buyer.walkBag==funds && buyer.stones.available.isEmpty)
+            funds.wallet.purchased=2_000
+            buyer.eventItems=funds
+            precondition(buyer.diamondLimit(item)==2 && buyer.buyWithDiamonds(item,quantity:2,roll:{75}))
+            precondition(buyer.walkBag.diamonds==0 && buyer.stones.count(Affix(item.stat!,75).key)==2)
+        }
         var p=hero(1)
         precondition(!p.buyWithDiamonds(.pass) && !p.hasSecretPass)
         precondition(p.simulatePack(DiamondPack.all.last!))
@@ -189,8 +200,12 @@ import ImageIO
             tap(.diamonds(.acknowledge))
             precondition(g.gemResult==nil && g.p.walkBag.diamonds==before+pack.amount)
         }
-        // Include enough test currency for twelve 349-gem passes and the other bulk orders.
-        for _ in 0..<2 {
+        // Fund one of each product, then twelve more of each repeatable item.
+        let catalogTotal=DiamondItem.allCases.reduce(0){$0+$1.price}
+        let required=catalogTotal+12*(catalogTotal-DiamondItem.pass.price)
+        let shortfall=max(0,required-g.p.walkBag.diamonds)
+        let packSize=DiamondPack.all[9].amount
+        for _ in 0..<((shortfall+packSize-1)/packSize) {
             tap(.diamonds(.select(.pack(9))))
             tap(.diamonds(.confirm(.pack(9))))
             tap(.diamonds(.acknowledge))
@@ -237,7 +252,7 @@ import ImageIO
             tap(.diamonds(.acknowledge))
             precondition(!g.showingReceipt)
         }
-        precondition(g.p.walkBag.diamonds==total-1373 && g.p.hasSecretPass && g.p.stones.stones==1)
+        precondition(g.p.walkBag.diamonds==total-catalogTotal && g.p.hasSecretPass && g.p.stones.stones==1)
         precondition(g.b.secretEntrance != nil && !d.bool(forKey:"shop.secret.v1"))
         g.render();precondition(!g.buttons.contains{$0.action == .diamonds(.select(.item(.pass)))})
         var restored=Saves(d).load(0)!

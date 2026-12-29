@@ -54,13 +54,23 @@ enum EventSound:String,CaseIterable {
     }
 }
 
+// Share the mage's decoded Meteor Storm, but play it on the boss voice.
+func loadWorldBossSounds(from art:URL,into clips:inout [Cue:AVAudioPCMBuffer]) {
+    clips[.worldBoss(.rain)]=clips[.combat(.skill(Skill.names[1][6]))]
+    for (pattern,name) in [(Pattern.beam,"laser_beam"),(.fan,"splash_atk")] {
+        do {
+            clips[.worldBoss(pattern)]=try loadEffect(art,"WorldBoss/"+name+".wav",0.38,maxFrames:4*44_100)
+        } catch {print("Cannot load World Boss sound \(name): \(error)")}
+    }
+}
+
 // Decode once into the mixer's mono format.
-private func loadEffect(_ art:URL,_ filename:String,_ gain:Float) throws -> AVAudioPCMBuffer {
+private func loadEffect(_ art:URL,_ filename:String,_ gain:Float,maxFrames:AVAudioFramePosition=88_200) throws -> AVAudioPCMBuffer {
     let url=art.appendingPathComponent("SFX",isDirectory:true).appendingPathComponent(filename)
     let file=try AVAudioFile(forReading:url,commonFormat:.pcmFormatFloat32,interleaved:false)
     let format=file.processingFormat
     guard format.sampleRate==44100,(1...2).contains(format.channelCount),
-          file.length>0,file.length<=88200,
+          file.length>0,file.length<=maxFrames,
           let source=AVAudioPCMBuffer(pcmFormat:format,frameCapacity:AVAudioFrameCount(file.length))
     else {throw CocoaError(.fileReadCorruptFile)}
     try file.read(into:source)
@@ -108,7 +118,7 @@ struct EffectVoices {
             return Self.contact
         case .combat(.impact),.combat(.miss):
             return now<skillUntil ? nil:Self.contact
-        case .combat(.boss):
+        case .combat(.boss),.worldBoss:
             return Self.generalCount+2
         case .loot:
             return Self.generalCount+3

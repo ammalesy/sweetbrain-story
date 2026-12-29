@@ -18,7 +18,7 @@ enum CombatSound:Hashable,CaseIterable {
 }
 enum Cue:Hashable {
     case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning
-    case combat(CombatSound),skillImpact,event(EventSound),duo(CombatSound),duoImpact
+    case combat(CombatSound),worldBoss(Pattern),skillImpact,event(EventSound),duo(CombatSound),duoImpact
 
     var heavy:Bool {
         if case .combat(.skill(let name))=self {return Skill.names.contains{$0[9]==name}}

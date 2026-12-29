@@ -208,6 +208,44 @@ import Foundation
         return observed
     }
 
+    static func worldBoss(_ art:URL) throws {
+        let meteor=CombatSound.skill("Meteor Storm")
+        let sample=try meteor.load(from:art)
+        var clips=[Cue.combat(meteor):sample]
+        loadWorldBossSounds(from:art,into:&clips)
+        precondition(clips[.worldBoss(.rain)] === sample)
+        var voices=EffectVoices()
+        let skill=voices.next(for:.combat(meteor),at:0,duration:1.96)
+        let boss=voices.next(for:.combat(.boss(25,.quake)),at:0,duration:1)
+        for pattern in [Pattern.rain,.beam,.fan] {
+            let cue=Cue.worldBoss(pattern)
+            let clip=clips[cue]!
+            if pattern != .rain {
+                let samples=UnsafeBufferPointer(start:clip.floatChannelData![0],count:Int(clip.frameLength))
+                precondition(abs(samples.map{abs($0)}.max()!-0.30)<0.002)
+                precondition(clip.frameLength==(pattern == .beam ? 38_016:134_784))
+            }
+            precondition(voices.next(for:cue,at:0.1,duration:1)==boss && boss != skill)
+            let battle=Battle(Profile(job:0)),fight=WorldFight(UUID(),0)
+            fight.setup(battle,WorldFight.maxHP)
+            battle.inv=100
+            var heard=[Cue]()
+            battle.audio={heard.append($0)}
+            fight.targets=[battle.x-186,battle.x,battle.x+186]
+            fight.pattern=pattern
+            fight.tell=0.01
+            for _ in 0..<90 {
+                battle.age+=1.0/60
+                fight.advance(battle,1.0/60)
+            }
+            precondition(heard==[cue])
+            battle.p.levels.effects.muted=true
+            battle.play(cue)
+            precondition(heard==[cue])
+        }
+        print("PASS World Boss beam, spread and shared Meteor Storm, one sound per cast, mute and separate voice")
+    }
+
     static func combat(_ art:URL) throws {
         exclusivePlayback();lifecycle();hits()
         precondition(CombatSound.impact.filename=="critical.wav")
@@ -270,6 +308,7 @@ import Foundation
         precondition(moves==2)
         b.evade();b.evade()
         precondition(moves==3)
+        try worldBoss(art)
         try combat(art)
         try awards(art)
         let districts=[
