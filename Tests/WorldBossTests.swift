@@ -208,6 +208,78 @@ import ImageIO
         precondition(game.p.walkBag.count(.gearBox)==2 && store.load(0)?.walkBag.count(.gearBox)==2)
         precondition(game.raidMenu.receipt==nil && !game.creditRaid(reply))
         precondition(store.load(0)?.worldGold==70000)
+        // A best displayed by a legacy server or an ongoing fight isn't enough.
+        game.render()
+        precondition(!game.buttons.contains{$0.action == .raid(.sweep)})
+        game.act(.raid(.sweep));game.act(.raid(.confirmSweep))
+        precondition(!m.confirmingSweep)
+        reply.sweepScore=1_000_001;reply.best=1_000_001
+        game.act(.raid(.refresh))
+        func tapRaid(_ action:RaidAction) {
+            game.render()
+            guard let target=game.buttons.first(where:{$0.action == .raid(action)})?.bounds else {fatalError("Missing button \\(action)")}
+            game.touch(2,CGPoint(x:target.midX,y:target.midY),true);game.touch(2,nil)
+        }
+        func checkBounds(){
+            for (i,button) in game.buttons.enumerated() {
+                let r=button.bounds
+                precondition(r.minX>=0 && r.maxX<=game.w && r.minY>=0 && r.maxY<=game.h)
+                for other in game.buttons.dropFirst(i+1) {precondition(!r.intersects(other.bounds))}
+            }
+        }
+        let originalCount=operations.count,originalP=game.p
+        for tablet in [true,false] {
+            game.resize(tablet ? GameViewport(size:CGSize(width:1180,height:820),bottom:20,tablet:true):
+                          GameViewport(size:CGSize(width:844,height:390),side:47,bottom:21))
+            for th in [true,false] {
+                game.language=th ? .th:.en
+                let name=(tablet ? "ipad":"phone")+(th ? "-th":"-en")
+                render(name+"-menu");checkBounds();tapRaid(.sweep)
+                render(name+"-confirm");checkBounds()
+                precondition(m.confirmingSweep && game.buttons.count==2)
+                game.act(.raid(.enter));game.act(.raid(.refresh))
+                tapRaid(.cancelSweep)
+                precondition(!m.confirmingSweep && operations.count==originalCount)
+            }
+        }
+        game.language = .th
+        m.state?.remaining=0
+        precondition(!m.canSweep)
+        m.state?.remaining=2;m.state?.gold=nil;m.state?.deadline=60050
+        precondition(!m.canSweep)
+        m.state=reply
+        var sweepCalls=0
+        var settle:((RaidReply?)->Void)?
+        m.api={body,done in
+            if body["op"] as? String=="state" {done(reply);return}
+            precondition(body["op"] as? String=="sweep" && body["job"] as? Int==0)
+            precondition(body["damage"]==nil && body["next"] as? Double==reply.next)
+            sweepCalls+=1
+            reply.ticket=UUID(uuidString:body["ticket"] as! String)!
+            reply.swept=true;reply.hp-=reply.best;reply.remaining-=1
+            reply.paidGold+=70000;reply.paidGems+=25;reply.paidBoxes!+=2
+            settle=done
+        }
+        tapRaid(.sweep);tapRaid(.confirmSweep);game.act(.raid(.confirmSweep));game.act(.resume)
+        precondition(m.starting && sweepCalls==1 && game.b===original && game.b.raid==nil)
+        settle?(reply);settle?(reply)
+        precondition(m.receipt?.swept==true && game.b===original && game.b.raid==nil)
+        precondition(game.p.coins==originalP.coins+70000 && game.p.walkBag.diamonds==originalP.walkBag.diamonds+25)
+        precondition(game.p.walkBag.count(.gearBox)==4 && store.load(0)?.worldBoxes==4)
+        render("swept");tapRaid(.acknowledge)
+        precondition(m.receipt==nil && m.state?.remaining==1 && !game.creditRaid(reply))
+        reply=RaidReply(now:61191,next:61200,hp:5000000,remaining:1,ticket:reply.ticket,job:0,damage:reply.damage,
+                        gold:70000,gems:25,best:reply.best,paidGold:140000,paidGems:50,boxes:2,paidBoxes:4,sweepScore:reply.best,swept:true)
+        game.act(.raid(.refresh))
+        precondition(!m.canEnter(0) && m.canSweep && m.lit(0))
+        tapRaid(.sweep);tapRaid(.confirmSweep);settle?(nil)
+        precondition(m.failed && sweepCalls==2 && store.load(0)?.worldBoxes==4)
+        game.act(.raid(.refresh))
+        precondition(!m.failed && m.receipt?.swept==true && store.load(0)?.worldBoxes==6)
+        tapRaid(.acknowledge);game.act(.raid(.sweep));game.act(.raid(.confirmSweep))
+        precondition(!m.canSweep && !m.confirmingSweep && sweepCalls==2 && !game.creditRaid(reply))
+        m.api=service
+        print("Sweep unlock, layout, cancellation, account score, duplicate taps, lost reply and recovery passed")
         reply.hp=0
         game.act(.raid(.refresh));render("dead")
         precondition(!game.buttons.contains{$0.action == .raid(.enter)})

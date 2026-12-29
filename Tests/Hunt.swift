@@ -223,16 +223,16 @@ import ImageIO
         game.act(.watch(.use))
         precondition(b.p.watch?.count==2 && b.p.expMultiplier==1)
         tap(.watch(.inspect));tap(.watch(.use));game.act(.watch(.use))
-        precondition(b.p.expMultiplier==2 && b.p.watch?.time=="2:00:00" && b.p.watch?.count==1)
-        b.tick(60);precondition(b.p.watch?.remaining==7200)
-        tap(.resume);b.timers(5400);precondition(b.p.watch?.time=="0:30:00")
+        precondition(b.p.expMultiplier==2 && b.p.watch?.time=="0:40:00" && b.p.watch?.count==1)
+        b.tick(60);precondition(b.p.watch?.remaining==2400)
+        tap(.resume);b.timers(600);precondition(b.p.watch?.time=="0:30:00")
         game.suspend()
         let reopened=try CloudSave.open(suite)
         precondition(reopened.load(2)?.watch==b.p.watch)
         tap(.resume);tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect))
         checkBounds();snapshot(game,"EngineerUse")
         tap(.watch(.use));tap(.resume)
-        precondition(b.p.expMultiplier==4 && b.p.watch?.remaining==7200 && b.p.watch?.count==0)
+        precondition(b.p.expMultiplier==4 && b.p.watch?.remaining==2400 && b.p.watch?.count==0)
         precondition(!game.stockedItems.contains(.watch))
         snapshot(game,"EngineerHUD")
         let clean=b.p
@@ -253,9 +253,9 @@ import ImageIO
         b.timers(7.5);elapsed+=86400
         game.words=Language.en.resources(game.paint.root)
         tap(.menu(.shop));tap(.watch(.offer));snapshot(game,"EngineerBuyEN");tap(.watch(.buy));tap(.diamonds(.acknowledge));tap(.resume)
-        precondition(b.p.watch?.remaining==7192.5 && b.p.coins==1000)
+        precondition(b.p.watch?.remaining==2392.5 && b.p.coins==1000)
         tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect));tap(.watch(.use));tap(.resume)
-        precondition(b.p.expMultiplier==6 && b.p.watch?.remaining==7200)
+        precondition(b.p.expMultiplier==6 && b.p.watch?.remaining==2400)
         let restore=try CloudSave.open(UUID().uuidString)
         defer {CloudSave.erase(restore)}
         let cloud=try CloudSave.restore(CloudSave(store).encode(),to:restore,revision:1)
@@ -263,6 +263,44 @@ import ImageIO
         precondition(cloud.loadOrCreate(0).watch==nil && cloud.loadOrCreate(0).expMultiplier==1)
         precondition(!other.buyWatch(on:20801,accountDay:cloud.lastWatchDay(for:1)))
         precondition(other.buyWatch(on:20802,accountDay:cloud.lastWatchDay(for:1)) && other.coins==0)
+        // At ×6, preserve the current timer and add 40 minutes per watch.
+        let beforeExtra=b.p
+        let extraKey="WatchExtra-"+UUID().uuidString
+        let extraDefaults=UserDefaults(suiteName:extraKey)!
+        defer {extraDefaults.removePersistentDomain(forName:extraKey)}
+        let extraStore=Saves(extraDefaults)
+        var initial=b.p
+        precondition(initial.buyWatch(on:20802,accountDay:20801))
+        initial.watch?.tick(600)
+        extraStore.write(initial)
+        let extraGame=Game(URL(fileURLWithPath:"Art",isDirectory:true),extraStore)
+        extraGame.play(2)
+        extraGame.act(.menu(.bag));extraGame.act(.category(true));extraGame.act(.watch(.inspect))
+        snapshot(extraGame,"EngineerExtend")
+        precondition(extraGame.buttons.contains{$0.action == .watch(.use)})
+        extraGame.act(.watch(.use));extraGame.act(.watch(.use));extraGame.act(.resume)
+        var extended=extraGame.p
+        precondition(extended.expMultiplier==6 && extended.watch?.time=="1:10:00" && extended.watch?.count==0)
+        precondition(extraStore.load(2)?.watch==extended.watch)
+        extended.coins=100_000
+        for day in 20803...20806 {
+            precondition(extended.buyWatch(on:day,accountDay:day-1) && extended.useWatch())
+            precondition(extended.expMultiplier==6 && extended.valid)
+        }
+        precondition(extended.watch?.time=="3:50:00")
+        let data=try JSONEncoder().encode(extended)
+        let loaded=try JSONDecoder().decode(Profile.self,from:data)
+        precondition(loaded.valid && loaded.watch==extended.watch)
+        extended.watch?.tick(7200)
+        precondition(extended.watch?.time=="1:50:00" && extended.valid)
+        extended.watch?.tick(6600)
+        precondition(extended.expMultiplier==1 && extended.valid)
+        var legacy=beforeExtra
+        legacy.watch=try JSONDecoder().decode(EngineerWatch.self,from:Data(#"{"day":20801,"count":1,"stacks":6,"remaining":7100}"#.utf8))
+        precondition(legacy.valid && legacy.expMultiplier==6 && legacy.useWatch())
+        precondition(legacy.watch?.remaining==9500 && legacy.valid && legacy.expMultiplier==6)
+        legacy.watch=try JSONDecoder().decode(EngineerWatch.self,from:Data(#"{"day":20801,"count":1,"stacks":1,"remaining":5000}"#.utf8))
+        precondition(legacy.useWatch() && legacy.expMultiplier==4 && legacy.watch?.remaining==5000)
         var saved=b.p
         saved.level=40;saved.mastery.level=45
         func base(_ p:Profile)->Int {Experience.base[..<p.level].reduce(0,+)+p.xp}
@@ -289,14 +327,14 @@ import ImageIO
         let capped=Battle(rewards,seed:5)
         capped.reward(Foe(0,1,1200,0,0),persist:false)
         precondition(capped.p.level==100 && capped.p.mastery.level==120 && capped.p.valid)
-        b.timers(7199.75);precondition(b.p.expMultiplier==6)
+        b.timers(2399.75);precondition(b.p.expMultiplier==6)
         b.timers(0.25);precondition(b.p.expMultiplier==1 && b.p.watch?.stacks==0 && b.p.watch?.day==20801)
         precondition(store.load(2)?.expMultiplier==1 && store.lastWatchDay(for:3)==20801)
         precondition(b.p.buyWatch(on:20802,accountDay:20801) && b.p.useWatch() && b.p.expMultiplier==2)
         var countdown=b.p.watch!
-        for _ in 0..<864000 {countdown.tick(1.0/120)}
+        for _ in 0..<288000 {countdown.tick(1.0/120)}
         precondition(countdown.remaining==0 && countdown.multiplier==1 && countdown.valid)
-        print("PASS Engineer Watch: Bangkok midnight, four slots, cloud, price, double taps, pause, 30 min ×2 → 2 h ×4 → ×6, expiry, kills, quests, bottles, level caps")
+        print("PASS Engineer Watch: Bangkok midnight, four slots, cloud, price, double taps, pause, 40 min ×2 → ×4 → ×6, extra time, expiry, kills, quests, bottles, level caps")
     }
     static func main() {
         try! engineerWatch()

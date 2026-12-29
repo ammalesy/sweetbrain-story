@@ -62,7 +62,7 @@ extension Game {
         send(.art("worldNine"),eye,377,203,203,live ? 1:0.64)
         light("star",0xff576f,eye,377,70,live ? 0.36+0.28*pulse:0)
         let cx=mid-161
-        let badge=live && m.next>=120 ? (th ? "กำลังบุก":"INVASION"):(th ? "รอบถัดไป":"NEXT WAVE")
+        let badge=live && (m.next>=120 || m.canSweep) ? (th ? "กำลังบุก":"INVASION"):(th ? "รอบถัดไป":"NEXT WAVE")
         box(cx,442,268,28,12,live ? 0x9f2643:0x374573,live ? 0x53142e:0x1a1d3b)
         label(s==nil ? "SECTOR   /   0x09":badge+"    •    "+clock,cx,442,16,0xffded1,true,254)
         label(WorldFight.name,cx,403,36,0xffedd2,true,503)
@@ -87,17 +87,47 @@ extension Game {
             detail=live ? (th ? "เหลือเวลาไม่พอสำหรับ 1 รอบ":"Less than two minutes left"):(th ? "บอสถูกกำจัดแล้ว":"Boss defeated")
             title=(th ? "เกิดใหม่  ":"Respawn  ")+clock
         } else if s?.remaining==0 {title=th ? "ใช้สิทธิ์ครบแล้ว":"No attempts left"}
+        let unlocked=(s?.sweepScore ?? 0)>0
+        if live && m.next<120 && m.canSweep {detail=th ? "ยังใช้สิทธิ์กวาดล้างได้":"Sweeps still available"}
         label(detail,x,214,16,pale,false,291)
         if m.failed {pill(.raid(.refresh),th ? "ลองอีกครั้ง":"Retry",x,158,290,true,m.request==nil,59)}
-        else {pill(.raid(.enter),title,x,158,290,true,!disabled && m.canEnter(p.job) && m.request==nil,59)}
-        pill(.raid(.ranks),th ? "อันดับ World Boss":"World Boss rankings",x,83,290,false,true,52)
-        if let result=m.receipt {
+        else if unlocked {
+            pill(.raid(.enter),title,x,167,290,true,!disabled && m.canEnter(p.job) && m.request==nil,46)
+            let ready = !disabled && m.canSweep && m.request==nil
+            box(x,109,290,46,16,ready ? 0x277886:0x303955,ready ? 0x14344c:0x222b46,ready ? 0x80ecdb:0x495875)
+            let tint=ready ? 0xbaffee:0x8797b4
+            symbol("forward.fill",x-106,109,21,tint)
+            label(th ? "กวาดล้าง":"Sweep",x,110,21,tint,true,165)
+            if ready {button(.raid(.sweep),x,109,290,50)}
+        } else {pill(.raid(.enter),title,x,158,290,true,!disabled && m.canEnter(p.job) && m.request==nil,59)}
+        if unlocked && !m.failed {
+            symbol("trophy.fill",x-94,60,18,gold)
+            label(th ? "อันดับ World Boss":"World Boss rankings",x+13,60,17,gold,false,200)
+            button(.raid(.ranks),x,60,290,41)
+        } else {pill(.raid(.ranks),th ? "อันดับ World Boss":"World Boss rankings",x,83,290,false,true,52)}
+        if m.confirmingSweep,let s {
+            buttons.removeAll();cover(0x070619,0.83)
+            box(mid,300,542,378,26,0x403261,0x11132d,0xdab67f)
+            light("haze",0xdf597a,mid,443,200,0.38)
+            send(.raidEye,mid,446,82,82)
+            label(th ? "กวาดล้าง World Boss":"Sweep World Boss",mid,392,26,gold,true,454)
+            label(th ? "แต้มจากดาเมจสูงสุดของไอดี":"Score from your account best",mid,349,18,pale,false,457)
+            label((s.sweepScore ?? 0).formatted(),mid,307,34,0x91ffed,true,452)
+            let after=max(0,s.remaining-1)
+            label(th ? "ใช้ 1 สิทธิ์  •  วันนี้จะเหลือ \(after) ครั้ง":"Costs 1 attempt  •  \(after) left afterwards",mid,257,19,white,false,472)
+            label(th ? "รับรางวัลตามแต้มทันทีโดยไม่ต้องเข้าสู้":"Receive rewards instantly without entering battle.",mid,223,17,pale,false,480)
+            pill(.raid(.cancelSweep),th ? "ยกเลิก":"Cancel",mid-122,162,217,false,true,51)
+            pill(.raid(.confirmSweep),th ? "ยืนยัน":"Confirm",mid+122,162,217,true,true,51)
+        } else if let result=m.receipt {
             buttons.removeAll();cover(0x070619,0.83)
             box(mid,297,540,361,28,0x422957,0x17112e,0xe6af78)
             light("haze",0xf35f87,mid,451,249,0.55)
             send(.art("worldNine"),mid,459,95,95)
-            label(th ? "ผลการต่อสู้":"Battle result",mid,382,25,gold,true,466)
-            label((th ? "ดาเมจรวม   ":"Total damage   ")+result.damage.formatted(),mid,337,28,white,true,492)
+            let swept=result.swept==true
+            let heading=swept ? (th ? "กวาดล้างสำเร็จ":"Sweep complete"):(th ? "ผลการต่อสู้":"Battle result")
+            let score=swept ? (th ? "แต้มกวาดล้าง   ":"Sweep score   "):(th ? "ดาเมจรวม   ":"Total damage   ")
+            label(heading,mid,382,25,gold,true,466)
+            label(score+result.damage.formatted(),mid,337,28,white,true,492)
             fill(mid,307,427,1,0x906591)
             let count=result.boxes ?? 0,offset=count>0 ? -58.0:0
             send(.walkIcon(4),mid-144+offset,260,51,51)

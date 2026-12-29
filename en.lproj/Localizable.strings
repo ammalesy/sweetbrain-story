@@ -380,7 +380,7 @@
 "tip.raidAttacks.title" = "Dodge the barrage";
 "tip.raidAttacks.body" = "Change height to dodge the prism beam.|Leave the red circles before the warheads land.|Move through the gaps between spread shots.";
 "tip.raidLoot.title" = "Run damage";
-"tip.raidLoot.body" = "Earn 50,000–100,000 G. Beat 100,000 damage for gems.|Your best single run counts toward World Boss rankings.";
+"tip.raidLoot.body" = "Earn 50,000–100,000 G. Beat 100,000 damage for gems.|Your best single run counts toward World Boss rankings.|Finish a run with damage to sweep using your account best.";
 "tip.raidBox.title" = "Equipment boxes";
 "tip.raidBox.body" = "Deal 500,000 to 1,000,000 damage for one bonus box.|Exceed 1,000,000 damage for two boxes instead.";
 "guide.tools" = "Guide & events";
@@ -1392,15 +1392,17 @@
 "watch.sync" = "Checking time…";
 "watch.stock" = "%d in bag";
 "watch.daily" = "%d/%d left today per account • Resets at midnight ICT";
-"watch.bonus" = "2× EXP and Job EXP for 2 hours";
-"watch.duration" = "2 hours of play time. The timer pauses when you leave.";
-"watch.stack" = "Each extra watch adds 2 to the multiplier and resets the timer to 2 hours.";
-"watch.reset" = "Restarts at 2 hours. The timer pauses when you leave.";
-"watch.time" = "Time left   %@  →  2:00:00";
+"watch.bonus" = "2× EXP and Job EXP for 40 min";
+"watch.duration" = "40 minutes of play time. The timer pauses when you leave.";
+"watch.stack" = "Stack to ×4, then ×6. Each extra watch adds 40 min at ×6.";
+"watch.reset" = "Refresh to 40 min. Keep any longer time remaining.";
+"watch.time" = "Time left   %@  →  %@";
 "watch.funds" = "Not enough gold to buy an Engineer Watch.";
+"watch.extend" = "Already at ×6. Add 40 minutes to the remaining time.";
+"watch.addTime" = "Use one • +40 min";
 "watch.use" = "Use one • ×%d";
 "watch.bought" = "Engineer Watch purchased • Use it in Bag › Items";
-"watch.active" = "EXP and Job EXP ×%d • 2 hours of play time left";
+"watch.active" = "EXP and Job EXP ×%d • %@ remaining";
 
 "name.taken" = "Name already taken. Try another.";
 "name.checking" = "Checking name…";
@@ -1553,7 +1555,7 @@
 "engineer.warp" = "Map and quest warps";
 "engineer.watch" = "Buy 3 Engineer Watches daily";
 "engineer.boss" = "8 World Boss attempts daily";
-"engineer.duo" = "5 h of Duo per hero daily";
+"engineer.duo" = "2 h of Duo per hero daily";
 "engineer.discount" = "30% off in the G shop";
 "engineer.gear" = "Equipment drop chance +30%";
 "engineer.gold" = "Monster gold ×3";

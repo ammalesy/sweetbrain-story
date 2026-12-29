@@ -74,7 +74,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 181
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 182
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var duel:DuelRoom?
@@ -371,7 +371,18 @@ final class Game {
             default:return
             }
         }
-        if b.screen == .worldBoss,raidMenu.starting {return}
+        if b.screen == .worldBoss {
+            if raidMenu.starting {return}
+            if raidMenu.confirmingSweep {
+                if a == .resume || a == .raid(.cancelSweep) {raidAction(.cancelSweep)}
+                else if a == .raid(.confirmSweep) {raidAction(.confirmSweep)}
+                return
+            }
+            if raidMenu.receipt != nil {
+                if a == .resume || a == .raid(.acknowledge) {raidAction(.acknowledge)}
+                return
+            }
+        }
         if campDuel != nil {
             if case .town(.challenge(let accept))=a {answerCampDuel(accept)}
             return

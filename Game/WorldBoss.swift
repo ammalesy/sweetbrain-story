@@ -1,6 +1,6 @@
 import Foundation
 
-enum RaidAction:Equatable {case open,refresh,enter,ranks,acknowledge,leave}
+enum RaidAction:Equatable {case open,refresh,enter,sweep,confirmSweep,cancelSweep,ranks,acknowledge,leave}
 
 struct RaidReply:Decodable {
     let now,next:Double
@@ -11,6 +11,8 @@ struct RaidReply:Decodable {
     var damage=0,gold:Int?,gems:Int?,issue:String?
     var best=0,paidGold=0,paidGems=0
     var boxes:Int?,paidBoxes:Int?
+    // Absent on legacy servers. A live fight's running total cannot unlock a sweep.
+    var sweepScore:Int?,swept:Bool?
     var active:Bool {ticket != nil && gold==nil && (deadline ?? 0)>now}
 }
 
@@ -18,25 +20,26 @@ final class RaidMenu {
     var api:(([String:Any],@escaping(RaidReply?)->Void)->Void)?
     var state:RaidReply?,receipt:RaidReply?
     var request:UUID?,pendingStart:UUID?
+    var confirmingSweep=false
     var parked:Battle?
     var starting=false,failed=false
     var refreshAt=0.0
     var shortcutCheck=ContinuousClock.now
     let clock=BossClock(signedIn:true)
     func resetHero() {
-        state=nil;receipt=nil;pendingStart=nil;request=nil
+        state=nil;receipt=nil;pendingStart=nil;request=nil;confirmingSweep=false
         starting=false;failed=false;shortcutCheck = .now
     }
     // Use the same eligibility as the actual button. Never show a stale flame
     // after waking up, or infer a new spawn locally from a countdown.
     func lit(_ job:Int)->Bool {
-        guard api != nil,let state,canEnter(job) else {return false}
+        guard api != nil,let state,canEnter(job) || canSweep else {return false}
         return now < state.now+21
     }
     func scheduleShortcut(_ reply:RaidReply) {
         let nextWave=reply.next-reply.now
         let wait:Double
-        if reply.hp==0 || (!reply.active && (reply.remaining==0 || nextWave<120)) {
+        if reply.hp==0 || (!reply.active && (reply.remaining==0 || (nextWave<120 && (reply.sweepScore ?? 0)==0))) {
             wait=nextWave
         } else if reply.active {
             wait=min(12,timeLeft,nextWave)
@@ -48,6 +51,10 @@ final class RaidMenu {
     var now:Double {clock.estimate ?? 0}
     var timeLeft:Double {max(0,(state?.deadline ?? 0)-now)}
     var next:Double {max(0,(state?.next ?? 0)-now)}
+    var canSweep:Bool {
+        guard let state,!failed,!starting,!state.active,api != nil,receipt==nil else {return false}
+        return (state.sweepScore ?? 0)>0 && state.hp>0 && next>0 && state.remaining>0
+    }
     func canEnter(_ job:Int)->Bool {
         guard let state,!failed,!starting,state.hp>0,next>0 else {return false}
         if state.active {return state.job==job && timeLeft>0}
@@ -178,6 +185,8 @@ final class WorldFight {
 extension Game {
     func raidAction(_ action:RaidAction) {
         let m=raidMenu
+        if m.confirmingSweep && action != .cancelSweep && action != .confirmSweep {return}
+        if m.receipt != nil && action != .acknowledge {return}
         switch action {
         case .open:
             guard b.screen == .field,b.raid==nil else {return}
@@ -193,6 +202,17 @@ extension Game {
             if m.state?.active==true {enterRaid();return}
             m.pendingStart=m.pendingStart ?? UUID()
             saves.write(p);sendRaid("start")
+        case .sweep:
+            guard b.screen == .worldBoss,!saves.isPractice(p.job),m.canSweep,m.request==nil else {return}
+            m.confirmingSweep=true;clear();b.play(.tap)
+        case .cancelSweep:
+            guard b.screen == .worldBoss,m.confirmingSweep else {return}
+            m.confirmingSweep=false;clear();b.play(.event(.closePage))
+        case .confirmSweep:
+            guard b.screen == .worldBoss,m.confirmingSweep,m.request==nil else {return}
+            m.confirmingSweep=false;clear()
+            guard m.canSweep,!saves.isPractice(p.job) else {sendRaid("state");return}
+            saves.write(p);sendRaid("sweep")
         case .ranks:
             guard b.screen == .worldBoss else {return}
             clear();last = .field;b.screen = .ranking
@@ -215,7 +235,7 @@ extension Game {
 
     func pollRaidMenu() {
         let m=raidMenu
-        if m.api != nil && m.receipt==nil && m.state != nil && m.request==nil && !m.failed &&
+        if m.api != nil && !m.confirmingSweep && m.receipt==nil && m.state != nil && m.request==nil && !m.failed &&
            (m.now>=m.refreshAt || m.next==0 || (m.state?.active==true && m.timeLeft==0)) {
             sendRaid("state")
         }
@@ -228,14 +248,23 @@ extension Game {
         var body:[String:Any]=["op":op,"job":job]
         if let fight=b.raid {body["ticket"]=fight.ticket.uuidString;body["damage"]=fight.total}
         else if op=="start" {body["ticket"]=m.pendingStart?.uuidString}
-        m.starting=op=="start";m.request=request
+        else if op=="sweep" {
+            guard b.screen == .worldBoss,m.canSweep,let state=m.state else {return}
+            // One ticket for this confirmation. Recover lost responses with a
+            // read of cumulative payouts, never by issuing another sweep.
+            body["ticket"]=request.uuidString
+            body["next"]=state.next
+        }
+        m.starting=op=="start" || op=="sweep";m.request=request
         api(body){[weak self,weak owner] reply in
             guard let self,let owner,self.b===owner,self.p.job==job,self.raidMenu.request==request else {return}
             let m=self.raidMenu
             m.request=nil;m.starting=false
             guard let reply,(1...10_000_000_000).contains(reply.capacity),
                   (0...reply.capacity).contains(reply.hp),reply.now>0,reply.next>reply.now,
-                  reply.issue != "ticket" else {
+                  reply.issue != "ticket",
+                  op != "sweep" || reply.issue != nil ||
+                    (reply.ticket==request && reply.job==job && reply.swept==true && reply.gold != nil) else {
                 m.failed=true;m.shortcutCheck = .now.advanced(by:.seconds(15))
                 owner.raid?.disconnected=true
                 owner.raid?.refreshAt=m.now+2
@@ -258,7 +287,10 @@ extension Game {
                     fight.refreshAt=fight.closing ? 0:m.now+2
                 }
             } else {
-                if self.creditRaid(reply),reply.gold != nil,reply.job==job {m.receipt=reply}
+                if self.creditRaid(reply),reply.gold != nil,reply.job==job {
+                    m.receipt=reply;self.clear()
+                    if reply.swept==true {owner.play(.win)}
+                }
                 if op=="start",reply.active,reply.job==job,reply.issue==nil {self.enterRaid()}
             }
         }

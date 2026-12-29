@@ -167,7 +167,11 @@ import ImageIO
     static func duoClock() {
         let f=Friends()
         f.beginCharacter(2)
-        f.acceptTime(SocialReply(duoSeconds:7200,duoActive:7200,duoReset:12000),at:f.elapsed-1800)
+        f.acceptTime(SocialReply(duoSeconds:3600,duoActive:0,duoReset:12000,duoLimit:3600),at:f.elapsed)
+        precondition(f.dailyHours==1 && f.durationText=="1:00:00")
+        f.acceptTime(SocialReply(duoSeconds:1200,duoActive:0,duoReset:12000,duoLimit:7200),at:f.elapsed)
+        precondition(f.dailyHours==2 && f.durationText=="0:20:00")
+        f.acceptTime(SocialReply(duoSeconds:7200,duoActive:7200,duoReset:12000,duoLimit:7200),at:f.elapsed-1800)
         precondition(f.durationText=="1:30:00")
         f.stopTime()
         precondition(f.durationText=="1:30:00" && f.expires==nil)

@@ -3,7 +3,9 @@ import Foundation
 // Stored only on the buyer. Keep the day even after the last watch expires.
 struct EngineerWatch:Codable,Equatable {
     static var price:Int {LiveRules.current.watchPrice}
-    static let duration=7_200.0
+    static let duration=2_400.0
+    static let maxStacks=3
+    private static let legacyDuration=7_200.0
     static let name="Engineer Watch"
     private static let calendarEnd=253_402_300_800.0 // 1 January 10000 UTC
     static let lastDay=Int(calendarEnd/86_400)
@@ -12,7 +14,21 @@ struct EngineerWatch:Codable,Equatable {
     private(set) var dailyBought:Int?
     var boughtToday:Int {dailyBought ?? 1}
     private(set) var count=1, stacks=0
-    private(set) var remaining=0.0
+    // Keep the original field within the range understood by pre-182 saves.
+    // Only a timer longer than two hours needs an additional field.
+    private var countdown=0.0
+    private var extraTime:Double?
+    private enum CodingKeys:String,CodingKey {
+        case day,dailyBought,count,stacks,countdown="remaining",extraTime
+    }
+    private(set) var remaining:Double {
+        get {countdown+(extraTime ?? 0)}
+        set {
+            countdown=min(newValue,Self.legacyDuration)
+            extraTime=newValue>countdown ? newValue-countdown:nil
+        }
+    }
+    init(day:Int) {self.day=day}
 
     // Bangkok has a fixed UTC+7 offset. Do not use the device's time zone.
     static func day(at timestamp:Double)->Int? {
@@ -21,10 +37,14 @@ struct EngineerWatch:Codable,Equatable {
     }
     var valid:Bool {
         (0...Self.lastDay).contains(day) && (1...3).contains(boughtToday) &&
-        (0...(day+1)*3).contains(count) && (0...((day+1)*3-count)).contains(stacks) && (0...Self.duration).contains(remaining) &&
+        (0...(day+1)*3).contains(count) && (0...((day+1)*3-count)).contains(stacks) && (0...Self.legacyDuration).contains(countdown) &&
+        (0...Double((day+1)*3-count)*Self.duration).contains(extraTime ?? 0) &&
+        (extraTime==nil || (countdown==Self.legacyDuration && stacks==Self.maxStacks)) &&
         (stacks==0)==(remaining==0)
     }
-    var multiplier:Int {max(1,stacks*2)}
+    // Previously saved stacks can exceed three. Keep those saves readable.
+    var capped:Bool {stacks>=Self.maxStacks}
+    var multiplier:Int {max(1,min(stacks,Self.maxStacks)*2)}
     var time:String {
         let seconds=Int(ceil(remaining))
         return String(format:"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60)
@@ -34,7 +54,15 @@ struct EngineerWatch:Codable,Equatable {
         day=today;count+=1
     }
     fileprivate mutating func activate() {
-        count-=1;stacks+=1;remaining=Self.duration
+        count-=1
+        if capped {
+            stacks=Self.maxStacks
+            remaining+=Self.duration
+        } else {
+            stacks+=1
+            // Preserve any longer timer purchased before the change.
+            remaining=max(remaining,Self.duration)
+        }
     }
     mutating func tick(_ dt:Double) {
         remaining-=dt
@@ -123,7 +151,7 @@ extension Game {
             }
             let old=p
             b.p=next
-            if !buying {walking.notice=tr("watch.active",p.expMultiplier);b.itemUsed(after:old)}
+            if !buying {walking.notice=tr("watch.active",p.expMultiplier,p.watch?.time ?? "");b.itemUsed(after:old)}
         }
         clear()
     }
@@ -147,7 +175,10 @@ extension Game {
         let enough=p.coins>=watchPrice
         let enabled=buy ? (enough && shopDay != nil && !watchSold):stock>0
         let active=(p.watch?.stacks ?? 0)>0
-        let next=((p.watch?.stacks ?? 0)+1)*2
+        let extend=p.watch?.capped==true
+        var preview=p.watch
+        if !buy && stock>0 {preview?.activate()}
+        let next=preview?.multiplier ?? 2
         let change=active ? "×\(p.expMultiplier)  →  ×\(next)":"×2"
         buttons.removeAll(keepingCapacity:true)
         cover(0x040920,0.80)
@@ -158,13 +189,13 @@ extension Game {
         light("sigil",0x98fffc,mid,398,147,0.38,p.reduced ? 0:b.clock*0.3)
         art("engineerWatch",mid,398,111)
         label(buy ? tr("watch.bonus"):"EXP + Job EXP   "+change,mid,319,24,0x8affea,true,539)
-        label(tr(buy ? "watch.stack":active ? "watch.reset":"watch.duration"),mid,281,18,white,false,540)
+        label(tr(buy ? "watch.stack":extend ? "watch.extend":active ? "watch.reset":"watch.duration"),mid,281,18,white,false,540)
         label(buy ? tr("watch.daily",watchesLeft,watchLimit):tr("walk.useInfo",stock.formatted(),max(0,stock-1).formatted()),mid,250,17,pale,false,530)
         let spend=enough ? tr("potion.total",watchPrice.formatted(),(p.coins-watchPrice).formatted()):tr("watch.funds")
-        let effect=active ? tr("watch.time",p.watch?.time ?? ""):tr("watch.stack")
+        let effect=active ? tr("watch.time",p.watch?.time ?? "",preview?.time ?? ""):tr("watch.stack")
         label(buy ? spend:effect,mid,205,19,enabled ? gold:0xffa3aa,false,533)
         pill(.watch(.cancel),tr("walk.cancel"),mid-130,140,234,false,true,54)
-        let confirm=buy ? tr("watch.price",watchPrice.formatted()):tr("watch.use",next)
+        let confirm=buy ? tr("watch.price",watchPrice.formatted()):extend ? tr("watch.addTime"):tr("watch.use",next)
         pill(.watch(action),confirm,mid+130,140,234,true,enabled,54)
     }
 }

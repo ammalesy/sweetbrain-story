@@ -312,7 +312,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             game.raidMenu.api={ [weak self,weak store] body,done in
                 Task { @MainActor in
                     guard let self,let store,self.store===store,let session=self.ticket else {done(nil);return}
-                    if body["op"] as? String=="start" {
+                    if let op=body["op"] as? String,op=="start" || op=="sweep" {
                         guard await self.drain(store),self.store===store,self.ticket?.token==session.token else {done(nil);return}
                     }
                     let result=try? await AccountAPI.call("worldBoss",body,token:session.token)
