@@ -1,5 +1,14 @@
 import Foundation
 
+struct AccountClosure {
+    let id:String
+    let username:String?
+    var confirmation:String {username ?? id}
+    func matches(_ text:String)->Bool {
+        !confirmation.isEmpty && text.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()==confirmation.lowercased()
+    }
+}
+
 /// All real slots in one revision. No portrait, HealthKit ledger or admin state.
 struct CloudSave:Codable {
     let format:Int

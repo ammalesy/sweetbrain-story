@@ -49,6 +49,11 @@ import Foundation
     }
 
     static func main() throws {
+        let id=UUID().uuidString
+        let appleOnly=AccountClosure(id:id,username:nil)
+        precondition(appleOnly.matches(id) && !appleOnly.matches("Apple") && !appleOnly.matches(""))
+        let named=AccountClosure(id:id,username:"player_2")
+        precondition(named.matches(" Player_2 ") && !named.matches(id) && !named.matches("player"))
         try sharedNames()
         let source=try CloudSave.open(UUID().uuidString)
         let target=try CloudSave.open(UUID().uuidString)

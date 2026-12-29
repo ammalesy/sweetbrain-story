@@ -412,6 +412,38 @@ import ImageIO
         print("40 residents and travellers, 2,560 walking and stationary poses with connected joints, 80 reduced-motion poses passed")
     }
 
+    static func checkRenderedNameSize(_ game:Game) {
+        for (screen,display) in [(CGSize(width:1180,height:820),2.0),(CGSize(width:852,height:393),3.0)] {
+            let viewport=GameViewport(size:screen,tablet:display==2,displayScale:display)
+            game.resize(viewport)
+            let pixels=viewport.scale*display
+            var texts=["Nuizoro","Quality Assurance","Engineer","ขวัญ","เจ้านิล","กุ้งเกี๊ยว","ดา","WWWWWWWWWWWW"]
+            for lang in ["th","en"] {
+                let file=URL(fileURLWithPath:lang+".lproj/Localizable.strings")
+                let entries=try! PropertyListSerialization.propertyList(from:Data(contentsOf:file),format:nil) as! [String:String]
+                texts += entries.filter{$0.key.hasPrefix("camp.local.")}.map{$0.value}
+            }
+            for text in texts {
+                var background:CGRect?,checked=false
+                game.draw={key,image,r,_,_,_,_ in
+                    if case .nameplate=key {background=r}
+                    guard case .label(_,let size,_,let outlined)=key,let plate=background else {return}
+                    let factor=2*r.height/Double(image.height)
+                    precondition(size==16 && outlined && abs(factor-0.7)<0.001,text)
+                    precondition(abs(plate.height-18.9)<0.001 && plate.midY==r.midY,text)
+                    let visible=game.paint.labelSizes[key]!
+                    precondition(abs((plate.width-visible.width*factor)*pixels/2-8)<0.01,text)
+                    precondition(visible.height*factor<=plate.height+0.001,text)
+                    checked=true
+                }
+                game.characterName(text,500,300,0xffffff)
+                precondition(checked)
+            }
+            game.draw=nil
+            print("Verified \(texts.count) names at \(screen) with equal rendered scale, height and side padding")
+        }
+    }
+
     static func checkNames(_ game:Game,_ sprite:TownSprite,_ foot:Joint) {
         let b=game.b,npcName=game.tr(sprite.nameKey),playerName=game.p.displayName
         b.cam=FieldCamera.left(at:foot.x,viewWidth:game.w,worldWidth:b.worldWidth)
@@ -419,23 +451,25 @@ import ImageIO
         let x=foot.x-b.cam,y=foot.y+145-b.camY
         for dx in [-152.0,-42,0,42,152] {
             b.x=foot.x+dx;b.y=foot.y
-            var npc=[CGRect](),hero=[CGRect](),nameBackground:CGRect?,npcBackground:CGRect?
+            var npc=[CGRect](),hero=[CGRect](),nameBackground:CGRect?,npcBackground:CGRect?,heroBackground:CGRect?
             var order=[String]()
             game.draw={ink,_,r,_,alpha,_,_ in
                 if case .nameplate=ink {nameBackground=r}
-                guard case .label(let name,_,_,_)=ink,alpha>0 else {return}
+                guard case .label(let name,let size,_,let outlined)=ink,alpha>0 else {return}
+                if name==npcName || name==playerName {precondition(size==16 && outlined)}
                 if name==npcName {npc.append(r);order.append(name);npcBackground=nameBackground}
-                if name==playerName {hero.append(r);order.append(name)}
+                if name==playerName {hero.append(r);order.append(name);heroBackground=nameBackground}
             }
             game.world()
             game.draw=nil
             precondition(npc.count==1 && hero.count==1)
             let plate=sprite.nameplate(at:foot)
-            precondition(abs(plate.width-(sprite.role==7 ? 127.0:86)*0.7)<0.01)
-            precondition(abs(plate.height-(sprite.role==7 ? 27.0:25)*0.7)<0.01)
-            precondition(abs(npc[0].midX-x)<0.01 && abs(npc[0].midY-y+(sprite.role==7 ? 15.0:14)*0.7)<0.01)
+            precondition(abs(plate.width-184.0*0.7)<0.01)
+            precondition(abs(plate.height-27.0*0.7)<0.01)
+            precondition(abs(npc[0].midX-x)<0.01 && abs(npc[0].midY-y+16.0*0.7)<0.01)
             guard let frame=npcBackground else {fatalError("Missing NPC name background")}
-            precondition(frame.width<=plate.width+0.01 && frame.height<=plate.height+0.01)
+            precondition(abs(frame.height-plate.height)<0.001 && frame.height==heroBackground?.height)
+            precondition(abs(npc[0].height-hero[0].height)<0.001)
             precondition(abs(frame.midX-x)<0.01 && abs(frame.midY-npc[0].midY)<0.01)
             precondition(order == [npcName,playerName])
             precondition(abs(hero[0].midX-x-dx)<0.01 && abs(hero[0].midY-y+16*0.7)<0.01)
@@ -510,6 +544,19 @@ import ImageIO
         game.w=1300;game.play(0)
         let b=game.b
         b.p.nickname="Roux"
+        let signed=Game(root,Saves(db,accountID:UUID().uuidString))
+        checkRenderedNameSize(signed)
+        var requests=0
+        signed.requestDeletion={requests+=1}
+        signed.act(.deleteAccount)
+        precondition(requests==0)
+        signed.b.screen = .pause
+        signed.settings()
+        precondition(signed.buttons.contains{$0.action == .deleteAccount})
+        signed.act(.deleteAccount)
+        precondition(requests==1)
+        game.settings()
+        precondition(!game.buttons.contains{$0.action == .deleteAccount})
         checkSprites(game)
         checkRoutes(game)
         for z in 0..<5 {
@@ -519,12 +566,12 @@ import ImageIO
             enter(b,target)
             for npc in b.camp!.people {checkNames(game,npc.sprite,npc.foot)}
             let city=b.camp!
-            precondition(abs(city.qaPlate.width-162*0.7)<0.01 && abs(city.qaPlate.height-25*0.7)<0.01)
+            precondition(abs(city.qa.plate.width-184*0.7)<0.01 && abs(city.qa.plate.height-27*0.7)<0.01)
             if city.people.indices.contains(CityCamp.engineerIndex) {
                 let foot=Joint(city.qa.x,0)
                 city.people[CityCamp.engineerIndex].foot=foot
                 let engineer=city.people[CityCamp.engineerIndex].sprite.nameplate(at:foot)
-                precondition(city.qaPlate.maxY<engineer.minY && engineer.minY-city.qaPlate.maxY<3)
+                precondition(city.qa.plate==engineer)
             }
             print("Zone \(z): player name stays centered and in front of resident and traveller names")
             enter(b,target)

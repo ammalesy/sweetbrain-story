@@ -6,7 +6,7 @@ enum Action:Equatable {
     case patch(PatchAction)
     case raid(RaidAction)
     case watch(WatchAction)
-    case account,rank(RankAction),friend(FriendAction),party,disbandParty,town(TownAction)
+    case account,deleteAccount,rank(RankAction),friend(FriendAction),party,disbandParty,town(TownAction)
     case recallParty,cancelDisband,confirmDisband
     case quest(QuestAction),daily(DailyAction)
     case duel(DuelCommand)
@@ -74,9 +74,10 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 182
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 184
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
+    var requestDeletion:(()->Void)?
     var duel:DuelRoom?
     var campDuel:CampDuel?
     let friends=Friends()
@@ -486,6 +487,9 @@ final class Game {
                   friends.expires.map({$0>friends.elapsed}) ?? true else {return}
             ally.recall(b);return
         case .rank(let command):rankingAction(command);return
+        case .deleteAccount:
+            guard old == .pause,autoDraft==nil,saves.accountID != nil,let requestDeletion else {return}
+            clear();b.play(.tap);requestDeletion();return
         case .account:if old == .select {clear();accountPanel?()};return
         case .daily(let command):dailyAction(command);return
         case .quest(let action):questAction(action);return

@@ -6,6 +6,7 @@ import Security
 import SwiftUI
 
 private struct AccountReply:Decodable {
+    var deadline:Double?,deletionState:String?
     var worldBoss:RaidReply?
     var walk:WalkState?
     var warpUntil:Double?,warpRevision:Int?,warpSpent:Int?
@@ -101,6 +102,10 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     @Published var inMenu=false
     @Published var needsCredentials=false
     @Published var addingCredentials=false
+    @Published var resettingPassword=false
+    @Published var deletionNotice=""
+    private let receiptKey="astra.closure.receipts"
+    private var closingSession:String?
     @Published var syncText=""
     @Published var english=false
     private var ticket:LoginTicket?
@@ -143,6 +148,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         NotificationCenter.default.addObserver(self,selector:#selector(sessionEnded(_:)),
             name:AccountAPI.sessionEnded,object:nil)
         show()
+        checkReceipts()
         if let data=UserDefaults.standard.data(forKey:catalogCache),
            let catalog=try? JSONDecoder().decode(MonsterCatalog.self,from:data) {
             MonsterIndex.current=MonsterIndex(catalog)
@@ -240,7 +246,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     @objc private func sessionEnded(_ note:Notification) {
         // A delayed reply for an old token must never end a newer login.
-        guard let rejected=note.object as? String,ticket?.token==rejected else {return}
+        guard let rejected=note.object as? String,ticket?.token==rejected,closingSession != rejected else {return}
         if let game=current?.level.game {
             english=game.language == .en
             game.friends.api=nil
@@ -295,6 +301,10 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         inMenu=false;notice=""
         window?.rootViewController=controller
         if signedIn {
+            game.requestDeletion={ [weak self,weak controller] in
+                guard let self,let controller,self.current===controller else {return}
+                self.presentDeletion(controller)
+            }
             game.walking.api={ [weak self,weak store] body,done in
                 Task { @MainActor in
                     guard let self,let store,self.store===store,let session=self.ticket else {done(nil);return}
@@ -415,6 +425,9 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         switch (error as? AccountIssue)?.code {
         case "session":
             exitSession();notice=t("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่","Session expired. Please sign in again.")
+        case "changePassword":
+            resettingPassword=true
+            notice=t("บัญชีกู้คืนแล้ว กรุณาตั้งรหัสผ่านใหม่ก่อนเล่น","Choose a new password to complete recovery.")
         case "denied":notice=t("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง","Incorrect username or password.")
         case "credentials":notice=t("ใช้ชื่อ 4–24 ตัวและรหัสผ่าน 12–128 ตัว","Use a 4–24 character name and a 12–128 character password.")
         case "taken":notice=t("ชื่อผู้ใช้นี้ถูกใช้แล้ว","Username already taken.")
@@ -430,9 +443,12 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             } else {notice=t("เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง","Connection failed. Please try again.")}
         }
     }
-    func password(_ name:String,_ pass:String,register:Bool){
+    func password(_ name:String,_ pass:String,register:Bool,replacement:String?=nil){
         run {
-            let result=try await AccountAPI.call(register ? "register":"login",["username":name,"password":pass])
+            var body=["username":name,"password":pass]
+            if let replacement {body["newPassword"]=replacement}
+            let result=try await AccountAPI.call(register ? "register":"login",body)
+            self.resettingPassword=false
             try self.begin(result,apple:nil)
         }
     }
@@ -694,17 +710,84 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
             if !saved {self.notice=self.t("ยังซิงก์ไม่สำเร็จ เซฟยังอยู่ในเครื่อง","Sync pending. Local progress retained.")}
         }
     }
-    func deleteAccount(){
+    private func presentDeletion(_ controller:GameController){
+        guard !busy,controller.presentedViewController==nil,let id=store?.accountID,let session=ticket else {return}
+        english=controller.level.game.language == .en
+        notice=""
+        let choice=AccountClosure(id:id,username:needsCredentials ? nil:accountName)
+        let panel=UIHostingController(rootView:DeletionPanel(model:self,choice:choice,confirm:{[weak self] text in
+            self?.deleteAccount(choice,text,session.token)
+        }))
+        panel.modalPresentationStyle = .overFullScreen
+        panel.view.backgroundColor = .clear
+        controller.present(panel,animated:false)
+    }
+
+    private func checkReceipts(){
+        let receipts=UserDefaults.standard.stringArray(forKey:receiptKey) ?? []
+        guard !receipts.isEmpty else {return}
+        Task {
+            for receipt in receipts {
+                guard let reply=try? await AccountAPI.call("deletionStatus",["receipt":receipt]) else {continue}
+                switch reply.deletionState {
+                case "erased":deletionNotice=t("ลบบัญชีและเซฟถาวรแล้ว","Your account and save have been permanently deleted.")
+                case "restored":deletionNotice=t("กู้คืนบัญชีแล้ว เข้าด้วย ID และรหัสผ่าน","Account restored. Use your username and password.")
+                case "pending":
+                    if let deadline=reply.deadline {deletionNotice=deadlineMessage(deadline)}
+                    continue
+                default:continue
+                }
+                updateReceipt(receipt,keep:false)
+            }
+        }
+    }
+    private func deadlineMessage(_ seconds:Double)->String {
+        let date=Date(timeIntervalSince1970:seconds).formatted(date:.abbreviated,time:.shortened)
+        return t("ปิดบัญชีแล้ว กู้ได้ก่อน "+date+" หลังจากนั้นจะลบถาวร","Account closed. Recover before "+date+" or it will be permanently deleted.")
+    }
+    private func updateReceipt(_ key:String,keep:Bool){
+        let db=UserDefaults.standard
+        var receipts=(db.stringArray(forKey:receiptKey) ?? []).filter{$0 != key}
+        if keep {receipts.append(key)}
+        db.set(receipts,forKey:receiptKey)
+    }
+
+    private func deleteAccount(_ choice:AccountClosure,_ text:String,_ token:String){
+        guard choice.matches(text),let target=store,target.accountID==choice.id,
+              ticket?.token==token,!busy,!committingWarp,let game=current?.level.game else {return}
+        game.saves.write(game.p)
         run {
-            guard let store=self.store,let id=store.accountID,let session=self.ticket else {return}
-            let wasLinked=self.linked
-            await self.uploading?.value
-            let result=try await AccountAPI.call("delete",["confirm":id],token:session.token)
-            guard result.ok==true else {throw AccountIssue("invalid")}
-            store.saved=nil
-            CloudSave.erase(store)
+            guard await self.drain(target),self.store===target,self.ticket?.token==token else {
+                self.notice=self.t("ซิงก์เซฟไม่สำเร็จ ยังไม่ได้ลบบัญชี","Save sync failed. Your account was not deleted.")
+                return
+            }
+            let key=UUID().uuidString,wasLinked=self.linked
+            self.updateReceipt(key,keep:true)
+            self.closingSession=token
+            defer {self.closingSession=nil}
+            let deadline:Double
+            do {
+                let result=try await AccountAPI.call("scheduleDeletion",["accountID":choice.id,"confirm":text,"receipt":key],token:token)
+                guard result.ok==true,let end=result.deadline else {throw AccountIssue("invalid")}
+                deadline=end
+            } catch {
+                // Recover a committed request whose HTTP response was interrupted.
+                let status=try? await AccountAPI.call("deletionStatus",["receipt":key])
+                guard status?.deletionState=="pending",let end=status?.deadline else {
+                    if status?.deletionState=="unknown" {self.updateReceipt(key,keep:false)}
+                    throw error
+                }
+                deadline=end
+            }
+            guard self.store===target,self.ticket?.token==token else {return}
+            game.friends.api=nil;game.raidMenu.api=nil;game.leaveTown();game.duel?.suspend()
+            target.saved=nil;target.prioritySave=nil
+            CloudSave.erase(target)
             self.exitSession()
-            self.notice=wasLinked ? self.t("ลบบัญชีแล้ว โปรดถอนสิทธิ์ Astra World ในการตั้งค่า Apple → ลงชื่อเข้าด้วย Apple","Deleted. Revoke Astra World under Sign in with Apple in Settings."):self.t("ลบบัญชีแล้ว","Account deleted.")
+            self.deletionNotice=self.deadlineMessage(deadline)
+            if wasLinked {
+                self.notice=self.t("ตัดการเชื่อมแล้ว ถอนสิทธิ์ Astra World ได้ที่การตั้งค่า Apple > ลงชื่อเข้าด้วย Apple","Unlinked. Revoke Astra World in Settings > Apple Account > Sign in with Apple.")
+            }
         }
     }
     private func exitSession(){
@@ -714,7 +797,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         timer?.cancel();timer=nil;uploading?.cancel();uploading=nil
         LoginTicket.clear()
         needsRename=false;importingName=false
-        store=nil;ticket=nil;pending=nil;canResume=false;inMenu=false;needsCredentials=false;addingCredentials=false;linked=false
+        store=nil;ticket=nil;pending=nil;canResume=false;inMenu=false;needsCredentials=false;addingCredentials=false;linked=false;resettingPassword=false
         importer=false;conflict=false;notice="";syncText=""
         current?.dismiss(animated:false);current=nil
         show()

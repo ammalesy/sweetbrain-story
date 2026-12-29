@@ -22,7 +22,7 @@ struct QualityAssurance {
     }
 
     func isNear(_ player:Joint)->Bool {abs(x-player.x)<Self.reach && abs(player.y)<68}
-    var plate:CGRect {WorldPlate.npc(Joint(x,0),162)}
+    var plate:CGRect {WorldPlate.npc(Joint(x,0))}
 
     mutating func tick(_ dt:Double,_ age:Double,_ player:Joint,_ reduced:Bool) {
         let near=isNear(player)
@@ -66,20 +66,6 @@ enum QAPart:CaseIterable {
         case .nearLeg:return CGRect(x:950,y:678,width:261,height:536)
         case .farLeg:return CGRect(x:649,y:678,width:244,height:536)
         }
-    }
-}
-
-extension CityCamp {
-    // Keep the NPC name readable when the Engineer walks through her route.
-    var qaPlate:CGRect {
-        let plate=qa.plate
-        if people.indices.contains(Self.engineerIndex) {
-            let engineer=people[Self.engineerIndex]
-            if plate.intersects(engineer.sprite.nameplate(at:engineer.foot).insetBy(dx:-3,dy:0)) {
-                return plate.offsetBy(dx:0,dy:-28*WorldPlate.scale)
-            }
-        }
-        return plate
     }
 }
 

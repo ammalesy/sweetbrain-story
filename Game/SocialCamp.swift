@@ -610,7 +610,7 @@ extension Game {
             visitor.model.reduced=p.reduced
             showCampSkills(visitor,scroll,base)
             avatar(visitor.model,x,y,HeroPose.height,Double(visitor.facing),0.96,visitor.motion)
-            worldName(visitor.hero.name,x,y-16*WorldPlate.scale,16,0xbaffec,true,164)
+            characterName(visitor.hero.name,x,y-WorldPlate.nameOffset*WorldPlate.scale,0xbaffec)
             worldTitle(visitor.title,x,y)
             if b.screen == .field {button(.town(.view(visitor.id)),x,y+48,90,144)}
         }

@@ -4,30 +4,34 @@ import CoreGraphics
 // Keep the original texture resolution for small Thai marks.
 enum WorldPlate {
     static let scale=0.70,opacity=0.60
-    static func npc(_ foot:Joint,_ width:Double,_ height:Double=25)->CGRect {
-        rect(foot.x,foot.y-(height/2+1.5)*scale,width*scale,height*scale)
+    static let nameWidth=184.0,nameHeight=27.0,nameOffset=16.0,font=16
+    static func npc(_ foot:Joint)->CGRect {
+        rect(foot.x,foot.y-nameOffset*scale,nameWidth*scale,nameHeight*scale)
     }
 }
 
 extension TownSprite {
-    func nameplate(at foot:Joint)->CGRect {
-        role==7 ? WorldPlate.npc(foot,127,27):WorldPlate.npc(foot,86)
-    }
+    func nameplate(at foot:Joint)->CGRect { WorldPlate.npc(foot) }
 }
 
 extension Game {
-    // Background hugs the visible glyphs, independently of transparent canvas
-    // margins. Apply the padding after fitting text, in physical screen pixels.
+    func characterName(_ name:String,_ x:Double,_ y:Double,_ color:Int) {
+        worldName(name,x,y,WorldPlate.font,color,true,WorldPlate.nameWidth,WorldPlate.nameHeight,uniform:true)
+    }
+    // In the field every name shares one line box and one font scale. Thai marks
+    // and Latin descenders change glyph bounds, not the size of the whole name.
+    // Retain eight physical pixels per side, independent of texture margins.
     func worldName(_ text:String,_ x:Double,_ y:Double,_ size:Int,_ color:Int,_ outline:Bool,
-                   _ maxWidth:Double,_ maxHeight:Double=27) {
+                   _ maxWidth:Double,_ maxHeight:Double=27,uniform:Bool=false) {
         guard !text.isEmpty else {return}
         let key=Ink.label(text,size,color,outline),image=paint.fetch(key)
         guard let ink=paint.labelSizes[key],ink.width>0,ink.height>0 else {return}
         let inset=8*worldPixel
-        let fit=min(WorldPlate.scale,(maxWidth*WorldPlate.scale-2*inset)/ink.width,
+        let fit=uniform ? WorldPlate.scale:min(WorldPlate.scale,(maxWidth*WorldPlate.scale-2*inset)/ink.width,
                     (maxHeight*WorldPlate.scale-2*inset)/ink.height)
         guard fit>0 else {return}
-        let width=ink.width*fit+2*inset,height=ink.height*fit+2*inset
+        let width=ink.width*fit+2*inset
+        let height=uniform ? WorldPlate.nameHeight*WorldPlate.scale:ink.height*fit+2*inset
         let radius=min(7,min(width,height)*0.35)
         let background=Ink.nameplate(Int(width.rounded()),Int(height.rounded()),Int(radius.rounded()))
         send(background,x,y,width,height,WorldPlate.opacity)
@@ -127,14 +131,13 @@ extension Game {
         func drawName(_ bounds:CGRect,_ name:String,_ tint:Int,qa:Bool=false) {
             let r=bounds.offsetBy(dx:-scroll,dy:base)
             guard r.intersects(CGRect(x:0,y:0,width:w,height:h)) else {return}
-            worldName(name,r.midX,r.midY,15,qa ? 0xecd1ff:tint,false,
-                      r.width/WorldPlate.scale,r.height/WorldPlate.scale)
+            characterName(name,r.midX,r.midY,qa ? 0xecd1ff:tint)
         }
         if let city=b.camp {
             for npc in city.people {
                 drawName(npc.sprite.nameplate(at:npc.foot),tr(npc.sprite.nameKey),city.tint)
             }
-            drawName(city.qaPlate,QualityAssurance.name,0xc18bf3,qa:true)
+            drawName(city.qa.plate,QualityAssurance.name,0xc18bf3,qa:true)
         } else if !b.inSecret {
             let npc=b.traveler
             drawName(npc.sprite.nameplate(at:npc.foot),tr(npc.sprite.nameKey),npc.tint)
@@ -276,7 +279,7 @@ extension Game {
             if b.screen != .field || !b.nearQA {dailyMarker(city.qa.x-scroll,base+TownSprite.humanHeight)}
         }
         if b.camp != nil || (!b.concealed && !p.veiled) {
-            worldName(p.displayName,px,py-16*WorldPlate.scale,16,white,true,184)
+            characterName(p.displayName,px,py-WorldPlate.nameOffset*WorldPlate.scale,white)
             worldTitle(p.equippedTitle,px,py)
         }
         if b.shield>0 {shieldArt(px,py+54,b.shield)}

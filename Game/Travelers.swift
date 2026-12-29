@@ -195,5 +195,12 @@ extension Game {
         settingRow(.tutorial(.open),tr("guide.library"),"book.fill",gold,left,151)
         settingRow(.heroes,tr("heroes"),"person.2.fill",0x90deff,right,151)
         pill(.resume,tr("resume"),mid,82,412,true,true,54)
+        if saves.accountID != nil,requestDeletion != nil {
+            let x=mid+339
+            box(x,82,164,39,13,0xb73148,0x711c36,0xf37a85)
+            symbol("trash",x-60,82,16,white)
+            label(language == .th ? "ลบบัญชี":"Delete account",x+10,83,16,white,false,126)
+            button(.deleteAccount,x,82,174,53)
+        }
     }
 }
