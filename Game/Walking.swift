@@ -55,6 +55,18 @@ struct WalkLedger:Codable,Equatable {
         }
         return row
     }
+    // Keep device step debits and other accounts' grants intact. Retired
+    // guest rewards must never be delivered to the next guest on this device.
+    mutating func retireGuestGrants() {
+        let key="retired.guests"
+        var matrix=accountGrants?[key] ?? grants.map{$0.map{_ in 0}}
+        for i in grants.indices {
+            let row=credits(i,owner:nil)
+            for j in row.indices {matrix[i][j]+=row[j]}
+        }
+        if accountGrants==nil {accountGrants=[:]}
+        accountGrants?[key]=matrix
+    }
     var balance:Int {earned-spent}
     static let upperBound=1_000_000_000_000
     var valid:Bool {
@@ -318,6 +330,14 @@ final class Walking {
             if value != ledger {try storage.write(JSONEncoder().encode(value),creating:ledger==nil)}
             ledger=value;return true
         } catch {status="walk.storage";return false}
+    }
+    func retireGuestGrants()->Bool {
+        guard !online else {return false}
+        reload()
+        guard status != "walk.storage" else {return false}
+        guard var value=ledger else {return true}
+        value.retireGuestGrants()
+        return commit(value)
     }
     func open(now:Date=Date(),calendar:Calendar = .current) {
         resetPanel()

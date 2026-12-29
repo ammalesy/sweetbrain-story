@@ -6,6 +6,7 @@ import Security
 import SwiftUI
 
 private struct AccountReply:Decodable {
+    var movedGuest:Bool?
     var deadline:Double?,deletionState:String?
     var worldBoss:RaidReply?
     var walk:WalkState?
@@ -50,6 +51,11 @@ private struct LoginTicket:Codable {
     }
 }
 
+enum AstraWeb {
+    static let home=URL(string:"https://www.astra-world.online/")!
+    static let account=home.appendingPathComponent("api/account")
+}
+
 private enum AccountAPI {
     static let sessionEnded=Notification.Name("AstraWorld.sessionEnded")
     static let build=Game.clientBuild
@@ -60,7 +66,7 @@ private enum AccountAPI {
         return URLSession(configuration:config)
     }()
     static func call(_ action:String, _ body:[String:Any]=[:], token:String?=nil) async throws ->AccountReply {
-        var request=URLRequest(url:URL(string:"https://astra-world-api.vercel.app/api/account")!)
+        var request=URLRequest(url:AstraWeb.account)
         request.httpMethod="POST"
         if action=="buyWarp" || action=="worldBoss" || action=="walk" || action=="patches" {request.timeoutInterval=8}
         if action=="friends",let op=body["op"] as? String,["campJoin","campMove"].contains(op) {
@@ -70,7 +76,7 @@ private enum AccountAPI {
         if let token {request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
         var payload=body
         payload["action"]=action
-        if ["me","apple","register","login","save"].contains(action) {payload["clientBuild"]=build}
+        if ["me","apple","register","login","save","moveGuest"].contains(action) {payload["clientBuild"]=build}
         request.httpBody=try JSONSerialization.data(withJSONObject:payload)
         let (data,response)=try await client.data(for:request)
         guard let http=response as? HTTPURLResponse,http.url==request.url,data.count<4_500_000,
@@ -97,7 +103,10 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     @Published var accountName=""
     let mixer=Sounds()
     @Published var canResume=false
-    @Published var importer=false
+    @Published private(set) var returningGuest=false
+    var linkingGuest:Bool {inMenu && store != nil && !signedIn}
+    private let releasesKey="astra.guest.releases"
+    private let movedKey="astra.guest.destination"
     @Published var conflict=false
     @Published var inMenu=false
     @Published var needsCredentials=false
@@ -128,7 +137,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     private let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0"
     var versionText:String {"\(installed) (\(Game.clientBuild))"}
     private var guestKey:String {
-        let d=UserDefaults.standard,k="astra.guestNameOwner"
+        let d=UserDefaults.standard,k=Saves.guestOwner
         if let existing=d.string(forKey:k) {return existing}
         let value=(UUID().uuidString+UUID().uuidString).replacingOccurrences(of:"-",with:"").lowercased()
         d.set(value,forKey:k)
@@ -142,7 +151,17 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     func start(in window:UIWindow) {
         self.window=window
         english=UserDefaults.standard.string(forKey:Language.preference)=="en"
-        canResume=LoginTicket.read() != nil
+        let saved=LoginTicket.read() != nil
+        let visitor=Saves()
+        // Finish a cleanup interrupted between storing the ticket and removing
+        // guest slots. The marker is written only after a verified cloud restore.
+        if saved,let id=visitor.defaults.string(forKey:movedKey),let target=try? CloudSave.open(id),
+           target.defaults.integer(forKey:CloudSave.revisionKey)>0,visitor.discardGuest(movedTo:target) {
+            visitor.defaults.removeObject(forKey:movedKey)
+        }
+        returningGuest = !saved && visitor.shouldResumeGuest
+        canResume=saved || returningGuest
+        retryReleases()
         NotificationCenter.default.addObserver(self,selector:#selector(credentialRevoked),
             name:ASAuthorizationAppleIDProvider.credentialRevokedNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(sessionEnded(_:)),
@@ -233,7 +252,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                     target.defaults.removeObject(forKey:"guest.pendingName")
                 } else {
                     let reply=try await AccountAPI.call("guestName",["name":name,"guestKey":guestKey])
-                    guard reply.ok==true else {throw AccountIssue("network")}
+                    guard self.store===target,!target.discardedGuest,reply.ok==true else {throw AccountIssue("network")}
                     target.defaults.set(name,forKey:"guest.confirmedName")
                 }
                 done(nil)
@@ -273,9 +292,48 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         window?.rootViewController=page
     }
     func guest(){
-        guard !busy else {return}
+        guard !busy,!signedIn,!inMenu else {return}
+        UserDefaults.standard.set(true,forKey:Saves.guestActive)
+        returningGuest=true;canResume=true
         store=Saves();ticket=nil;needsCredentials=false
         play()
+    }
+    private func retryReleases() {
+        let d=UserDefaults.standard
+        guard let keys=d.stringArray(forKey:releasesKey),!keys.isEmpty else {return}
+        Task {
+            for key in keys {
+                guard let ack=try? await AccountAPI.call("releaseGuest",["guestKey":key]),ack.ok==true else {continue}
+                d.set((d.stringArray(forKey:releasesKey) ?? []).filter{$0 != key},forKey:releasesKey)
+            }
+        }
+    }
+    func confirmGuestExit(){
+        guard !signedIn,returningGuest,!inMenu,!busy,!naming,let host=window?.rootViewController,
+              host.presentedViewController==nil else {return}
+        if let current {english=current.level.game.language == .en}
+        let alert=UIAlertController(title:t("ออกจากการเยี่ยมชม?","Exit guest mode?"),
+            message:t("ตัวละคร ไอเท็ม และเพชรของผู้เยี่ยมชมจะถูกลบถาวรจากเครื่องนี้ หากต้องการเก็บไว้ ให้ยกเลิกแล้วเลือกเชื่อมบัญชี",
+                      "Guest heroes, items and diamonds will be permanently removed from this device. Cancel and link an account to keep them."),
+            preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:t("ยกเลิก","Cancel"),style:.cancel))
+        alert.addAction(UIAlertAction(title:t("ลบและออก","Delete and exit"),style:.destructive){[weak self] _ in
+            guard let self,self.returningGuest,!self.signedIn,!self.busy else {return}
+            let source=self.store ?? Saves(),d=source.defaults
+            let key=d.string(forKey:Saves.guestOwner)
+            guard source.discardGuest() else {
+                self.notice=self.t("ล้างข้อมูลไม่ได้ กรุณาปลดล็อกแล้วลองใหม่","Unlock the device and try again.")
+                return
+            }
+            if let key {
+                d.set((d.stringArray(forKey:self.releasesKey) ?? [])+[key],forKey:self.releasesKey)
+                self.retryReleases()
+            }
+            d.removeObject(forKey:self.movedKey)
+            self.returningGuest=false
+            self.exitSession()
+        })
+        host.present(alert,animated:true)
     }
     private func play(){
         guard let store else {return}
@@ -378,7 +436,13 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 return await self.drain(store)
             }
             syncSoon()
-        } else {refreshClock()}
+        } else {
+            game.requestGuestExit={ [weak self,weak controller] in
+                guard let self,let controller,self.current===controller else {return}
+                self.confirmGuestExit()
+            }
+            refreshClock()
+        }
     }
     private func setClock(_ reply:AccountReply,_ store:Saves) {
         guard let seconds=reply.serverTime else {return}
@@ -403,7 +467,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         }
     }
     private func menu(){
-        guard let current,current.presentedViewController==nil else {return}
+        guard let current,current.presentedViewController==nil,!busy,!naming else {return}
         english=current.level.game.language == .en
         notice="";inMenu=true
         let page=UIHostingController(rootView:AccountView(model:self))
@@ -411,7 +475,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         current.present(page,animated:true)
         if signedIn {flush()}
     }
-    func back(){current?.dismiss(animated:true);inMenu=false;addingCredentials=false;notice=""}
+    func back(){guard !busy else {return};resettingPassword=false;current?.dismiss(animated:true);inMenu=false;addingCredentials=false;notice=""}
     private func run(_ block:@escaping @MainActor () async throws ->Void){
         guard !busy else {return}
         busy=true;notice=""
@@ -423,6 +487,10 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     private func report(_ error:Error) {
         switch (error as? AccountIssue)?.code {
+        case "occupied":notice=t("บัญชีนี้มีตัวละครแล้ว กรุณาเลือกบัญชีว่าง เซฟผู้เยี่ยมชมยังอยู่ครบ","That account has heroes. Choose an empty account. Your guest save is intact.")
+        case "moved":notice=t("เซฟนี้ย้ายแล้ว กรุณาเชื่อมบัญชีเดิมอีกครั้ง","This save was moved. Reconnect to the same account.")
+        case "duplicateName","invalidName":notice=t("ยืนยันชื่อไม่ได้ กรุณาเปลี่ยนชื่อตัวละครก่อนเชื่อมบัญชี","Please rename your guest hero before linking.")
+        case "session" where linkingGuest:notice=t("กรุณาเชื่อมบัญชีเดิมอีกครั้ง เซฟยังอยู่ในเครื่อง","Reconnect to the same account. Your save is still here.")
         case "session":
             exitSession();notice=t("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่","Session expired. Please sign in again.")
         case "changePassword":
@@ -445,14 +513,16 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     func password(_ name:String,_ pass:String,register:Bool,replacement:String?=nil){
         run {
-            var body=["username":name,"password":pass]
+            var body:[String:Any]=["username":name,"password":pass]
+            if self.linkingGuest {body["linkGuest"]=true;body["guestKey"]=self.guestKey}
             if let replacement {body["newPassword"]=replacement}
             let result=try await AccountAPI.call(register ? "register":"login",body)
             self.resettingPassword=false
-            try self.begin(result,apple:nil)
+            try await self.finishLogin(result,apple:nil)
         }
     }
     func resume(){
+        if returningGuest {guest();return}
         run {
             guard let saved=LoginTicket.read() else {throw AccountIssue("session")}
             if let apple=saved.apple {
@@ -465,6 +535,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     func logoutSavedSession(){
         guard canResume,!busy,!inMenu,ticket==nil else {return}
+        if returningGuest {confirmGuestExit();return}
         let saved=LoginTicket.read()
         // Leave the device signed out even if the network is currently unavailable.
         LoginTicket.clear()
@@ -516,14 +587,58 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         nonce=nil
         run {
             let link=self.signedIn
-            let result=try await AccountAPI.call(link ? "link":"apple",["nonce":challenge,"identityToken":jwt],token:link ? self.ticket?.token:nil)
+            var body:[String:Any]=["nonce":challenge,"identityToken":jwt]
+            if self.linkingGuest {body["linkGuest"]=true;body["guestKey"]=self.guestKey}
+            let result=try await AccountAPI.call(link ? "link":"apple",body,token:link ? self.ticket?.token:nil)
             if link {
                 guard result.id==self.store?.accountID,result.linked==true else {throw AccountIssue("apple")}
                 self.linked=true;self.ticket?.apple=credential.user
                 try self.ticket?.save()
                 self.notice=self.t("เชื่อม Apple สำเร็จแล้ว","Apple Account linked.")
-            } else {try self.begin(result,apple:credential.user)}
+            } else {try await self.finishLogin(result,apple:credential.user)}
         }
+    }
+
+    private func finishLogin(_ reply:AccountReply,apple:String?) async throws {
+        guard linkingGuest,let source=store else {try begin(reply,apple:apple);return}
+        guard let id=reply.id,let token=reply.token,let revision=reply.revision,
+              let alreadyMoved=reply.movedGuest else {throw AccountIssue("network")}
+        let target=try CloudSave.open(id)
+        var accepted=reply
+        let snapshot=CloudSave(source)
+        if !alreadyMoved {
+            guard revision==0,reply.save==nil,CloudSave(target).empty else {throw AccountIssue("occupied")}
+            if !snapshot.empty {
+                let raw=try snapshot.encode()
+                guard let name=source.sharedName else {throw AccountIssue("invalidName")}
+                // Older saves may predate guest name reservations.
+                if source.defaults.string(forKey:"guest.confirmedName") != name {
+                    let claim=try await AccountAPI.call("guestName",["guestKey":guestKey,"name":name])
+                    guard claim.ok==true else {throw AccountIssue("network")}
+                    source.defaults.set(name,forKey:"guest.confirmedName")
+                }
+                let ack=try await AccountAPI.call("moveGuest",["guestKey":guestKey,"revision":0,"save":raw],token:token)
+                guard ack.movedGuest==true,ack.id==id,ack.revision==1 else {throw AccountIssue("network")}
+                accepted.revision=ack.revision;accepted.save=raw
+                accepted.serverTime=ack.serverTime;accepted.bossTimes=ack.bossTimes
+            }
+        }
+        guard store===source,linkingGuest else {throw AccountIssue("session")}
+        var restored=target
+        if alreadyMoved || !snapshot.empty {
+            guard let raw=accepted.save,let rev=accepted.revision,rev>0,
+                  target.defaults.integer(forKey:CloudSave.revisionKey)<=rev,
+                  !target.defaults.bool(forKey:CloudSave.dirtyKey) || CloudSave(target).empty else {throw AccountIssue("occupied")}
+            restored=try CloudSave.restore(raw,to:target,revision:rev,fromGuest:source)
+            source.defaults.set(id,forKey:movedKey)
+        }
+        let session=LoginTicket(token:token,apple:apple)
+        try session.save()
+        guard source.discardGuest(movedTo:restored) else {LoginTicket.clear();throw AccountIssue("keychain")}
+        source.defaults.removeObject(forKey:movedKey)
+        clockTask?.cancel();clockTask=nil
+        current?.dismiss(animated:false)
+        try begin(accepted,apple:apple,existing:session)
     }
 
     private func begin(_ reply:AccountReply,apple:String?,existing:LoginTicket?=nil)throws {
@@ -536,7 +651,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         let d=target.defaults
         let localRev=d.integer(forKey:CloudSave.revisionKey)
         guard localRev<=rev else {throw CloudSave.Failure.conflict}
-        try session.save()
+        if existing==nil {try session.save()}
         canResume=true;ticket=session;store=target;pending=reply
         accountName=reply.username ?? "Apple";linked=reply.linked ?? false;needsCredentials=reply.username==nil
         let local=CloudSave(target)
@@ -550,36 +665,31 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         if rev>localRev && d.bool(forKey:CloudSave.dirtyKey) && !local.empty {
             conflict=true;return
         }
-        if rev==0 && local.empty && !CloudSave(Saves()).empty && !d.bool(forKey:"guest.declined") {
-            importer=true;return
-        }
         do {try enter(useRemote:rev>localRev || (local.empty && rev>0))}
         catch {cancelChoice();throw error}
     }
-    private func enter(useRemote:Bool=false,copyGuest:Bool=false)throws {
+    private func enter(useRemote:Bool=false)throws {
         guard let target=store,let rev=pending?.revision else {throw AccountIssue("invalid")}
         if useRemote {
             guard let save=pending?.save else {throw CloudSave.Failure.invalid}
             store=try CloudSave.restore(save,to:target,revision:rev)
-        } else if copyGuest {
-            store=try CloudSave.restore(CloudSave(Saves(),importGuest:true).encode(),to:target,revision:0)
         } else {target.defaults.set(rev,forKey:CloudSave.revisionKey)}
         guard let actual=store,let reply=pending else {throw AccountIssue("invalid")}
-        if !useRemote && !copyGuest && rev>0 && actual.defaults.integer(forKey:CloudSave.formatKey)<2 {
+        if !useRemote && rev>0 && actual.defaults.integer(forKey:CloudSave.formatKey)<2 {
             actual.defaults.set(true,forKey:CloudSave.dirtyKey)
         }
         needsRename=reply.needsName==true
-        if copyGuest {actual.defaults.set(true,forKey:"guest.pendingName")}
+        returningGuest=false
+        UserDefaults.standard.set(false,forKey:Saves.guestActive)
         importingName=actual.defaults.bool(forKey:"guest.pendingName")
         setClock(reply,actual)
-        actual.defaults.set(true,forKey:"guest.declined")
-        pending=nil;importer=false;conflict=false
+        pending=nil;conflict=false
         syncText=rev==0 ? t("รอเซฟแรก","Waiting for first save"):t("ซิงก์แล้ว","Synced")
         play()
         flush()
     }
-    func choose(copyGuest:Bool=false,cloud:Bool=false){
-        do {try enter(useRemote:cloud,copyGuest:copyGuest)}
+    func choose(cloud:Bool=false){
+        do {try enter(useRemote:cloud)}
         catch {exitSession();report(error)}
     }
     func cancelChoice(){
@@ -798,7 +908,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
         LoginTicket.clear()
         needsRename=false;importingName=false
         store=nil;ticket=nil;pending=nil;canResume=false;inMenu=false;needsCredentials=false;addingCredentials=false;linked=false;resettingPassword=false
-        importer=false;conflict=false;notice="";syncText=""
+        conflict=false;notice="";syncText=""
         current?.dismiss(animated:false);current=nil
         show()
     }

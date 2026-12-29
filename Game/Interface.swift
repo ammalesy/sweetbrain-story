@@ -41,8 +41,9 @@ extension Game {
         let hero=Job.all[selected], accent=hero.hue
         light("haze",0x180e36,mid,520,875,0.58,0,0.35,false,false)
         if accountPanel != nil {
-            let text=saves.accountID==nil ? (language == .th ? "เข้าสู่ระบบ":"Sign in"):(language == .th ? "บัญชี":"Account")
-            pill(.account,text,w-inset-84,545,154,false,true,49)
+            let text=saves.accountID==nil ? (language == .th ? "เชื่อมบัญชี":"Link account"):(language == .th ? "บัญชี":"Account")
+            let width:Double=saves.accountID==nil ? 187:154
+            pill(.account,text,w-inset-width/2-7,545,width,false,true,49)
         }
         label(Self.gameTitle,mid,540,56,0xffefc4,true)
         let starX=Double(paint.fetch(.label(Self.gameTitle,56,0xffefc4,true)).width)/4+30

@@ -543,6 +543,41 @@ final class Saves {
     // Each login (and the guest save) has its own UserDefaults domain.
     // Resolve legacy names before changing lastHero. Never create absent slots.
     static let nameKey="heroes.sharedName.v1"
+    static let guestActive="astra.guest.active"
+    static let guestOwner="astra.guestNameOwner"
+    private(set) var discardedGuest=false
+    var shouldResumeGuest:Bool {
+        guard accountID==nil,!discardedGuest else {return false}
+        if defaults.object(forKey:Self.guestActive) != nil {return defaults.bool(forKey:Self.guestActive)}
+        // Pre-185 guests had slots but no explicit session marker.
+        return (0...3).contains{realHero($0) != nil}
+    }
+    @discardableResult func discardGuest(movedTo destination:Saves?=nil)->Bool {
+        guard accountID==nil,!discardedGuest,walking().retireGuestGrants() else {return false}
+        let keep=Set((0...3).compactMap{destination?.realHero($0)?.style?.photo})
+        var keys=[Self.nameKey,SharedAlbum.key,Self.guestOwner,"lastHero","guest.confirmedName",
+                  "shop.secret.v1","shop.secret.debug.v1","admin.warp","shop.warp.debug",
+                  "shop.warp.guest","astra.party.reports.1"]
+        for job in 0...3 {
+            for prefix in ["slot.","backup.","admin.slot.","admin.backup."] {
+                let key=prefix+String(job)
+                if let data=defaults.data(forKey:key),let hero=try? JSONDecoder().decode(Profile.self,from:data),
+                   let photo=hero.style?.photo,!keep.contains(photo) {
+                    try? FileManager.default.removeItem(at:Appearance.file(photo))
+                }
+                keys.append(key)
+            }
+            for prefix in ["admin.enabled.","shop.receipt.","admin.shop.receipt.","shop.recipient."] {
+                keys.append(prefix+String(job))
+            }
+        }
+        keys+=defaults.dictionaryRepresentation().keys.filter{$0.hasPrefix("shop.local.")}
+        discardedGuest=true
+        for key in keys {defaults.removeObject(forKey:key)}
+        defaults.set(false,forKey:Self.guestActive)
+        shared=nil;sharedName=nil;secretUnlocked=false
+        return true
+    }
     private(set) lazy var sharedName:String? = {
         let last=defaults.integer(forKey:"lastHero").clamped(0,3)
         if let name=Self.checkedName(defaults.string(forKey:Self.nameKey)) {return name}
@@ -559,7 +594,7 @@ final class Saves {
         return NameEntry.validate(value,limit:NameEntry.legacyLimit)
     }
     func nameHeroes(_ value:String) {
-        guard let name=NameEntry.validate(value,limit:NameEntry.limit),name != sharedName else {return}
+        guard !discardedGuest,let name=NameEntry.validate(value,limit:NameEntry.limit),name != sharedName else {return}
         defaults.set(name,forKey:Self.nameKey)
         sharedName=name
         saved?()
@@ -680,7 +715,7 @@ final class Saves {
     }
     func write(_ profile:Profile) {write(profile,selectHero:true)}
     func write(_ profile:Profile,selectHero:Bool) {
-        guard profile.valid else {return}
+        guard !discardedGuest,profile.valid else {return}
         var p=profile
         let scope=namespace(p.job)
         if sharedName==nil,scope.isEmpty,let name=Self.checkedName(p.nickname) {

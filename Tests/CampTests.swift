@@ -555,8 +555,21 @@ import ImageIO
         precondition(signed.buttons.contains{$0.action == .deleteAccount})
         signed.act(.deleteAccount)
         precondition(requests==1)
+        precondition(!signed.buttons.contains{$0.action == .leaveGuest})
+        var links=0,exits=0
+        game.accountPanel={links+=1}
+        game.requestGuestExit={exits+=1}
+        let old=b.screen
+        b.screen = .select
+        game.act(.account);game.act(.leaveGuest)
+        precondition(links==1 && exits==0)
+        b.screen = .pause
         game.settings()
+        precondition(game.buttons.contains{$0.action == .account} && game.buttons.contains{$0.action == .leaveGuest})
         precondition(!game.buttons.contains{$0.action == .deleteAccount})
+        game.act(.account);game.act(.leaveGuest)
+        precondition(links==2 && exits==1)
+        b.screen=old;game.accountPanel=nil;game.requestGuestExit=nil
         checkSprites(game)
         checkRoutes(game)
         for z in 0..<5 {

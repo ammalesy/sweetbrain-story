@@ -89,7 +89,7 @@ struct CloudSave:Codable {
         guard UUID(uuidString:id) != nil, let d=UserDefaults(suiteName:domain(id)) else {throw Failure.invalid}
         return Saves(d,accountID:id)
     }
-    static func restore(_ raw:String,to saves:Saves,revision:Int)throws->Saves {
+    static func restore(_ raw:String,to saves:Saves,revision:Int,fromGuest:Saves?=nil)throws->Saves {
         guard let id=saves.accountID,raw.utf8.count<=2_500_000 else {throw Failure.invalid}
         let decoded=try JSONDecoder().decode(Self.self,from:Data(raw.utf8))
         guard decoded.valid else {throw Failure.invalid}
@@ -119,6 +119,10 @@ struct CloudSave:Codable {
                 continue
             }
             p.nickname=sharedName
+            // A guest portrait stays on the device. It never enters the payload.
+            if let photo=fromGuest?.realHero(slot)?.style?.photo {
+                var look=p.appearance;look.photo=photo;p.appearance=look
+            }
             if let local=current {
                 if let image=local.style?.photo {
                     var look=p.appearance;look.photo=image;p.appearance=look

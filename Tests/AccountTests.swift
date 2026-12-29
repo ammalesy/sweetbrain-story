@@ -121,6 +121,37 @@ import Foundation
         source.write(first)
         source.defaults.set("en",forKey:Language.preference)
         let recipient=source.paymentToken(0)
+        let suite="Astra.Guest."+UUID().uuidString
+        let prefs=UserDefaults(suiteName:suite)!
+        defer {prefs.removePersistentDomain(forName:suite)}
+        let visitor=Saves(prefs),destination=try CloudSave.open(UUID().uuidString)
+        defer {CloudSave.erase(destination)}
+        precondition(!visitor.shouldResumeGuest)
+        prefs.set(try JSONEncoder().encode(decoded),forKey:"test.walking")
+        prefs.set("en",forKey:Language.preference)
+        visitor.nameHeroes("Lumi")
+        visitor.write(first);visitor.write(first);visitor.write(hero)
+        precondition(Saves(prefs).shouldResumeGuest)
+        prefs.set(true,forKey:Saves.guestActive)
+        prefs.set("owner",forKey:Saves.guestOwner)
+        let pay=visitor.paymentToken(0)
+        let raw=try CloudSave(visitor).encode()
+        precondition(!raw.contains("photo") && !raw.contains("trialDiamonds"))
+        let moved=try CloudSave.restore(raw,to:destination,revision:1,fromGuest:visitor)
+        precondition(moved.realHero(0)?.walkBag.diamonds==930 && moved.realHero(0)?.walkBag.count(.box)==1)
+        precondition(moved.realHero(1)?.style?.photo==hero.style?.photo && moved.secretUnlocked)
+        precondition(!moved.discardGuest() && visitor.shouldResumeGuest)
+        precondition(visitor.discardGuest(movedTo:moved))
+        visitor.write(first)
+        let next=Saves(prefs)
+        precondition(!next.shouldResumeGuest && CloudSave(next).empty && !next.secretUnlocked && next.sharedName==nil)
+        precondition(next.recipient(pay)==nil && moved.recipient(pay)==0 && moved.realHero(0)?.coins==first.coins)
+        precondition(prefs.string(forKey:Language.preference)=="en" && prefs.object(forKey:Saves.guestOwner)==nil)
+        let retired=next.walking().ledger!
+        precondition(retired.valid && retired.credits(0,owner:nil).allSatisfy{$0==0})
+        precondition(retired.credits(0,owner:source.accountID)==decoded.credits(0,owner:source.accountID))
+        prefs.set(true,forKey:Saves.guestActive)
+        precondition(Saves(prefs).shouldResumeGuest && next.discardGuest() && !Saves(prefs).shouldResumeGuest)
         let exported=try CloudSave(source).encode()
         for key in ["photo","steps","ledger","trialDiamonds","accountGrants",source.accountID!] {
             precondition(!exported.contains(key))

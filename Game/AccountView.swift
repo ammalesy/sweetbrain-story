@@ -94,7 +94,7 @@ struct AccountView:View {
     private let gold=Color(red:1,green:0.87,blue:0.57)
     private let frost=Color(red:0.79,green:0.88,blue:1)
     private func t(_ th:String,_ en:String)->String {model.t(th,en)}
-    private var account:Bool {model.inMenu && model.signedIn && !model.importer && !model.conflict}
+    private var account:Bool {model.inMenu && model.signedIn && !model.conflict}
     private var title:String {
         if model.resettingPassword {return t("เปลี่ยนรหัสผ่าน","Change password")}
         if model.addingCredentials {return t("ตั้งรหัสผ่าน","Set password")}
@@ -125,6 +125,7 @@ struct AccountView:View {
                     .accessibilityIdentifier("account.version")
             }
         }
+        .onAppear {if model.linkingGuest {form.signup=true}}
         .background {
             ZStack {
                 ink
@@ -133,11 +134,6 @@ struct AccountView:View {
             }.ignoresSafeArea().ignoresSafeArea(.keyboard)
         }
         .foregroundStyle(.white).tint(gold).preferredColorScheme(.dark)
-        .alert(t("คัดลอกตัวละครเดิมไหม","Import guest heroes?"),isPresented:$model.importer){
-            SwiftUI.Button(t("คัดลอกเข้าเซฟออนไลน์","Copy to account")){model.choose(copyGuest:true)}
-            SwiftUI.Button(t("เริ่มใหม่","Start fresh")){model.choose()}
-            SwiftUI.Button(t("ยกเลิก","Cancel"),role:.cancel){model.cancelChoice()}
-        } message:{Text(t("บัญชีนี้ยังว่างอยู่ เซฟผู้เยี่ยมชมจะอยู่เหมือนเดิม รูปใบหน้า กระเป๋าเพชร ของกิจกรรม สิทธิ์แมพลับ และก้าวจะไม่ถูกคัดลอก","Your account is empty. Your guest save stays intact. Guest photos, diamonds, event items, secret access and steps are excluded."))}
         .alert(t("พบสองเซฟ","Choose your save"),isPresented:$model.conflict){
             SwiftUI.Button(t("ใช้เซฟออนไลน์","Use cloud save")){model.choose(cloud:true)}
             SwiftUI.Button(t("ใช้เซฟในเครื่อง","Keep local save"),role:.destructive){model.choose()}
@@ -184,7 +180,7 @@ struct AccountView:View {
                     .shadow(color:ink.opacity(0.55),radius:4,y:2)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(t("ออกจากระบบ","Logout"))
+            .accessibilityLabel(model.returningGuest ? t("ออกจากการเยี่ยมชม","Exit guest mode"):t("ออกจากระบบ","Logout"))
             .accessibilityIdentifier("account.logout")
             .padding(.top,12).padding(.trailing,16)
         }
@@ -219,13 +215,13 @@ struct AccountView:View {
                         }
                     } else {
                         SwiftUI.Button {model.back()} label:{
-                            Label(t("กลับไปเลือกตัวละคร","Back to heroes"),systemImage:"chevron.left")
+                            Label(t("กลับ","Back"),systemImage:"chevron.left")
                                 .font(.subheadline.bold()).padding(.horizontal,16).frame(minHeight:44)
                                 .background(ink.opacity(0.8),in:Capsule())
                         }
                     }
                     HStack(spacing:12) {
-                        Link(t("ความเป็นส่วนตัว","Privacy"),destination:URL(string:"https://astra-world-api.vercel.app/")!)
+                        Link(t("ความเป็นส่วนตัว","Privacy"),destination:AstraWeb.home)
                         Text("✦").foregroundStyle(gold)
                         Link(t("ช่วยเหลือ","Support"),destination:URL(string:"https://ammalesy.github.io/astra-world/")!)
                     }.font(.footnote.weight(.medium)).shadow(color:.black,radius:2).frame(minHeight:32)
@@ -236,7 +232,7 @@ struct AccountView:View {
                     ScrollView(.vertical,showsIndicators:false) {
                         VStack(spacing:height>360 ? 10:7) {
                             HStack {
-                                Text(title).font(.system(size:22,weight:.bold)).foregroundStyle(gold)
+                                Text(model.linkingGuest && !model.resettingPassword ? t("เชื่อมบัญชี","Link account"):title).font(.system(size:22,weight:.bold)).foregroundStyle(gold)
                                 Spacer()
                                 if model.busy {ProgressView().tint(.white)}
                                 else if model.resettingPassword {
@@ -265,7 +261,7 @@ struct AccountView:View {
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of:focus){input in if let input {withAnimation{proxy.scrollTo(input,anchor:.center)}}}
                 }
-                .frame(width:width,height:max(95,min(height-14,form.signup ? 437:account ? 356:392)))
+                .frame(width:width,height:max(95,min(height-14,model.linkingGuest ? 498:form.signup ? 437:account ? 356:392)))
                 .background(LinearGradient(colors:[Color(red:0.14,green:0.20,blue:0.39).opacity(0.98),ink.opacity(0.98)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:23))
                 .overlay(RoundedRectangle(cornerRadius:23).stroke(gold.opacity(0.8),lineWidth:1.5))
                 .shadow(color:.black.opacity(0.36),radius:10,y:5)
@@ -296,6 +292,14 @@ struct AccountView:View {
             .id(form.signup).frame(maxWidth:.infinity).frame(height:46)
     }
     @ViewBuilder private var credentials:some View {
+        if model.linkingGuest && !model.resettingPassword {
+            Text(t("ย้ายตัวละคร ไอเท็ม และเพชรทั้งหมดไปบัญชีว่างได้ครั้งเดียว เมื่อสำเร็จ เซฟผู้เยี่ยมชมจะถูกลบจากเครื่อง",
+                   "Move all heroes, items and diamonds once to an empty account. The guest save is removed after the transfer succeeds."))
+                .font(.caption).foregroundStyle(frost).fixedSize(horizontal:false,vertical:true)
+            appleButton
+            HStack {line;Text(t("หรือใช้ชื่อผู้ใช้และรหัสผ่าน","or use a username and password")).font(.caption);line}
+                .foregroundStyle(frost.opacity(0.82))
+        }
         input("person",.name){
             TextField(t("ชื่อผู้ใช้","Username"),text:$form.name)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)
@@ -318,8 +322,10 @@ struct AccountView:View {
             Text(t("ชื่อ 4–24 ตัว (A–Z, 0–9, _) • รหัสผ่าน 12–128 ตัว","Username 4–24 (A–Z, 0–9, _) • Password 12–128"))
                 .font(.caption).foregroundStyle(frost)
         }
-        primary(title,submit)
-        if !model.addingCredentials && !model.resettingPassword {
+        primary(model.linkingGuest && !model.resettingPassword
+            ? (form.signup ? t("สมัครและเชื่อมบัญชี","Create and link account"):t("เชื่อมกับบัญชีเดิม","Link existing account"))
+            : title,submit)
+        if !model.linkingGuest && !model.addingCredentials && !model.resettingPassword {
         HStack {line;Text(t("หรือ","or")).font(.caption).fixedSize();line}.foregroundStyle(frost.opacity(0.72))
         appleButton
         Text(t("มีบัญชีเดิม? เข้าด้วยรหัสผ่านก่อน แล้วเชื่อม Apple ที่เมนูบัญชี","Already registered? Sign in with your password first, then link Apple under Account."))

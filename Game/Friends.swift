@@ -130,10 +130,10 @@ final class Friends {
     }
     func acceptTime(_ data:SocialReply,at start:Double) {
         guard let left=data.duoSeconds,let midnight=data.duoReset,let active=data.duoActive,
-              (0...18000).contains(left),(0...86400).contains(midnight),(0...left).contains(active) else {return}
+              (0...7200).contains(left),(0...86400).contains(midnight),(0...left).contains(active) else {return}
         // Prefer the server quota even if only a few minutes are left.
-        if let limit=data.duoLimit,[3600,7200,18000].contains(limit) {dailyHours=limit/3600}
-        else {dailyHours=left>7200 ? 5:left>3600 ? 2:nil}
+        if let limit=data.duoLimit,[3600,7200].contains(limit),left<=Double(limit) {dailyHours=limit/3600}
+        else {dailyHours=left>3600 ? 2:nil}
         anchor=start;balance=left;reset=start+midnight
         expires=active>0 ? start+active:nil
     }

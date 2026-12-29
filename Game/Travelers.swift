@@ -194,7 +194,20 @@ extension Game {
         fill(mid,199,842,1,0x7e95bf,0.62)
         settingRow(.tutorial(.open),tr("guide.library"),"book.fill",gold,left,151)
         settingRow(.heroes,tr("heroes"),"person.2.fill",0x90deff,right,151)
-        pill(.resume,tr("resume"),mid,82,412,true,true,54)
+        if saves.accountID==nil,accountPanel != nil,requestGuestExit != nil {
+            let th=language == .th
+            box(mid-286,82,268,52,15,0x354d76,0x162444,0x729fc1)
+            symbol("link",mid-384,82,21,0x90deff)
+            label(th ? "เชื่อมบัญชี":"Link account",mid-272,82,20,white,false,198)
+            button(.account,mid-286,82,268,54)
+            box(mid,82,268,52,15,0x923548,0x511933,0xde7481)
+            symbol("rectangle.portrait.and.arrow.right",mid-106,82,20,white)
+            label(th ? "ออกจากการเยี่ยมชม":"Exit guest mode",mid+15,82,19,white,false,211)
+            button(.leaveGuest,mid,82,268,54)
+            pill(.resume,tr("resume"),mid+286,82,268,true,true,54)
+        } else {
+            pill(.resume,tr("resume"),mid,82,412,true,true,54)
+        }
         if saves.accountID != nil,requestDeletion != nil {
             let x=mid+339
             box(x,82,164,39,13,0xb73148,0x711c36,0xf37a85)
