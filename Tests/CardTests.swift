@@ -599,15 +599,17 @@ import ImageIO
         b.hp=b.p.maxHP
         tap(.menu(.shop))
         let coins=b.p.coins
+        // A new guest may have a free Engineer Pass. The discount rounds down per bottle.
+        let total=b.warpAllowed() ? 2*29:2*42
         tap(.openOrder(2));tap(.quantity(11))
         precondition(game.quantity==11 && b.p.coins==coins)
         snapshot(game,"Order");tap(.cancelOrder)
         precondition(game.ordering==nil && b.p.coins==coins)
         tap(.openOrder(2));precondition(game.quantity==1)
         tap(.quantity(2));tap(.purchase(2))
-        precondition(b.p.coins==coins-84 && b.p.supplies.counts[2]==2 && game.ordering==nil)
-        game.act(.purchase(2));precondition(b.p.coins==coins-84)
-        precondition(game.purchaseResult?.cost==84 && game.purchaseResult?.balance==b.p.coins)
+        precondition(b.p.coins==coins-total && b.p.supplies.counts[2]==2 && game.ordering==nil)
+        game.act(.purchase(2));precondition(b.p.coins==coins-total)
+        precondition(game.purchaseResult?.cost==total && game.purchaseResult?.balance==b.p.coins)
         snapshot(game,"PotionReceipt");tap(.diamonds(.acknowledge))
         tap(.openOrder(0));precondition(game.quantity==1);tap(.cancelOrder);tap(.resume)
         print("Card and shop UI, old save, activation, star costs, cancel, confirmation, save and re-entry passed")
