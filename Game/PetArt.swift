@@ -169,87 +169,98 @@ struct PetLeap {
     }
 }
 
-// Only jump inputs are delayed. After takeoff the paws have their own gravity
-// and landing checks, even if the owner is standing on a higher platform.
+// A walking pet always has a supported position. Keep its last foothold while
+// the owner is airborne or the destination behind them is too narrow.
 struct WalkingPet {
-    private(set) var point=Joint.zero,face=1.0,gait=Gait(),leap=PetLeap()
-    private(set) var grounded=true
+    private(set) var point=Joint.zero,face=1.0,gait=Gait()
     private(set) var kind:PetKind?
-    private var vy=0.0,previousVY=0.0,landing=1.0
-    private var takeoff:Double?
-    private var fading=false
-    private(set) var warpAge=1.0
+    private var waiting=false,fading=false
+    private var warpAge=1.0
     var opacity:Double {fading ? 1-eased(warpAge,0,0.095):eased(warpAge,0,0.16)}
     var warpLight:Double {fading ? eased(warpAge,0,0.095):1-eased(warpAge,0,0.33)}
 
-    mutating func advance(_ pet:PetKind?,_ dt:Double,x:Double,y:Double,velocity:Double,
-                          direction:Double,down:Bool,wings:Int?,ledges:[Ledge],width:Double,scale:Double=1) {
-        guard let k=pet,!k.airborne,dt>0 else {kind=nil;return}
-        let margin=(k == .husky ? 27.0:26.0)/scale
-        // On descent the pet's delayed jump can put its ears level with a wing tip.
-        let extra=wings==nil || grounded ? 0:18*eased(point.y-y,2,30)
-        let gap=(k.followDistance(wings)+extra)/scale
-        let target=x-direction*gap
-        // Reserve space under both paws on the same ledge. Check in world units;
-        // the duel camera scales horizontal distances but leaves height alone.
-        func floorAt(_ px:Double,below top:Double)->Double {
-            var floor=0.0
-            if top>0 && px>=margin && px<=width-margin {
-                for l in ledges where l.y>floor && l.y<=top+0.01 && abs(px-l.x)+margin<=l.w/2 {
-                    floor=l.y
-                }
-            }
-            return floor
-        }
-        let floor=floorAt(target,below:y)
-        if kind != k || abs(point.x-target)*scale>500 {
-            self=WalkingPet()
-            kind=k;face=direction;point=Joint(target,down ? floor:y)
-            grounded=down;vy=velocity;previousVY=velocity
-        }
-        let delay=k == .husky ? 0.083:0.070
-        if !down && velocity>0 && velocity>previousVY+100 && takeoff==nil {takeoff=delay}
-        previousVY=velocity
-        if let wait=takeoff {
-            if wait<=dt {vy=PlatformMotion.impulse;grounded=false;takeoff=nil}
-            else {takeoff=wait-dt}
-        }
+    private mutating func cancelFade() {
+        guard fading else {return}
+        // Reverse the smooth fade at its current opacity without teleporting.
+        warpAge=0.16*(1-(warpAge/0.095).clamped(0,1))
+        fading=false
+    }
 
-        // Never drag a visible animal through the hero when turning. Recheck
-        // the latest facing and landing surface at the fully faded frame.
+    // When the rider walks back into a waiting pet, give the wings room
+    // on this same surface. A turn alone never changes the pet's position.
+    private mutating func wait(_ dt:Double, at x:Double, gap:Double, margin:Double,
+                               width:Double, scale:Double, ledges:[Ledge]) {
+        let start=point.x
+        let spacing=(x-start)*face
+        var px=start
+        if kind != nil, spacing>=0, spacing<gap {
+            let away=x-face*gap
+            if point.y==0 {
+                px=away.clamped(margin,width-margin)
+            } else if let floor=ledges.first(where:{
+                $0.y==point.y && abs($0.x-start)+margin<=$0.w/2+0.001
+            }) {
+                let extent=max(0,floor.w/2-margin)
+                px=away.clamped(floor.x-extent,floor.x+extent)
+            }
+        }
+        let step=abs(px-start)*scale
+        point=Joint(px,point.y)
+        gait.advance(step>0.08 ? step:0,max(72,step/max(0.001,dt*3.2)),dt)
+    }
+
+    mutating func advance(_ pet:PetKind?,_ dt:Double,x:Double,y:Double,direction:Double,
+                          down:Bool,wings:Int?,ledges:[Ledge],width:Double,scale:Double=1) {
+        guard dt>0 else {return}
+        guard let k=pet,!k.airborne else {kind=nil;return}
+        if kind != k {self=WalkingPet()}
+        let margin=(k == .husky ? 27.0:26.0)/scale
+        let gap=k.followDistance(wings)/scale
+        let target=x-direction*gap
+        // Remote camp coordinates are rounded to whole world units. Snap back
+        // to the actual surface, never to a lower floor beneath a missing tile.
+        func landing()->Joint? {
+            guard down,target>=margin,target<=width-margin else {return nil}
+            if abs(y)<=0.5 {return Joint(target,0)}
+            guard let ledge=ledges.first(where:{
+                abs($0.y-y)<=0.5 && abs(target-$0.x)+margin<=$0.w/2
+            }) else {return nil}
+            return Joint(target,ledge.y)
+        }
         warpAge+=dt
-        let changeLevel=down && grounded && floor>point.y+0.5 && takeoff==nil
-        if !fading && (face != direction || changeLevel) {fading=true;warpAge=0}
-        var px=point.x,py=point.y
-        if fading && warpAge>=0.095 {
-            face=direction;px=target
-            if grounded && down {py=floor;vy=0}
-            fading=false;warpAge=0;gait=Gait()
+        let clearance=down && abs(y-point.y)<=0.5 ? gap:0
+        guard let goal=landing() else {
+            waiting=true
+            cancelFade()
+            wait(dt,at:x,gap:clearance,margin:margin,width:width,scale:scale,ledges:ledges)
+            return
         }
-        let before=px
-        if !fading {px+=(target-px)*(1-exp(-dt*24))}
-        // While fading, stay on the old side even under a dash or a rapid reversal.
-        if (x-px)*face<gap {px=x-face*gap}
-        let dx=px-before
-        let wasDown=grounded
-        // A grounded pet can step off an edge. During a drop-through, skip
-        // tiers the owner has already passed on the way down.
-        let limit=(down || velocity<0) ? min(py,y):py
-        let support=floorAt(px,below:limit)
-        if !grounded || py>support+0.01 {
-            PlatformMotion.verticalStep(dt,y:&py,vy:&vy)
-            grounded=vy<=0 && py<=support
-            if grounded {py=support;vy=0}
+        guard kind != nil else {
+            kind=k;face=direction;point=goal;waiting=false
+            return
         }
-        point=Joint(px,py)
-        let distance=abs(dx)*scale
-        gait.advance(grounded && distance>0.08 ? distance:0,max(72,distance/max(0.001,dt*3.2)),dt)
-        landing=grounded && !wasDown ? 0:landing+dt
-        leap.air=(leap.air+(grounded ? -dt/0.075:dt/0.065)).clamped(0,1)
-        if !grounded {leap.vertical=(vy/PlatformMotion.impulse).clamped(-1,1)}
-        let press=eased(landing,0,0.045)*(1-eased(landing,0.045,0.19))
-        let lead=takeoff.map{eased(delay-$0,0,delay)} ?? 0
-        leap.compress=grounded ? max(press,lead):max(0,leap.compress-dt/0.055)
+        let distance=abs(goal.x-point.x)*scale
+        let sameFloor=goal.y==point.y && (goal.y==0 || ledges.contains {
+            $0.y==goal.y && max(abs($0.x-point.x),abs($0.x-goal.x))+margin<=$0.w/2+0.001
+        })
+        let warp=direction != face || !sameFloor || distance>90 || (waiting && distance>12)
+        if warp {
+            if !fading {fading=true;warpAge=0}
+            wait(dt,at:x,gap:clearance,margin:margin,width:width,scale:scale,ledges:ledges)
+            // Re-evaluate the current facing and footprint until fully faded.
+            if warpAge>=0.095 {
+                point=goal;face=direction;gait=Gait();waiting=false
+                fading=false;warpAge=0
+            }
+            return
+        }
+        cancelFade()
+        waiting=false
+        let next=point.toward(goal,1-exp(-dt*24))
+        let px=(x-next.x)*face<gap ? target:next.x
+        let step=abs(px-point.x)*scale
+        point=Joint(px,goal.y)
+        gait.advance(step>0.08 ? step:0,max(72,step/max(0.001,dt*3.2)),dt)
     }
 }
 
@@ -276,8 +287,6 @@ struct PetTrail {
     var kind:PetKind?,point=Joint.zero,face=1.0,gait=Gait()
     private(set) var walker=WalkingPet()
     private var stageAge=0.0
-    var leap:PetLeap {walker.leap}
-    var grounded:Bool {walker.grounded}
     mutating func advance(_ b:Battle,_ dt:Double) {
         guard dt>0 else {return}
         reaction.advance(b.p.activePet,dt)
@@ -286,7 +295,7 @@ struct PetTrail {
         kind=k;stageAge=b.age
         if reset {walker=WalkingPet()}
         if !k.airborne {
-            walker.advance(k,dt,x:b.x,y:b.y,velocity:b.vy,direction:b.face,down:b.grounded,
+            walker.advance(k,dt,x:b.x,y:b.y,direction:b.face,down:b.grounded,
                            wings:b.p.looks.wearing[1],ledges:b.ledges,width:b.worldWidth)
             point=walker.point;face=walker.face;gait=walker.gait
             return
@@ -342,7 +351,7 @@ extension Game {
         guard let k=path.kind else {return}
         let x=path.point.x*scale-scroll,y=path.point.y+base
         let alpha=opacity*path.opacity
-        if path.grounded {light("haze",0x120c29,x,y,66,0.58*alpha,0,0.21,false,false)}
+        light("haze",0x120c29,x,y,66,0.58*alpha,0,0.21,false,false)
         if !p.reduced && path.warpLight>0 {
             let glow=path.warpLight*opacity
             let radius=72+24*(1-glow)
@@ -353,7 +362,7 @@ extension Game {
                 light("star",0xd6fcff,x+cos(a)*31,y+30+sin(a)*16+(1-glow)*21,14,glow,a+time)
             }
         }
-        drawPet(k,x,y,k.fieldHeight,path.face,time,gait:path.gait,leap:path.leap,opacity:alpha)
+        drawPet(k,x,y,k.fieldHeight,path.face,time,gait:path.gait,opacity:alpha)
         if alpha>0 {petSticker(reaction,k,x,y,alpha)}
     }
     func petFollower(_ scroll:Double,_ base:Double) {
@@ -369,7 +378,7 @@ extension Game {
         if b.grounded {light("haze",0x120c29,x,y,66,0.25,0,0.21,false,false)}
         let lift=flightHeight(k,b.heroMotion,(b.x-scroll-x)*b.face,wings)
         drawPet(k,x,y+lift,k.fieldHeight,same ? petTrail.face:b.face,b.clock,
-                gait:same ? petTrail.gait:Gait(),leap:same ? petTrail.leap:PetLeap(),opacity:b.heroOpacity)
+                gait:same ? petTrail.gait:Gait(),opacity:b.heroOpacity)
         if same {petSticker(petTrail.reaction,k,x,y+lift,b.heroOpacity)}
     }
 }

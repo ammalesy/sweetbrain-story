@@ -257,68 +257,66 @@ import ImageIO
                 }
                 for _ in 0..<hz {tick()}
                 b.jump()
-                var crouch=false,rise=false,tuck=false,fall=false,softLanding=false
-                var peak=0.0
-                for _ in 0..<(2*hz) {
-                    tick()
-                    let pose=trail.leap
-                    peak=max(peak,trail.point.y)
-                    if trail.grounded && pose.compress>0.25 {
-                        if fall {softLanding=true} else {crouch=true}
-                    }
-                    if pose.air>0.9 && pose.vertical>0.6 {rise=true}
-                    if pose.air>0.9 && abs(pose.vertical)<0.1 {tuck=true}
-                    if pose.air>0.9 && pose.vertical < -0.65 {fall=true}
-                    precondition(trail.point.y>=0)
-                }
-                precondition(crouch && rise && tuck && fall && softLanding)
-                precondition(peak>175 && trail.grounded && trail.point.y==0 && trail.leap.compress==0)
-                b.ledges=[Ledge(x:b.x,y:106,w:650)]
-                b.jump()
+                let start=trail.point
                 for j in 0..<(2*hz) {
                     if j==hz/3 {b.jump()}
-                    tick();peak=max(peak,trail.point.y)
+                    tick()
+                    precondition(trail.point==start && trail.walker.opacity==1)
                 }
-                precondition(peak>300 && trail.grounded && trail.point.y==106)
-                b.load(2);tick()
-                precondition(trail.point.y==0 && trail.leap.air==0)
+                precondition(b.grounded)
 
-                // The hero reaches the left lip. Both paws miss the platform.
+                // Remain on the old floor until both paws fit behind the rider.
                 b.x=600;b.ledges=[Ledge(x:806,y:152,w:472)]
                 b.p.looks=Wardrobe(owned:[12,13,14],wearing:[12,13,14])
+                for _ in 0..<hz {tick()}
+                let origin=trail.point
                 b.jump()
-                for _ in 0..<(2*hz) {tick()}
-                precondition(b.y==152 && trail.grounded && trail.point.y==0)
+                for _ in 0..<(2*hz) {
+                    tick()
+                    precondition(trail.point==origin && trail.walker.opacity==1)
+                }
+                precondition(b.y==152 && trail.point.y==0)
                 let gap=k.followDistance(13)
                 precondition(gap<155 && gap>k.trailingDistance && k.trailingDistance<94)
-                // A centre inside the ledge is not enough while a paw still hangs out.
                 b.x=570+gap+12
-                for _ in 0..<hz {tick()}
-                precondition(trail.point.y==0 && trail.grounded)
+                for _ in 0..<hz {tick();precondition(trail.point==origin)}
                 b.x=806
                 var dimmed=false
                 for _ in 0..<hz {
                     tick()
                     if trail.walker.opacity<0.2 && trail.walker.warpLight>0.5 {dimmed=true}
+                    precondition(trail.point.y==0 || trail.point.y==152)
                 }
-                precondition(dimmed && trail.grounded && trail.point.y==152)
-                b.face = -1;dimmed=false
+                precondition(dimmed && trail.point==Joint(806-gap,152))
+                b.x=996
+                for _ in 0..<hz {tick()}
+                let held=trail.point
+                b.face = -1
                 for _ in 0..<hz {
                     tick()
-                    precondition(abs(trail.point.x-b.x)>=gap-0.1)
-                    if trail.walker.opacity<0.2 {dimmed=true}
+                    precondition(trail.point==held && trail.walker.opacity==1 && trail.walker.warpLight==0)
                 }
-                precondition(dimmed && trail.face == -1 && trail.point==Joint(806+gap,152))
+                // The pet stays on the same surface and leaves room for the wings.
+                for _ in 0..<32 {
+                    b.x-=4;tick()
+                    precondition(trail.point.y==152 && abs(trail.point.x-b.x)>=gap-0.01)
+                }
+                for _ in 0..<hz {tick()}
+                precondition(trail.face == -1 && abs(trail.point.x-b.x-gap)<0.01)
                 b.face=1;tick();b.face = -1
                 for _ in 0..<hz {tick()}
-                precondition(trail.point==Joint(806+gap,152) && trail.walker.opacity==1)
-                b.x=1010
-                for _ in 0..<hz {tick()}
-                precondition(trail.grounded && trail.point.y==0)
+                precondition(trail.face == -1 && trail.walker.opacity==1)
+                b.descend()
+                for _ in 0..<hz {
+                    tick()
+                    if !b.grounded {precondition(trail.point.y==152)}
+                }
+                precondition(trail.point.y==0)
+                b.load(2);tick()
+                precondition(trail.point.y==0)
             }
         }
-        print("PASS unsupported edges, full paw clearance, warp, rapid reversals and fall at 30/60/120 Hz")
-        print("PASS walking pets crouch, lift, tuck and land, follow double jumps to platforms and reset at 30/60/120 Hz")
+        print("PASS grounded waits, double jumps, footprint checks, blocked turns and warp at 30/60/120 Hz")
         let runner=Battle(hero)
         for k in PetKind.allCases {
             runner.p.kennel.counts=[1,1,1,1];runner.p.kennel.active=k
@@ -329,8 +327,8 @@ import ImageIO
             if !k.airborne {precondition(k.trailingDistance>73 && k.altitude==0)}
             for _ in 0..<30 {runner.x+=3;trail.advance(runner,1.0/60)}
             precondition(trail.gait.weight==1 && trail.point.x<runner.x)
-            runner.y=170;trail.advance(runner,1.0/60)
             if k.airborne {
+                runner.y=170;trail.advance(runner,1.0/60)
                 precondition(trail.point.y==runner.y && k.altitude==PetKind.dragon.altitude)
                 precondition(k.trailingDistance==PetKind.dragon.trailingDistance && k.altitude<HeroPose.height)
                 precondition(runner.x-trail.point.x<=k.trailingDistance+12)

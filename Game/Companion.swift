@@ -154,7 +154,7 @@ final class Companion {
             if !b.p.reduced {b.sparks(x,y+74,0xffe698,20)}
         }
         petReaction.advance(model.activePet,dt)
-        walker.advance(model.activePet,dt,x:x,y:y,velocity:vy,direction:face,down:platform.grounded,
+        walker.advance(model.activePet,dt,x:x,y:y,direction:face,down:platform.grounded,
                        wings:model.looks.wearing[1],ledges:b.ledges,width:b.worldWidth)
         age+=dt;portal=max(0,portal-dt)
         if portal>0.28 {return}

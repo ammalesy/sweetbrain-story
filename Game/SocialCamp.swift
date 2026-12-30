@@ -188,7 +188,7 @@ final class Visitor {
             x=abs(tx-x)<0.15 ? tx:x+(tx-x)*weight
             facing=next.face
         }
-        walker.advance(model.activePet,dt,x:x,y:y,velocity:verticalSpeed,direction:Double(facing),down:!airborne,
+        walker.advance(model.activePet,dt,x:x,y:y,direction:Double(facing),down:!airborne,
                        wings:model.looks.wearing[1],ledges:ledges,width:CityCamp.width)
         gait.advanceHero(airborne ? 0:(x-old)*Double(facing),dt)
         air=(air+(airborne ? 1.0:-1.0)*dt*12).clamped(0,1)

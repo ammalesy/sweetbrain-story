@@ -373,7 +373,7 @@ final class DuelRoom {
             gaits[i].advanceHero(distance,dt,height:Self.heroHeight)
             let hero=match.heroes[i]
             petReactions[i].advance(hero.pet,dt)
-            walkers[i].advance(hero.pet,dt,x:x,y:position(i).y,velocity:fighter.vy,direction:fighter.face,
+            walkers[i].advance(hero.pet,dt,x:x,y:position(i).y,direction:fighter.face,
                                down:fighter.motion.grounded,wings:hero.costume[1],ledges:DuelMatch.ledges,
                                width:DuelMatch.width,scale:width/DuelMatch.viewWidth)
         }
