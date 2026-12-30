@@ -9,6 +9,11 @@ struct PetMenu {
     var opening=false
     var preview:PetKind?
     var trial=FittingRoom()
+    var flightWarp=PetWarp(),flightFace=1.0
+    mutating func tickFlight(_ dt:Double) {
+        guard preview?.airborne==true else {return}
+        if flightWarp.advance(dt,requested:flightFace != trial.facing) {flightFace=trial.facing}
+    }
     var sending:PetKind?
     var dropCards:[Int] {
         guard sending != nil,LootKind.monsterCard.base>0 else {return []}
@@ -33,6 +38,7 @@ extension Game {
         if case .preview(let kind)=a {
             guard petView.sending==nil else {return}
             if petView.preview==nil {petView.trial=FittingRoom(started:b.clock)}
+            petView.flightWarp=PetWarp();petView.flightFace=petView.trial.facing
             petView.preview=kind;clear();b.play(.tap);return
         }
         if petView.preview != nil {
@@ -121,7 +127,11 @@ extension Game {
         light("haze",model.hero.hue,x,255,338,0.30)
         light("haze",0x070f26,mid,y,516,0.82,0,0.20,false,false)
         light("ring",tint,mid,y,478,0.65,0,0.13)
-        petBeside(kind,x,y,dir,t,motion:motion,vy:0,wings:wings,reaction:PetReaction(),scale:scale)
+        let petFace=kind.airborne ? petView.flightFace:dir
+        let petX=mid-petFace*gap*0.54
+        let petY=y+flightHeight(kind,motion,kind.trailingDistance,wings)*scale
+        petWarpLight(kind,petX,petY,t,petView.flightWarp.light,scale:scale)
+        drawPet(kind,petX,petY,kind.fieldHeight*scale,petFace,t,gait:motion.gait,opacity:petView.flightWarp.opacity)
         previewAvatar(model,x,y,HeroPose.height*scale,dir,motion)
         let kinds=PetKind.allCases
         for step in [-1,1] {

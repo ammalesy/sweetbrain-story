@@ -208,12 +208,8 @@ extension Game {
             if s.root>0 {light("sigil",0x40ff9a,px,py+12,153,1,clock,0.37)}
             var model=room.models[i]
             model.reduced=p.reduced
-            if room.walkers[i].kind != nil {
-                walkingFollower(room.walkers[i],-offset,ground,clock,room.petReactions[i],opacity:opacity,scale:scale)
-            } else if let pet=hero.pet,pet.airborne {
-                petBeside(pet,px,py,s.face,clock,motion:motion,vy:s.vy,wings:model.looks.wearing[1],
-                          reaction:room.petReactions[i],opacity:opacity)
-            }
+            petFollower(room.petTrails[i],-offset,ground,clock,motion:motion,wings:model.looks.wearing[1],
+                        opacity:opacity,scale:scale)
             avatar(model,px,py,DuelRoom.heroHeight,s.face,opacity,motion)
             shieldArt(px,py,s.shieldTime)
             if !s.hidden {

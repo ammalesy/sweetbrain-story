@@ -14,6 +14,16 @@ enum Anatomy {
     ]
 }
 
+// Benja and the hunting falcon use the same shoulder stroke. The far
+// wing is mirrored and travels through a slightly smaller arc.
+struct WingBeat {
+    let near:Double
+    var far:Double {-near*0.86}
+    init(_ time:Double,fish:Bool=false) {
+        near=sin(time*(fish ? 5:8))*(fish ? 0.21:0.40)
+    }
+}
+
 // Only presentation retains the final pose. The battle clock pauses both
 // living and defeated rigs while a modal or the pause menu is open.
 struct DefeatMotion {
@@ -235,13 +245,13 @@ private struct CreaturePose {
     }
     func winged() {
         let fish=id==8
-        let flap=sin(time*(fish ? 5:8))*(fish ? 0.21:0.40)
+        let flap=WingBeat(time,fish:fish)
         let center=Joint(2,41)
-        part(2,center+rest.chest+Joint(-5,11),43,-flap*0.86,0.12,0.15,true)
+        part(2,center+rest.chest+Joint(-5,11),43,flap.far,0.12,0.15,true)
         part(3,Joint(-9,16),24,-0.19+tilt)
         if !fish {part(3,Joint(10,16),24,0.16+tilt)}
         part(1,center,49,tilt)
-        part(2,center+rest.chest+Joint(11,10),50,flap-0.24*wind,0.12,0.15)
+        part(2,center+rest.chest+Joint(11,10),50,flap.near-0.24*wind,0.12,0.15)
         part(0,Joint(-14+reach,69),56,tilt)
     }
     func paint() {

@@ -58,7 +58,7 @@ final class Visitor {
     // receipt. Never stretch a takeoff or landing to a walking interval.
     private var airborne=false,correction=0.0
     private(set) var verticalSpeed=0.0
-    private(set) var petReaction=PetReaction(),walker=WalkingPet()
+    private(set) var petTrail=PetTrail()
     private func heightSample(_ next:TownPose,_ gap:Double,_ warp:Bool) {
         let height=Double(next.y),dy=height-Double(pose.y)
         let rise=PlatformMotion.riseGravity,fall=PlatformMotion.fallGravity
@@ -171,7 +171,6 @@ final class Visitor {
                           invocation:cast,effects:effects))
     }
     func advance(_ dt:Double,ledges:[Ledge]=[]) {
-        petReaction.advance(model.activePet,dt)
         age+=dt;remaining-=dt
         if remaining<=0 {speech=nil}
         if !shows.isEmpty {shows.removeAll{age-$0.start>1.5}}
@@ -188,7 +187,7 @@ final class Visitor {
             x=abs(tx-x)<0.15 ? tx:x+(tx-x)*weight
             facing=next.face
         }
-        walker.advance(model.activePet,dt,x:x,y:y,direction:Double(facing),down:!airborne,
+        petTrail.advance(model.activePet,dt,x:x,y:y,direction:Double(facing),down:!airborne,
                        wings:model.looks.wearing[1],ledges:ledges,width:CityCamp.width)
         gait.advanceHero(airborne ? 0:(x-old)*Double(facing),dt)
         air=(air+(airborne ? 1.0:-1.0)*dt*12).clamped(0,1)
@@ -614,12 +613,7 @@ extension Game {
             guard x > -180,x<w+180 else {continue}
             visitor.model.reduced=p.reduced
             showCampSkills(visitor,scroll,base)
-            if visitor.walker.kind != nil {
-                walkingFollower(visitor.walker,scroll,base,b.clock,visitor.petReaction)
-            } else if let pet=visitor.model.activePet,pet.airborne {
-                petBeside(pet,x,y,Double(visitor.facing),b.clock,motion:visitor.motion,vy:visitor.verticalSpeed,
-                          wings:visitor.model.looks.wearing[1],reaction:visitor.petReaction)
-            }
+            petFollower(visitor.petTrail,scroll,base,b.clock,motion:visitor.motion,wings:visitor.model.looks.wearing[1])
             avatar(visitor.model,x,y,HeroPose.height,Double(visitor.facing),0.96,visitor.motion)
             characterName(visitor.hero.name,x,y-WorldPlate.nameOffset*WorldPlate.scale,0xbaffec)
             worldTitle(visitor.title,x,y)

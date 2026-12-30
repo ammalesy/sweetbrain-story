@@ -4,7 +4,8 @@ import CoreGraphics
 // The atlas and all pivots use top-left pixels. Paint caches the pieces once.
 // Motion below uses rotations about the shoulders, haunches and wing joints.
 enum PetPart:Hashable {
-    case body,eyes,tail,front,back,hock,paw,farFront,farBack,wing,farWing,tips,plume
+    case body,eyes,tail,front,back,hock,paw,farFront,farBack,plume
+    case wing,wrist,tips,farWing,farWrist,farTips
 }
 
 extension PetKind {
@@ -80,12 +81,25 @@ struct PetArt {
             }
         case .hawk:
             switch a {
-            case .farWing:return Slice(337,651,604,949,[337,909,397,816,411,749,453,655,604,651,604,888,511,890,493,895,473,890,452,882,443,885,432,889,420,891,407,891,410,905,390,914,370,934])
-            case .wing:return Slice(128,746,405,1058,[128,798,263,746,353,754,339,885,371,933,393,957,402,983,383,1015,293,1056,213,1038,163,1001])
-            case .tips:return Slice(20,633,344,1011,[20,633,344,633,344,804,285,811,246,835,210,882,193,966,165,1008,20,972])
-            case .tail:return Slice(46,1033,308,1222,[46,1033,284,1043,305,1108,264,1125,307,1223,46,1223])
+            // Use the complete feather fan on both sides. The far wing in the
+            // flat atlas ends at the crest and has no shoulder below it.
+            case .wing,.farWing:
+                return Slice(136,846,401,1048,[136,949,181,929,207,918,218,921,226,909,211,902,210,898,239,897,229,890,228,886,254,883,
+                    268,875,285,876,299,877,312,882,326,890,338,900,349,909,355,913,
+                    393,948,400,969,394,983,383,987,370,985,352,1009,331,1024,310,1025,311,1009,294,1021,
+                    279,1023,282,1012,268,1012,245,1044,170,1046])
+            case .wrist,.farWrist:
+                return Slice(79,715,350,1018,[79,884,115,862,144,861,153,851,135,845,133,838,169,836,155,825,153,819,
+                    194,821,175,810,172,803,205,800,172,792,153,778,188,780,209,785,192,775,177,759,
+                    204,764,218,768,229,756,237,748,248,743,264,741,277,743,294,750,350,780,
+                    331,869,332,880,339,899,348,914,325,936,290,961,277,958,263,987,241,981,208,1007,175,1017,115,999,79,955])
+            case .tips,.farTips:
+                return Slice(18,637,318,980,[18,637,295,637,302,741,296,751,286,764,278,781,264,791,247,819,215,853,200,894,154,950,110,978,18,978])
+            case .tail:return Slice(46,1033,308,1222,[46,1033,234,1048,284,1043,305,1108,264,1125,307,1223,46,1223])
             case .eyes:return Slice(469,942,529,989)
-            default:return Slice(212,879,573,1175,[212,1112,271,1041,324,1028,362,977,356,927,413,914,401,885,450,902,443,885,514,910,548,912,573,942,573,1175,280,1175,280,1130,225,1123])
+            default:return Slice(212,879,573,1175,[212,1112,251,1042,311,1018,356,979,354,939,365,928,
+                396,925,389,916,405,915,398,908,414,910,404,888,442,901,441,889,484,901,
+                507,909,548,912,573,942,573,1175,280,1175,280,1130,225,1123])
             }
         case .dragon:
             switch a {
@@ -164,59 +178,78 @@ struct PetArt {
 
 struct PetLeap {
     var air=0.0,vertical=0.0,compress=0.0
-    static func flight(_ air:Double,_ vy:Double)->PetLeap {
-        PetLeap(air:air,vertical:(vy/PlatformMotion.impulse).clamped(-1,1))
+}
+
+// Reverse fades at their current opacity if a turn is cancelled or the
+// destination loses support. Change sides only on a fully transparent frame.
+struct PetWarp {
+    private var fading=false,age=1.0
+    private static let out=0.095,fadeIn=0.16
+    var opacity:Double {fading ? 1-eased(age,0,Self.out):eased(age,0,Self.fadeIn)}
+    var light:Double {fading ? 1-opacity:1-eased(age,0,0.33)}
+
+    mutating func advance(_ dt:Double,requested:Bool)->Bool {
+        if fading != requested {
+            let progress=(age/(fading ? Self.out:Self.fadeIn)).clamped(0,1)
+            fading=requested
+            age=(1-progress)*(fading ? Self.out:Self.fadeIn)
+        }
+        age+=dt
+        guard fading && age>=Self.out else {return false}
+        age=0;fading=false
+        return true
     }
 }
 
-// A walking pet always has a supported position. Keep its last foothold while
-// the owner is airborne or the destination behind them is too narrow.
-struct WalkingPet {
+struct PetTrail {
+    private(set) var reaction=PetReaction(),warp=PetWarp()
     private(set) var point=Joint.zero,face=1.0,gait=Gait()
     private(set) var kind:PetKind?
-    private var waiting=false,fading=false
-    private var warpAge=1.0
-    var opacity:Double {fading ? 1-eased(warpAge,0,0.095):eased(warpAge,0,0.16)}
-    var warpLight:Double {fading ? eased(warpAge,0,0.095):1-eased(warpAge,0,0.33)}
+    private var waiting=false,stageAge=0.0
 
-    private mutating func cancelFade() {
-        guard fading else {return}
-        // Reverse the smooth fade at its current opacity without teleporting.
-        warpAge=0.16*(1-(warpAge/0.095).clamped(0,1))
-        fading=false
+    mutating func advance(_ b:Battle,_ dt:Double) {
+        guard dt>0 else {return}
+        if b.age<stageAge {kind=nil}
+        stageAge=b.age
+        advance(b.p.activePet,dt,x:b.x,y:b.y,direction:b.face,down:b.grounded,
+                wings:b.p.looks.wearing[1],ledges:b.ledges,width:b.worldWidth)
     }
-
-    // When the rider walks back into a waiting pet, give the wings room
-    // on this same surface. A turn alone never changes the pet's position.
-    private mutating func wait(_ dt:Double, at x:Double, gap:Double, margin:Double,
-                               width:Double, scale:Double, ledges:[Ledge]) {
-        let start=point.x
-        let spacing=(x-start)*face
-        var px=start
-        if kind != nil, spacing>=0, spacing<gap {
-            let away=x-face*gap
-            if point.y==0 {
-                px=away.clamped(margin,width-margin)
-            } else if let floor=ledges.first(where:{
-                $0.y==point.y && abs($0.x-start)+margin<=$0.w/2+0.001
-            }) {
-                let extent=max(0,floor.w/2-margin)
-                px=away.clamped(floor.x-extent,floor.x+extent)
-            }
-        }
-        let step=abs(px-start)*scale
-        point=Joint(px,point.y)
+    private mutating func place(_ k:PetKind,_ goal:Joint,_ direction:Double) {
+        kind=k;point=goal;face=direction;gait=Gait();waiting=false
+    }
+    private mutating func walk(_ px:Double,_ y:Double,_ scale:Double,_ dt:Double) {
+        let step=abs(px-point.x)*scale
+        point=Joint(px,y)
         gait.advance(step>0.08 ? step:0,max(72,step/max(0.001,dt*3.2)),dt)
     }
 
     mutating func advance(_ pet:PetKind?,_ dt:Double,x:Double,y:Double,direction:Double,
                           down:Bool,wings:Int?,ledges:[Ledge],width:Double,scale:Double=1) {
         guard dt>0 else {return}
-        guard let k=pet,!k.airborne else {kind=nil;return}
-        if kind != k {self=WalkingPet()}
-        let margin=(k == .husky ? 27.0:26.0)/scale
+        reaction.advance(pet,dt)
+        if kind != pet {kind=nil;warp=PetWarp();waiting=false}
+        guard let k=pet else {return}
         let gap=k.followDistance(wings)/scale
         let target=x-direction*gap
+        if k.airborne {
+            let goal=Joint(target,y)
+            guard kind != nil,(point-goal).length*scale<=450 else {
+                warp=PetWarp();place(k,goal,direction);return
+            }
+            let turn=direction != face
+            if warp.advance(dt,requested:turn) {
+                place(k,goal,direction)
+            } else if turn {
+                // Follow vertical movement on the departing side, never fly through the rider.
+                point=Joint(x-face*gap,y)
+            } else {
+                let next=point.toward(goal,1-exp(-dt*22))
+                let lag=12/scale
+                walk(next.x.clamped(target-lag,target+lag),y,scale,dt)
+            }
+            return
+        }
+        let margin=(k == .husky ? 27.0:26.0)/scale
         // Remote camp coordinates are rounded to whole world units. Snap back
         // to the actual surface, never to a lower floor beneath a missing tile.
         func landing()->Joint? {
@@ -227,40 +260,24 @@ struct WalkingPet {
             }) else {return nil}
             return Joint(target,ledge.y)
         }
-        warpAge+=dt
-        let clearance=down && abs(y-point.y)<=0.5 ? gap:0
         guard let goal=landing() else {
+            // No collision response: the hero can walk through the waiting pet.
             waiting=true
-            cancelFade()
-            wait(dt,at:x,gap:clearance,margin:margin,width:width,scale:scale,ledges:ledges)
+            _=warp.advance(dt,requested:false)
+            gait.advance(0,72,dt)
             return
         }
-        guard kind != nil else {
-            kind=k;face=direction;point=goal;waiting=false
-            return
-        }
+        guard kind != nil else {place(k,goal,direction);return}
         let distance=abs(goal.x-point.x)*scale
         let sameFloor=goal.y==point.y && (goal.y==0 || ledges.contains {
             $0.y==goal.y && max(abs($0.x-point.x),abs($0.x-goal.x))+margin<=$0.w/2+0.001
         })
-        let warp=direction != face || !sameFloor || distance>90 || (waiting && distance>12)
-        if warp {
-            if !fading {fading=true;warpAge=0}
-            wait(dt,at:x,gap:clearance,margin:margin,width:width,scale:scale,ledges:ledges)
-            // Re-evaluate the current facing and footprint until fully faded.
-            if warpAge>=0.095 {
-                point=goal;face=direction;gait=Gait();waiting=false
-                fading=false;warpAge=0
-            }
-            return
-        }
-        cancelFade()
+        let relocate=direction != face || !sameFloor || distance>90 || (waiting && distance>12)
+        if warp.advance(dt,requested:relocate) {place(k,goal,direction);return}
+        if relocate {gait.advance(0,72,dt);return}
         waiting=false
         let next=point.toward(goal,1-exp(-dt*24))
-        let px=(x-next.x)*face<gap ? target:next.x
-        let step=abs(px-point.x)*scale
-        point=Joint(px,goal.y)
-        gait.advance(step>0.08 ? step:0,max(72,step/max(0.001,dt*3.2)),dt)
+        walk((x-next.x)*face<gap ? target:next.x,goal.y,scale,dt)
     }
 }
 
@@ -282,39 +299,9 @@ struct PetReaction {
     }
 }
 
-struct PetTrail {
-    private(set) var reaction=PetReaction()
-    var kind:PetKind?,point=Joint.zero,face=1.0,gait=Gait()
-    private(set) var walker=WalkingPet()
-    private var stageAge=0.0
-    mutating func advance(_ b:Battle,_ dt:Double) {
-        guard dt>0 else {return}
-        reaction.advance(b.p.activePet,dt)
-        guard let k=b.p.activePet else {kind=nil;return}
-        let reset=kind != k || b.age<stageAge
-        kind=k;stageAge=b.age
-        if reset {walker=WalkingPet()}
-        if !k.airborne {
-            walker.advance(k,dt,x:b.x,y:b.y,direction:b.face,down:b.grounded,
-                           wings:b.p.looks.wearing[1],ledges:b.ledges,width:b.worldWidth)
-            point=walker.point;face=walker.face;gait=walker.gait
-            return
-        }
-        let goal=Joint(b.x-b.face*k.trailingDistance,b.y)
-        if reset || (point-goal).length>450 {point=goal;gait=Gait()}
-        let next=point.toward(goal,1-exp(-dt*22))
-        let distance=next.x-point.x
-        gait.advance(abs(distance)>0.08 ? abs(distance):0,max(72,abs(distance)/max(0.001,dt*3.2)),dt)
-        // Ride the jump with the player. Avoid trailing far behind at high SPD.
-        let dx=(next.x-b.x).clamped(-k.trailingDistance-12,k.trailingDistance+12)
-        point=Joint(b.x+dx,b.y);face=b.face
-    }
-}
-
 extension Game {
-    // Lower the resting hover. Lift only for raised wing tips and the
-    // moment a flying pet crosses the crown when turning or reaching a gate.
-    private func flightHeight(_ k:PetKind,_ motion:HeroMotion,_ behind:Double,_ wings:Int?)->Double {
+    // Leave extra clearance when a screen edge constrains the hover position.
+    func flightHeight(_ k:PetKind,_ motion:HeroMotion,_ behind:Double,_ wings:Int?)->Double {
         guard k.airborne else {return k.altitude}
         let crossing=37*(1-eased(behind,46,87))
         let reserve:Double
@@ -338,48 +325,50 @@ extension Game {
         stickerBurst(icon,x,top+clearance,44,reaction.age,opacity)
     }
 
-    func petBeside(_ k:PetKind,_ x:Double,_ y:Double,_ face:Double,_ t:Double,
-                   motion:HeroMotion,vy:Double,wings:Int?,reaction:PetReaction,opacity:Double=1,scale:Double=1) {
-        let lift=flightHeight(k,motion,k.trailingDistance,wings)*scale
-        let px=x-face*k.followDistance(wings)*scale
-        drawPet(k,px,y+lift,k.fieldHeight*scale,face,t,gait:motion.gait,
-                leap:.flight(motion.airborne,vy),opacity:opacity)
-        petSticker(reaction,k,px,y+lift,opacity)
-    }
-    func walkingFollower(_ path:WalkingPet,_ scroll:Double,_ base:Double,_ time:Double,
-                         _ reaction:PetReaction,opacity:Double=1,scale:Double=1) {
-        guard let k=path.kind else {return}
-        let x=path.point.x*scale-scroll,y=path.point.y+base
-        let alpha=opacity*path.opacity
-        light("haze",0x120c29,x,y,66,0.58*alpha,0,0.21,false,false)
-        if !p.reduced && path.warpLight>0 {
-            let glow=path.warpLight*opacity
-            let radius=72+24*(1-glow)
-            light("ring",0x89efff,x,y+3,radius,0.61*glow,0,0.24)
-            light("haze",0x6dcdff,x,y+24,105,0.32*glow)
-            for j in 0...5 {
-                let a=Double(j)*2.4
-                light("star",0xd6fcff,x+cos(a)*31,y+30+sin(a)*16+(1-glow)*21,14,glow,a+time)
-            }
+    func petWarpLight(_ k:PetKind,_ x:Double,_ y:Double,_ time:Double,_ glow:Double,scale:Double=1) {
+        guard !p.reduced,glow>0 else {return}
+        let size=scale*(k == .dragon ? 1.42:1)
+        let radius=(72+24*(1-glow))*size
+        light("ring",0x89efff,x,y+3*size,radius,0.61*glow,0,0.24)
+        light("haze",0x6dcdff,x,y+24*size,105*size,0.32*glow)
+        guard !k.airborne else {return}
+        for j in 0...5 {
+            let a=Double(j)*2.4
+            light("star",0xd6fcff,x+cos(a)*31*size,y+(30+sin(a)*16+(1-glow)*21)*size,14*size,glow,a+time)
         }
+    }
+    func petFollower(_ path:PetTrail,_ scroll:Double,_ base:Double,_ time:Double,
+                     motion:HeroMotion,wings:Int?,opacity:Double=1,scale:Double=1,local:Bool=false) {
+        guard let k=path.kind else {return}
+        let alpha=opacity*path.warp.opacity
+        var x=path.point.x*scale-scroll,y=path.point.y+base
+        if k.airborne {
+            if local {
+                x=x.clamped(95,w-95);y=b.y+base
+                if b.grounded {light("haze",0x120c29,x,y,66,0.25*alpha,0,0.21,false,false)}
+            }
+            let behind=local ? (b.x-scroll-x)*path.face:k.trailingDistance
+            y+=flightHeight(k,motion,behind,wings)
+        } else {
+            light("haze",0x120c29,x,y,66,0.58*alpha,0,0.21,false,false)
+        }
+        petWarpLight(k,x,y,time,path.warp.light*opacity)
+        guard alpha>0 else {return}
         drawPet(k,x,y,k.fieldHeight,path.face,time,gait:path.gait,opacity:alpha)
-        if alpha>0 {petSticker(reaction,k,x,y,alpha)}
+        petSticker(path.reaction,k,x,y,alpha)
     }
     func petFollower(_ scroll:Double,_ base:Double) {
         guard let k=p.activePet else {return}
-        if !k.airborne {
-            if petTrail.walker.kind==k {walkingFollower(petTrail.walker,scroll,base,b.clock,petTrail.reaction,opacity:b.heroOpacity)}
-            return
+        if petTrail.kind==k && (!k.airborne || (petTrail.point-Joint(b.x,b.y)).length<480) {
+            petFollower(petTrail,scroll,base,b.clock,motion:b.heroMotion,wings:p.looks.wearing[1],
+                        opacity:b.heroOpacity,local:true)
+        } else if k.airborne {
+            // First frame after loading a map, before the next simulation tick.
+            var fresh=PetTrail()
+            fresh.advance(b,1.0/120)
+            petFollower(fresh,scroll,base,b.clock,motion:b.heroMotion,wings:p.looks.wearing[1],
+                        opacity:b.heroOpacity,local:true)
         }
-        let same=petTrail.kind==k && (petTrail.point-Joint(b.x,b.y)).length<480
-        let wings=p.looks.wearing[1]
-        let foot=same ? petTrail.point:Joint(b.x-b.face*k.trailingDistance,b.y)
-        let x=(foot.x-scroll).clamped(95,w-95),y=b.y+base
-        if b.grounded {light("haze",0x120c29,x,y,66,0.25,0,0.21,false,false)}
-        let lift=flightHeight(k,b.heroMotion,(b.x-scroll-x)*b.face,wings)
-        drawPet(k,x,y+lift,k.fieldHeight,same ? petTrail.face:b.face,b.clock,
-                gait:same ? petTrail.gait:Gait(),opacity:b.heroOpacity)
-        if same {petSticker(petTrail.reaction,k,x,y+lift,b.heroOpacity)}
     }
 }
 
@@ -481,15 +470,41 @@ extension Game {
             leg(.front,dog ? Joint(381,-383):Joint(900,-658),
                 dog ? Joint(386,-551):Joint(924,-950),0.51,-0.04)
         case .hawk:
-            let beat=t*7.9,open=(1-cos(beat))*0.5
-            let lift=24*sin(beat-0.6)+12*sin(2*t)+22*open
-            let trunk=origin.hinge(374,991,0.042*sin(beat+0.5),Joint(0,lift))
-            let wing=trunk.hinge(362,974,1.04*open)
-            part(.farWing,trunk.hinge(389,922,1.68*open,Joint(2*open,-67*open)))
-            part(.tail,trunk.hinge(258,1091,-0.063*sin(beat-0.8)))
+            let phase=t*8
+            let lift=13*sin(phase+2.85)+7*sin(2.55*t)
+            let trunk=origin.hinge(374,991,0.018*sin(phase-0.3),Joint(0,lift))
+            // Work in one outward-facing wing space. Reflect only after
+            // posing, so both wrists lead their feathers on the recovery.
+            let beat=WingBeat(t)
+            let fold=pow(max(0,cos(phase)),2)
+            // Reach on the downstroke. On the return, lift the elbow first,
+            // then open the wrist while the long flight feathers trail it.
+            let forearm=0.85-0.80*sin(phase-0.05)-0.36*fold
+            let fan=0.88-0.83*sin(phase-0.35)+0.31*fold
+            func wing(far:Bool) {
+                let side:Double=far ? -1:1
+                let length:Double=far ? 0.76:1
+                let root=Joint(367,-972)
+                let socket=trunk.position(far ? Joint(374,-970):root)
+                let upper=0.56-(far ? -beat.far:beat.near)*1.73-0.28*fold
+                let arm=origin.hinge(root.x,-root.y,upper)
+                let wrist=arm.hinge(297,900,forearm-upper)
+                let primaries=wrist.hinge(253,793,fan-forearm)
+                func layer(_ a:PetPart,_ bone:PetBone) {
+                    let r=PetArt.frame(k,a)
+                    let d=(bone.position(Joint(r.midX,-r.midY))-root)*length
+                    let pos=socket+Joint(side*d.x,d.y).rotated(trunk.turn)-Joint(reg.x,-reg.y)
+                    send(.pet(k,a),x+pos.x*scale*face,y+pos.y*scale,r.width*scale*length,r.height*scale*length,
+                         opacity,(trunk.turn+side*bone.turn)*face,side*face<0)
+                }
+                layer(far ? .farTips:.tips,primaries)
+                layer(far ? .farWrist:.wrist,wrist)
+                layer(far ? .farWing:.wing,arm)
+            }
+            wing(far:true)
+            part(.tail,trunk.hinge(258,1091,-0.048*sin(phase-0.55)))
             body(trunk)
-            part(.tips,wing.hinge(227,885,0.065*open-0.052*sin(beat)))
-            part(.wing,wing)
+            wing(far:false)
         case .dragon:
             let wave=t*3.1
             let chest=origin.hinge(1060,949,0.047*sin(wave),Joint(6*sin(t*1.6),16*sin(wave-0.4)))

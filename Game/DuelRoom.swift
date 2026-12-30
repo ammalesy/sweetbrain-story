@@ -228,8 +228,7 @@ final class DuelRoom {
         return shown
     }
     private(set) var gaits=[Gait(),Gait()]
-    private(set) var petReactions=[PetReaction(),PetReaction()]
-    private(set) var walkers=[WalkingPet(),WalkingPet()]
+    private(set) var petTrails=[PetTrail(),PetTrail()]
     private var lastX=[Double]()
     private let interval=1.0/30.0
     private let model:Profile
@@ -265,8 +264,7 @@ final class DuelRoom {
         match=side==0 ? DuelMatch(local,challenger,bot:bot):DuelMatch(challenger,local)
         match?.cue=cue;confirmExit=false;sendIn=0;playback=DuelPlayback();prediction=nil
         gaits=[Gait(),Gait()]
-        petReactions=[PetReaction(),PetReaction()]
-        walkers=[WalkingPet(),WalkingPet()]
+        petTrails=[PetTrail(),PetTrail()]
         lastX=match?.frame.players.map(\.x) ?? []
     }
     func command(_ command:DuelCommand) {
@@ -372,8 +370,7 @@ final class DuelRoom {
             let distance=walking ? dx*fighter.face*width/DuelMatch.viewWidth:0
             gaits[i].advanceHero(distance,dt,height:Self.heroHeight)
             let hero=match.heroes[i]
-            petReactions[i].advance(hero.pet,dt)
-            walkers[i].advance(hero.pet,dt,x:x,y:position(i).y,direction:fighter.face,
+            petTrails[i].advance(hero.pet,dt,x:x,y:position(i).y,direction:fighter.face,
                                down:fighter.motion.grounded,wings:hero.costume[1],ledges:DuelMatch.ledges,
                                width:DuelMatch.width,scale:width/DuelMatch.viewWidth)
         }

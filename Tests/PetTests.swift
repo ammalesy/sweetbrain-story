@@ -211,6 +211,54 @@ import ImageIO
         }
         print("PASS deployed pets use camp stickers every 30s for 4s, stable across draws, reset on swaps at 30/60/120 Hz")
     }
+    // Reconstruct positions from the actual draw calls, including mirroring
+    // and depth scaling, to detect drifting shoulders or separated pinions.
+    static func checkFalcon(_ g:Game) {
+        // Depth comes from scale and layer order, not a different feather tint.
+        let pairs:[(PetPart,PetPart)]=[(.wing,.farWing),(.wrist,.farWrist),(.tips,.farTips)]
+        for (near,far) in pairs {
+            let front=g.paint.fetch(.pet(.hawk,near)),back=g.paint.fetch(.pet(.hawk,far))
+            precondition(CFEqual(front.dataProvider!.data!,back.dataProvider!.data!))
+        }
+        for face in [-1.0,1.0] {
+            var turn=[PetPart:Double]()
+            var world=[PetPart:(Joint)->Joint]()
+            g.draw={ink,_,r,angle,_,flip,_ in
+                guard case let .pet(.hawk,part)=ink else {return}
+                let s=PetArt.frame(.hawk,part)
+                turn[part]=angle*face
+                world[part]={p in
+                    let d=Joint((p.x-s.midX)*r.width/s.width*(flip ? -1:1),(s.midY-p.y)*r.height/s.height)
+                    return Joint(r.midX,r.midY)+d.rotated(angle)
+                }
+            }
+            for i in 0..<96 {
+                let phase=Double(i)*2*Double.pi/96
+                world.removeAll()
+                g.drawPet(.hawk,400,200,190,face,phase/8)
+                for far in [true,false] {
+                    let arm:PetPart=far ? .farWing:.wing
+                    let wrist:PetPart=far ? .farWrist:.wrist
+                    let tip:PetPart=far ? .farTips:.tips
+                    let elbow=Joint(297,900),hand=Joint(253,793)
+                    let root=world[.body]!(Joint(far ? 374:367,far ? 970:972))
+                    precondition((world[arm]!(Joint(367,972))-root).length<0.001)
+                    precondition((world[arm]!(elbow)-world[wrist]!(elbow)).length<0.001)
+                    precondition((world[wrist]!(hand)-world[tip]!(hand)).length<0.001)
+                    let sign:Double=far ? -1:1
+                    let angle=(turn[arm]!-turn[.body]!)*sign
+                    if i==24 {precondition(angle<0.03)}
+                    if i==72 {precondition(angle>1.1)}
+                    if i==0 { // Wrist rises while primary feathers still point down.
+                        precondition((turn[tip]!-turn[wrist]!)*sign>0.45)
+                        precondition((turn[wrist]!-turn[arm]!)*sign>0.10)
+                    }
+                }
+            }
+            g.draw=nil
+        }
+        print("PASS matching falcon wing colors, mirrored shoulders, elbow and wrist continuity, feather lag and airborne warp effects")
+    }
     static func interface() throws {
         let key="PetTests."+UUID().uuidString,d=UserDefaults(suiteName:key)!
         defer {d.removePersistentDomain(forName:key)}
@@ -261,7 +309,7 @@ import ImageIO
                 for j in 0..<(2*hz) {
                     if j==hz/3 {b.jump()}
                     tick()
-                    precondition(trail.point==start && trail.walker.opacity==1)
+                    precondition(trail.point==start && trail.warp.opacity==1)
                 }
                 precondition(b.grounded)
 
@@ -273,7 +321,7 @@ import ImageIO
                 b.jump()
                 for _ in 0..<(2*hz) {
                     tick()
-                    precondition(trail.point==origin && trail.walker.opacity==1)
+                    precondition(trail.point==origin && trail.warp.opacity==1)
                 }
                 precondition(b.y==152 && trail.point.y==0)
                 let gap=k.followDistance(13)
@@ -284,7 +332,7 @@ import ImageIO
                 var dimmed=false
                 for _ in 0..<hz {
                     tick()
-                    if trail.walker.opacity<0.2 && trail.walker.warpLight>0.5 {dimmed=true}
+                    if trail.warp.opacity<0.2 && trail.warp.light>0.5 {dimmed=true}
                     precondition(trail.point.y==0 || trail.point.y==152)
                 }
                 precondition(dimmed && trail.point==Joint(806-gap,152))
@@ -294,18 +342,20 @@ import ImageIO
                 b.face = -1
                 for _ in 0..<hz {
                     tick()
-                    precondition(trail.point==held && trail.walker.opacity==1 && trail.walker.warpLight==0)
+                    precondition(trail.point==held && trail.warp.opacity==1 && trail.warp.light==0)
                 }
-                // The pet stays on the same surface and leaves room for the wings.
+                // Until the new side is supported and the pet has fully faded,
+                // passing through its sprite must not displace its feet.
                 for _ in 0..<32 {
                     b.x-=4;tick()
-                    precondition(trail.point.y==152 && abs(trail.point.x-b.x)>=gap-0.01)
+                    if trail.face==1 {precondition(trail.point==held)}
+                    precondition(trail.point.y==152)
                 }
                 for _ in 0..<hz {tick()}
                 precondition(trail.face == -1 && abs(trail.point.x-b.x-gap)<0.01)
                 b.face=1;tick();b.face = -1
                 for _ in 0..<hz {tick()}
-                precondition(trail.face == -1 && trail.walker.opacity==1)
+                precondition(trail.face == -1 && trail.warp.opacity==1)
                 b.descend()
                 for _ in 0..<hz {
                     tick()
@@ -317,6 +367,76 @@ import ImageIO
             }
         }
         print("PASS grounded waits, double jumps, footprint checks, blocked turns and warp at 30/60/120 Hz")
+        for hz in [30,60,120] {
+            let dt=1.0/Double(hz)
+            for k in [PetKind.husky,.siamese] {
+                for dir in [-1.0,1.0] {
+                    var path=PetTrail()
+                    let ledge=Ledge(x:850,y:151,w:300)
+                    func advance(_ x:Double,_ facing:Double) {
+                        path.advance(k,dt,x:x,y:151,direction:facing,down:true,wings:13,
+                                     ledges:[ledge],width:1800)
+                    }
+                    let edge=850+147*dir
+                    advance(edge,dir)
+                    let held=path.point
+                    for i in 0...151 {
+                        advance(edge-Double(i)*dir,-dir)
+                        precondition(path.point==held && path.face==dir && path.warp.opacity==1)
+                        precondition(path.gait.weight==0 && path.warp.light==0)
+                    }
+                    precondition((edge-151*dir-held.x)*dir<0)
+                    // Losing the new foothold before the handoff cancels the relocation.
+                    let valid=850-38*dir
+                    advance(valid,-dir)
+                    precondition(path.warp.opacity<1 && path.point==held)
+                    for _ in 0..<hz {advance(850,-dir);precondition(path.point==held)}
+                    precondition(path.warp.opacity==1)
+                    for _ in 0..<hz {
+                        let old=path.point
+                        advance(valid,-dir)
+                        if path.point != old {precondition(path.warp.opacity==0)}
+                    }
+                    precondition(path.face == -dir && path.point==Joint(valid+dir*k.followDistance(13),151))
+                }
+            }
+            for k in [PetKind.hawk,.dragon] {
+                var path=PetTrail()
+                func fly(_ x:Double,_ y:Double,_ facing:Double) {
+                    path.advance(k,dt,x:x,y:y,direction:facing,down:false,wings:13,ledges:[],width:1800)
+                }
+                fly(900,100,1)
+                fly(900,100,-1)
+                for _ in 0..<hz {fly(900,100,1);precondition(path.face==1)}
+                precondition(path.warp.opacity==1)
+                for dir in [-1.0,1.0] {
+                    var changes=0
+                    for i in 0..<hz {
+                        let x=900+dir*Double(i)*110*dt,y=100+75*sin(Double(i)*dt*6)
+                        let old=path.face
+                        fly(x,y,dir)
+                        precondition(path.point.y==y && (x-path.point.x)*path.face>=k.trailingDistance-12.01)
+                        if path.face != old {
+                            precondition(path.warp.opacity==0 && path.warp.light==1)
+                            changes+=1
+                        }
+                    }
+                    precondition(changes==1 && path.face==dir && path.warp.opacity==1)
+                }
+            }
+        }
+        print("PASS narrow platform pass-through, cancelled warps and airborne turn fades at 30/60/120 Hz")
+        for k in PetKind.allCases {
+            var lights=[String]()
+            g.draw={ink,_,_,_,_,_,_ in
+                if case let .flare(name,_)=ink {lights.append(name)}
+            }
+            g.petWarpLight(k,400,200,1,1)
+            precondition(lights.prefix(2)==["ring","haze"])
+            precondition(lights.filter{$0=="star"}.count==(k.airborne ? 0:6))
+        }
+        g.draw=nil
+        checkFalcon(g)
         let runner=Battle(hero)
         for k in PetKind.allCases {
             runner.p.kennel.counts=[1,1,1,1];runner.p.kennel.active=k
@@ -335,7 +455,7 @@ import ImageIO
                 // Both flying pets follow the rider down immediately, even while turning.
                 runner.y=0;runner.face = -1
                 trail.advance(runner,1.0/60)
-                precondition(trail.point.y==runner.y && trail.face==runner.face)
+                precondition(trail.point.y==runner.y && trail.face==1 && trail.warp.opacity<1)
             }
             runner.face = -1
             for _ in 0..<110 {trail.advance(runner,1.0/60)}
@@ -388,6 +508,13 @@ import ImageIO
         tap(.menu(.more));preview("more");tap(.menu(.pets));preview("empty")
         let initial=g.p.pets
         tap(.pet(.preview(.dragon)));preview("dragon")
+        for dir in [-1.0,1.0] {
+            tap(.pet(.turn))
+            g.petView.tickFlight(1.0/60)
+            precondition(g.petView.flightFace != dir && g.petView.flightWarp.opacity<1)
+            for _ in 0..<40 {g.petView.tickFlight(1.0/60)}
+            precondition(g.petView.flightFace==dir && g.petView.flightWarp.opacity==1)
+        }
         tap(.pet(.preview(.husky)));tap(.pet(.pose(.run)));preview("running")
         tap(.pet(.turn));tap(.pet(.pose(.strike)));preview("strike")
         precondition(g.petView.trial.facing == -1 && g.petView.trial.pose == .strike)
