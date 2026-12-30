@@ -16,6 +16,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
+    case pet(PetKind,PetPart)
     case raidBanner,raidEye,raidImpact,raidFire,nine(NineFX)
     case oniBanner,dailyBox,dailyBottle,qa(QAPart)
     case danger(DangerMark)
@@ -158,6 +159,7 @@ final class Paint {
                 g.setShadow(offset:.zero,blur:9,color:rgb(0xffb843))
                 g.setStrokeColor(rgb(0xffe389));g.setLineWidth(3);g.addPath(ring);g.strokePath()
             }
+        case .pet(let pet,let part):return PetArt.texture(pet,part)
         case .tool(let tool):return SmithArt.tool(tool)
         case .jewel(let i):return SmithArt.jewel(i)
         case .anvil:return SmithArt.anvil()

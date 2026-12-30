@@ -3,10 +3,11 @@ import Foundation
 // Inventory sources stay distinct. A quest box consumes a quest receipt, whereas
 // a shop, raid or walking box consumes one credit in the existing inventory.
 enum BagUse:Equatable {
-    case reward(WalkPrize),quest(QuestBox),gold,dailyEXP,gift(GiftPotion)
+    case petBox,reward(WalkPrize),quest(QuestBox),gold,dailyEXP,gift(GiftPotion)
 
     func stock(_ hero:Profile)->Int {
         switch self {
+        case .petBox:return hero.kennel.boxes
         case .reward(let item):return hero.walkBag.count(item)
         case .quest(let box):return hero.journal.count(box)
         case .gold:return hero.dailyBoxes ?? 0
@@ -19,7 +20,7 @@ enum BagUse:Equatable {
     }
     var isCard:Bool {self == .reward(.box) || self == .quest(.card)}
     var isJob:Bool {self == .reward(.job) || self == .gift(.job)}
-    var isBox:Bool {isGear || isCard || self == .gold}
+    var isBox:Bool {isGear || isCard || self == .gold || self == .petBox}
     func limit(_ hero:Profile)->Int {
         let available=stock(hero)
         if isGear {return min(available,max(0,Profile.bagLimit-hero.bag.count))}
@@ -44,6 +45,7 @@ struct BagRun {
     let before:Profile
     private(set) var used=0,total=0,finished=false
     private(set) var gear=[Gear](),cards=[Int:Int](),cardOrder=[Int]()
+    var hatched=[PetKind:Int]()
     var page=0
     var pages:Int {max(1,(max(gear.count,cardOrder.count)+5)/6)}
     mutating func advance(_ hero:inout Profile,draw:(Int)->Int={Int.random(in:0..<$0)}) {
@@ -54,6 +56,10 @@ struct BagRun {
         while used<end {
             let result:Profile.WalkEffect
             switch source {
+            case .petBox:
+                guard let kind=hero.hatchPet(draw(60)) else {finished=true;return}
+                hatched[kind,default:0]+=1
+                used+=1;continue
             case .reward(let item):
                 guard let effect=hero.useReward(item,draw:draw) else {finished=true;return}
                 result=effect
@@ -93,6 +99,7 @@ extension Game {
     var bagUse:BagUse? {
         guard consumables,workshop==nil,!detailOpen,watchPrompt==nil,bagRun==nil else {return nil}
         if b.screen == .bag {
+            if petView.opening {return .petBox}
             if let box=walking.questBox {return .quest(box)}
             if let item=walking.prompt,item.storable {return .reward(item)}
         } else if b.screen == .daily && dailyView.origin == .bag {
@@ -107,8 +114,9 @@ extension Game {
     }
 
     func startBagRun(_ source:BagUse) {
-        guard bagUse==source,bagQuantity>1,bagQuantity<=source.limit(p) else {return}
+        guard bagUse==source,bagQuantity>=(source == .petBox ? 1:2),bagQuantity<=source.limit(p) else {return}
         bagRun=BagRun(source:source,requested:bagQuantity,before:p)
+        petView.opening=false
         bagQuantity=1;walking.resetPanel();dailyView=DailyView()
         b.screen = .bag;clear()
         advanceBagRun()
@@ -164,6 +172,7 @@ extension Game {
             bar(Double(run.used)/Double(run.requested),mid,270,388,15,0x75ecdc)
             return
         }
+        if run.source == .petBox {petOpeningResult(run);return}
         let src=run.source,grid=src.isGear || src.isCard
         box(mid,302,grid ? 782:608,486,27,0x354778,0x12182f,0xffdb8f)
         label(tr("daily.result"),mid,501,27,gold,true,510)

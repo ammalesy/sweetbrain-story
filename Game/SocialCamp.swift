@@ -609,6 +609,9 @@ extension Game {
             guard x > -180,x<w+180 else {continue}
             visitor.model.reduced=p.reduced
             showCampSkills(visitor,scroll,base)
+            if let pet=visitor.model.activePet {
+                drawPet(pet,x-68*Double(visitor.facing),y+(pet == .dragon ? 45:0),51,Double(visitor.facing),b.clock,gait:visitor.motion.gait)
+            }
             avatar(visitor.model,x,y,HeroPose.height,Double(visitor.facing),0.96,visitor.motion)
             characterName(visitor.hero.name,x,y-WorldPlate.nameOffset*WorldPlate.scale,0xbaffec)
             worldTitle(visitor.title,x,y)

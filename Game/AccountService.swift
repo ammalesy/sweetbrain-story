@@ -213,6 +213,7 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
     }
     private func applyPolicy(_ rules:LiveRules){
         LiveRules.current=rules
+        if rules.shopRevision==nil {LiveRules.current.elixirPrice=20_000}
         guard rules.requiresUpdate(installed) else {
             if let blocker {blocker.isHidden=true;self.blocker=nil;window?.makeKey()}
             return

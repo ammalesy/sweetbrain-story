@@ -8,6 +8,7 @@ struct DuelHero:Codable {
     // Appearance only. Old peers omit these fields.
     var unlockedClass:Int?
     var classOutfit:Int?
+    var pet:PetKind?
     var tier:Int {unlockedClass ?? Skill.legacyClass(level)}
     var weaponBoss:Int?,weaponStar:Bool?,weaponRank:Int?
     var health:Double,mana:Double,power:Double,armor:Double,magicArmor:Double
@@ -19,6 +20,7 @@ struct DuelHero:Codable {
         // Campaign timers (including the Veil card) do not carry across modes.
         p.cardBook?.veilTime=0
         p.attackTime=nil;p.armorTime=nil
+        pet=p.activePet
         name=p.displayName;job=p.job;level=p.level;unlockedClass=p.classIndex
         hair=p.appearance.hair;tone=p.appearance.tone
         costume=p.looks.wearing;classOutfit=p.looks.classOutfit;title=p.equippedTitle.rawValue

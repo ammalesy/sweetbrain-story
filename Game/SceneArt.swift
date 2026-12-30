@@ -266,6 +266,7 @@ extension Game {
         if b.raid==nil {npcNames(scroll,base)}
         if b.camp != nil {townArt(scroll,base)}
         companionArt(scroll,base)
+        petFollower(scroll,base)
         promotionArt(px,py,front:false)
         var pose=b.heroMotion
         if b.camp != nil {pose.emotion=town.speech?.motion}

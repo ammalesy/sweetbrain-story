@@ -67,14 +67,14 @@ import ImageIO
         precondition(DiamondPack.all.map(\.amount)==[35,77,116,193,385,578,770,1155,1925,3850])
         precondition(DiamondPack.all.map(\.cents)==[99,199,299,499,999,1499,1999,2999,4999,9999])
         precondition(Set(DiamondPack.all.map(\.productID)).count==10)
-        precondition(DiamondItem.allCases.map(\.price)==[15,15,5,35,35,35,35,399,349,35,15,1_000,1_000])
+        precondition(DiamondItem.allCases.map(\.price)==[300,200,10,35,35,35,35,399,349,1500,1500,1100,1100,2500])
         for item in [DiamondItem.attack,.defense] {
             var buyer=hero(1),funds=WalkBag()
-            funds.wallet.purchased=999
+            funds.wallet.purchased=1099
             buyer.eventItems=funds
             precondition(buyer.diamondLimit(item)==0 && !buyer.buyWithDiamonds(item))
             precondition(buyer.walkBag==funds && buyer.stones.available.isEmpty)
-            funds.wallet.purchased=2_000
+            funds.wallet.purchased=2_200
             buyer.eventItems=funds
             precondition(buyer.diamondLimit(item)==2 && buyer.buyWithDiamonds(item,quantity:2,roll:{75}))
             precondition(buyer.walkBag.diamonds==0 && buyer.stones.count(Affix(item.stat!,75).key)==2)
@@ -103,10 +103,10 @@ import ImageIO
 
     static func bulkOrders() {
         var p=hero(0),funds=WalkBag()
-        funds.wallet.purchased=1_000
+        funds.wallet.purchased=8_840
         p.eventItems=funds
-        precondition(p.diamondLimit(.cards)==66 && p.diamondLimit(.pass)==1)
-        for n in [-1,0,67,Int.max] {
+        precondition(p.diamondLimit(.cards)==29 && p.diamondLimit(.pass)==1)
+        for n in [-1,0,30,Int.max] {
             precondition(!p.buyWithDiamonds(.cards,quantity:n) && p.walkBag==funds)
         }
         precondition(!p.buyWithDiamonds(.pass,quantity:2) && !p.hasSecretPass && p.walkBag==funds)
@@ -118,7 +118,7 @@ import ImageIO
             precondition(rolls.isEmpty && p.stones.counts[Affix(item.stat!,5).key]==2)
             precondition(p.stones.counts[Affix(item.stat!,15).key]==1)
         }
-        precondition(p.walkBag.diamonds==370)
+        precondition(p.walkBag.diamonds==4820)
         var failed=[7,16]
         let before=p.walkBag,stones=p.stones
         precondition(!p.buyWithDiamonds(.strength,quantity:2,roll:{failed.removeFirst()}))
@@ -130,7 +130,7 @@ import ImageIO
         p.stones.add(StonePouch.limit-2)
         precondition(p.diamondLimit(.ore)==2 && !p.buyWithDiamonds(.ore,quantity:3))
         precondition(p.walkBag==before && p.buyWithDiamonds(.ore,quantity:2))
-        precondition(p.stones.stones==StonePouch.limit && p.walkBag.diamonds==360)
+        precondition(p.stones.stones==StonePouch.limit && p.walkBag.diamonds==4800)
         precondition(p.buyWithDiamonds(.equipment,quantity:24) && p.walkBag.diamonds==0 && p.valid)
         print("PASS bulk cost, separate rolls, full storage, atomic rejection, pass limit and exact funds")
     }
@@ -297,6 +297,7 @@ import ImageIO
             switch item {
             case .cards:precondition(saved.walkBag.count(.box)==12)
             case .equipment:precondition(saved.walkBag.count(.gearBox)==12)
+            case .petBox:precondition(saved.kennel.boxes==13)
             case .ore:precondition(saved.stones.stones==13)
             case .warp:precondition(g.b.warpAllowed())
             case .chisel,.tin:precondition(saved.stones[item.tool!]==prior.stones[item.tool!]+12)

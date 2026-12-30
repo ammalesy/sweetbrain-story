@@ -266,9 +266,9 @@ import ImageIO
             }
         }
         var hero=Profile(job:0),funds=WalkBag()
-        hero.level=100;hero.coins=100_000;hero.reduced=true
+        hero.level=100;hero.coins=3_000_000;hero.reduced=true
         hero.lessons=LessonRecord(muted:true)
-        funds.wallet.purchased=2_050;hero.eventItems=funds
+        funds.wallet.purchased=5_200;hero.eventItems=funds
         var weapon=Gear(slot:0,level:100,rarity:0,star:true,bossID:29)
         var u=Upgrade(rank:20)
         u.awardStars{_,_ in 0};weapon.upgrade=u
@@ -278,19 +278,19 @@ import ImageIO
             let stone=Affix(key:key)
             precondition(stone.valid && stone.key==key)
         }
-        precondition(hero.valid && hero.purchase(8,1) && hero.coins==50_000)
+        precondition(hero.valid && hero.purchase(8,1) && hero.coins==1_500_000)
         precondition(hero.purchase(9,1) && hero.coins==0 && !hero.purchase(8,1))
-        precondition(hero.buyWithDiamonds(.chisel) && hero.walkBag.diamonds==2_015)
-        precondition(hero.buyWithDiamonds(.tin) && hero.walkBag.diamonds==2_000)
+        precondition(hero.buyWithDiamonds(.chisel) && hero.walkBag.diamonds==3_700)
+        precondition(hero.buyWithDiamonds(.tin) && hero.walkBag.diamonds==2_200)
         precondition(hero.stones[.chisel]==2 && hero.stones[.tin]==2)
         for item in [DiamondItem.attack,.defense] {
             for invalid in [49,101] {
                 var draws=[invalid,75]
                 precondition(!hero.buyWithDiamonds(item,quantity:2,roll:{draws.removeLast()}))
-                precondition(hero.walkBag.diamonds==2_000 && hero.stones.available.isEmpty)
+                precondition(hero.walkBag.diamonds==2_200 && hero.stones.available.isEmpty)
             }
         }
-        precondition(hero.buyWithDiamonds(.attack,roll:{50}) && hero.walkBag.diamonds==1_000)
+        precondition(hero.buyWithDiamonds(.attack,roll:{50}) && hero.walkBag.diamonds==1_100)
         precondition(hero.buyWithDiamonds(.defense,roll:{100}) && hero.walkBag.diamonds==0)
         let baseAttack=hero.atk,baseDefense=hero.defense
         precondition(hero.smith(weapon,.infuse(attack)) != nil)
@@ -323,7 +323,7 @@ import ImageIO
         let key="ForgeTools."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
-        hero.worn=[full];hero.coins=100_000;hero.stones=StonePouch()
+        hero.worn=[full];hero.coins=3_000_000;hero.stones=StonePouch()
         let rare=Gear(slot:0,level:10,rarity:0,star:true),plain=Gear(slot:0,level:10,rarity:0,star:false)
         hero.bag=[rare,plain];saves.write(hero)
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
@@ -336,7 +336,7 @@ import ImageIO
         tap(.menu(.shop))
         for id in [8,9] {
             tap(.openOrder(id));tap(.purchase(id))
-            precondition(game.purchaseResult?.cost==35_000)
+            precondition(game.purchaseResult?.cost==1_050_000)
             tap(.diamonds(.acknowledge))
         }
         tap(.resume)
@@ -352,7 +352,7 @@ import ImageIO
         tap(.diamonds(.rollPage(3)));tap(.diamonds(.acknowledge))
         tap(.menu(.bag))
         for action in [SaleAction.open,.filter(2),.all,.review,.confirm] {game.sellBatch(action)}
-        precondition(game.p.coins==30_000+11*plain.sale && game.p.bag.isEmpty)
+        precondition(game.p.coins==900_000+11*plain.sale && game.p.bag.isEmpty)
         tap(.category(true));tap(.smith(.tool(.chisel)));tap(.smith(.target(full.id)))
         game.act(.smith(.accept));precondition(game.p.worn==[full])
         tap(.smith(.chooseSocket(1)));tap(.smith(.back));precondition(game.p.stones[.chisel]==1)

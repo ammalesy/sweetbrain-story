@@ -1,6 +1,6 @@
 import Foundation
 
-enum Screen {case select,field,worldBoss,more,patches,events,bag,shop,album,bestiary,equipmentBook,stats,atlas,pause,defeat,clear,skills,studio,quests,daily,ranking,friends,visitor}
+enum Screen {case select,field,worldBoss,more,pets,patches,events,bag,shop,album,bestiary,equipmentBook,stats,atlas,pause,defeat,clear,skills,studio,quests,daily,ranking,friends,visitor}
 enum CombatSound:Hashable,CaseIterable {
     case miss,impact,skill(String),boss(Int,Pattern)
 

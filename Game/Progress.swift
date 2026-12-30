@@ -383,6 +383,12 @@ struct Profile: Codable {
     var titleID:String?
     var lessons:LessonRecord?
     var campVisit:CampVisit?
+    var pets:PetCollection?
+    var kennel:PetCollection {
+        get {pets ?? PetCollection()}
+        set {pets=newValue}
+    }
+    var activePet:PetKind? {pets?.active}
     var bossFields:[Int:BossRecord]?
     // Only an actual visit, or saved loot from that same hidden floor, reveals the gate.
     private(set) var secretMaps:Set<Int>?
@@ -454,7 +460,7 @@ struct Profile: Codable {
         return veiled ? 100:min(75,bonus(.critical)+chance+(maxSet>=6 ? 10:0)+extra*100)
     }
     var walkSpeed:Double {speed*Gait.walkScale}
-    var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(bossRank(Species.axiom)>0 ? 2:1)*(veiled ? 2:1)}
+    var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(bossRank(Species.axiom)>0 ? 2:1)*(veiled ? 2:1)*petSpeed}
     @discardableResult mutating func gain(_ amount:Int) -> Bool {
         if unlockedClass==nil {unlockedClass=classIndex}
         let old=level
@@ -514,7 +520,7 @@ struct Profile: Codable {
         if bag.indices.contains(idx),!bag[idx].isProtected {coins+=bag.remove(at:idx).sale}
     }
     var valid:Bool {
-        (watch?.valid ?? true) && (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && (0...9_007_199_254_740_991).contains(expDebt ?? 0) && partyHP==nil && partyAP==nil && (partyPaid ?? 0)>=0 && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
+        (pets?.valid ?? true) && (watch?.valid ?? true) && (pvp?.valid ?? true) && (albumRevision ?? 0)<UInt64.max && (1...4).contains(version) && (vitality?.valid ?? true) && autoOptions.valid && (bestiary?.valid ?? true) && (cardBook?.valid ?? true) && (eventItems?.valid ?? true) && (0...Supply.duration).contains(attackTime ?? 0) && (0...Supply.duration).contains(armorTime ?? 0) && supplies.valid && looks.valid && (0...Skill.tierLimit(level)).contains(classIndex) && mastery.valid(trainingLevel,legacy:version<3) && Skill.cardSkills.allSatisfy({!mastery.slots.contains($0) || skillRank($0)>0}) && (style?.valid ?? true) && (0...9_007_199_254_740_991).contains(expDebt ?? 0) && partyHP==nil && partyAP==nil && (partyPaid ?? 0)>=0 && xp>=0 && (0...3).contains(job) && (1...100).contains(level) &&
         (1...50).contains(highest) && (1...highest).contains(stage) && validVisits &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...SecretVisit.savedKillLimit).contains($0.regularKills)} ?? true) &&
@@ -741,7 +747,7 @@ final class Saves {
         let key=scope+"slot.\(p.job)"
         var priority=false
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
-            priority = p.expDebt != last.expDebt || p.partyPaid != last.partyPaid || p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
+            priority = p.pets != last.pets || p.expDebt != last.expDebt || p.partyPaid != last.partyPaid || p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
                 p.daily?.day != last.daily?.day || p.daily?.accepted != last.daily?.accepted || p.daily?.claimed != last.daily?.claimed || p.dailyBoxes != last.dailyBoxes ||
                 p.checkIn != last.checkIn || p.giftEXP != last.giftEXP || p.giftJob != last.giftJob ||
                 p.dailyBottles != last.dailyBottles || p.eventItems != last.eventItems || p.secretPass != last.secretPass || p.secretMaps != last.secretMaps ||

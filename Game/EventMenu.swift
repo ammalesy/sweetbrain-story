@@ -314,7 +314,7 @@ extension Game {
 
     // Compact before paging. A disappearing stack must not leave an empty page or an invisible tap target.
     enum BagSlot:Equatable {
-        case gift(GiftPotion),tool(ForgeTool),dailyBottle,dailyGold,watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
+        case petBox,gift(GiftPotion),tool(ForgeTool),dailyBottle,dailyGold,watch,reward(WalkPrize),quest(QuestBox),ore,option(Int)
         static let perPage=16
     }
     var stockedItems:[BagSlot] {
@@ -323,6 +323,7 @@ extension Game {
         if (p.dailyBoxes ?? 0)>0 {slots.insert(.dailyGold,at:0)}
         if (p.dailyBottles ?? 0)>0 {slots.insert(.dailyBottle,at:0)}
         for kind in GiftPotion.allCases.reversed() where kind.count(p)>0 {slots.insert(.gift(kind),at:0)}
+        if p.kennel.boxes>0 {slots.insert(.petBox,at:0)}
         var seen=Set<QuestBox>()
         for id in p.journal.unopened {
             if let box=Quest.byID[id]?.box,seen.insert(box).inserted {slots.append(.quest(box))}
@@ -353,6 +354,9 @@ extension Game {
             }
             let icon:Ink,name:String,tint:Int,count:Int,action:Action,bg:Int
             switch slots[k] {
+            case .petBox:
+                icon = .art("petChest");name=tr("pet.short");tint=gold;count=p.kennel.boxes
+                action = .pet(.inspect);bg=0x634191
             case .gift(let kind):
                 icon=kind.icon;name=kind.label;tint=kind == .base ? 0x94faff:0xf0b4ff
                 count=kind.count(p);action = .daily(.gift(kind));bg=0x293e78

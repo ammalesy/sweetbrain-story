@@ -4,13 +4,6 @@ import ImageIO
 
 @main struct LayoutTests {
     static func main() {
-        precondition(Game.experiencePercent(0,100)=="0%")
-        precondition(Game.experiencePercent(1,4)=="25%")
-        precondition(Game.experiencePercent(1,3)=="33.33%")
-        precondition(Game.experiencePercent(99999,100000)=="99.99%")
-        precondition(Game.experiencePercent(1,100000)=="<0.01%")
-        precondition(Game.experiencePercent(-1,40)=="−2.50%")
-        precondition(Game.experiencePercent(0,0)=="100%")
         let key="LayoutTests."+UUID().uuidString
         let defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
@@ -89,24 +82,31 @@ import ImageIO
             b.screen = .field
             render("field",shot:true)
             let saved=b.p
-            for capped in [false,true] {
-                b.p.level=capped ? 100:28
-                b.p.mastery.level=capped ? 120:30
-                b.p.xp=b.p.need/3
-                b.p.mastery.xp=b.p.mastery.need/2
-                var bars=[String:Double]()
+            for state in ["empty","partial","debt","full"] {
+                b.p.level=state=="full" ? 100:28
+                b.p.mastery.level=state=="full" ? 120:30
+                b.p.xp=state=="partial" ? b.p.need/3:0
+                b.p.expDebt=state=="debt" ? b.p.need/2:nil
+                b.p.mastery.xp=state=="partial" ? b.p.mastery.need/2:0
+                var ticks=[CGRect]()
                 g.draw={ink,_,r,_,_,_,_ in
-                    if case let .label(value,12,_,true)=ink,value.hasSuffix("%") {
-                        bars[value]=r.midY-g.barOffset
-                        if !pad && bottom>0 {precondition(r.maxX<g.mid-120)}
+                    guard r.midY<g.barOffset+28 else {return}
+                    if case let .label(value,_,_,_)=ink {precondition(!value.contains("%"))}
+                    if case let .panel(4,4,0,color,_,_)=ink,color==g.white,r.height>r.width {
+                        ticks.append(r.offsetBy(dx:0,dy:-g.barOffset))
                     }
                 }
                 g.render();g.draw=nil
-                let base=Game.experiencePercent(b.p.balanceXP,b.p.need)
-                let job=Game.experiencePercent(b.p.mastery.xp,b.p.mastery.need)
-                precondition(abs((bars["EXP  "+base] ?? 0)-21)<0.01 &&
-                             abs((bars["JOB EXP  "+job] ?? 0)-7.5)<0.01,"\(width) \(base) \(job) \(bars)")
-                if !capped {render("percent",shot:true)}
+                precondition(ticks.count==8,"\(width) \(state) \(ticks)")
+                for y in [7.5,21.0] {
+                    let row=ticks.filter{$0.minY>=y-6.51 && $0.maxY<=y}.sorted{$0.midX<$1.midX}
+                    precondition(row.count==4)
+                    for (i,tick) in row.enumerated() {
+                        let fraction=(tick.midX-18)/(g.w-36)
+                        precondition(abs(fraction-Double(i+1)*0.2)<0.0001)
+                    }
+                }
+                if state=="partial" {render("ticks",shot:true)}
             }
             b.p=saved
             let stick=g.stickCenter
@@ -127,7 +127,7 @@ import ImageIO
                 let items=g.buttons.filter{$0.action != .resume}
                 precondition(items.map(\.action)==[.menu(.stats),.menu(.skills),.menu(.album),.menu(.events),
                                                  .menu(.friends),.menu(.ranking),.duel(.open),.menu(.bestiary),
-                                                 .menu(.equipmentBook),.menu(.patches),.menu(.pause)])
+                                                 .menu(.equipmentBook),.menu(.pets),.menu(.patches),.menu(.pause)])
                 for (i,item) in items.enumerated() {
                     precondition(item.bounds.midX==items[i%4].bounds.midX)
                     precondition(item.bounds.midY==items[i/4*4].bounds.midY)

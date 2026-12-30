@@ -3,6 +3,7 @@ import CoreGraphics
 
 enum Action:Equatable {
     case bagCount(Int),bagResults(Int)
+    case pet(PetAction)
     case patch(PatchAction)
     case raid(RaidAction)
     case watch(WatchAction)
@@ -74,7 +75,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 189
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 191
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var requestGuestExit:(()->Void)?
@@ -84,6 +85,7 @@ final class Game {
     let friends=Friends()
     var disbandPrompt:PartyMembership?
     var town=SocialCamp()
+    var petView=PetMenu(),petTrail=PetTrail()
     var patches=PatchReader()
     var fetchPatches:((Int,Language,@escaping (PatchPage?)->Void)->Void)?
     var ranking=RankingMenu()
@@ -197,6 +199,7 @@ final class Game {
     }
     func play(_ hero:Int) {
         raidMenu.resetHero()
+        petView=PetMenu();petTrail=PetTrail()
         purchaseResult=nil;disbandPrompt=nil;dailyView=DailyView()
         bagRun=nil;bagQuantity=1
         watchPrompt=nil;entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
@@ -254,6 +257,7 @@ final class Game {
     }
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
+        if b.screen == .field {petTrail.advance(b,dt)}
         if b.screen != .select,p.checkIn==nil,b.dailyDay != nil {beginCheckIn()}
         if b.raid != nil {simulateRaid(dt);return}
         if b.screen == .worldBoss {pollRaidMenu()}
@@ -424,6 +428,11 @@ final class Game {
         if case .bagCount(let count)=a {
             guard let source=bagUse,count>0,count<=source.limit(p) else {return}
             bagQuantity=count;clear();b.play(.tap);return
+        }
+        if petView.opening && b.screen == .bag {
+            if a == .pet(.open) {startBagRun(.petBox)}
+            if a == .resume || a == .pet(.cancel) {petView.opening=false;bagQuantity=1;clear()}
+            return
         }
         if b.screen == .events && walking.exchanging {return}
         if b.screen == .events && walking.consentPrompt {
@@ -654,6 +663,12 @@ final class Game {
             last=old;b.screen = .friends;persist=false
             openFriends(party:a == .party)
         case .bagCount,.bagResults:return
+        case .pet(let action):petAction(action);return
+        case .menu(.pets):
+            guard old == .field else {return}
+            last = .field;b.screen = .pets;persist=false
+            petView=PetMenu()
+            if saves.bossClock.estimate==nil {saves.bossClock.refresh()}
         case .patch(let command):patchAction(command);return
         case .menu(.patches):
             guard old == .field else {return}
@@ -697,6 +712,9 @@ final class Game {
             b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil
         case .resume:
             // Keep the level-up effect and sound for the return to the field.
+            if old == .pets && (petView.sending != nil || petView.receipt != nil) {
+                petView.sending=nil;petView.receipt=nil;petView.notice=nil;clear();return
+            }
             if old == .quests,questView.page == .result,let prior=questView.levelUpFromClass {
                 b.applyLevelUp(from:prior,base:true,job:false)
                 questView.levelUpFromClass=nil
@@ -893,6 +911,7 @@ final class Game {
             album()
             if let id=enlargedCard {fullCard(id)}
         case .bestiary:bestiaryMenu()
+        case .pets:petMenu()
         case .patches:patchMenu()
         case .equipmentBook:equipmentMenu()
         case .daily:dailyMenu()

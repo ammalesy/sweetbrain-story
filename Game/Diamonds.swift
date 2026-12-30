@@ -19,16 +19,19 @@ enum EngineerPass {
 }
 
 enum DiamondItem:Int,CaseIterable {
-    case cards,equipment,ore,strength,intellect,luck,dexterity,pass,warp,chisel,tin,attack,defense
+    case cards,equipment,ore,strength,intellect,luck,dexterity,pass,warp,chisel,tin,attack,defense,petBox
     var tool:ForgeTool? {
         switch self {case .chisel:return .chisel;case .tin:return .tin;default:return nil}
     }
     var rolls:ClosedRange<Int> {self == .attack || self == .defense ? Affix.combatRange:5...15}
     var price:Int {
         switch self {
-        case .cards,.equipment,.tin:return 15
-        case .attack,.defense:return 1_000
-        case .ore:return 5
+        case .cards:return 300
+        case .equipment:return 200
+        case .petBox:return 2_500
+        case .chisel,.tin:return 1_500
+        case .attack,.defense:return 1_100
+        case .ore:return 10
         case .pass:return 399
         case .warp:return 349
         default:return 35
@@ -96,6 +99,7 @@ extension Profile {
         let funded=min(spendable,bag.diamonds)/item.price
         if let tool=item.tool {return min(funded,StonePouch.limit-stones[tool])}
         switch item {
+        case .petBox:return min(funded,WalkLedger.upperBound-kennel.boxes)
         case .cards:return min(funded,WalkLedger.upperBound-bag.wallet.cardBoxes)
         case .equipment:return min(funded,WalkLedger.upperBound-bag.wallet.gearBoxes)
         case .ore:return min(funded,StonePouch.limit-stones.stones)
@@ -116,6 +120,7 @@ extension Profile {
         guard quantity>0,quantity<=diamondLimit(item) else {return false}
         var next=self,bag=walkBag
         switch item {
+        case .petBox:next.kennel.boxes+=quantity
         case .cards:bag.wallet.cardBoxes+=quantity
         case .equipment:bag.wallet.gearBoxes+=quantity
         case .ore:next.stones.add(quantity)

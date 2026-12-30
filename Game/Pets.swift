@@ -1,0 +1,194 @@
+import Foundation
+
+enum PetKind:Int,Codable,CaseIterable {
+    case husky,siamese,owl,dragon
+    var key:String {"pet.\(rawValue)"}
+    // A 60-way draw splits the non-rare 95% exactly equally.
+    static func hatch(_ ticket:Int)->Self {
+        precondition((0..<60).contains(ticket))
+        return ticket<57 ? Self(rawValue:ticket/19)!:.dragon
+    }
+}
+
+struct PetCollection:Codable,Equatable {
+    var boxes=0,refunds=0,counts=[0,0,0,0]
+    // Keep travel drops above the ordinary stack limit until a bottle is used.
+    var sparePotions:[Int]?
+    var active:PetKind?
+    var trips=[PetTrip]()
+    static let maxStars=6
+    func owns(_ kind:PetKind)->Bool {counts[kind.rawValue]>0}
+    func stars(_ kind:PetKind)->Int {max(0,counts[kind.rawValue]-1)}
+    func trip(_ kind:PetKind)->PetTrip? {trips.first{$0.kind==kind}}
+    var valid:Bool {
+        if let spare=sparePotions,spare.count != 6 || !spare.allSatisfy({(0...WalkLedger.upperBound).contains($0)}) {return false}
+        guard counts.count==4,(0...WalkLedger.upperBound/1000).contains(refunds),(0...WalkLedger.upperBound).contains(boxes),
+              counts.allSatisfy({(0...7).contains($0)}),trips.count<=4,
+              Set(trips.map(\.map)).count==trips.count,Set(trips.map(\.kind)).count==trips.count,
+              Set(trips.map(\.id)).count==trips.count,trips.allSatisfy({$0.valid && owns($0.kind)}) else {return false}
+        return active.map(owns) ?? true
+    }
+    mutating func toggle(_ kind:PetKind) {
+        guard owns(kind) else {return}
+        active=active==kind ? nil:kind
+    }
+}
+
+extension Profile {
+    mutating func useBottle(_ id:Int) {
+        supplies.counts[id]-=1
+        guard id<6,var spare=pets?.sparePotions,spare[id]>0 else {return}
+        let refill=min(spare[id],Supplies.limit-supplies.counts[id])
+        supplies.counts[id]+=refill
+        spare[id]-=refill
+        pets?.sparePotions=spare.contains(where:{$0>0}) ? spare:nil
+    }
+    var petAP:Int {activePet.map{5+kennel.stars($0)} ?? 0}
+    var petSpeed:Double {activePet == .dragon ? Double(110+kennel.stars(.dragon))/100:1}
+    mutating func hatchPet(_ ticket:Int)->PetKind? {
+        guard kennel.boxes>0,(0..<60).contains(ticket) else {return nil}
+        let kind=PetKind.hatch(ticket)
+        if kennel.stars(kind)==PetCollection.maxStars {
+            guard walkBag.wallet.purchased<=WalkLedger.upperBound-1000 else {return nil}
+            var funds=walkBag
+            funds.wallet.purchased+=1000
+            kennel.refunds+=1
+            eventItems=funds
+        } else {kennel.counts[kind.rawValue]+=1}
+        kennel.boxes-=1
+        return kind
+    }
+}
+
+// Only the two regular spawn slots are eligible. Take a snapshot on dispatch
+// so gear changes, a new catalog or restarting cannot reroll a finished hunt.
+struct PetHunt {
+    let foe:Foe
+    let seconds:Double
+    let kills:Int
+    init(_ hero:Profile,_ stage:Stage,_ slot:Int) {
+        let enemy=Foe(stage.pair[slot],stage.levels[slot],0,0,0,map:stage.id)
+        foe=enemy
+        let accuracy=hero.hitRate(enemy.reference,level:enemy.level)
+        guard accuracy>0 else {seconds = .infinity;kills=0;return}
+        let skill=hero.skill(0)
+        func hit(_ crit:Bool)->Double {
+            hero.outgoing(enemy.reference,level:enemy.level,skill:skill.multiplier,
+                          critical:crit,power:1,roll:0.5,armorRoll:0.5)
+        }
+        let normal=hit(false),mean=normal+(hit(true)-normal)*hero.crit/100
+        let attempts=ceil(enemy.full/mean)/accuracy
+        let cadence=max(hero.hero.delay,skill.swingTime*0.73)
+        // One trip between spawns plus target acquisition per enemy.
+        let travel=stage.width/Double(stage.count)/max(1,hero.walkSpeed)
+        seconds=attempts*cadence+travel+0.6
+        let spawns=(stage.count+1-slot)/2
+        kills=Int(PetTrip.duration*Double(spawns)/Double(stage.count)/seconds)
+    }
+    static func plan(_ hero:Profile,_ stage:Stage)->[PetHunt] {
+        var model=hero
+        model.attackTime=nil;model.cardBook?.veilTime=0
+        return (0...1).map{PetHunt(model,stage,$0)}
+    }
+}
+
+struct PetLoot:Codable,Equatable {
+    var gold=0,ore=0
+    var potions=Array(repeating:0,count:6)
+    var options=[Int:Int](),cards=[Int:Int]()
+    var levels=[Int:Int]()
+    var optionCount:Int {options.values.reduce(0,+)}
+    var valid:Bool {
+        let bounded:(Int)->Bool={(0...30_000).contains($0)}
+        return (0...90_000_000_000_000).contains(gold) && bounded(ore)
+            && potions.count==6 && potions.allSatisfy(bounded)
+            && options.allSatisfy{(0..<Affix.ordinaryCount).contains($0.key) && bounded($0.value)}
+            && cards.keys==levels.keys && cards.allSatisfy{(0..<25).contains($0.key) && bounded($0.value)}
+            && levels.values.allSatisfy{(1...100).contains($0)}
+    }
+    mutating func hunt(_ plan:PetHunt,pass:Bool,draw:(Int)->Int) {
+        let enemy=plan.foe
+        guard !enemy.boss,plan.kills>0 else {return}
+        gold+=enemy.goldReward*plan.kills*(pass ? 3:1)
+        for _ in 0..<plan.kills {
+            if let bottle=Supply.drop(draw(10_000)) {potions[bottle]+=1}
+            // Triple the denominator, not integer-divide a tiny numerator by three.
+            if draw(30_000)<LootKind.monsterCard.base {
+                cards[enemy.species,default:0]+=1
+                levels[enemy.species]=enemy.level
+            }
+            if draw(30_000)<LootKind.stoneOne.base {ore+=1}
+            if draw(10_000)<LootKind.optionStone.base {
+                let band=Affix.band(boss:false,roll:draw(100))
+                let affix=Affix(draw(4),band.lowerBound+draw(band.count))
+                options[affix.key,default:0]+=1
+            }
+        }
+    }
+    func deliver(_ hero:inout Profile)->Bool {
+        guard valid,hero.coins<=Int.max-gold,hero.stones.stones<=StonePouch.limit-ore else {return false}
+        var pouch=hero.stones,stock=hero.supplies,book=hero.book
+        pouch.stones+=ore
+        for (key,n) in options {
+            guard pouch.count(key)<=StonePouch.limit-n else {return false}
+            pouch.add(n,option:Affix(key:key))
+        }
+        var spare=hero.kennel.sparePotions ?? Array(repeating:0,count:6)
+        for i in potions.indices {
+            let delivered=min(potions[i],Supplies.limit-stock.counts[i])
+            stock.counts[i]+=delivered
+            spare[i]+=potions[i]-delivered
+        }
+        for (id,count) in cards {
+            guard let level=levels[id],book.copies[id]+count<=(CardBook.copyLimit+(book.ranks[id]==0 ? 1:0)) else {return false}
+            for _ in 0..<count {book.collect(id,level)}
+        }
+        if spare.contains(where:{$0>0}) {hero.kennel.sparePotions=spare}
+        hero.coins+=gold;hero.stones=pouch;hero.supplies=stock
+        if !cards.isEmpty {hero.book=book}
+        return true
+    }
+}
+struct PetTrip:Codable,Equatable {
+    static let duration=18_000.0
+    let id:UUID,kind:PetKind,map:Int,started:Double,kills:Int,loot:PetLoot
+    var valid:Bool {
+        (1...50).contains(map) && started.isFinite && started>0 && (1...30_000).contains(kills)
+            && loot.valid && Set(loot.cards.keys).isSubset(of:Stage(map).pair)
+    }
+    func deadline(_ clock:BossClock,job:Int,practice:Bool)->Double? {
+        if !clock.signedIn || practice {return started+Self.duration}
+        return clock.petDeadline(job,map,id)
+    }
+    func ready(_ clock:BossClock,job:Int,practice:Bool)->Bool {
+        guard let end=deadline(clock,job:job,practice:practice),
+              let now=clock.estimate,now>=end else {return false}
+        return clock.confirmed(end)
+    }
+}
+
+extension Profile {
+    @discardableResult mutating func dispatchPet(_ kind:PetKind,map:Int,server:BossClock,pass:Bool,
+                                                    draw:(Int)->Int={Int.random(in:0..<$0)})->Bool {
+        guard (1...highest).contains(map),kennel.owns(kind),kennel.trip(kind)==nil,
+              !kennel.trips.contains(where:{$0.map==map}),let now=server.estimate else {return false}
+        let plan=PetHunt.plan(self,Stage(map))
+        let kills=plan.reduce(0){$0+$1.kills}
+        guard kills>0 else {return false}
+        var loot=PetLoot()
+        for row in plan {loot.hunt(row,pass:pass,draw:draw)}
+        var next=kennel
+        next.trips.append(PetTrip(id:UUID(),kind:kind,map:map,started:now,kills:kills,loot:loot))
+        guard next.valid else {return false}
+        kennel=next
+        return true
+    }
+    mutating func claimPet(_ id:UUID,server:BossClock,practice:Bool=false)->PetTrip? {
+        guard let i=kennel.trips.firstIndex(where:{$0.id==id}) else {return nil}
+        var next=self
+        let trip=next.kennel.trips.remove(at:i)
+        guard trip.ready(server,job:job,practice:practice),trip.loot.deliver(&next),next.valid else {return nil}
+        self=next
+        return trip
+    }
+}

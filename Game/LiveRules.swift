@@ -56,7 +56,8 @@ final class MonsterIndex {
 struct LiveRules:Codable,Equatable {
     static var current=LiveRules()
     var minimum=""
-    var exp=100,job=100,gold=100,bossSeconds=600,watchPrice=1000,elixirPrice=2000
+    var shopRevision:Int?
+    var exp=100,job=100,gold=100,bossSeconds=600,watchPrice=1000,elixirPrice=20_000
     var drops=[200,25,200,25,1,1,800,300,100,800,300,100,200,100,500,25,500]
     var enemies=[String:[String:Int]]()
     private static func parts(_ text:String)->[Int]? {

@@ -421,6 +421,9 @@ extension Game {
         if ally.motion.airborne<0.5 {
             light("haze",0x210a26,x,y,124,0.65*alpha,0,0.20,false,false)
         }
+        if let pet=ally.model.activePet {
+            drawPet(pet,x-65*ally.face,y+(pet == .dragon ? 45:0),50,ally.face,b.clock,gait:ally.motion.gait,opacity:alpha*ally.opacity)
+        }
         avatar(ally.model,x,y,HeroPose.height,ally.face,alpha*ally.opacity,ally.motion)
         if alpha>0 {shieldArt(x,y,ally.shield)}
         if t<0.3,let name=ally.model.nickname,!name.isEmpty {

@@ -208,6 +208,9 @@ extension Game {
             if s.root>0 {light("sigil",0x40ff9a,px,py+12,153,1,clock,0.37)}
             var model=room.models[i]
             model.reduced=p.reduced
+            if let pet=hero.pet {
+                drawPet(pet,px-72*s.face,py+(pet == .dragon ? 45:0),54,s.face,clock,gait:motion.gait,opacity:opacity)
+            }
             avatar(model,px,py,DuelRoom.heroHeight,s.face,opacity,motion)
             shieldArt(px,py,s.shieldTime)
             if !s.hidden {

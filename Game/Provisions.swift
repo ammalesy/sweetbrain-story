@@ -3,7 +3,7 @@ import Foundation
 // IDs 0...5 remain the six loot bottles. Elixirs are sold only in the shop.
 enum Supply {
     static let sizes=["เล็ก","กลาง","ใหญ่"]
-    static let percent=[20,35,50],price=[15,28,42]
+    static let percent=[20,35,50],price=[15,100,1_000]
     static let attack=6,armor=7
     static let duration=600.0,boost=300.0
     static func cost(_ id:Int)->Int {
@@ -103,7 +103,7 @@ extension Battle {
         let restored=min(limit-value,(limit*Double(Supply.percent[id%3])/100).rounded(.up))
         if health {hp+=restored} else {mp+=restored}
         drinkWait[group]=health ? 5:3
-        p.supplies.counts[id]-=1
+        p.useBottle(id)
         let hue=health ? 0x66ffc2:0x75e4ff
         fx(.seal,x,y+50,hue,156,0.48)
         fx(.number,x,y+93,hue,23,0.84,0,67,0,"+\(Int(ceil(restored))) "+(health ? "HP":"MP"))
@@ -159,7 +159,8 @@ extension Game {
                 box(x,y,170,68,12,column==0 ? 0x502e4a:0x204366,0x101933,active ? gold:0x42628c)
                 art("potion\(id)",x-50,y,51,items.counts[id]>0 ? 1:0.38)
                 label(title,x+28,y+12,17,tint,false,105)
-                label("×\(items.counts[id].formatted())",x+28,y-12,16,white,false,94)
+                let spare=id<6 ? (p.pets?.sparePotions?[id] ?? 0):0
+                label("×"+items.counts[id].formatted()+(spare>0 ? " +"+spare.formatted():""),x+28,y-12,16,white,false,94)
                 if active {symbol("checkmark.circle.fill",x-32,y-18,17,gold)}
                 if id<Supply.attack {button(.bind(id),x,y,170,68)}
             }
@@ -168,6 +169,12 @@ extension Game {
         itemGrid(right)
         eventPrompt()
         watchSheet()
+        if petView.opening {
+            buttons.removeAll(keepingCapacity:true)
+            cover(0x06091d,0.78)
+            bagQuantityPanel(.petBox,tr("pet.box"),.art("petChest"),tr("pet.odds"),tr("pet.odds.dragon"),
+                             confirm:.pet(.open),cancel:.pet(.cancel))
+        }
     }
     func potionName(_ id:Int)->String {
         if let tool=ForgeTool(rawValue:id) {return tr(tool.nameKey)}

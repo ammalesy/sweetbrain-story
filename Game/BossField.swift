@@ -40,6 +40,10 @@ final class BossClock {
         guard let value=times[Self.key(job,map)],value.id==id else {return nil}
         return value.until
     }
+    func petDeadline(_ job:Int,_ map:Int,_ id:UUID)->Double? {
+        guard let value=times["pet:\(job):\(map)"],value.id==id else {return nil}
+        return value.until
+    }
     func confirmed(_ until:Double)->Bool {
         if let sample,sample>=until {return true}
         if (estimate ?? until)>=until || elapsed()-anchor>=60 {refresh()}

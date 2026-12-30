@@ -354,7 +354,7 @@ extension Game {
             send(tile,x+dx*r,y+dy*r,r*0.213,r*0.213,1,i==1 ? .pi/4:0)
         }
         button(.menu(.more),x,y,cell,cell)
-        if friends.hasAlerts || checkInDue {alertDot(x+16,y+16)}
+        if friends.hasAlerts || checkInDue || petsDue {alertDot(x+16,y+16)}
     }
 
     static let moreItems:[(action:Action,title:String,icon:String)]=[
@@ -367,6 +367,7 @@ extension Game {
         (.duel(.open),"menu.duel","shield.fill"),
         (.menu(.bestiary),"hunt.title","book.fill"),
         (.menu(.equipmentBook),"equipment.title","books.vertical.fill"),
+        (.menu(.pets),"pet.title","pawprint.fill"),
         (.menu(.patches),"patch.title","newspaper.fill"),
         (.menu(.pause),"menu.settings","gearshape.fill")
     ]
@@ -386,6 +387,10 @@ extension Game {
             if item.action == .menu(.events) {
                 eventIcon(x,y+15,78)
                 if checkInDue {alertDot(x+28,y+43)}
+            } else if item.action == .menu(.pets) {
+                box(x,y+15,78,78,39,0x8662b4,0x220f44,0xffdb80)
+                drawPet(p.activePet ?? .husky,x,y-10,57,1,b.clock)
+                if petsDue {alertDot(x+28,y+43)}
             } else {
                 orb(item.action,item.icon,x,y+15,78,isFriend ? 0x8ffff2:gold,1,enabled:false)
             }
@@ -452,33 +457,28 @@ extension Game {
             label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? auto.maxX+(combo ? 205:53):right-53,dir ? auto.midY:382+hudRise,18,gold,true)
         }
     }
-    static func experiencePercent(_ xp:Int,_ need:Int)->String {
-        guard need>0,xp<need else {return "100%"}
-        if xp==0 {return "0%"}
-        // Avoid rounding a nearly full bar up to 100% before the level-up.
-        let value=Int((abs(Double(xp))*10000/Double(need)).rounded(.down))
-        let sign=xp<0 ? "−":""
-        if value==0 {return xp<0 ? ">−0.01%":"<0.01%"}
-        let fraction=value%100
-        return sign+String(value/100)+(fraction==0 ? "":(fraction<10 ? ".0":".")+String(fraction))+"%"
-    }
     private func experienceBars() {
         let base=p.balanceXP,job=p.mastery
-        let baseY=21.0,jobY=7.5
-        // The iPhone home indicator sits across the middle of the lower bar.
-        let x=barOffset==0 ? inset+83:mid
+        let baseY=21.0,jobY=7.5,width=w-32
         if base<0 {
             let fill=min(1,max(0.01,-Double(base)/Double(max(1,p.need))))
-            let length=(w-32)*fill
-            bar(fill,mid,baseY,w-32,13,0xff2044)
+            let length=width*fill
+            bar(fill,mid,baseY,width,13,0xff2044)
             light("haze",0xff1039,16+length/2,baseY,max(45,length*1.2),p.reduced ? 0.5:0.62+0.18*sin(b.clock*4),0,35/max(45,length*1.2))
             label("\(base.formatted()) EXP",b.camp==nil ? mid:stickCenter.x,38,15,0xff7e90,true,b.camp==nil ? 264:188)
         } else {
-            bar(p.need==0 ? 1:Double(base)/Double(p.need),mid,baseY,w-32,13,0xffcf61)
+            bar(p.need==0 ? 1:Double(base)/Double(p.need),mid,baseY,width,13,0xffcf61)
         }
-        bar(job.need==0 ? 1:Double(job.xp)/Double(job.need),mid,jobY,w-32,13,0x57e5ff)
-        label("EXP  "+Self.experiencePercent(base,p.need),x,baseY,12,white,true,156)
-        label("JOB EXP  "+Self.experiencePercent(job.xp,job.need),x,jobY,12,white,true,156)
+        bar(job.need==0 ? 1:Double(job.xp)/Double(job.need),mid,jobY,width,13,0x57e5ff)
+        // Match bar()'s two-point inset. Keep the lower-edge ticks visible over both fills.
+        let track=width-4
+        for i in 1...4 {
+            let x=mid-track/2+track*Double(i)/5
+            for y in [baseY,jobY] {
+                fill(x,y-3,3.5,6,navy,0.55)
+                fill(x,y-3.5,1.8,5,white,0.96)
+            }
+        }
     }
     // Both modes share the same safe-area offsets, art and touch bounds.
     func combatPad(_ fighter:DuelFighter?=nil) {
