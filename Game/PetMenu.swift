@@ -100,8 +100,11 @@ extension Game {
             drawPet(kind,x,318,87,1,b.clock+Double(kind.rawValue)*0.67,opacity:owned ? 1:0.64)
             if !owned {symbol("lock.fill",x+77,401,21,pale)}
             else if chosen {symbol("checkmark.circle.fill",x+77,400,24,gold)}
-            petStars(stars,x,300)
-            label("ALL AP +\(5+stars)"+(rare ? "   SPD +\(10+stars)%":""),x,275,17,accent,true,191)
+            petStars(stars,x,rare ? 306:300)
+            label("ALL AP +\(5+stars)",x,rare ? 287:275,17,accent,true,191)
+            if rare {
+                label(tr("pet.move",pets.dragonMovePercent),x,268,16,accent,true,193)
+            }
             if owned {
                 pill(.pet(.fight(kind)),tr(chosen ? "pet.rest":"pet.fight"),x,235,178,!chosen,true,41)
                 if let trip=pets.trip(kind) {

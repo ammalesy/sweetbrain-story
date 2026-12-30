@@ -8,6 +8,26 @@ import ImageIO
         precondition(PetKind.allCases.map{k in (0..<60).filter{PetKind.hatch($0)==k}.count}==[19,19,19,3])
         var hero=Profile(job:0)
         let plain=hero
+        for job in 0...3 {
+            let base=Profile(job:job)
+            let control=Battle(base)
+            control.cast(0)
+            precondition(control.attack>0 && control.swing>0)
+            for rank in 0...6 {
+                var rider=base
+                rider.kennel.counts[PetKind.dragon.rawValue]=rank+1
+                rider.kennel.active = .dragon
+                let field=Battle(rider)
+                field.right=true
+                for _ in 0..<60 {field.move(1.0/60)}
+                let expected=base.walkSpeed*Double(110+rank)/100
+                precondition(abs(field.vx-expected)<0.001)
+                precondition(abs(DuelHero(rider).speed*Gait.walkScale-expected)<0.001)
+                field.cast(0)
+                precondition(field.attack==control.attack && field.swing==control.swing)
+            }
+        }
+        print("PASS dragon movement +10...16% with unchanged normal attack delay and swing for all four jobs")
         var bag=WalkBag();bag.wallet.purchased=100_000;hero.eventItems=bag
         precondition(hero.buyWithDiamonds(.petBox,quantity:40) && hero.walkBag.diamonds==0)
         for k in PetKind.allCases {
@@ -276,10 +296,11 @@ import ImageIO
             for _ in 0..<30 {runner.x+=3;trail.advance(runner,1.0/60)}
             precondition(trail.gait.weight==1 && trail.point.x<runner.x)
             runner.y=170;trail.advance(runner,1.0/60)
-            if k == .dragon {
-                precondition(trail.point.y==runner.y && k.altitude<HeroPose.height)
+            if k.airborne {
+                precondition(trail.point.y==runner.y && k.altitude==PetKind.dragon.altitude)
+                precondition(k.trailingDistance==PetKind.dragon.trailingDistance && k.altitude<HeroPose.height)
                 precondition(runner.x-trail.point.x<=k.trailingDistance+12)
-                // The dragon follows the rider down immediately, even while turning.
+                // Both flying pets follow the rider down immediately, even while turning.
                 runner.y=0;runner.face = -1
                 trail.advance(runner,1.0/60)
                 precondition(trail.point.y==runner.y && trail.face==runner.face)

@@ -18,6 +18,7 @@ struct PetCollection:Codable,Equatable {
     var active:PetKind?
     var trips=[PetTrip]()
     static let maxStars=6
+    var dragonMovePercent:Int {10+stars(.dragon)}
     func owns(_ kind:PetKind)->Bool {counts[kind.rawValue]>0}
     func stars(_ kind:PetKind)->Int {max(0,counts[kind.rawValue]-1)}
     func trip(_ kind:PetKind)->PetTrip? {trips.first{$0.kind==kind}}
@@ -45,7 +46,7 @@ extension Profile {
         pets?.sparePotions=spare.contains(where:{$0>0}) ? spare:nil
     }
     var petAP:Int {activePet.map{5+kennel.stars($0)} ?? 0}
-    var petSpeed:Double {activePet == .dragon ? Double(110+kennel.stars(.dragon))/100:1}
+    var petMoveMultiplier:Double {activePet == .dragon ? 1+Double(kennel.dragonMovePercent)/100:1}
     mutating func hatchPet(_ ticket:Int)->PetKind? {
         guard kennel.boxes>0,(0..<60).contains(ticket) else {return nil}
         let kind=PetKind.hatch(ticket)

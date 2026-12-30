@@ -10,14 +10,14 @@ enum PetPart:Hashable {
 extension PetKind {
     var airborne:Bool {self == .dragon || self == .hawk}
     var trailingDistance:Double {
-        switch self {case .husky,.siamese:return 94;case .hawk:return 86;case .dragon:return 89}
+        airborne ? 89:94
     }
     func followDistance(_ wing:Int?)->Double {
         // Leave room for the tips of wide fashion wings as the pet lands.
         !airborne && wing != nil ? 155:trailingDistance
     }
     var altitude:Double {
-        switch self {case .dragon:return HeroPose.height-10;case .hawk:return 77;default:return 0}
+        airborne ? HeroPose.height-10:0
     }
     var fieldHeight:Double {
         switch self {case .dragon:return 73*2;case .hawk:return 64;case .husky:return 55;case .siamese:return 50}
@@ -233,18 +233,17 @@ struct PetTrail {
             point=goal;face=b.face;gait=Gait();path=PetFootpath()
         }
         kind=k;stageAge=b.age
-        let response:Double = k == .dragon ? 22:k.airborne ? 8:15
+        let response:Double = k.airborne ? 22:15
         let next=point.toward(goal,1-exp(-dt*response))
         let distance=next.x-point.x
         face=abs(distance)>0.12 ? (distance>0 ? 1:-1):b.face
         gait.advance(abs(distance)>0.08 ? abs(distance):0,max(72,abs(distance)/max(0.001,dt*3.2)),dt)
-        if k == .dragon {
+        if k.airborne {
             // Ride the jump with the player. Avoid trailing far behind at high SPD.
             let dx=(next.x-b.x).clamped(-k.trailingDistance-12,k.trailingDistance+12)
             point=Joint(b.x+dx,b.y)
             face=b.face
-        } else if k.airborne {point=next}
-        else {
+        } else {
             let y=path.follow(b,dt,delay:k == .husky ? 0.083:0.070)
             point=Joint(next.x,y)
         }
@@ -253,9 +252,9 @@ struct PetTrail {
 
 extension Game {
     // Lower the resting hover. Lift only for raised wing tips and the
-    // moment the dragon crosses the crown when turning or reaching a gate.
+    // moment a flying pet crosses the crown when turning or reaching a gate.
     private func flightHeight(_ k:PetKind,_ motion:HeroMotion,_ behind:Double,_ wings:Int?)->Double {
-        guard k == .dragon else {return k.altitude}
+        guard k.airborne else {return k.altitude}
         let crossing=37*(1-eased(behind,46,87))
         let reserve:Double
         switch wings {
@@ -265,7 +264,10 @@ extension Game {
         default:reserve=4
         }
         let fan=7*motion.airborne+11*sin((motion.attack ?? 0)*Double.pi)
-        return k.altitude+max(crossing,reserve+(wings==nil ? 0:fan))
+        // Align the visible underside at the same hover height. The hawk's
+        // tail dips below the dragon's curled silhouette on the downstroke.
+        let tailClearance:Double = k == .hawk && wings != nil ? 9:0
+        return k.altitude+max(crossing,reserve+(wings==nil ? 0:fan))+tailClearance
     }
     private func petSticker(_ reaction:PetReaction,_ k:PetKind,_ x:Double,_ y:Double,_ opacity:Double) {
         guard let icon=reaction.icon,opacity>0 else {return}
@@ -288,13 +290,13 @@ extension Game {
         let same=petTrail.kind==k && (petTrail.point-Joint(b.x,b.y)).length<480
         let wings=p.looks.wearing[1]
         let foot=same ? petTrail.point:Joint(b.x-b.face*k.followDistance(wings),b.y)
-        // Keep the local dragon in frame by the gates. Other players' pets
+        // Keep flying pets in frame by the gates. Other players' pets
         // must still leave the viewport with their owners.
-        let x=k == .dragon ? (foot.x-scroll).clamped(95,w-95):foot.x-scroll
-        let y=(k == .dragon ? b.y:foot.y)+base
+        let x=k.airborne ? (foot.x-scroll).clamped(95,w-95):foot.x-scroll
+        let y=(k.airborne ? b.y:foot.y)+base
         let contact=k.airborne || !same ? b.grounded:petTrail.grounded
         if contact {light("haze",0x120c29,x,k.airborne ? base+b.y:y,66,k.airborne ? 0.25:0.58,0,0.21,false,false)}
-        let lift=k == .dragon ? flightHeight(k,b.heroMotion,(b.x-scroll-x)*b.face,wings):k.altitude
+        let lift=flightHeight(k,b.heroMotion,(b.x-scroll-x)*b.face,wings)
         drawPet(k,x,y+lift,k.fieldHeight,same ? petTrail.face:b.face,b.clock,
                 gait:same ? petTrail.gait:Gait(),leap:same ? petTrail.leap:PetLeap(),opacity:b.heroOpacity)
         if same {petSticker(petTrail.reaction,k,x,y+lift,b.heroOpacity)}
