@@ -209,7 +209,8 @@ extension Game {
             var model=room.models[i]
             model.reduced=p.reduced
             if let pet=hero.pet {
-                petBeside(pet,px,py,s.face,clock,gait:motion.gait,opacity:opacity)
+                petBeside(pet,px,py,s.face,clock,motion:motion,vy:s.vy,wings:model.looks.wearing[1],
+                          reaction:room.petReactions[i],opacity:opacity)
             }
             avatar(model,px,py,DuelRoom.heroHeight,s.face,opacity,motion)
             shieldArt(px,py,s.shieldTime)

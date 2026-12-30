@@ -228,6 +228,7 @@ final class DuelRoom {
         return shown
     }
     private(set) var gaits=[Gait(),Gait()]
+    private(set) var petReactions=[PetReaction(),PetReaction()]
     private var lastX=[Double]()
     private let interval=1.0/30.0
     private let model:Profile
@@ -263,6 +264,7 @@ final class DuelRoom {
         match=side==0 ? DuelMatch(local,challenger,bot:bot):DuelMatch(challenger,local)
         match?.cue=cue;confirmExit=false;sendIn=0;playback=DuelPlayback();prediction=nil
         gaits=[Gait(),Gait()]
+        petReactions=[PetReaction(),PetReaction()]
         lastX=match?.frame.players.map(\.x) ?? []
     }
     func command(_ command:DuelCommand) {
@@ -367,6 +369,7 @@ final class DuelRoom {
             let walking=fighter.walking && fighter.motion.grounded && fighter.dash==0 && abs(dx)<100
             let distance=walking ? dx*fighter.face*width/DuelMatch.viewWidth:0
             gaits[i].advanceHero(distance,dt,height:Self.heroHeight)
+            petReactions[i].advance(match.heroes[i].pet,dt)
         }
     }
     func tick(_ dt:Double,width:Double=DuelMatch.viewWidth) {

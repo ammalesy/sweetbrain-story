@@ -456,11 +456,9 @@ extension Game {
         } else if speech.motion==nil,let id=speech.emoji,let icon=CampSticker(rawValue:id),remaining>0 {
             // Both sides use the same four-second lease from the camp. Face
             // motions are handled by headLayers and never get an overhead badge.
-            let age=max(0,4-remaining)
-            let enter=p.reduced ? 1:min(1,age/0.22)
-            let pop=1+pow(enter-1,2)*(2.5*enter-1)
+            let age=max(0,CampSticker.duration-remaining)
             let center=min(425+hudRise,y-5)
-            sticker(icon,x,center,72*(0.55+0.45*pop),age,min(1,remaining*5))
+            stickerBurst(icon,x,center,72,age)
             placed.append(rect(x,center,70,70))
         }
     }

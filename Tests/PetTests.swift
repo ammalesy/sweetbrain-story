@@ -82,6 +82,115 @@ import ImageIO
         print("PASS rates, all four classes and 50 fields, six stars, refunds, no bosses, unique dispatch and server deadlines")
         try interface()
     }
+    // At full tuck the hock rotates behind the thigh. Check the painted edges,
+    // since joint positions alone cannot detect stray fur above the haunch.
+    static func checkTuckedLegs(_ g:Game,_ k:PetKind) {
+        let w=320,h=250
+        for face in [-1.0,1.0] {
+            for velocity in [-0.72,-0.4,-0.14,0.0,0.02,0.18,0.4,0.64] {
+                func mask(_ part:PetPart,front:Bool=false)->[UInt8] {
+                    var pixels=[UInt8](repeating:0,count:w*h)
+                    pixels.withUnsafeMutableBytes { bytes in
+                        let c=CGContext(data:bytes.baseAddress,width:w,height:h,bitsPerComponent:8,
+                                        bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),
+                                        bitmapInfo:CGImageAlphaInfo.none.rawValue)!
+                        c.translateBy(x:160+face*(front ? -90:110)-530,y:30-220)
+                        g.draw={ink,img,r,z,_,flip,_ in
+                            guard case let .pet(_,a)=ink,a==part else {return}
+                            c.translateBy(x:r.midX,y:r.midY);c.rotate(by:z)
+                            if flip {c.scaleBy(x:-1,y:1)}
+                            c.clip(to:rect(0,0,r.width,r.height),mask:img)
+                            c.setFillColor(gray:1,alpha:1);c.fill(rect(0,0,r.width,r.height))
+                        }
+                        g.drawPet(k,530,220,320,face,3.1,leap:PetLeap(air:1,vertical:velocity))
+                        g.draw=nil
+                    }
+                    return pixels
+                }
+                if abs(velocity)<=0.18 {
+                    // At full tuck both shoulders must stay attached. The far
+                    // leg should emerge under the chest, inside the ruff's edge.
+                    let chest=mask(.body,front:true),leg=mask(.farFront,front:true)
+                    let near=mask(.front,front:true)
+                    var farOverlap=0,nearOverlap=0,leadingEdge=0
+                    for i in leg.indices {
+                        if chest[i]>96 {
+                            if leg[i]>96 {farOverlap+=1}
+                            if near[i]>96 {nearOverlap+=1}
+                        } else if leg[i]>96 && i/w<145 {
+                            leadingEdge=max(leadingEdge,face>0 ? i%w:w-1-i%w)
+                        }
+                    }
+                    // In this 320px projection the collar hangs beyond x=188.
+                    precondition(farOverlap>100 && nearOverlap>100 && (1...188).contains(leadingEdge),
+                                 "\(k) foreleg at \(velocity), face \(face): edge \(leadingEdge)")
+                }
+                let upper=mask(.back),lower=mask(.hock)
+                var overlap=0,protrusion=0
+                for x in 0..<w {
+                    var top=h,edge=h
+                    for y in 0..<h {
+                        let i=y*w+x
+                        if upper[i]>96 {top=min(top,y)}
+                        if lower[i]>96 {
+                            edge=min(edge,y)
+                            if upper[i]>96 {overlap+=1}
+                        }
+                    }
+                    if top<h {protrusion=max(protrusion,top-edge)}
+                }
+                precondition(overlap>40 && protrusion<=1,
+                             "\(k) hock at \(velocity), face \(face): overlap \(overlap), protrusion \(protrusion)")
+            }
+        }
+    }
+    static func checkReactions(_ g:Game) {
+        let original=g.b.p
+        defer {g.b.p=original;g.petTrail=PetTrail();g.draw=nil}
+        g.b.p.kennel.counts=[1,1,1,1]
+        for k in PetKind.allCases {
+            for hz in [30,60,120] {
+                let dt=1/Double(hz)
+                var timer=PetReaction()
+                for _ in 1..<(30*hz) {timer.advance(k,dt)}
+                precondition(timer.icon==nil)
+                timer.advance(k,dt)
+                let first=timer.icon!
+                for _ in 1..<(4*hz) {timer.advance(k,dt)}
+                precondition(timer.icon==first)
+                timer.advance(k,dt)
+                precondition(timer.icon==nil)
+                timer.advance(k,26.05)
+                precondition(timer.icon != nil && timer.icon != first && abs(timer.age-0.05)<0.000001)
+                timer.advance(k == .dragon ? .hawk:.dragon,0.1)
+                precondition(timer.icon==nil)
+                timer.advance(nil,31)
+                precondition(timer.icon==nil)
+            }
+            g.b.p.kennel.active=k
+            g.petTrail=PetTrail()
+            var icons=[CampSticker]()
+            g.draw={ink,_,r,_,opacity,_,_ in
+                if case let .campSticker(icon,frame)=ink {
+                    precondition((0..<CampSticker.frames).contains(frame) && opacity>0)
+                    precondition(r.minY>90+k.altitude+k.fieldHeight)
+                    icons.append(icon)
+                }
+            }
+            let scroll=g.b.x-530
+            g.petTrail.advance(g.b,29.95)
+            g.petFollower(scroll,90)
+            precondition(icons.isEmpty)
+            g.petTrail.advance(g.b,0.35)
+            for _ in 0..<2 {g.petFollower(scroll,90)}
+            precondition(icons.count==2 && icons[0]==icons[1])
+            g.petTrail.advance(g.b,4)
+            g.petFollower(scroll,90)
+            precondition(icons.count==2)
+            g.draw=nil
+        }
+        print("PASS deployed pets use camp stickers every 30s for 4s, stable across draws, reset on swaps at 30/60/120 Hz")
+    }
     static func interface() throws {
         let key="PetTests."+UUID().uuidString,d=UserDefaults(suiteName:key)!
         defer {d.removePersistentDomain(forName:key)}
@@ -94,8 +203,10 @@ import ImageIO
         saves.bossClock.accept(1800000000)
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         g.play(0)
+        checkReactions(g)
         precondition(PetKind.dragon.fieldHeight==146 && PetKind.hawk.fieldHeight==64)
         for k in [PetKind.husky,.siamese] {
+            checkTuckedLegs(g,k)
             let hip=k == .husky ? Joint(185,-354):Joint(527,-578)
             for j in 0..<120 {
                 let face=j<60 ? 1.0 : -1.0
@@ -114,6 +225,46 @@ import ImageIO
             }
         }
         g.draw=nil
+        for k in [PetKind.husky,.siamese] {
+            for hz in [30,60,120] {
+                var model=hero
+                model.kennel.counts=[1,1,1,1];model.kennel.active=k
+                let b=Battle(model),dt=1.0/Double(hz)
+                b.load(1);b.ledges=[];b.enemies=[]
+                var trail=PetTrail()
+                func tick() {
+                    trail.advance(b,dt);b.move(dt);b.age+=dt
+                }
+                for _ in 0..<hz {tick()}
+                b.jump()
+                var crouch=false,rise=false,tuck=false,fall=false,softLanding=false
+                var peak=0.0
+                for _ in 0..<(2*hz) {
+                    tick()
+                    let pose=trail.leap
+                    peak=max(peak,trail.point.y)
+                    if trail.grounded && pose.compress>0.25 {
+                        if fall {softLanding=true} else {crouch=true}
+                    }
+                    if pose.air>0.9 && pose.vertical>0.6 {rise=true}
+                    if pose.air>0.9 && abs(pose.vertical)<0.1 {tuck=true}
+                    if pose.air>0.9 && pose.vertical < -0.65 {fall=true}
+                    precondition(trail.point.y>=0)
+                }
+                precondition(crouch && rise && tuck && fall && softLanding)
+                precondition(peak>175 && trail.grounded && trail.point.y==0 && trail.leap.compress==0)
+                b.ledges=[Ledge(x:b.x,y:106,w:650)]
+                b.jump()
+                for j in 0..<(2*hz) {
+                    if j==hz/3 {b.jump()}
+                    tick();peak=max(peak,trail.point.y)
+                }
+                precondition(peak>300 && trail.grounded && trail.point.y==106)
+                b.load(2);tick()
+                precondition(trail.point.y==0 && trail.leap.air==0)
+            }
+        }
+        print("PASS walking pets crouch, lift, tuck and land, follow double jumps to platforms and reset at 30/60/120 Hz")
         let runner=Battle(hero)
         for k in PetKind.allCases {
             runner.p.kennel.counts=[1,1,1,1];runner.p.kennel.active=k
@@ -126,7 +277,7 @@ import ImageIO
             precondition(trail.gait.weight==1 && trail.point.x<runner.x)
             runner.y=170;trail.advance(runner,1.0/60)
             if k == .dragon {
-                precondition(trail.point.y==runner.y && k.altitude>HeroPose.height)
+                precondition(trail.point.y==runner.y && k.altitude<HeroPose.height)
                 precondition(runner.x-trail.point.x<=k.trailingDistance+12)
                 // The dragon follows the rider down immediately, even while turning.
                 runner.y=0;runner.face = -1

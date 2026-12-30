@@ -12,8 +12,12 @@ extension PetKind {
     var trailingDistance:Double {
         switch self {case .husky,.siamese:return 94;case .hawk:return 86;case .dragon:return 89}
     }
+    func followDistance(_ wing:Int?)->Double {
+        // Leave room for the tips of wide fashion wings as the pet lands.
+        !airborne && wing != nil ? 155:trailingDistance
+    }
     var altitude:Double {
-        switch self {case .dragon:return HeroPose.height+10;case .hawk:return 77;default:return 0}
+        switch self {case .dragon:return HeroPose.height-10;case .hawk:return 77;default:return 0}
     }
     var fieldHeight:Double {
         switch self {case .dragon:return 73*2;case .hawk:return 64;case .husky:return 55;case .siamese:return 50}
@@ -46,25 +50,27 @@ struct PetArt {
             switch a {
             case .tail:return Slice(1,96,258,357,[0,90,260,90,260,246,209,269,172,300,136,345,0,360])
             case .farBack:return Slice(183,381,309,539,[198,406,283,394,309,418,309,540,221,540,191,478])
-            case .back:return Slice(72,310,267,466,[91,414,120,372,143,348,169,317,205,311,237,323,260,352,263,388,245,421,205,447,157,461,116,461,88,451,80,431])
-            case .hock:return Slice(39,393,170,524,[43,420,93,418,118,399,149,407,165,437,154,475,112,519,58,522,44,501])
-            case .paw:return Slice(40,474,147,555,[42,524,65,486,84,482,111,492,121,505,145,514,145,554,40,554])
-            case .farFront:return Slice(400,357,582,546,[404,375,492,357,583,441,583,547,470,548,446,475,413,459])
-            case .front:return Slice(312,342,444,557,[353,342,435,351,417,412,399,450,445,505,445,558,316,558,316,409])
+            case .back:return Slice(70,310,267,466,[72,410,120,372,143,348,169,317,205,311,237,323,260,352,263,388,245,421,205,447,157,461,116,461,97,460,85,457,76,452,72,444])
+            // The top of the lower leg fits under the haunch even at full tuck.
+            // Keep the overlapping joint, but exclude the adjacent tufts of fur.
+            case .hock:return Slice(39,418,147,524,[48,490,68,456,76,440,86,435,98,431,110,431,122,434,135,444,140,460,120,480,108,499,99,510,82,515,61,512,51,503])
+            case .paw:return Slice(40,474,147,555,[42,524,56,503,65,494,76,490,86,489,98,493,105,500,110,506,128,508,145,514,145,554,40,554])
+            case .farFront:return Slice(400,357,582,546,[414,430,418,417,425,406,439,398,449,395,460,395,465,399,477,410,497,421,519,429,583,441,583,547,470,548,446,475,413,459])
+            case .front:return Slice(312,342,444,557,[321,402,333,381,350,363,371,352,393,351,410,356,418,366,420,381,416,395,410,410,402,429,399,450,445,505,445,558,316,558,316,409])
             case .eyes:return Slice(491,178,563,230)
-            default:return Slice(103,58,621,467,[103,364,151,313,242,227,288,52,621,52,621,467,489,409,444,430,398,425,338,401,299,430,235,396,171,402,101,404])
+            default:return Slice(103,58,621,467,[103,364,151,313,242,227,288,52,621,52,621,467,499,388,490,398,482,405,476,409,467,419,467,415,458,424,446,431,447,428,433,436,421,438,422,435,405,440,411,421,406,425,399,434,397,428,387,438,385,432,368,438,370,432,353,436,327,426,299,430,235,396,171,402,101,404])
             }
         case .siamese:
             switch a {
             case .tail:return Slice(205,61,637,552,[205,61,636,61,636,353,532,391,441,514,409,552,205,548])
             case .farBack:return Slice(509,660,741,947,[521,735,608,680,706,665,733,705,740,946,517,946])
-            case .back:return Slice(287,475,675,784,[297,726,366,606,425,535,493,490,564,481,633,503,666,561,658,677,603,727,530,762,444,780,373,782,316,767])
-            case .hock:return Slice(232,668,478,904,[233,700,372,690,405,668,448,680,470,714,453,763,381,831,351,890,274,895,242,865])
-            case .paw:return Slice(230,821,420,955,[235,896,263,846,299,827,333,834,364,864,417,891,417,955,230,955])
-            case .farFront:return Slice(967,612,1305,960,[974,665,1105,614,1305,825,1305,960,1066,960,1050,834,974,739])
-            case .front:return Slice(808,544,1019,965,[815,577,891,544,980,563,1004,673,965,746,971,845,1014,905,1015,961,811,961,811,725])
+            case .back:return Slice(286,475,675,784,[286,712,312,640,366,606,425,535,493,490,564,481,633,503,666,561,658,677,603,727,530,762,444,780,373,782,333,780,312,774,296,764,289,752,286,741])
+            case .hock:return Slice(232,685,452,904,[239,858,252,812,282,768,301,732,319,719,342,714,372,715,397,720,420,738,430,751,426,776,390,822,364,864,341,878,311,882,278,880,257,874])
+            case .paw:return Slice(230,821,420,955,[234,906,244,876,257,861,278,849,300,844,326,847,346,855,360,864,388,864,416,879,419,946,374,955,230,955])
+            case .farFront:return Slice(967,612,1305,960,[981,726,987,699,1006,681,1028,666,1052,656,1074,651,1088,654,1102,664,1116,681,1136,700,1150,710,1305,825,1305,960,1066,960,1050,834,974,739])
+            case .front:return Slice(808,544,1019,965,[816,640,823,609,847,580,880,565,930,568,962,583,986,610,992,641,992,675,976,706,965,746,971,845,1014,905,1015,961,811,961,811,725])
             case .eyes:return Slice(1166,308,1307,407)
-            default:return Slice(354,72,1380,756,[373,624,402,543,489,441,542,353,778,327,882,197,1056,194,1115,72,1380,72,1380,708,1119,659,1076,699,981,739,883,703,820,733,713,711,625,680,542,675,466,673,369,672])
+            default:return Slice(354,72,1380,756,[373,624,402,543,489,441,542,353,778,327,882,197,1056,194,1115,72,1380,72,1380,708,1160,617,1143,635,1135,677,1120,664,1105,681,1099,681,1073,700,1052,709,1024,720,1004,727,979,735,973,733,966,745,962,736,955,744,948,738,934,742,919,733,894,730,878,723,864,726,820,733,713,711,625,680,542,675,466,673,369,672])
             }
         case .hawk:
             switch a {
@@ -94,6 +100,7 @@ struct PetArt {
             if a == .eyes {
                 eyelids(k,c);return
             }
+            c.saveGState()
             if !s.path.isEmpty {
                 c.move(to:CGPoint(x:s.path[0],y:s.path[1]))
                 for i in stride(from:2,to:s.path.count,by:2) {c.addLine(to:CGPoint(x:s.path[i],y:s.path[i+1]))}
@@ -102,6 +109,28 @@ struct PetArt {
             c.scaleBy(x:1,y:-1)
             if let piece=atlas.cropping(to:r) {
                 c.draw(piece,in:CGRect(x:r.minX,y:-r.maxY,width:r.width,height:r.height))
+            }
+            // The atlas paints chest fur across the upper part of the far leg.
+            // Continue the shadow under it so rotating the leg never doubles the ruff.
+            if a == .farFront && !k.airborne {
+                let dog=k == .husky
+                c.scaleBy(x:1,y:-1)
+                let from=dog ? CGPoint(x:444,y:408):CGPoint(x:1042,y:686)
+                let to=dog ? CGPoint(x:462,y:432):CGPoint(x:1076,y:733)
+                c.setBlendMode(.sourceAtop)
+                c.drawLinearGradient(gradient(rgb(dog ? 0x736488:0x865040),rgb(dog ? 0xb9aecb:0xc78864,0)),
+                    start:from,end:to,options:.drawsBeforeStartLocation)
+            }
+            c.restoreGState()
+            // The near shoulder rotates over the same coat on the chest.
+            // Feather only the root in the cached texture, keeping the paw solid.
+            if a == .front && (k == .husky || k == .siamese) {
+                let start:Double = k == .husky ? 373:621
+                let end:Double = k == .husky ? 406:702
+                c.setBlendMode(.destinationIn)
+                c.drawLinearGradient(gradient(rgb(0xffffff,0),rgb(0xffffff)),
+                    start:CGPoint(x:0,y:start),end:CGPoint(x:0,y:end),
+                    options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
             }
         }
     }
@@ -127,13 +156,83 @@ struct PetArt {
     }
 }
 
+// Sample the same ballistic arc a few frames later. This gives the pet
+// a short crouch, and preserves the player's second jump and platform height.
+struct PetLeap {
+    var air=0.0,vertical=0.0,compress=0.0
+    static func flight(_ air:Double,_ vy:Double)->PetLeap {
+        PetLeap(air:air,vertical:(vy/PlatformMotion.impulse).clamped(-1,1))
+    }
+}
+
+private struct PetFootpath {
+    private struct Sample {
+        var age:Double
+        let y,vy:Double
+        let grounded:Bool
+    }
+    private var samples=[Sample]()
+    private var landing=1.0
+    private(set) var leap=PetLeap()
+    private(set) var grounded=true
+
+    mutating func follow(_ b:Battle,_ dt:Double,delay:Double)->Double {
+        for i in samples.indices {samples[i].age+=dt}
+        let now=Sample(age:0,y:b.y,vy:b.vy,grounded:b.grounded)
+        samples.append(now)
+        while samples.count>1 && samples[1].age>=delay {samples.removeFirst()}
+        let a=samples[0],z=samples.count>1 ? samples[1]:a
+        let u=((a.age-delay)/max(0.00001,a.age-z.age)).clamped(0,1)
+        let height=a.y+(z.y-a.y)*u
+        let velocity=z.grounded ? a.vy:a.vy+(z.vy-a.vy)*u
+        let wasDown=grounded
+        grounded=a.grounded && (z.grounded || u<0.0001)
+        if grounded && !wasDown {landing=0} else {landing+=dt}
+        let air=(leap.air+(grounded ? -dt/0.075:dt/0.065)).clamped(0,1)
+        // Keep the last descent angle briefly while the front paws take weight.
+        leap.air=air
+        if !grounded {leap.vertical=(velocity/PlatformMotion.impulse).clamped(-1,1)}
+        let press=eased(landing,0,0.045)*(1-eased(landing,0.045,0.19))
+        let lead=grounded && !b.grounded && b.vy>0 ? eased(samples.first(where:{!$0.grounded})?.age ?? 0,0,delay):0
+        leap.compress=grounded ? max(press,lead):max(0,leap.compress-dt/0.055)
+        return height
+    }
+}
+
+// A local, per-follower clock. Rendering, chat and presence updates never roll an emote.
+struct PetReaction {
+    private static let interval=30.0
+    private var kind:PetKind?
+    private var last:CampSticker?
+    private(set) var age=0.0
+    var icon:CampSticker? {age+1e-9<CampSticker.duration ? last:nil}
+
+    mutating func advance(_ pet:PetKind?,_ dt:Double) {
+        if pet != kind {self=PetReaction();kind=pet}
+        guard pet != nil,dt>0 else {return}
+        age+=dt
+        guard age+1e-9>=Self.interval else {return}
+        age=max(0,age-Self.interval).truncatingRemainder(dividingBy:Self.interval)
+        last=CampSticker.allCases.filter{$0 != last}.randomElement()
+    }
+}
+
 struct PetTrail {
+    private(set) var reaction=PetReaction()
     var kind:PetKind?,point=Joint.zero,face=1.0,gait=Gait()
+    private var path=PetFootpath()
+    private var stageAge=0.0
+    var leap:PetLeap {path.leap}
+    var grounded:Bool {path.grounded}
     mutating func advance(_ b:Battle,_ dt:Double) {
+        guard dt>0 else {return}
+        reaction.advance(b.p.activePet,dt)
         guard let k=b.p.activePet else {kind=nil;return}
-        let goal=Joint(b.x-b.face*k.trailingDistance,b.y)
-        if kind != k || (point-goal).length>450 {point=goal;face=b.face;gait=Gait()}
-        kind=k
+        let goal=Joint(b.x-b.face*k.followDistance(b.p.looks.wearing[1]),b.y)
+        if kind != k || b.age<stageAge || (point-goal).length>450 {
+            point=goal;face=b.face;gait=Gait();path=PetFootpath()
+        }
+        kind=k;stageAge=b.age
         let response:Double = k == .dragon ? 22:k.airborne ? 8:15
         let next=point.toward(goal,1-exp(-dt*response))
         let distance=next.x-point.x
@@ -144,27 +243,61 @@ struct PetTrail {
             let dx=(next.x-b.x).clamped(-k.trailingDistance-12,k.trailingDistance+12)
             point=Joint(b.x+dx,b.y)
             face=b.face
-        } else {point=next}
+        } else if k.airborne {point=next}
+        else {
+            let y=path.follow(b,dt,delay:k == .husky ? 0.083:0.070)
+            point=Joint(next.x,y)
+        }
     }
 }
 
 extension Game {
-    func petBeside(_ k:PetKind,_ x:Double,_ y:Double,_ face:Double,_ t:Double,gait:Gait,opacity:Double=1) {
-        drawPet(k,x-face*k.trailingDistance,y+k.altitude,k.fieldHeight,face,t,gait:gait,opacity:opacity)
+    // Lower the resting hover. Lift only for raised wing tips and the
+    // moment the dragon crosses the crown when turning or reaching a gate.
+    private func flightHeight(_ k:PetKind,_ motion:HeroMotion,_ behind:Double,_ wings:Int?)->Double {
+        guard k == .dragon else {return k.altitude}
+        let crossing=37*(1-eased(behind,46,87))
+        let reserve:Double
+        switch wings {
+        case 10:reserve=11 // The upward-swept tips on the Rift Ryujin set.
+        case 13,4:reserve=6
+        case nil:reserve=0
+        default:reserve=4
+        }
+        let fan=7*motion.airborne+11*sin((motion.attack ?? 0)*Double.pi)
+        return k.altitude+max(crossing,reserve+(wings==nil ? 0:fan))
+    }
+    private func petSticker(_ reaction:PetReaction,_ k:PetKind,_ x:Double,_ y:Double,_ opacity:Double) {
+        guard let icon=reaction.icon,opacity>0 else {return}
+        let top=y+k.fieldHeight
+        // Keep the badge clear of the raptor's upstroke and the dragon's horns.
+        let clearance:Double = k == .hawk ? 38:(k == .dragon ? 33:29)
+        stickerBurst(icon,x,top+clearance,44,reaction.age,opacity)
+    }
+
+    func petBeside(_ k:PetKind,_ x:Double,_ y:Double,_ face:Double,_ t:Double,
+                   motion:HeroMotion,vy:Double,wings:Int?,reaction:PetReaction,opacity:Double=1) {
+        let lift=flightHeight(k,motion,k.trailingDistance,wings)
+        let px=x-face*k.followDistance(wings)
+        drawPet(k,px,y+lift,k.fieldHeight,face,t,gait:motion.gait,
+                leap:.flight(motion.airborne,vy),opacity:opacity)
+        petSticker(reaction,k,px,y+lift,opacity)
     }
     func petFollower(_ scroll:Double,_ base:Double) {
         guard let k=p.activePet else {return}
         let same=petTrail.kind==k && (petTrail.point-Joint(b.x,b.y)).length<480
-        let foot=same ? petTrail.point:Joint(b.x-b.face*k.trailingDistance,b.y)
+        let wings=p.looks.wearing[1]
+        let foot=same ? petTrail.point:Joint(b.x-b.face*k.followDistance(wings),b.y)
         // Keep the local dragon in frame by the gates. Other players' pets
         // must still leave the viewport with their owners.
         let x=k == .dragon ? (foot.x-scroll).clamped(95,w-95):foot.x-scroll
         let y=(k == .dragon ? b.y:foot.y)+base
-        if b.grounded {light("haze",0x120c29,x,base+b.y,66,k.airborne ? 0.25:0.58,0,0.21,false,false)}
-        // Float over the crown when reversing or when a gate limits horizontal room.
-        let clearance=k == .dragon ? 18*(1-eased(abs(x-(b.x-scroll)),45,86)):0
-        drawPet(k,x,y+k.altitude+clearance,k.fieldHeight,same ? petTrail.face:b.face,b.clock,
-                gait:same ? petTrail.gait:Gait(),opacity:b.heroOpacity)
+        let contact=k.airborne || !same ? b.grounded:petTrail.grounded
+        if contact {light("haze",0x120c29,x,k.airborne ? base+b.y:y,66,k.airborne ? 0.25:0.58,0,0.21,false,false)}
+        let lift=k == .dragon ? flightHeight(k,b.heroMotion,(b.x-scroll-x)*b.face,wings):k.altitude
+        drawPet(k,x,y+lift,k.fieldHeight,same ? petTrail.face:b.face,b.clock,
+                gait:same ? petTrail.gait:Gait(),leap:same ? petTrail.leap:PetLeap(),opacity:b.heroOpacity)
+        if same {petSticker(petTrail.reaction,k,x,y+lift,b.heroOpacity)}
     }
 }
 
@@ -181,10 +314,12 @@ private struct PetBone {
 
 extension Game {
     func drawPet(_ k:PetKind,_ x:Double,_ y:Double,_ height:Double,_ face:Double,_ time:Double,
-                 gait:Gait=Gait(),opacity:Double=1) {
+                 gait:Gait=Gait(),leap:PetLeap=PetLeap(),opacity:Double=1) {
         let moving = !p.reduced
         let t=moving ? time:0,scale=height/k.artHeight,reg=k.registration
-        let stride=gait.phase*2*Double.pi,run=moving ? gait.weight:0
+        let stride=gait.phase*2*Double.pi
+        let air=moving ? leap.air:0,press=moving ? leap.compress:0
+        let run=moving ? gait.weight*(1-air)*(1-press):0
         let blink=(t+0.76*Double(k.rawValue)).truncatingRemainder(dividingBy:3.64)
         let closed=moving && blink>2.60 && blink<2.75
         let origin=PetBone()
@@ -203,16 +338,40 @@ extension Game {
             let dog=k == .husky
             let unit=k.artHeight/482
             let breath=sin(2.7*t+0.2),bounce=run*(1-cos(stride*2))*6
-            let trunk=origin.hinge(reg.x,dog ? 393:661,0.011*breath+0.016*run*sin(stride),
-                                  Joint(0,(bounce+3.5*breath)*unit))
+            let lift=eased(leap.vertical,-0.12,0.92)
+            let fall=eased(-leap.vertical,0.08,0.98)
+            let pitch=(dog ? 0.31:0.32)*lift-0.21*fall
+            let tilt=0.011*breath+0.016*run*sin(stride)+air*pitch-0.052*press
+            let trunk=origin.hinge(reg.x,dog ? 393:661,tilt,
+                                  Joint(0,(bounce+3.5*breath-32*press+9*air)*unit))
             let wag=dog ? (0.135+0.047*sin(t*1.9))*sin(t*9.7):0.10*sin(t*3.6)
-            part(.tail,trunk.hinge(dog ? 161:459,dog ? 315:486,wag+0.04*run*cos(stride)))
+            let counter=air*(0.35*lift-0.29*fall-0.13)+0.13*press
+            part(.tail,trunk.hinge(dog ? 161:459,dog ? 315:486,wag+0.04*run*cos(stride)+counter))
             func leg(_ a:PetPart,_ pivot:Joint,_ heel:Joint,_ offset:Double,_ slope:Double) {
                 let step=gait.foot(offset,358,0.40,35)
                 let turn=(step.x/200+slope)*run
                 let foot=heel-pivot
                 let rise=(foot-foot.rotated(turn)).y+(run*step.y+abs(sin(turn))*22)*unit
-                part(a,origin.hinge(pivot.x,-pivot.y,turn,Joint(0,rise)))
+                // Swing from the moving shoulder in flight. The front paws
+                // reach at lift-off, gather at the apex and reach down first.
+                let angle:Double
+                switch a {
+                case .farBack:angle=0.31-0.86*lift-0.24*fall
+                case .farFront:angle = -0.74+0.84*lift+0.65*fall
+                default:angle = -0.46+0.94*lift+0.76*fall
+                }
+                let rotation=turn+(angle+tilt)*air
+                var hinge=(pivot+Joint(0,rise)).toward(trunk.position(pivot),air)
+                // Tuck the far shoulder behind the brisket as the foreleg folds.
+                if a == .farFront && angle<0 {
+                    hinge=hinge+Joint(-20,dog ? 10:20).rotated(tilt)*(-angle*air*unit)
+                }
+                if press>0 || (air>0 && fall>0) {
+                    let floor = -reg.y
+                    let dy=max(0,floor-(hinge+foot.rotated(rotation)).y)
+                    hinge=hinge+Joint(0,dy)
+                }
+                part(a,PetBone(turn:rotation,shift:hinge-pivot.rotated(rotation)))
             }
             leg(.farBack,dog ? Joint(242,-410):Joint(613,-701),
                 dog ? Joint(255,-531):Joint(650,-939),0.51,-0.04)
@@ -226,12 +385,14 @@ extension Game {
             let paw=dog ? Joint(81,-506):Joint(299,-867)
             let step=gait.foot(0,321,0.4,32)
             let start=trunk.position(hip)
-            let goal=paw+Joint(0.49*(hip.x-paw.x)+step.x*unit,step.y*unit)*run
+            let planted=paw+Joint(0.49*(hip.x-paw.x)+step.x*unit,step.y*unit)*run
+            let reach=Joint(80-116*lift-39*fall,32-8*lift-25*fall)
+            let goal=planted.toward(trunk.position(paw+reach*unit),air)
             let upper=hock-hip,lower=paw-hock
             let chain=Chain(start,goal,upper.length,lower.length,-1)
             let thigh=chain.upperTurn-(upper.angle + .pi/2)
             let ankle=chain.lowerTurn-(lower.angle + .pi/2)
-            let toeTurn=(-0.24*step.y/32)*run
+            let toeTurn=(-0.24*step.y/32)*run+air*(tilt-0.35-0.19*lift+0.23*fall)
             part(.hock,PetBone(turn:ankle,shift:chain.joint-hock.rotated(ankle)))
             part(.paw,PetBone(turn:toeTurn,shift:chain.end-paw.rotated(toeTurn)))
             part(.back,PetBone(turn:thigh,shift:start-hip.rotated(thigh)))
@@ -249,7 +410,7 @@ extension Game {
             part(.wing,wing)
         case .dragon:
             let wave=t*3.1
-            let chest=origin.hinge(1060,949,0.047*sin(wave),Joint(6*sin(t*1.6),30*sin(wave-0.4)))
+            let chest=origin.hinge(1060,949,0.047*sin(wave),Joint(6*sin(t*1.6),16*sin(wave-0.4)))
             let hips=chest.hinge(923,931,0.064*sin(wave-1.25))
             part(.tail,hips.hinge(752,1064,0.16*sin(wave-2.1)+0.045*sin(t*7)))
             part(.back,hips)

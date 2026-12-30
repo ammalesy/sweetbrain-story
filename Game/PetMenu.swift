@@ -65,6 +65,7 @@ extension Game {
                 petView.receipt=nil;petView.notice=tr("gems.failed");clear();return
             }
             saves.write(next)
+            if next.activePet != p.activePet {petTrail=PetTrail()}
             b.p=next
         }
         clear();b.play(petView.receipt==nil ? .tap:.win)

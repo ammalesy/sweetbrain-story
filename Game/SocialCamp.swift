@@ -56,7 +56,9 @@ final class Visitor {
     private(set) var facing:Int
     // Horizontal snapshots are buffered, but jump velocity must start on
     // receipt. Never stretch a takeoff or landing to a walking interval.
-    private var airborne=false,verticalSpeed=0.0,correction=0.0
+    private var airborne=false,correction=0.0
+    private(set) var verticalSpeed=0.0
+    private(set) var petReaction=PetReaction()
     private func heightSample(_ next:TownPose,_ gap:Double,_ warp:Bool) {
         let height=Double(next.y),dy=height-Double(pose.y)
         let rise=PlatformMotion.riseGravity,fall=PlatformMotion.fallGravity
@@ -169,6 +171,7 @@ final class Visitor {
                           invocation:cast,effects:effects))
     }
     func advance(_ dt:Double) {
+        petReaction.advance(model.activePet,dt)
         age+=dt;remaining-=dt
         if remaining<=0 {speech=nil}
         if !shows.isEmpty {shows.removeAll{age-$0.start>1.5}}
@@ -610,7 +613,8 @@ extension Game {
             visitor.model.reduced=p.reduced
             showCampSkills(visitor,scroll,base)
             if let pet=visitor.model.activePet {
-                petBeside(pet,x,y,Double(visitor.facing),b.clock,gait:visitor.motion.gait)
+                petBeside(pet,x,y,Double(visitor.facing),b.clock,motion:visitor.motion,vy:visitor.verticalSpeed,
+                          wings:visitor.model.looks.wearing[1],reaction:visitor.petReaction)
             }
             avatar(visitor.model,x,y,HeroPose.height,Double(visitor.facing),0.96,visitor.motion)
             characterName(visitor.hero.name,x,y-WorldPlate.nameOffset*WorldPlate.scale,0xbaffec)

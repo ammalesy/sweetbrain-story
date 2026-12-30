@@ -6,6 +6,7 @@ import CoreGraphics
 enum CampSticker:Int,CaseIterable {
     case wave=0,heart=1,like=2,party=3,laugh=4,wow=5,fire=6,thanks=7
     static let frames=12
+    static let duration=4.0
     var period:Double {
         switch self {
         case .wave,.laugh:return 0.82
@@ -238,6 +239,12 @@ private struct StickerArt {
 }
 
 extension Game {
+    func stickerBurst(_ icon:CampSticker,_ x:Double,_ y:Double,_ size:Double,_ age:Double,_ opacity:Double=1) {
+        let enter=p.reduced ? 1:min(1,age/0.22)
+        let pop=1+pow(enter-1,2)*(2.5*enter-1)
+        sticker(icon,x,y,size*(0.55+0.45*pop),age,opacity*min(1,(CampSticker.duration-age)*5))
+    }
+
     func sticker(_ icon:CampSticker,_ x:Double,_ y:Double,_ size:Double,_ time:Double,_ opacity:Double=1) {
         let cycle=p.reduced ? 0:(time/icon.period).truncatingRemainder(dividingBy:1)
         let frame=Int(cycle*Double(CampSticker.frames))
