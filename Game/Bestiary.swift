@@ -8,8 +8,8 @@ struct Bestiary: Codable, Equatable {
         var target:Int {
             switch self {
             case .first:return 1_000
-            case .second:return 4_000
-            case .card:return 25_000
+            case .second:return 10_000
+            case .card:return 100_000
             }
         }
         var bonus:Int {
@@ -24,6 +24,9 @@ struct Bestiary: Codable, Equatable {
     // Prior saves stored counts only. A count at or above the old target
     // already paid a guaranteed card, independently of any random drops.
     private var cardTarget:Int?=Prize.card.target
+    // Only pre-100k guarantees need a separate marker. The card inventory
+    // also includes random drops, so it cannot tell us which were earned.
+    private var earlyCards:[Int]?
     init(party:[Int]) {counts=party}
     init() {}
     init(from decoder:Decoder) throws {
@@ -31,6 +34,11 @@ struct Bestiary: Codable, Equatable {
         counts=try c.decode([Int].self,forKey:.counts)
         if counts.count==Species.axiom {counts.append(0)}
         cardTarget=try c.decodeIfPresent(Int.self,forKey:.cardTarget)
+        earlyCards=try c.decodeIfPresent([Int].self,forKey:.earlyCards)
+        if cardTarget==25_000 {
+            let paid=counts.indices.filter { counts[$0]>=25_000 && counts[$0]<Prize.card.target }
+            if !paid.isEmpty {earlyCards=Set((earlyCards ?? [])+paid).sorted()}
+        }
     }
     mutating func updateCardTarget()->[Int] {
         guard cardTarget != Prize.card.target else {return []}
@@ -44,6 +52,9 @@ struct Bestiary: Codable, Equatable {
     var valid:Bool {
         counts.count==Species.all.count && counts.allSatisfy{(0...Int.max/Species.all.count).contains($0)}
     }
+    func hasEarned(_ prize:Prize,_ id:Int)->Bool {
+        counts[id]>=prize.target || (prize == .card && earlyCards?.contains(id)==true)
+    }
     var total:Int {counts.reduce(0,+)}
     func attack(_ id:Int)->Int {
         let n=counts[id]
@@ -55,6 +66,7 @@ struct Bestiary: Codable, Equatable {
     @discardableResult mutating func record(_ id:Int)->Prize? {
         guard counts.indices.contains(id),counts[id]<Int.max/Species.all.count else {return nil}
         counts[id]+=1
+        if counts[id]==Prize.card.target && earlyCards?.contains(id)==true {return nil}
         // A single transition, including the forced card, belongs to the
         // same save as this kill. Rendering or loading cannot grant it.
         for prize in Prize.allCases where counts[id]==prize.target {return prize}
@@ -69,7 +81,7 @@ extension Profile {
         var notices=CardDrops()
         for id in bestiary?.updateCardTarget() ?? [] {
             let card=MonsterCard(id:id)
-            // Old counts contain no record of the level of kill 25,000.
+            // Old counts contain no record of the level at the milestone.
             let level=MonsterCard.sources[id].last(where:{$0.map<=highest})?.level ?? card.minimum
             let fresh=book.ranks[id]==0
             book.collect(id,level)

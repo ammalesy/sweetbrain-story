@@ -44,7 +44,7 @@ import ImageIO
             precondition(trip.loot.ore==trip.kills && trip.loot.cards.values.reduce(0,+)==trip.kills)
             precondition(trip.loot.cards.keys.allSatisfy{$0<25} && trip.loot.options.isEmpty)
             precondition(trip.loot.gold==plan.reduce(0){$0+$1.kills*$1.foe.goldReward})
-            if i==0 {precondition(!hero.dispatchPet(.owl,map:map,server:clock,pass:true))}
+            if i==0 {precondition(!hero.dispatchPet(.hawk,map:map,server:clock,pass:true))}
         }
         if ProcessInfo.processInfo.environment["SNAP"] != nil {
             try JSONEncoder().encode(hero).write(to:URL(fileURLWithPath:"Preview/pets-fixture.json"))
@@ -57,6 +57,8 @@ import ImageIO
         precondition(full.kennel.sparePotions?[0]==11_999 && full.supplies.counts[0]==Supplies.limit)
         let back=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(hero))
         precondition(back.valid && back.pets==hero.pets && back.activePet == .dragon)
+        precondition(PetKind(rawValue:2) == .hawk && back.kennel.stars(.hawk)==6)
+        precondition(back.kennel.trip(.hawk)?.map==30)
         let trip=back.kennel.trips[0],before=hero.coins
         var times=[String:BossTime]()
         times["pet:0:10"]=BossTime(until:18110,id:trip.id)
@@ -92,6 +94,61 @@ import ImageIO
         saves.bossClock.accept(1800000000)
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         g.play(0)
+        precondition(PetKind.dragon.fieldHeight==146 && PetKind.hawk.fieldHeight==64)
+        for k in [PetKind.husky,.siamese] {
+            let hip=k == .husky ? Joint(185,-354):Joint(527,-578)
+            for j in 0..<120 {
+                let face=j<60 ? 1.0 : -1.0
+                var points=[PetPart:Joint]()
+                g.draw={ink,_,r,z,_,flip,_ in
+                    guard case let .pet(_,a)=ink else {return}
+                    let source=PetArt.frame(k,a)
+                    let delta=hip-Joint(source.midX,-source.midY)
+                    points[a]=Joint(r.midX,r.midY)+Joint(flip ? -delta.x:delta.x,delta.y).rotated(z)
+                }
+                var gait=Gait()
+                gait.phase=Double(j%60)/60;gait.weight=1
+                g.drawPet(k,540,40,k.artHeight,face,Double(j)/24,gait:gait)
+                precondition((points[.body]!-points[.back]!).length<0.001)
+                precondition(points[.hock] != nil && points[.paw] != nil)
+            }
+        }
+        g.draw=nil
+        let runner=Battle(hero)
+        for k in PetKind.allCases {
+            runner.p.kennel.counts=[1,1,1,1];runner.p.kennel.active=k
+            runner.x=300;runner.y=0;runner.face=1
+            var trail=PetTrail()
+            trail.advance(runner,1.0/60)
+            precondition(trail.kind==k && trail.point.x==runner.x-k.trailingDistance)
+            if !k.airborne {precondition(k.trailingDistance>73 && k.altitude==0)}
+            for _ in 0..<30 {runner.x+=3;trail.advance(runner,1.0/60)}
+            precondition(trail.gait.weight==1 && trail.point.x<runner.x)
+            runner.y=170;trail.advance(runner,1.0/60)
+            if k == .dragon {
+                precondition(trail.point.y==runner.y && k.altitude>HeroPose.height)
+                precondition(runner.x-trail.point.x<=k.trailingDistance+12)
+                // The dragon follows the rider down immediately, even while turning.
+                runner.y=0;runner.face = -1
+                trail.advance(runner,1.0/60)
+                precondition(trail.point.y==runner.y && trail.face==runner.face)
+            }
+            runner.face = -1
+            for _ in 0..<110 {trail.advance(runner,1.0/60)}
+            precondition(trail.face == -1 && trail.gait.weight==0 && trail.point.x>runner.x)
+            var pieces=[PetPart:Double]()
+            g.draw={ink,_,_,rotation,_,_,_ in
+                if case let .pet(_,part)=ink {pieces[part]=rotation}
+            }
+            g.drawPet(k,400,200,100,1,0)
+            precondition(pieces[.body] != nil && pieces[.eyes]==nil)
+            let joint:PetPart = k == .hawk ? .wing:.tail
+            let rest=pieces[joint]
+            g.drawPet(k,400,200,100,1,2.67-0.76*Double(k.rawValue))
+            precondition(pieces[.eyes] != nil && pieces[joint] != rest)
+            g.draw=nil
+        }
+        print("PASS companion spacing, jumps, facing, gait, wing or tail motion and blink for all four pets")
         func tap(_ a:Action) {
             g.render()
             guard let r=g.buttons.first(where:{$0.action==a})?.bounds else {fatalError("missing \(a) \(g.b.screen) \(g.buttons.map(\.action))")}

@@ -389,7 +389,7 @@ extension Game {
                 if checkInDue {alertDot(x+28,y+43)}
             } else if item.action == .menu(.pets) {
                 box(x,y+15,78,78,39,0x8662b4,0x220f44,0xffdb80)
-                drawPet(p.activePet ?? .husky,x,y-10,57,1,b.clock)
+                drawPet(p.activePet ?? .husky,x,y-9,49,1,b.clock)
                 if petsDue {alertDot(x+28,y+43)}
             } else {
                 orb(item.action,item.icon,x,y+15,78,isFriend ? 0x8ffff2:gold,1,enabled:false)

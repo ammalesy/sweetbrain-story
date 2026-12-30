@@ -159,7 +159,9 @@ final class Paint {
                 g.setShadow(offset:.zero,blur:9,color:rgb(0xffb843))
                 g.setStrokeColor(rgb(0xffe389));g.setLineWidth(3);g.addPath(ring);g.strokePath()
             }
-        case .pet(let pet,let part):return PetArt.texture(pet,part)
+        case .pet(let pet,let part):
+            let atlas=pet == .siamese ? "petSiamese":"petFamiliars"
+            return PetArt.texture(pet,part,fetch(.art(atlas)))
         case .tool(let tool):return SmithArt.tool(tool)
         case .jewel(let i):return SmithArt.jewel(i)
         case .anvil:return SmithArt.anvil()

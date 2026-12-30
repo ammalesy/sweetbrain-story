@@ -1,7 +1,8 @@
 import Foundation
 
 enum PetKind:Int,Codable,CaseIterable {
-    case husky,siamese,owl,dragon
+    // Keep slot 2 stable for owned pets, stars and adventures from build 191.
+    case husky=0,siamese=1,hawk=2,dragon=3
     var key:String {"pet.\(rawValue)"}
     // A 60-way draw splits the non-rare 95% exactly equally.
     static func hatch(_ ticket:Int)->Self {

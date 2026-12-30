@@ -110,7 +110,7 @@ extension Game {
             label(Species.all[id].name,x+27,y+13,19,selected ? gold:white,false,171)
             label(log.counts[id].formatted(),x-6,y-14,17,pale,false,107)
             for prize in Bestiary.Prize.allCases {
-                let won=log.counts[id]>=prize.target
+                let won=log.hasEarned(prize,id)
                 let mark=prize == .card ? "rectangle.portrait.on.rectangle.portrait":"diamond"
                 symbol(mark+(won ? ".fill":""),x+63+Double(prize.rawValue)*20,y-14,15,won ? gold:0x657da1)
             }
@@ -190,7 +190,7 @@ extension Game {
         label("ATK +\(log.attack(id))%",c+240,197,19,0x81f6d5)
         for prize in Bestiary.Prize.allCases {
             let row=prize.rawValue,y=156.0-Double(row)*42,target=prize.target
-            let done=n>=target,ratio=min(Double(n)/Double(target),1)
+            let done=log.hasEarned(prize,id),ratio=min(Double(n)/Double(target),1)
             let hi=[0x70fff1,0xb29aff,0xffe47c][row],lo=[0x068e96,0x5e4cde,0xd46624][row]
             let left=c-125.0,width=315.0,center=left+width/2
             box(c,y,618,39,12,0x22345b,0x16203d,done ? 0x638c82:0x34476a)
@@ -213,7 +213,7 @@ extension Game {
                 }
             }
             label(min(n,target).formatted()+"   /   "+target.formatted(),center,y,17,white,true,width-15)
-            let pct=done ? "100%":n==0 ? "0%":ratio<0.001 ? "<0.1%":String(format:"%.1f%%",floor(ratio*1000)/10)
+            let pct=done && n<target ? tr("hunt.earned"):done ? "100%":n==0 ? "0%":ratio<0.001 ? "<0.1%":String(format:"%.1f%%",floor(ratio*1000)/10)
             label(pct,c+247,y,18,done ? 0x87ffcf:hi,false,98)
         }
     }

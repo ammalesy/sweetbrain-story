@@ -13,7 +13,7 @@ struct PartyBuild:Decodable {
     func model(_ hero:RankedHero)->Profile? {
         guard hero.valid,attributes.count==4,attributes.allSatisfy({(0...495).contains($0)}),
               ranks.count==12,ranks.allSatisfy({(0...10).contains($0)}),ranks[0]>0,
-              milestones.count==Species.all.count,milestones.allSatisfy({[0,1000,4000].contains($0)}),
+              milestones.count==Species.all.count,milestones.allSatisfy({[0,1000,4000,Bestiary.Prize.second.target].contains($0)}),
               cards.count<=CardBook.limit,Set(cards.map(\.id)).count==cards.count,
               cards.allSatisfy({Species.all.indices.contains($0.id) && (1...5).contains($0.rank) && (1...100).contains($0.level)}),
               (0...107374182375).contains(bonusHP),(0...21474836475).contains(bonusAP) else {return nil}
@@ -21,7 +21,8 @@ struct PartyBuild:Decodable {
         m.attributes=attributes;m.mastery.ranks=ranks
         if let vitality,vitality.valid {m.vitality=vitality}
         m.attackTime=attackTime;m.armorTime=armorTime
-        m.bestiary=Bestiary(party:milestones)
+        // Older Duo clients understand only the 4000 token for the second tier.
+        m.bestiary=Bestiary(party:milestones.map{$0==4000 ? Bestiary.Prize.second.target:$0})
         m.cardBook=CardBook(party:cards)
         m.partyHP=bonusHP*MonsterCard.extraHP
         m.partyAP=bonusAP*MonsterCard.extraAll
@@ -422,7 +423,7 @@ extension Game {
             light("haze",0x210a26,x,y,124,0.65*alpha,0,0.20,false,false)
         }
         if let pet=ally.model.activePet {
-            drawPet(pet,x-65*ally.face,y+(pet == .dragon ? 45:0),50,ally.face,b.clock,gait:ally.motion.gait,opacity:alpha*ally.opacity)
+            petBeside(pet,x,y,ally.face,b.clock,gait:ally.motion.gait,opacity:alpha*ally.opacity)
         }
         avatar(ally.model,x,y,HeroPose.height,ally.face,alpha*ally.opacity,ally.motion)
         if alpha>0 {shieldArt(x,y,ally.shield)}

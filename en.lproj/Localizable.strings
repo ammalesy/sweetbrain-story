@@ -109,6 +109,7 @@
 "hunt.ordinary" = "Monsters";
 "hunt.stats" = "Stats & rewards";
 "hunt.loot" = "Drops";
+"hunt.earned" = "Claimed";
 "hunt.card" = "1 card";
 "hunt.prize" = "Hunt reward";
 "hunt.kills" = "Kills";
@@ -1625,12 +1626,12 @@
 "pet.title" = "Pets";
 "pet.0" = "Siberian Husky";
 "pet.1" = "Siamese Cat";
-"pet.2" = "Snowy Owl";
+"pet.2" = "Peregrine Falcon";
 "pet.3" = "Ember Dragon";
 "pet.box" = "Mystic Pet Chest";
 "pet.short" = "Pet chest";
 "pet.store" = "Open in Bag › Items";
-"pet.odds" = "Husky • Siamese • Owl share 95% equally (≈31.67% each)";
+"pet.odds" = "Husky • Siamese • Falcon share 95% equally (≈31.67% each)";
 "pet.odds.dragon" = "Dragon 5%  •  Duplicate +1 star  •  After 6 stars +1,000 gems";
 "pet.help" = "One battle pet • All pets can adventure at once";
 "pet.rest" = "Recall";

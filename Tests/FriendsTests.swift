@@ -602,6 +602,11 @@ import ImageIO
         """.utf8))
         let stats=PartyBuild(attributes:[10,190,0,0],ranks:Mastery().ranks,milestones:Array(repeating:0,count:30),
           cards:[PartyCard(id:29,rank:3,level:100),PartyCard(id:26,rank:3,level:40)],vitality:nil,attackTime:0,armorTime:0,bonusHP:1,bonusAP:0)
+        for token in [4000,10000] {
+            let ally=PartyBuild(attributes:stats.attributes,ranks:stats.ranks,milestones:[1000,token]+Array(repeating:0,count:28),
+                                cards:[],vitality:nil,attackTime:0,armorTime:0,bonusHP:0,bonusAP:0)
+            precondition(ally.model(h)?.bestiary?.attackPercent==4)
+        }
         guard let m=stats.model(h) else {fatalError("bad model")}
         precondition(m.speed==660 && m.dex==243 && m.bossRank(26)==3 && m.critFactor==2.04)
         var hero=Profile(job:0);hero.nickname="Nui";hero.lessons=LessonRecord(muted:true);hero.loseExperience()
