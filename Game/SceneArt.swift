@@ -270,6 +270,7 @@ extension Game {
         var pose=b.heroMotion
         if b.camp != nil {pose.emotion=town.speech?.motion}
         avatar(p,px,py,HeroPose.height,b.face,b.heroOpacity,pose)
+        shieldArt(px,py,b.shieldTime)
         promotionArt(px,py,front:true)
         if let city=b.camp {
             campMarkers(city,scroll,base)
@@ -279,7 +280,6 @@ extension Game {
             characterName(p.displayName,px,py-WorldPlate.nameOffset*WorldPlate.scale,white)
             worldTitle(p.equippedTitle,px,py)
         }
-        if b.shieldTime>0 {shieldArt(px,py+54,b.shieldTime)}
         for shot in b.bullets where shot.delay<=0 {
             let x=shot.x-scroll,y=base+shot.y,angle=atan2(shot.vy,shot.vx)
             if b.raid != nil && shot.kind == .rain {

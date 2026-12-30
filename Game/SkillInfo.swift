@@ -28,6 +28,9 @@ extension Game {
         if shown+1e-9>=SkillPress.zeroCooldownDisplay && p.skill(press.skill).cooldown==0 {return nil}
         return press.skill
     }
+    // The shared immunity timer displays the skill with the longer protection.
+    private var shieldSkill:Skill {p.skill(b.oathShield>b.shield ? 10:6)}
+
     func buffStrip() {
         var left=inset
         let frame=sidebarFrame(.watch)
@@ -61,8 +64,10 @@ extension Game {
         }
         func badge(_ code:Int,_ duration:Double) {
             if code==25 || code==28 {cardPortrait(code,x,y,40*scale)}
-            else if code==12 && b.oathShield>b.shield {symbol("shield.fill",x,y,33*scale,blue)}
-            else {art("skill\(p.skill(code==12 ? 6:code).icon)",x,y,43*scale)}
+            else {
+                let skill=code==12 ? shieldSkill:p.skill(code)
+                art("skill\(skill.icon)",x,y,43*scale)
+            }
             let seconds=Int(ceil(duration-1e-9))
             let width=min(step,seconds>=100 ? 41.0:35.0),center=x+max(0,(step-41)/2)
             box(center,y-14,width,21,8,0x19223c,0x0c132b,0x7182a8)
@@ -109,11 +114,10 @@ extension Game {
             accent=blue;icon=0
         } else if fromBuff && code==12 {
             guard b.shieldTime>0 else {inspectID=nil;return}
-            let oath=b.oathShield>b.shield
-            let skill=p.skill(oath ? 10:6)
+            let skill=shieldSkill
             name=skill.name
             description="โล่ป้องกันความเสียหายทั้งหมด"
-            detail=oath ? skill.text:"เริ่มหลังการโจมตีครั้งที่สาม  •  อมตะ \(Int(Skill.tempestProtection)) วินาที"
+            detail=skill.id==10 ? skill.text:"เริ่มหลังการโจมตีครั้งที่สาม  •  อมตะ \(Int(Skill.tempestProtection)) วินาที"
             info=String(format:"เหลือ %.1f วิ",b.shieldTime);accent=blue;icon=skill.icon
         } else {
             let skill=p.skill(code)

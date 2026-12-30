@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 // World coordinates, captured once. The camera moves independently while
 // the three pulses travel. The origin is at the hero's chest.
@@ -35,13 +36,46 @@ extension Battle {
     }
 }
 
+extension Paint {
+    // Nebula Ward is an additive texture on black. Bake its luminance into
+    // premultiplied gold glass once, keeping the facets clear over the face.
+    func swordDomeTexture()->CGImage {
+        let source=fetch(.art("spell7"))
+        let w=source.width,h=source.height
+        return canvas(Double(w),Double(h),1) {ctx,bounds in
+            ctx.draw(source,in:bounds)
+            let pixels=ctx.data!.assumingMemoryBound(to:UInt8.self)
+            for row in 0..<h {
+                let line=pixels+row*ctx.bytesPerRow
+                let y=Double(row)/Double(h)
+                for col in 0..<w {
+                    let px=line+4*col
+                    let value=(2*Double(px[0])+Double(px[1])+Double(px[2]))/1020
+                    let x=Double(col)/Double(w)-0.5
+                    let clarity=0.32+0.68*eased(x*x+(y-0.45)*(y-0.45),0.02,0.105)
+                    let alpha=UInt8(255*value*value*clarity)
+                    px[0]=alpha
+                    px[1]=UInt8(Double(alpha)*(0.52+0.37*value))
+                    px[2]=UInt8(Double(alpha)*(0.06+0.46*value*value*value))
+                    px[3]=alpha
+                }
+            }
+        }
+    }
+}
+
 extension Game {
-    func shieldArt(_ x:Double,_ y:Double,_ remaining:Double,_ scale:Double=1) {
-        let fade=min(1,remaining*5)
-        let alpha=fade*(p.reduced ? 0.50:0.82)
-        light("haze",0x138798,x,y,201*scale,0.53*alpha,0,1,false,false)
-        light("ring",0x92ffff,x,y-48*scale,152*scale,alpha,0,0.3)
-        send(.art("spell0"),x+56*scale,y-29*scale,75*scale,75*scale,alpha,0,false,true)
+    // Anchor the crystal rim to the feet, just above the nameplate.
+    func shieldArt(_ x:Double,_ feet:Double,_ remaining:Double) {
+        guard remaining>0 else {return}
+        let alpha=p.reduced ? 0.56:0.78
+        send(.swordDome,x,feet+61,226,242,alpha)
+        guard !p.reduced else {return}
+        // Fixed glints catch the light at the crown and the two outer facets.
+        for (dx,dy,phase) in [(0.0,139.0,0.0),(-86.0,88.0,2.1),(86.0,88.0,4.2)] {
+            let gleam=0.5+0.5*cos(remaining*3.2+phase)
+            light("star",0xffdd84,x+dx,feet+dy,15+gleam*13,0.52*gleam*gleam)
+        }
     }
 
     func masterArt(_ event:Invocation,_ start:Joint,_ zoom:Double) {
@@ -105,7 +139,6 @@ extension Game {
                 stamp(18,blade,146,sign*phase*6,a)
             }
         }
-        if job==0 && field==nil && age>=0.753 {shieldArt(start.x,start.y,1,zoom)}
     }
 }
 

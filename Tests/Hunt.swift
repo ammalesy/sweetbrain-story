@@ -531,20 +531,71 @@ import ImageIO
                 tap(.toggleHunt)
                 precondition(b.shield>0)
                 b.combo=16;b.window=1
-                var labels=[String](),floorShield=false
-                game.draw={ink,_,rect,_,_,_,_ in
+                var labels=[String](),domes=0
+                game.draw={ink,_,rect,_,alpha,_,plus in
                     if case .label(let text,_,_,_)=ink {labels.append(text)}
-                    if case .flare("ring",0x92ffff)=ink {floorShield=rect.height<rect.width*0.4}
+                    if case .swordDome=ink {
+                        precondition(rect.height>HeroPose.height && alpha>0 && alpha<1 && !plus)
+                        domes+=1
+                    }
+                    if case .flare("ring",0x92ffff)=ink {preconditionFailure("old cyan ring")}
                     if case .flare("ring",0x61faff)=ink {preconditionFailure("vertical shield ring")}
                     if case .flare("sigil",0x67afff)=ink {preconditionFailure("vertical shield sigil")}
                 }
                 game.render();game.draw=nil
-                precondition(floorShield)
+                precondition(domes==1)
                 precondition(labels.contains{$0.contains("COMBO")} && !labels.contains{$0.hasPrefix("อมตะ")})
                 precondition(game.buttons.contains{$0.action == .inspectBuff(12)})
                 snapshot(game,"Shield")
             }
         }
+        // Render a single glass shell for the longer active timer, even after
+        // the short Phoenix casting animation has ended or both skills overlap.
+        for rank in [5,6] {
+            var player=hero(0,35)
+            player.mastery.ranks[10]=rank
+            player.reduced=rank==5
+            game.b=Battle(player,seed:76)
+            let b=game.b
+            b.x=321;b.enemies=[];b.cast(10)
+            func domes(_ render:()->Void)->[CGRect] {
+                var frames=[CGRect]()
+                game.draw={ink,_,r,_,_,_,_ in if case .swordDome=ink {frames.append(r)}}
+                render();game.draw=nil
+                return frames
+            }
+            let first=domes{game.render()}
+            precondition(first.count==1)
+            func buffIcons()->[String] {
+                var icons=[String]()
+                game.draw={ink,_,_,_,_,_,_ in
+                    if case .art(let name)=ink,name.hasPrefix("skill") {icons.append(name)}
+                }
+                game.buffStrip();game.draw=nil
+                return icons
+            }
+            let oathIcon="skill\(player.skill(10).icon)"
+            precondition(buffIcons()==[oathIcon,oathIcon])
+            b.shield=5;b.timers(2);b.invocations=[];b.x+=33;b.y+=48
+            precondition(buffIcons()==[oathIcon,oathIcon])
+            let moved=domes{game.render()}
+            precondition(moved.count==1 && moved[0].midX==first[0].midX+33 && moved[0].midY==first[0].midY+48)
+            b.y=0
+            snapshot(game,rank==5 ? "OathReduced":"Oath")
+            b.timers(b.shieldTime-0.001)
+            precondition(domes{game.render()}.count==1)
+            b.timers(0.001)
+            precondition(b.buffs[10]>0 && domes{game.render()}.isEmpty)
+            precondition(buffIcons()==[oathIcon])
+            b.shield=Skill.tempestProtection
+            precondition(buffIcons()==[oathIcon,"skill\(player.skill(6).icon)"])
+            b.shield=0
+            precondition(domes{game.spellPreview(player.skill(10),0.7)}.count==1)
+            precondition(domes{game.spellPreview(player.skill(6),0.4)}.isEmpty)
+            precondition(domes{game.spellPreview(player.skill(6),0.9)}.count==1)
+            precondition(domes{game.spellPreview(hero(1).skill(7),0.4)}.isEmpty)
+        }
+        print("PASS gold shield visibility, movement, reduced mode, overlaps, expiry and previews")
         // Exercise a real press on the large button and inspect the icons
         // drawn at its center, independently of any basic attack in slot 2.
         game.b=Battle(hero(0,35),seed:4)

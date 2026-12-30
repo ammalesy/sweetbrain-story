@@ -140,6 +140,12 @@ extension Game {
         let style=AttackStyle.slash
         let motion=HeroMotion(attack:skill.buff || phase>1 ? nil:phase,style:style.forJob(p.job))
         avatar(p,start.x,205,HeroPose.height,1,1,motion)
+        if skill.oathProtection>0 {
+            shieldArt(start.x,205,skill.oathProtection-event.age)
+        } else if skill.job==0 && skill.id==6 {
+            let sinceLastHit=event.age-(skill.contactTime()+0.20+2*skill.impactInterval)
+            if sinceLastHit>=0 {shieldArt(start.x,205,Skill.tempestProtection-sinceLastHit)}
+        }
         skillIcon(skill,mid-162,509,58)
         label(skill.name,mid+30,517,25,white,true,293)
         label("CLASS \(skill.id/3+1)   •   \(skill.type)",mid+30,488,15,skill.color)

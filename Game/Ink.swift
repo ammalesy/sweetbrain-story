@@ -35,7 +35,7 @@ enum Ink:Hashable {
     case nameplate(Int,Int,Int)
     case label(String,Int,Int,Bool)
     case glyph(String,Int)
-    case flare(String,Int)
+    case flare(String,Int),swordDome
     case tool(ForgeTool),jewel(Int),anvil,brokenHammer,walkIcon(Int),walkBanner
 }
 func canvas(_ w:Double,_ h:Double,_ scale:Double=2,_ body:(CGContext,CGRect)->Void)->CGImage {
@@ -138,6 +138,7 @@ final class Paint {
     }
     private func build(_ ink:Ink)->CGImage {
         switch ink {
+        case .swordDome:return swordDomeTexture()
         case .qa(let part):
             return fetch(.art("campQualityAssurance")).cropping(to:part.bounds)!
         case .resident(let sprite,let part):

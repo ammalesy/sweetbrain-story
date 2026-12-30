@@ -209,7 +209,7 @@ extension Game {
             var model=room.models[i]
             model.reduced=p.reduced
             avatar(model,px,py,DuelRoom.heroHeight,s.face,opacity,motion)
-            if s.shieldTime>0 {shieldArt(px,py+54,s.shieldTime)}
+            shieldArt(px,py,s.shieldTime)
             if !s.hidden {
                 let name=hero.name
                 let separation=frame.players[1-i].hidden ? 180:abs(positions[0].x-positions[1].x)*scale
