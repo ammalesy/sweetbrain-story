@@ -4,6 +4,13 @@ import ImageIO
 
 @main struct LayoutTests {
     static func main() {
+        precondition(Game.experiencePercent(0,100)=="0%")
+        precondition(Game.experiencePercent(1,4)=="25%")
+        precondition(Game.experiencePercent(1,3)=="33.33%")
+        precondition(Game.experiencePercent(99999,100000)=="99.99%")
+        precondition(Game.experiencePercent(1,100000)=="<0.01%")
+        precondition(Game.experiencePercent(-1,40)=="−2.50%")
+        precondition(Game.experiencePercent(0,0)=="100%")
         let key="LayoutTests."+UUID().uuidString
         let defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
@@ -81,6 +88,27 @@ import ImageIO
             g.entry=nil;g.keyboardEdge=0
             b.screen = .field
             render("field",shot:true)
+            let saved=b.p
+            for capped in [false,true] {
+                b.p.level=capped ? 100:28
+                b.p.mastery.level=capped ? 120:30
+                b.p.xp=b.p.need/3
+                b.p.mastery.xp=b.p.mastery.need/2
+                var bars=[String:Double]()
+                g.draw={ink,_,r,_,_,_,_ in
+                    if case let .label(value,12,_,true)=ink,value.hasSuffix("%") {
+                        bars[value]=r.midY-g.barOffset
+                        if !pad && bottom>0 {precondition(r.maxX<g.mid-120)}
+                    }
+                }
+                g.render();g.draw=nil
+                let base=Game.experiencePercent(b.p.balanceXP,b.p.need)
+                let job=Game.experiencePercent(b.p.mastery.xp,b.p.mastery.need)
+                precondition(abs((bars["EXP  "+base] ?? 0)-21)<0.01 &&
+                             abs((bars["JOB EXP  "+job] ?? 0)-7.5)<0.01,"\(width) \(base) \(job) \(bars)")
+                if !capped {render("percent",shot:true)}
+            }
+            b.p=saved
             let stick=g.stickCenter
             g.touch(3,stick,true);g.touch(3,CGPoint(x:stick.x+60,y:stick.y));precondition(b.right)
             g.touch(3,nil);precondition(!b.right)

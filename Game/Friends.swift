@@ -42,6 +42,10 @@ struct PartyMembership:Equatable {
     let owner,lease:String
 }
 final class Friends {
+    static let maxLevelGap=25
+    static func canBorrow(level:Int,friendLevel:Int)->Bool {
+        abs(level-friendLevel)<=maxLevelGap
+    }
     var api:SocialCall?
     var prompt:((String,@escaping (String)->Void)->Void)?
     var conversation:((FriendRow,@escaping SocialCall)->Void)?
@@ -335,7 +339,18 @@ extension Game {
               !saves.isPractice(p.job) else {return}
         if let resume {
             guard f.membership==PartyMembership(owner:id,lease:resume) else {return}
-        } else if f.membership != nil {return}
+        } else {
+            guard f.membership==nil else {return}
+            // The profile may be newer than the list. Resume is a separate
+            // path so gaining a level never interrupts an existing Duo.
+            let level=f.detail != nil && f.peer==id ? f.detail?.level:
+                f.visible.first(where:{$0.id==id && $0.state=="friend"})?.level
+            guard let level else {return}
+            guard Friends.canBorrow(level:p.level,friendLevel:level) else {
+                f.notice=duoLevelMessage
+                return
+            }
+        }
         f.epoch+=1;f.busy=true
         let epoch=f.epoch,start=f.elapsed
         var packet:[String:Any]=["op":"borrow","peer":id,"borrower":p.job]
@@ -349,7 +364,11 @@ extension Game {
                 if data.error=="lease" {f.membership=nil;f.stopTime();f.refreshIn=0}
                 else {f.refreshIn=resume != nil ? 5:1}
                 if resume==nil {
-                    f.notice=data.error=="cooldown" ? "ยังยืมเพื่อนไม่ได้":"ยืมเพื่อนไม่สำเร็จ"
+                    switch data.error {
+                    case "duoLevel":f.notice=self.duoLevelMessage;f.refreshIn=0
+                    case "cooldown":f.notice="ยังยืมเพื่อนไม่ได้"
+                    default:f.notice="ยืมเพื่อนไม่สำเร็จ"
+                    }
                     f.detail=nil
                 }
                 return
@@ -437,7 +456,11 @@ extension Game {
         pill(.cancelDisband,tr("walk.cancel"),mid-129,182,239,false,true,55)
         pill(.confirmDisband,tr("quest.ok"),mid+129,182,239,true,true,55)
     }
-    private func borrowButton(_ id:String,_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
+    private var duoLevelMessage:String {
+        language == .th ? "เลเวลต้องห่างกันไม่เกิน \(Friends.maxLevelGap) เลเวล":
+            "Base levels must be within \(Friends.maxLevelGap) levels of each other"
+    }
+    private func borrowButton(_ id:String,level:Int,_ x:Double,_ y:Double,_ width:Double,_ height:Double) {
         let f=friends,th=language == .th
         if activeParty?.owner==id {
             disbandButton(x,y,width,height)
@@ -449,6 +472,9 @@ extension Game {
         else if f.inbox.last?.disband==true {reason=th ? "กำลังยุบ…":"Disbanding…"}
         else if activeParty != nil {reason=th ? "Duo เต็ม":"Duo full"}
         else if saves.isPractice(p.job) {reason=th ? "โหมดทดลอง":"Practice"}
+        else if !Friends.canBorrow(level:p.level,friendLevel:level) {
+            reason=th ? "ห่างเกิน \(Friends.maxLevelGap) Lv.":"Gap > \(Friends.maxLevelGap) Lv."
+        }
         else if f.busy || !f.inbox.isEmpty {reason="…"}
         else {reason=nil}
         pill(.friend(.borrow(id)),reason ?? (th ? "ยืมเข้า Duo":"Borrow hero"),x,y,width,true,reason==nil,height)
@@ -457,7 +483,7 @@ extension Game {
         let f=friends,th=language == .th,party=f.partyMode && f.tab==0
         if let hero=f.detail {
             rankDetail(hero,0)
-            borrowButton(f.peer,mid+266,517,216,48)
+            borrowButton(f.peer,level:hero.level,mid+266,517,216,48)
             return
         }
         let rows=f.visible,pages=max(1,(rows.count+4)/5)
@@ -525,7 +551,7 @@ extension Game {
             case "friend":
                 button(.friend(.view(row.id)),mid-155,y,552,54)
                 pill(.friend(.view(row.id)),th ? "ดูข้อมูล":"Profile",mid+179,y,153,false,!f.busy,40)
-                if party {borrowButton(row.id,mid+349,y,146,40)}
+                if party {borrowButton(row.id,level:row.level,mid+349,y,146,40)}
                 else {pill(.friend(.chat(row.id)),th ? "แชต":"Chat",mid+349,y,146,true,!f.busy,40)}
             case "incoming":
                 pill(.friend(.respond(row.id,false)),th ? "ปฏิเสธ":"Reject",mid+179,y,153,false,!f.busy,40)
@@ -536,7 +562,7 @@ extension Game {
         }
         orb(.friend(.page(f.page-1)),"chevron.left",mid-403,75,43,white,enabled:f.page>0)
         orb(.friend(.page(f.page+1)),"chevron.right",mid+403,75,43,white,enabled:f.page+1<pages)
-        let hint=f.tab==2 ? "   •   "+f.query:""
+        let hint=f.tab==2 ? "   •   "+f.query:(party && activeParty==nil ? "   •   "+duoLevelMessage:"")
         label(f.notice.isEmpty ? "\(f.page+1) / \(pages)"+hint:f.notice,mid,75,17,pale,false,674)
     }
 }

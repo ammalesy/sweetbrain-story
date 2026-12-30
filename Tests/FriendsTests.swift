@@ -374,6 +374,37 @@ import ImageIO
         b.load(1);f.refreshIn=0
         print("PASS disband from Party, profile and fallback during delayed resume, failed hero load and stale refresh")
     }
+    static func levelGap(_ g:Game,_ row:FriendRow,_ hero:RankedHero) {
+        let f=g.friends,original=g.b.p
+        defer {g.b.p=original;f.detail=nil;f.api=nil;g.act(.resume)}
+        var calls=0
+        f.api={body,reply in
+            switch body["op"] as? String {
+            case "state":reply(SocialReply(rows:[row],cooldown:0))
+            case "profile":reply(SocialReply(hero:hero))
+            case "borrow":calls+=1;reply(SocialReply(error:"duoLevel"))
+            default:preconditionFailure()
+            }
+        }
+        g.act(.party)
+        let action=Action.friend(.borrow(row.id))
+        for level in [19,20,45,70,71] {
+            g.b.p.level=level
+            let allowed=(20...70).contains(level)
+            for detail in [false,true] {
+                f.detail=nil
+                if detail {g.act(.friend(.view(row.id)))}
+                g.render()
+                precondition(g.buttons.contains{$0.action==action}==allowed)
+                if !allowed {g.act(action);precondition(calls==0)}
+            }
+        }
+        // The featured character can change between opening and tapping.
+        g.b.p.level=45
+        g.act(action)
+        precondition(calls==1 && f.notice.contains("25") && f.detail==nil && g.activeParty==nil)
+        print("PASS Duo ±25 from list and profile, stale server rejection and blocked taps")
+    }
     static func partyShortcut(_ g:Game,_ friend:String) {
         let b=g.b,f=g.friends
         func tap(_ action:Action) {
@@ -585,6 +616,8 @@ import ImageIO
         sidebar(g,"LeftQuest",tracking:true)
         partyPanel(g,m)
         partyRecovery(g,row,h,stats)
+        levelGap(g,row,h)
+        g.b.p.level=20
         let lease=UUID().uuidString
         var failures=1,unread=true,online=true
         let offline=FriendRow(id:UUID().uuidString,name:"Fern",state:"friend",level:62,job:1,online:false)

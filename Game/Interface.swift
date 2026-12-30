@@ -452,17 +452,33 @@ extension Game {
             label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? auto.maxX+(combo ? 205:53):right-53,dir ? auto.midY:382+hudRise,18,gold,true)
         }
     }
+    static func experiencePercent(_ xp:Int,_ need:Int)->String {
+        guard need>0,xp<need else {return "100%"}
+        if xp==0 {return "0%"}
+        // Avoid rounding a nearly full bar up to 100% before the level-up.
+        let value=Int((abs(Double(xp))*10000/Double(need)).rounded(.down))
+        let sign=xp<0 ? "−":""
+        if value==0 {return xp<0 ? ">−0.01%":"<0.01%"}
+        let fraction=value%100
+        return sign+String(value/100)+(fraction==0 ? "":(fraction<10 ? ".0":".")+String(fraction))+"%"
+    }
     private func experienceBars() {
-        if p.balanceXP<0 {
-            let fill=min(1,max(0.01,-Double(p.balanceXP)/Double(max(1,p.need))))
+        let base=p.balanceXP,job=p.mastery
+        let baseY=21.0,jobY=7.5
+        // The iPhone home indicator sits across the middle of the lower bar.
+        let x=barOffset==0 ? inset+83:mid
+        if base<0 {
+            let fill=min(1,max(0.01,-Double(base)/Double(max(1,p.need))))
             let length=(w-32)*fill
-            bar(fill,mid,17,w-32,11,0xff2044)
-            light("haze",0xff1039,16+length/2,17,max(45,length*1.2),p.reduced ? 0.5:0.62+0.18*sin(b.clock*4),0,35/max(45,length*1.2))
-            label("\(p.balanceXP.formatted()) EXP",b.camp==nil ? mid:stickCenter.x,33,15,0xff7e90,true,b.camp==nil ? 264:188)
+            bar(fill,mid,baseY,w-32,13,0xff2044)
+            light("haze",0xff1039,16+length/2,baseY,max(45,length*1.2),p.reduced ? 0.5:0.62+0.18*sin(b.clock*4),0,35/max(45,length*1.2))
+            label("\(base.formatted()) EXP",b.camp==nil ? mid:stickCenter.x,38,15,0xff7e90,true,b.camp==nil ? 264:188)
         } else {
-            bar(p.level==100 ? 1:Double(p.balanceXP)/Double(p.need),mid,17,w-32,11,0xffcf61)
+            bar(p.need==0 ? 1:Double(base)/Double(p.need),mid,baseY,w-32,13,0xffcf61)
         }
-        bar(p.mastery.level==120 ? 1:Double(p.mastery.xp)/Double(p.mastery.need),mid,6,w-32,10,0x57e5ff)
+        bar(job.need==0 ? 1:Double(job.xp)/Double(job.need),mid,jobY,w-32,13,0x57e5ff)
+        label("EXP  "+Self.experiencePercent(base,p.need),x,baseY,12,white,true,156)
+        label("JOB EXP  "+Self.experiencePercent(job.xp,job.need),x,jobY,12,white,true,156)
     }
     // Both modes share the same safe-area offsets, art and touch bounds.
     func combatPad(_ fighter:DuelFighter?=nil) {
