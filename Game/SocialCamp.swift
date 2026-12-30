@@ -16,6 +16,8 @@ struct TownPerson:Decodable {
     let id,presence:String
     let pose:TownPose
     var seat:Int?,titleID:String?
+    // Missing on older servers. -1 explicitly dismisses a previously visible pet.
+    var pet:Int?,petStars:Int?
     var hero:RankedHero?,speech:TownSpeech?,remaining:Double,mine:Bool?
 }
 // A public profile from a newer client can include an unfamiliar equipment
@@ -28,12 +30,14 @@ extension TownPerson {
         pose=try data.decode(TownPose.self,forKey:.pose)
         seat=try data.decodeIfPresent(Int.self,forKey:.seat)
         titleID=try? data.decode(String.self,forKey:.titleID)
+        pet=try? data.decode(Int.self,forKey:.pet)
+        petStars=try? data.decode(Int.self,forKey:.petStars)
         mine=try data.decodeIfPresent(Bool.self,forKey:.mine)
         hero=try? data.decode(RankedHero.self,forKey:.hero)
         speech=try? data.decode(TownSpeech.self,forKey:.speech)
         remaining=try data.decode(Double.self,forKey:.remaining)
     }
-    private enum CodingKeys:String,CodingKey {case id,presence,pose,seat,titleID,mine,hero,speech,remaining}
+    private enum CodingKeys:String,CodingKey {case id,presence,pose,seat,titleID,pet,petStars,mine,hero,speech,remaining}
 }
 final class Visitor {
     let id,presence:String,hero:RankedHero
@@ -107,6 +111,15 @@ final class Visitor {
         title=row.titleID.flatMap(HeroTitle.init(rawValue:)) ?? .rookie
         id=row.id;presence=row.presence;hero=profile;model=profile.model;pose=row.pose
         x=Double(pose.x);y=Double(pose.y);facing=pose.face;airborne=pose.air
+    }
+    func updatePet(_ row:TownPerson) {
+        guard let id=row.pet else {return}
+        if id == -1 {model.pets=nil;return}
+        guard let kind=PetKind(rawValue:id),let stars=row.petStars,(0...PetCollection.maxStars).contains(stars),
+              model.activePet != kind || model.kennel.stars(kind) != stars else {return}
+        var pets=PetCollection()
+        pets.active=kind;pets.counts[id]=stars+1
+        model.pets=pets
     }
     func receive(_ next:TownPose,stamp:Double?=nil,action:Int?=nil,at:Double?=nil,width:Double=1230) {
         if let stamp,let lastStamp,stamp<=lastStamp {return}
@@ -289,6 +302,7 @@ final class SocialCamp {
             // A membership refresh can update the plate without replacing
             // the cached visitor, their motion samples or their equipment.
             if let id=row.titleID {item.title=HeroTitle(rawValue:id) ?? .rookie}
+            item.updatePet(row)
             item.remaining=min(10,row.remaining)
             item.speech=row.remaining>0 ? row.speech:nil
             if row.pose.ready != true || !bridge.overlay(item) {item.receive(row.pose)}

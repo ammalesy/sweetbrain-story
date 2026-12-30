@@ -300,7 +300,7 @@ final class Game {
         clear()
     }
     func touch(_ id:Int,_ pt:CGPoint?,_ began:Bool=false) {
-        guard !gemStore.awaitingApple else {return}
+        guard !gemStore.awaitingApple,b.raid?.countdown==nil else {return}
         if disbandPrompt != nil || campDuel != nil {
             if began,let pt,let button=buttons.first(where:{$0.bounds.contains(pt)}) {act(button.action)}
             return
@@ -372,6 +372,7 @@ final class Game {
     }
     func act(_ a:Action) {
         if b.raid != nil {
+            if b.raid?.countdown != nil {return}
             if b.raid?.closing==true && a != .raid(.leave) {return}
             switch a {
             case .raid,.hit,.jump,.skill,.evade,.drink,.joystick,.toggleHunt,.inspectBuff:break

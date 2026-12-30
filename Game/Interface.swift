@@ -407,7 +407,10 @@ extension Game {
     func hud() {
         let st=b.stage
         shifted(hudRise) {heroStatus()}
-        if let raid=b.raid {buffStrip();combatPad();raidHUD(raid);return}
+        if let raid=b.raid {
+            if raid.countdown==nil {buffStrip();combatPad()}
+            raidHUD(raid);return
+        }
         let boss=b.enemies.first{$0.boss}
         let nearBoss=boss.map{b.bossInView($0) || ($0.revealed && abs($0.x-b.x)<=900)} ?? false
         minimap(st,boss,nearBoss:nearBoss)

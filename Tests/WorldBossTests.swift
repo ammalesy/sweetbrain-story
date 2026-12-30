@@ -3,7 +3,58 @@ import CoreGraphics
 import ImageIO
 
 @main struct WorldBossTests {
+    static func testPreparation() {
+        let key="RaidStart."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
+        defer {defaults.removePersistentDomain(forName:key)}
+        let store=Saves(defaults),game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
+        var hero=Profile(job:0)
+        hero.lessons=LessonRecord(muted:true);hero.nickname="Astra"
+        store.write(hero);game.play(0)
+        let original=game.b,m=game.raidMenu
+        original.screen = .worldBoss
+        var pending:((RaidReply?)->Void)?,calls=0
+        let state=RaidReply(now:60000,next:61200,hp:800_000_000,remaining:3)
+        m.clock.accept(state.now)
+        m.state=RaidReply(now:60000,next:60124,hp:1,remaining:3,sweepScore:1)
+        m.api={body,done in
+            precondition(body["op"] as? String=="start" && body["damage"] as? Int==0)
+            pending=done;calls+=1
+        }
+        precondition(!m.canEnter(0) && m.canSweep)
+        m.state=state
+        game.act(.raid(.enter));game.suspend()
+        for _ in 0..<149 {game.simulate(1/30)}
+        precondition(calls==0 && game.b.raid!.countdown!>0)
+        game.simulate(1/30)
+        let arena=game.b
+        for _ in 0..<150 {game.act(.hit);game.simulate(1/30)}
+        game.suspend()
+        precondition(calls==1 && arena.age==0 && arena.raid!.countdown==0 && m.starting && !arena.held)
+        var dead=state;dead.hp=0;dead.issue="dead"
+        pending?(dead)
+        precondition(game.b===original && m.state?.hp==0 && m.parked==nil && !m.starting && !m.failed)
+        m.state=state
+        game.act(.raid(.enter));game.simulate(5)
+        precondition(calls==2 && m.starting)
+        pending?(nil)
+        precondition(game.b===original && m.failed && m.request==nil)
+        m.failed=false
+        let existing=UUID()
+        m.state=RaidReply(now:60000,next:61200,hp:200,remaining:2,ticket:existing,deadline:60076,job:0,damage:400)
+        game.act(.raid(.enter))
+        precondition(game.b.raid?.ticket==existing && game.b.raid?.countdown==nil && game.b.raid?.total==400)
+        precondition(m.timeLeft<=76 && m.timeLeft>74 && calls==2)
+        let still=NineMotion(age:1,tell:0.26,delay:0,reduced:true)
+        precondition(still.lid==0 && still.lift==0)
+        let shut=NineMotion(age:1,tell:0.26,delay:0,reduced:false)
+        let released=NineMotion(age:1,tell:0,delay:2.8,reduced:false)
+        precondition(shut.open==0 && released.lift==0 && released.open==1)
+        precondition(NineMotion(age:1,tell:0,delay:1,reduced:false).lift>0)
+        print("PASS raid preparation, slow reply, dead boss, missing reply, resume, hover and blink")
+    }
+
     static func main() throws {
+        testPreparation()
         let key="NineTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let store=Saves(defaults),game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
@@ -32,7 +83,7 @@ import ImageIO
             let dest=CGImageDestinationCreateWithURL(file as CFURL,"public.png" as CFString,1,nil)!
             CGImageDestinationAddImage(dest,im,nil);precondition(CGImageDestinationFinalize(dest))
         }
-        let keyID=UUID()
+        var keyID=UUID()
         var reply=RaidReply(now:60000,next:61200,hp:731_234_091,remaining:3,best:412365)
         var operations=[String]()
         game.raidMenu.api={body,done in
@@ -40,6 +91,7 @@ import ImageIO
             operations.append(op)
             if op=="start" {
                 precondition(UUID(uuidString:body["ticket"] as! String) != nil)
+                keyID=UUID(uuidString:body["ticket"] as! String)!
                 reply.ticket=keyID;reply.remaining=2;reply.deadline=60120;reply.job=0
             }
             if op=="finish" {
@@ -110,6 +162,28 @@ import ImageIO
         precondition(game.buttons.contains{$0.action == .raid(.enter)})
         let previousMusic=game.musicTrack
         game.act(.raid(.enter))
+        let countdownFight=game.b.raid!
+        func expectTextOnly(_ time:Double,_ text:String) {
+            var draws=[Ink]()
+            game.draw={ink,_,_,_,_,_,_ in draws.append(ink)}
+            game.countdown(time)
+            game.draw=nil
+            precondition(draws == [.label(text,time<0 ? 105:50,0xffedab,true)])
+        }
+        for digit in (1...5).reversed() {
+            precondition(Int(ceil(countdownFight.countdown!))==digit)
+            expectTextOnly(-countdownFight.countdown!,String(digit))
+            render("count-\(digit)")
+            precondition(game.buttons.isEmpty)
+            game.act(.hit);game.act(.toggleHunt);game.act(.jump)
+            for _ in 0..<59 {game.simulate(1/60)}
+            precondition(operations==["state"] && game.b.age==0 && game.b.y==0 && !game.b.held)
+            precondition(countdownFight.total==0 && countdownFight.delay==2.2 && game.b.bullets.isEmpty)
+            game.simulate(1/60)
+        }
+        precondition(countdownFight.countdown==nil && m.timeLeft>119 && game.b.age==0)
+        expectTextOnly(0,"FIGHT!")
+        render("fight")
         let b=game.b,raid=b.raid!,foe=b.enemies[0]
         precondition(operations==["state","start"] && b !== original && raid.ticket==keyID)
         precondition(foe.full==800_000_000 && foe.hp==Double(reply.hp))

@@ -393,9 +393,13 @@ final class PlayerAccount:NSObject,ObservableObject,ASAuthorizationControllerDel
                 Task { @MainActor in
                     guard let self,let store,self.store===store,let session=self.ticket else {return}
                     do {
-                        // Presence uses the live gate and the server's public hero.
-                        // Frequent saves must not block joining an online camp.
-                        if body["op"] as? String=="campJoin" {self.flush(priority:true)}
+                        // The server projects a visitor from the saved slot at admission.
+                        // Wait for a pending pet change before caching that appearance.
+                        if body["op"] as? String=="campJoin" {
+                            self.flush(priority:true)
+                            await self.uploading?.value
+                            guard self.store===store,self.ticket?.token==session.token else {return}
+                        }
                         if body["op"] as? String=="borrow",body["resume"]==nil {
                             // Register the selected slot before the server charges its time.
                             self.flush(priority:true)

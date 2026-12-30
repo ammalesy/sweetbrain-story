@@ -306,26 +306,29 @@ extension Game {
             label(String(remaining),mid,456,19,navy)
         }
     }
-    private func countdown(_ t:Double,_ clock:Double) {
+    // Only PvP supplies a clock for the decorative rings.
+    func countdown(_ t:Double,_ clock:Double?=nil) {
         let go=t>=0,phase=go ? t/0.65:1-(ceil(-t)+t),opacity=go ? min(1,2-2*phase):1
         let fit=min(1,(right-inset)/1360)
         let scale=fit*(p.reduced ? 1:1+0.17*expDecay(phase*9))
         let y=306.0
-        cover(0x120c2d,0.22*opacity)
-        light("haze",0x180827,mid,y,448,0.92*opacity,0,0.91,false,false)
-        light("sigil",0xffad45,mid,y,276*fit,0.73*opacity,clock*0.55)
-        light("ring",gold,mid,y,224*scale,opacity,clock*0.35)
-        for sign in [-1.0,1] {
-            for j in 0..<3 {
-                let n=Double(j)
-                send(.panel(112,13,6,0xfff7cc,0xdf8125,0xffd26d),mid+sign*(113-n*5)*fit,y+13-16*n,(47-n*11)*fit,9,opacity,sign*0.24)
+        if let clock {
+            cover(0x120c2d,0.22*opacity)
+            light("haze",0x180827,mid,y,448,0.92*opacity,0,0.91,false,false)
+            light("sigil",0xffad45,mid,y,276*fit,0.73*opacity,clock*0.55)
+            light("ring",gold,mid,y,224*scale,opacity,clock*0.35)
+            for sign in [-1.0,1] {
+                for j in 0..<3 {
+                    let n=Double(j)
+                    send(.panel(112,13,6,0xfff7cc,0xdf8125,0xffd26d),mid+sign*(113-n*5)*fit,y+13-16*n,(47-n*11)*fit,9,opacity,sign*0.24)
+                }
+                light("star",gold,mid+sign*105*fit,y+11,49*fit,opacity,clock*2)
             }
-            light("star",gold,mid+sign*105*fit,y+11,49*fit,opacity,clock*2)
         }
         let text=go ? "FIGHT!":"\(Int(ceil(-t)))"
         let ink=Ink.label(text,go ? 50:105,0xffedab,true),image=paint.fetch(ink)
         send(ink,mid,y+2,Double(image.width)*0.5*scale,Double(image.height)*0.5*scale,opacity)
-        if !go {
+        if clock != nil && !go {
             for n in 1...5 {
                 let c=Double(n)<=ceil(-t) ? gold:0x58466b
                 send(.panel(15,15,3,c,c,-1),mid+Double(n-3)*22,y-71*fit,11,11,1,.pi/4)

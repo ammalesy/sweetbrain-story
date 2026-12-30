@@ -39,7 +39,7 @@ final class RaidMenu {
     func scheduleShortcut(_ reply:RaidReply) {
         let nextWave=reply.next-reply.now
         let wait:Double
-        if reply.hp==0 || (!reply.active && (reply.remaining==0 || (nextWave<120 && (reply.sweepScore ?? 0)==0))) {
+        if reply.hp==0 || (!reply.active && (reply.remaining==0 || (nextWave<WorldFight.entryWindow && (reply.sweepScore ?? 0)==0))) {
             wait=nextWave
         } else if reply.active {
             wait=min(12,timeLeft,nextWave)
@@ -58,13 +58,19 @@ final class RaidMenu {
     func canEnter(_ job:Int)->Bool {
         guard let state,!failed,!starting,state.hp>0,next>0 else {return false}
         if state.active {return state.job==job && timeLeft>0}
-        return next>=120 && state.remaining>0
+        return next>=WorldFight.entryWindow && state.remaining>0
     }
 }
 
 // A temporary battlefield. Never register Nine as a map boss in the catalog,
 // quest journal, loot table, album or the ordinary boss respawn data.
 final class WorldFight {
+    static let preparation=5.0
+    static let entryWindow=120+preparation
+    // A new ticket is requested only after this reaches zero. No local
+    // countdown is applied to the deadline of an existing server ticket.
+    var countdown:Double?
+    var showStart=false
     static let id=30,maxHP=800_000_000
     static let name="Astra Number Nine Pro"
     static let spec=Species(name,"Extinction",.beam,0xff395d,372,0)
@@ -201,7 +207,7 @@ extension Game {
             guard b.screen == .worldBoss,m.canEnter(p.job),m.request==nil else {return}
             if m.state?.active==true {enterRaid();return}
             m.pendingStart=m.pendingStart ?? UUID()
-            saves.write(p);sendRaid("start")
+            saves.write(p);enterRaid(preparing:true)
         case .sweep:
             guard b.screen == .worldBoss,!saves.isPractice(p.job),m.canSweep,m.request==nil else {return}
             m.confirmingSweep=true;clear();b.play(.tap)
@@ -244,10 +250,10 @@ extension Game {
     func sendRaid(_ op:String) {
         let m=raidMenu
         guard !saves.isPractice(p.job),let api=m.api,m.request==nil else {return}
+        if b.raid?.countdown != nil && op != "start" {return}
         let owner=b,job=p.job,request=UUID()
         var body:[String:Any]=["op":op,"job":job]
         if let fight=b.raid {body["ticket"]=fight.ticket.uuidString;body["damage"]=fight.total}
-        else if op=="start" {body["ticket"]=m.pendingStart?.uuidString}
         else if op=="sweep" {
             guard b.screen == .worldBoss,m.canSweep,let state=m.state else {return}
             // One ticket for this confirmation. Recover lost responses with a
@@ -266,6 +272,7 @@ extension Game {
                   op != "sweep" || reply.issue != nil ||
                     (reply.ticket==request && reply.job==job && reply.swept==true && reply.gold != nil) else {
                 m.failed=true;m.shortcutCheck = .now.advanced(by:.seconds(15))
+                if op=="start" {self.exitRaid();return}
                 owner.raid?.disconnected=true
                 owner.raid?.refreshAt=m.now+2
                 return
@@ -276,7 +283,18 @@ extension Game {
             // HUD reads must never spend a ticket, open a receipt or change a save.
             guard self.b.screen == .worldBoss || owner.raid != nil else {return}
             m.pendingStart=nil
-            if let fight=owner.raid {
+            if op=="start",let fight=owner.raid {
+                guard reply.ticket==fight.ticket,reply.active,reply.job==job,reply.issue==nil,reply.hp>0 else {
+                    self.exitRaid()
+                    if reply.issue==nil && reply.gold==nil {m.failed=true}
+                    if self.creditRaid(reply),reply.gold != nil,reply.job==job {m.receipt=reply}
+                    return
+                }
+                fight.countdown=nil;fight.showStart=true
+                fight.total=reply.damage;fight.refreshAt=m.now+2
+                owner.enemies.first?.hp=Double(reply.hp)
+                self.clear();owner.play(.warning)
+            } else if let fight=owner.raid {
                 guard reply.ticket==fight.ticket else {fight.disconnected=true;fight.refreshAt=m.now+2;return}
                 fight.disconnected=false
                 if reply.gold != nil {
@@ -291,7 +309,6 @@ extension Game {
                     m.receipt=reply;self.clear()
                     if reply.swept==true {owner.play(.win)}
                 }
-                if op=="start",reply.active,reply.job==job,reply.issue==nil {self.enterRaid()}
             }
         }
     }
@@ -313,16 +330,19 @@ extension Game {
         return true
     }
 
-    private func enterRaid() {
+    private func enterRaid(preparing:Bool=false) {
         let m=raidMenu
-        guard let state=m.state,state.active,state.job==p.job,let key=state.ticket,m.parked==nil else {return}
+        guard let state=m.state,m.parked==nil,
+              let key=preparing ? m.pendingStart:state.ticket else {return}
         leaveTown();clear();b.stopHunt();b.stopRoute()
         m.parked=b
         let arena=Battle(p,server:saves.bossClock)
         arena.p=p;arena.save=b.save;arena.audio=b.audio;arena.viewWidth=w;arena.viewHeight=h
-        let fight=WorldFight(key,state.damage)
+        let fight=WorldFight(key,preparing ? 0:state.damage)
+        if preparing {fight.countdown=WorldFight.preparation}
         fight.setup(arena,state.hp,capacity:state.capacity);fight.refreshAt=m.now+2
-        b=arena;b.play(.warning)
+        b=arena
+        if !preparing {b.play(.warning)}
     }
 
     private func exitRaid() {
@@ -335,6 +355,17 @@ extension Game {
     func simulateRaid(_ dt:Double) {
         guard let fight=b.raid else {return}
         let m=raidMenu
+        if let left=fight.countdown {
+            b.clock+=dt
+            let remaining=left-dt
+            let snapped=abs(remaining.rounded()-remaining)<1e-8 ? remaining.rounded():remaining
+            fight.countdown=max(0,snapped)
+            if left>0 && fight.countdown==0 {
+                guard m.api != nil,!saves.isPractice(p.job) else {m.failed=true;exitRaid();return}
+                sendRaid("start")
+            }
+            return
+        }
         if m.timeLeft<=0 || b.hp<=0 || (b.enemies.first?.hp ?? 0)<=0 {
             if !fight.closing {fight.closing=true;fight.refreshAt=0;clear()}
         }

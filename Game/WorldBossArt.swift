@@ -83,12 +83,12 @@ extension Game {
         else if s?.active==true {
             title=(th ? "กลับเข้าสู้  ":"Resume  ")+raidClock(m.timeLeft)
             if s?.job != p.job {detail=th ? "มีตัวละครอื่นกำลังต่อสู้อยู่":"Another hero is fighting"}
-        } else if !live || m.next<120 {
-            detail=live ? (th ? "เหลือเวลาไม่พอสำหรับ 1 รอบ":"Less than two minutes left"):(th ? "บอสถูกกำจัดแล้ว":"Boss defeated")
+        } else if !live || m.next<WorldFight.entryWindow {
+            detail=live ? (th ? "เหลือเวลาไม่พอสำหรับ 1 รอบ":"Not enough time for a full run"):(th ? "บอสถูกกำจัดแล้ว":"Boss defeated")
             title=(th ? "เกิดใหม่  ":"Respawn  ")+clock
         } else if s?.remaining==0 {title=th ? "ใช้สิทธิ์ครบแล้ว":"No attempts left"}
         let unlocked=(s?.sweepScore ?? 0)>0
-        if live && m.next<120 && m.canSweep {detail=th ? "ยังใช้สิทธิ์กวาดล้างได้":"Sweeps still available"}
+        if live && m.next<WorldFight.entryWindow && m.canSweep {detail=th ? "ยังใช้สิทธิ์กวาดล้างได้":"Sweeps still available"}
         label(detail,x,214,16,pale,false,291)
         if m.failed {pill(.raid(.refresh),th ? "ลองอีกครั้ง":"Retry",x,158,290,true,m.request==nil,59)}
         else if unlocked {
@@ -158,14 +158,16 @@ extension Game {
     }
 
     func drawNine(_ fight:WorldFight,_ f:Foe,_ scroll:Double,_ base:Double) {
-        let x=f.x-scroll,y=base+186,t=p.reduced ? 0:b.age
+        let motion=NineMotion(age:b.clock,tell:fight.tell,delay:fight.delay,reduced:p.reduced)
+        let x=f.x-scroll,y=base+186+motion.lift,t=p.reduced ? 0:b.clock
+        let iris=y+7
         let charge=1-fight.tell/1.35
         let warning=fight.tell>0
         light("sigil",0xe6a478,x,y,477,0.44,t*0.08)
         light("haze",0x9124ff,x,y,566,0.65)
         send(.art("worldNine"),x,y,372,372)
-        light("haze",0xff3a57,x,y,warning ? 115+185*charge:102,0.66+0.22*sin(4*t))
-        light("star",white,x,y,warning ? 44+62*charge:34,0.82,t*0.34)
+        light("haze",0xff3a57,x,iris,warning ? 115+185*charge:102,(0.66+0.22*sin(4*t))*motion.open)
+        light("star",white,x,iris,warning ? 44+62*charge:34,0.82*motion.open,t*0.34)
         if f.flash>0 {light("haze",0xff9bb9,x,y,374,f.flash*2.5)}
         if fight.speakUntil>b.age && x<w+124 {
             let bx=min(x,w-190),by=min(y+178,432+hudRise)
@@ -175,9 +177,9 @@ extension Game {
         if fight.pattern == .beam && (warning || fight.beam>0) {
             let line=base+fight.beamY,end=max(0,x-99)
             let muzzle=x-99
-            let dy=line-y,dx=muzzle-x
+            let dy=line-iris,dx=muzzle-x
             let length=hypot(dx,dy)
-            light("haze",0xff0036,(muzzle+x)/2,(y+line)/2,length*1.35,warning ? 0.55:0.92,atan2(dy,dx),warning ? 0.08:0.28)
+            light("haze",0xff0036,(muzzle+x)/2,(iris+line)/2,length*1.35,warning ? 0.55:0.92,atan2(dy,dx),warning ? 0.08:0.28)
             light("star",0xff114d,muzzle,line,119)
             if warning {
                 for dy in [-22.0,22] {fill(end/2,line+dy,end,2,0xff394a,0.94)}
@@ -198,6 +200,8 @@ extension Game {
                 light("star",0xdb99ff,x-142*cos(angle),y+142*sin(angle),24+charge*20,0.9,t)
             }
         }
+        // Occlude the charge flare and beam guide at the iris only.
+        if motion.lid>0 {send(.nine(.lids(motion.lid)),x,iris,110,94)}
         for shot in b.bullets where shot.delay<=0 && shot.kind != .rain {
             let px=shot.x-scroll,py=shot.y+base
             light("haze",0xb945ff,px-shot.vx*0.044,py-shot.vy*0.044,100,0.81,atan2(shot.vy,shot.vx),0.39)
@@ -215,11 +219,23 @@ extension Game {
         bar(Double(hp)/Double(capacity),x,y+2,span-32,16,0xf9385a)
         label("HP  "+hp.formatted(),x,y-23,18,white,true,span-24)
         box(rx,y,196,94,19,0x472335,0x1b1226,0xd7955c)
-        label(raidClock(m.timeLeft),rx,y+25,20,m.timeLeft<=10 ? 0xff7b81:white,true)
+        let remaining=fight.countdown==nil ? m.timeLeft:120
+        label(raidClock(remaining),rx,y+25,20,remaining<=10 ? 0xff7b81:white,true)
         label(th ? "ดาเมจรวม":"TOTAL DAMAGE",rx,y+1,14,0xffc184)
         let bonus=p.reduced ? 0:max(0,1-(b.age-fight.lastHit)*5)
         light("haze",0xff7d1e,rx,y-23,196,0.16+0.3*bonus,0,0.36)
         label(fight.total.formatted(),rx,y-24,26+Int(5*bonus),gold,true,178)
+        if let left=fight.countdown {
+            buttons.removeAll()
+            if left>0 {
+                shifted(panelOffset) {countdown(-left)}
+            } else if b.clock>WorldFight.preparation+1 {
+                // Keep the centre clear if the server takes longer to reply.
+                label(th ? "กำลังเชื่อมต่อ…":"Connecting…",rx,y-68,17,gold,true,190)
+            }
+            return
+        }
+        if fight.showStart && b.age<0.65 {shifted(panelOffset) {countdown(b.age)}}
         if fight.tell>0 {
             let text=fight.pattern == .beam ? "PRISM BEAM":fight.pattern == .rain ? "NUCLEAR STRIKE":"NOVA BURST"
             box(mid,y-77,215,33,14,0x631a39,0x280c20,0xff6873)
@@ -235,11 +251,65 @@ extension Game {
     }
 }
 
+// Cosmetic only. The tell counts down to the real cast; a paused fight
+// therefore stops the eyelids and hover without moving any damage volumes.
+struct NineMotion {
+    static let steps=16
+    let lift:Double,lid:Int
+    var open:Double {1-Double(lid)/Double(Self.steps)}
+    init(age:Double,tell:Double,delay:Double,reduced:Bool) {
+        guard !reduced else {lift=0;lid=0;return}
+        let hover=13+10*sin(1.75*age)+2.5*sin(2.83*age+0.6)
+        // Settle toward the fixed projectile origin, then rise on recoil.
+        lift=hover*(tell>0 ? eased(tell,0,0.66):1-eased(delay,2.22,2.8))
+        let close=(1-eased(tell,0.29,0.43))*eased(tell,0.06,0.23)
+        lid=Int((close*Double(Self.steps)).rounded())
+    }
+}
+
 // Static texture layers are cached by Paint. The fight clock only moves sprites.
 enum NineFX:Hashable {
-    case spectrum,warhead,exhaust,cloud
+    case spectrum,warhead,exhaust,cloud,lids(Int)
     func render()->CGImage {
         switch self {
+        case .lids(let step):
+            // A fitted pair of curved violet shutters under the ivory eye frame.
+            // Preserve the gold points at twelve and six o'clock.
+            return canvas(110,94,3){g,_ in
+                let amount=Double(step)/Double(NineMotion.steps)
+                g.translateBy(x:55,y:47)
+                let rim=CGMutablePath()
+                rim.move(to:CGPoint(x:-53.5,y:0))
+                for sign in [1.0,-1.0] {
+                    rim.addCurve(to:CGPoint(x:-5*sign,y:43*sign),control1:CGPoint(x:-53*sign,y:24*sign),control2:CGPoint(x:-31*sign,y:43*sign))
+                    rim.addLine(to:CGPoint(x:0,y:34*sign))
+                    rim.addLine(to:CGPoint(x:5*sign,y:43*sign))
+                    rim.addCurve(to:CGPoint(x:53.5*sign,y:0),control1:CGPoint(x:31*sign,y:43*sign),control2:CGPoint(x:53*sign,y:24*sign))
+                }
+                rim.closeSubpath();g.addPath(rim);g.clip()
+                for sign in [-1.0,1.0] {
+                    let gap=(1-amount)*sign
+                    let edge=CGMutablePath()
+                    edge.move(to:CGPoint(x:-57,y:14*gap))
+                    edge.addQuadCurve(to:CGPoint(x:57,y:14*gap),control:CGPoint(x:0,y:77*gap-9*amount))
+                    let plate=edge.mutableCopy()!
+                    plate.addLine(to:CGPoint(x:57,y:47*sign))
+                    plate.addLine(to:CGPoint(x:-57,y:47*sign))
+                    plate.closeSubpath()
+                    g.saveGState();g.addPath(plate);g.clip()
+                    g.drawLinearGradient(gradient(rgb(0x180e30),rgb(sign>0 ? 0x69315e:0x46214d)),
+                        start:CGPoint(x:0,y:44*sign),end:CGPoint(x:0,y:40*gap-4*amount),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+                    for offset in [-1.0,1.0] {
+                        g.move(to:CGPoint(x:offset*9,y:44*sign))
+                        g.addQuadCurve(to:CGPoint(x:offset*46,y:0),control:CGPoint(x:offset*13,y:14*sign))
+                        g.setLineWidth(1);g.setStrokeColor(rgb(0xc48584,0.55));g.strokePath()
+                    }
+                    g.restoreGState()
+                    for (width,color) in [(4.0,0x220d27),(1.9,0xd87749),(0.8,0xffdf97)] {
+                        g.addPath(edge);g.setStrokeColor(rgb(color));g.setLineWidth(width);g.strokePath()
+                    }
+                }
+            }
         case .spectrum:
             return canvas(320,108,2){g,r in
                 let colours:[Int]=[0x6e24ee,0xb13bff,0x4057ff,0x009fff,0x26faff,0xdcffff,0xffffff,

@@ -490,6 +490,36 @@ import ImageIO
         precondition(f.hasAlerts)
         print("PASS DM cursor, duplicate delivery, old polls, pending requests and newer messages")
     }
+    static func checkCampPets(_ game:Game,_ peer:TownPerson)throws {
+        let previous=game.town
+        defer {game.town=previous;game.draw=nil}
+        let room=SocialCamp()
+        game.town=room
+        room.apply([peer])
+        let guest=room.guests[0]
+        func project(_ id:Int?,_ stars:Int?,_ expected:PetKind?)throws {
+            var wire:[String:Any]=["id":peer.id,"presence":peer.presence,"remaining":0,
+                "pose":["x":720,"y":0,"face":-1,"air":false] as [String:Any]]
+            wire["pet"]=id;wire["petStars"]=stars
+            let row=try JSONDecoder().decode(TownPerson.self,from:JSONSerialization.data(withJSONObject:wire))
+            room.apply([row])
+            precondition(room.guests.first===guest && row.hero==nil)
+            guest.advance(1/60)
+            var visible=Set<Int>()
+            game.draw={ink,_,_,_,_,_,_ in if case let .pet(k,.body)=ink {visible.insert(k.rawValue)}}
+            game.townArt(200,145)
+            precondition(visible==Set([expected?.rawValue].compactMap{$0}))
+        }
+        for k in PetKind.allCases {
+            try project(k.rawValue,0,k)
+            try project(k.rawValue,6,k)
+            precondition(guest.model.kennel.stars(k)==6)
+            try project(nil,nil,k)
+            try project(77,1,k)
+            try project(-1,nil,nil)
+        }
+        print("PASS cached camp guest draws all four pets, live swaps and dismissal without rejoining")
+    }
     static func jumpPlayback(_ peer:TownPerson,_ h:RankedHero) {
         let dt=1.0/120.0
         for repeated in [false,true] {
@@ -721,6 +751,7 @@ import ImageIO
         let mine=TownPerson(id:me,presence:UUID().uuidString,pose:TownPose(x:400,y:0,face:1,air:false),hero:nil,speech:nil,remaining:0,mine:true)
         let peer=TownPerson(id:friend,presence:UUID().uuidString,pose:TownPose(x:720,y:0,face:-1,air:false),
                           hero:h,speech:TownSpeech(text:"ทักทายจากแคมป์"),remaining:9,mine:nil)
+        try checkCampPets(g,peer)
         do {
             final class Link:CampLink {
                 var event:((CampEvent)->Void)?
