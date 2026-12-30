@@ -43,7 +43,7 @@ extension Game {
     }
 
     func touchCard(_ id:Int,_ pt:CGPoint?,_ began:Bool)->Bool {
-        let albumOpen=(b.screen == .album && enlargedCard != nil) || (b.screen == .bag && walking.resultCard != nil)
+        let albumOpen=((b.screen == .album || b.screen == .pets) && enlargedCard != nil) || (b.screen == .bag && walking.resultCard != nil)
         let dropOpen=b.screen == .field && b.cardDrops.current != nil
         guard albumOpen || dropOpen else {
             if cardGesture.finger==id {resetCardGesture();return true}

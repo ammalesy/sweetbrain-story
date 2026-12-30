@@ -60,8 +60,8 @@ struct FittingRoom {
 extension Game {
     // No opposing target in the fitting room. Send the released arrow
     // along the nocked shaft for a short distance within the preview.
-    func previewAvatar(_ model:Profile,_ x:Double,_ y:Double,_ h:Double,_ dir:Double,_ m:HeroMotion) {
-        avatar(model,x,y,h,dir,1,m,previewClass:fitting.classPreview)
+    func previewAvatar(_ model:Profile,_ x:Double,_ y:Double,_ h:Double,_ dir:Double,_ m:HeroMotion,previewClass:Int?=nil) {
+        avatar(model,x,y,h,dir,1,m,previewClass:previewClass)
         guard model.job==2,let weapon=model.worn.first(where:{$0.slot==0}),
               let t=m.attack,t>=AttackStyle.contact,t<0.63 else {return}
         var release=m
@@ -96,7 +96,7 @@ extension Game {
         light("ring",tint,l,250,229,0.78,0,0.16)
         let dir=fitting.facing
         let height=fitting.pose == .strike ? 98.0:128.0
-        previewAvatar(model,l-12*dir,248,height,dir,fitting.motion(b.clock,model:model))
+        previewAvatar(model,l-12*dir,248,height,dir,fitting.motion(b.clock,model:model),previewClass:fitting.classPreview)
         for (i,pose) in FittingRoom.Pose.allCases.enumerated() {
             pill(.previewPose(pose),pose.rawValue,l-124+Double(i)*87,433,81,fitting.pose==pose,true,40)
         }

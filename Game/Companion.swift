@@ -42,7 +42,7 @@ final class Companion {
     var target:Foe?
     private var platform=PlatformMotion(),air=0.0,wait=0.0
     private(set) var vy=0.0
-    private(set) var petReaction=PetReaction()
+    private(set) var petReaction=PetReaction(),walker=WalkingPet()
     private var swing=0.0,hit=false,hurt=0.0,contactWait=0.0,teleport=0.0,age=0.0
     private var misses=0,turn=0,attackID=0,chooseIn=0.0,aim=0.0
     private var style=AttackStyle.slash
@@ -154,6 +154,8 @@ final class Companion {
             if !b.p.reduced {b.sparks(x,y+74,0xffe698,20)}
         }
         petReaction.advance(model.activePet,dt)
+        walker.advance(model.activePet,dt,x:x,y:y,velocity:vy,direction:face,down:platform.grounded,
+                       wings:model.looks.wearing[1],ledges:b.ledges,width:b.worldWidth)
         age+=dt;portal=max(0,portal-dt)
         if portal>0.28 {return}
         hurt-=dt;contactWait-=dt;wait-=dt;chooseIn-=dt
@@ -425,7 +427,9 @@ extension Game {
         if ally.motion.airborne<0.5 {
             light("haze",0x210a26,x,y,124,0.65*alpha,0,0.20,false,false)
         }
-        if let pet=ally.model.activePet {
+        if ally.walker.kind != nil {
+            walkingFollower(ally.walker,scroll,base,b.clock,ally.petReaction,opacity:alpha*ally.opacity)
+        } else if let pet=ally.model.activePet,pet.airborne {
             petBeside(pet,x,y,ally.face,b.clock,motion:ally.motion,vy:ally.vy,wings:ally.model.looks.wearing[1],
                       reaction:ally.petReaction,opacity:alpha*ally.opacity)
         }

@@ -65,7 +65,7 @@ import ImageIO
         let full=field.p.bag,prior=field.p.coins
         field.reward(foe,persist:false)
         precondition(field.p.bag==full && field.found.count==4 && field.p.piles.isEmpty)
-        precondition(field.p.coins==prior+foe.goldReward+(1+3)*Gear(slot:0,level:20,rarity:0).sale)
+        precondition(field.p.coins==prior+foe.goldReward+(1+10)*Gear(slot:0,level:20,rarity:0).sale)
         #endif
         print("Legacy AUTO settings, drop filters, boundaries, scopes and invested gear passed")
     }

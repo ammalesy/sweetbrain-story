@@ -208,7 +208,9 @@ extension Game {
             if s.root>0 {light("sigil",0x40ff9a,px,py+12,153,1,clock,0.37)}
             var model=room.models[i]
             model.reduced=p.reduced
-            if let pet=hero.pet {
+            if room.walkers[i].kind != nil {
+                walkingFollower(room.walkers[i],-offset,ground,clock,room.petReactions[i],opacity:opacity,scale:scale)
+            } else if let pet=hero.pet,pet.airborne {
                 petBeside(pet,px,py,s.face,clock,motion:motion,vy:s.vy,wings:model.looks.wearing[1],
                           reaction:room.petReactions[i],opacity:opacity)
             }

@@ -282,8 +282,42 @@ import ImageIO
                 precondition(peak>300 && trail.grounded && trail.point.y==106)
                 b.load(2);tick()
                 precondition(trail.point.y==0 && trail.leap.air==0)
+
+                // The hero reaches the left lip. Both paws miss the platform.
+                b.x=600;b.ledges=[Ledge(x:806,y:152,w:472)]
+                b.p.looks=Wardrobe(owned:[12,13,14],wearing:[12,13,14])
+                b.jump()
+                for _ in 0..<(2*hz) {tick()}
+                precondition(b.y==152 && trail.grounded && trail.point.y==0)
+                let gap=k.followDistance(13)
+                precondition(gap<155 && gap>k.trailingDistance && k.trailingDistance<94)
+                // A centre inside the ledge is not enough while a paw still hangs out.
+                b.x=570+gap+12
+                for _ in 0..<hz {tick()}
+                precondition(trail.point.y==0 && trail.grounded)
+                b.x=806
+                var dimmed=false
+                for _ in 0..<hz {
+                    tick()
+                    if trail.walker.opacity<0.2 && trail.walker.warpLight>0.5 {dimmed=true}
+                }
+                precondition(dimmed && trail.grounded && trail.point.y==152)
+                b.face = -1;dimmed=false
+                for _ in 0..<hz {
+                    tick()
+                    precondition(abs(trail.point.x-b.x)>=gap-0.1)
+                    if trail.walker.opacity<0.2 {dimmed=true}
+                }
+                precondition(dimmed && trail.face == -1 && trail.point==Joint(806+gap,152))
+                b.face=1;tick();b.face = -1
+                for _ in 0..<hz {tick()}
+                precondition(trail.point==Joint(806+gap,152) && trail.walker.opacity==1)
+                b.x=1010
+                for _ in 0..<hz {tick()}
+                precondition(trail.grounded && trail.point.y==0)
             }
         }
+        print("PASS unsupported edges, full paw clearance, warp, rapid reversals and fall at 30/60/120 Hz")
         print("PASS walking pets crouch, lift, tuck and land, follow double jumps to platforms and reset at 30/60/120 Hz")
         let runner=Battle(hero)
         for k in PetKind.allCases {
@@ -340,6 +374,8 @@ import ImageIO
                     g.render();g.draw=nil
                 }
                 for (i,button) in g.buttons.enumerated() where g.b.screen != .field {
+                    // Full-card viewer has an intentional background tap-to-close target.
+                    if g.enlargedCard != nil && i==0 && button.action == .closeCard {continue}
                     let r=v.viewRect(button.bounds)
                     precondition(r.minX>=0 && r.maxX<=size.width && r.minY>=0 && r.maxY<=size.height)
                     for other in g.buttons.dropFirst(i+1) {precondition(!button.bounds.intersects(other.bounds),"\(button.action) overlaps \(other.action)")}
@@ -352,6 +388,13 @@ import ImageIO
             }
         }
         tap(.menu(.more));preview("more");tap(.menu(.pets));preview("empty")
+        let initial=g.p.pets
+        tap(.pet(.preview(.dragon)));preview("dragon")
+        tap(.pet(.preview(.husky)));tap(.pet(.pose(.run)));preview("running")
+        tap(.pet(.turn));tap(.pet(.pose(.strike)));preview("strike")
+        precondition(g.petView.trial.facing == -1 && g.petView.trial.pose == .strike)
+        tap(.resume)
+        precondition(g.petView.preview==nil && g.p.pets==initial && saves.load(g.p.job)?.pets==initial)
         tap(.pet(.shop));preview("purchase");tap(.diamonds(.quantity(.petBox,11)))
         tap(.diamonds(.confirm(.item(.petBox))));tap(.diamonds(.acknowledge));preview("shop")
         tap(.resume);tap(.pet(.bag));tap(.pet(.inspect));tap(.bagCount(11));tap(.bagCount(10));tap(.pet(.open));preview("result")
@@ -362,11 +405,34 @@ import ImageIO
         g.b.p.kennel.counts=[7,3,2,4];saves.write(g.p)
         tap(.menu(.more));tap(.menu(.pets));tap(.pet(.fight(.dragon)));preview("team")
         tap(.pet(.choose(.dragon)));tap(.pet(.zone(0)));tap(.pet(.map(10)));preview("map")
+        let choice=g.cardPick,stock=g.p.pets
+        for n in 1...50 {
+            g.petAction(.map(n))
+            g.render()
+            let ids=g.buttons.compactMap{item->Int? in
+                if case .viewCard(let id)=item.action {return id}
+                return nil
+            }
+            precondition(ids==Stage(n).pair && ids.allSatisfy{$0<25})
+        }
+        tap(.pet(.map(45)));preview("sky")
+        tap(.viewCard(Stage(45).pair[0]));preview("drop")
+        tap(.viewCard(Stage(45).pair[1]))
+        precondition(g.enlargedCard==Stage(45).pair[1])
+        tap(.closeCard)
+        precondition(g.petView.map==45 && g.enlargedCard==nil && g.cardPick==choice)
+        precondition(g.petView.sending == .dragon && g.p.pets==stock)
+        tap(.pet(.zone(0)));tap(.pet(.map(10)))
         tap(.pet(.send(.dragon,10)))
         precondition(g.p.activePet == .dragon && g.p.kennel.trips.count==1 && !g.petsDue)
         tap(.pet(.choose(.husky)));tap(.pet(.zone(0)));tap(.pet(.map(10)));g.render()
         precondition(!g.buttons.contains{$0.action == .pet(.send(.husky,10))})
         tap(.pet(.map(1)));tap(.pet(.send(.husky,1)));preview("away")
+        let away=g.p.pets
+        tap(.pet(.preview(.husky)));tap(.pet(.preview(.siamese)));tap(.pet(.preview(.hawk)));preview("hawk")
+        tap(.resume)
+        precondition(g.p.pets==away && g.p.activePet == .dragon && saves.load(g.p.job)?.pets==away)
+        print("PASS all 50 stage card pairs, selection restore and non-destructive pet previews")
         tap(.resume);g.simulate(0.02);preview("field")
         saves.bossClock.accept(1800018001)
         precondition(g.petsDue)

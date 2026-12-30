@@ -174,8 +174,9 @@ final class StoryScene:SKScene {
         let before=game.b.screen
         while bank>=step {game.simulate(step);bank-=step}
         if before != game.b.screen {game.clear();keys.removeAll()}
+        let animatedPet=game.b.screen == .pets && game.petView.preview != nil && !game.p.reduced
         let animatedFitting=game.b.screen == .bag && ((game.workshop?.mode == .forge && !game.p.reduced) || (game.dressing && game.fitting.pose != .idle))
-        sk.preferredFramesPerSecond = game.b.screen == .field || game.enlargedCard != nil || animatedFitting || game.previewStart != nil ? 60:30
+        sk.preferredFramesPerSecond = game.b.screen == .field || game.enlargedCard != nil || animatedFitting || animatedPet || game.previewStart != nil ? 60:30
         used=0
         if game.b.screen == .select {mixer.menu()}
         else {mixer.update(game.musicTrack,game.p.levels)}

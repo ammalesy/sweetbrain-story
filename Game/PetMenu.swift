@@ -2,11 +2,18 @@ import Foundation
 
 enum PetAction:Equatable {
     case inspect,open,cancel,shop,bag
+    case preview(PetKind),pose(FittingRoom.Pose),turn
     case fight(PetKind),choose(PetKind),zone(Int),map(Int),send(PetKind,Int),collect(UUID)
 }
 struct PetMenu {
     var opening=false
+    var preview:PetKind?
+    var trial=FittingRoom()
     var sending:PetKind?
+    var dropCards:[Int] {
+        guard sending != nil,LootKind.monsterCard.base>0 else {return []}
+        return Stage(map).pair
+    }
     var map=1
     var receipt:PetTrip?
     var notice:String?
@@ -22,12 +29,25 @@ extension Game {
             guard b.screen == .bag,consumables,bagUse==nil,p.kennel.boxes>0 else {return}
             petView.opening=true;bagQuantity=1;clear();return
         }
-        guard b.screen == .pets,petView.receipt==nil else {return}
+        guard b.screen == .pets,petView.receipt==nil,enlargedCard==nil else {return}
+        if case .preview(let kind)=a {
+            guard petView.sending==nil else {return}
+            if petView.preview==nil {petView.trial=FittingRoom(started:b.clock)}
+            petView.preview=kind;clear();b.play(.tap);return
+        }
+        if petView.preview != nil {
+            switch a {
+            case .pose(let pose):petView.trial.pose=pose;petView.trial.started=b.clock
+            case .turn:petView.trial.facing *= -1
+            default:return
+            }
+            clear();b.play(.tap);return
+        }
         let clock=saves.bossClock
         petView.notice=nil
         var next=p,changed=false
         switch a {
-        case .inspect,.open:return
+        case .inspect,.open,.pose,.turn,.preview:return
         case .cancel:petView.sending=nil
         case .bag:
             guard p.kennel.boxes>0 else {return}
@@ -83,7 +103,41 @@ extension Game {
             symbol("star.fill",px,y,17,i<count ? 0xffcd54:0x596483)
         }
     }
+    private func petPreview(_ kind:PetKind) {
+        // A transient copy also previews the right stride when switching to/from the dragon.
+        var model=p
+        model.kennel.active=kind
+        let trial=petView.trial,dir=trial.facing,wings=model.looks.wearing[1]
+        let t=p.reduced ? 0:b.clock
+        var motion=trial.motion(b.clock,model:model)
+        motion.idleTime=t
+        let scale:Double=kind == .dragon ? 1.22:kind == .hawk ? 1.65:trial.pose == .strike ? 1.65:2.12
+        let gap=kind.followDistance(wings)*scale
+        let x=mid+dir*gap*0.46,y=kind.airborne ? 139.0:164.0
+        let tint=kind == .dragon ? 0xffae6c:0x83e8ff
+        frame(tr("pet.preview"),tr(kind.key))
+        box(mid,288,882,346,22,0x253c61,0x10152f,0x516c95)
+        light("haze",tint,mid-dir*gap*0.45,302,357,0.28)
+        light("haze",model.hero.hue,x,255,338,0.30)
+        light("haze",0x070f26,mid,y,516,0.82,0,0.20,false,false)
+        light("ring",tint,mid,y,478,0.65,0,0.13)
+        petBeside(kind,x,y,dir,t,motion:motion,vy:0,wings:wings,reaction:PetReaction(),scale:scale)
+        previewAvatar(model,x,y,HeroPose.height*scale,dir,motion)
+        let kinds=PetKind.allCases
+        for step in [-1,1] {
+            let next=kinds[(kind.rawValue+step+kinds.count)%kinds.count]
+            orb(.pet(.preview(next)),step<0 ? "chevron.left":"chevron.right",mid+Double(step)*390,288,55,tint)
+        }
+        for (i,pose) in FittingRoom.Pose.allCases.enumerated() {
+            let key:String
+            switch pose {case .idle:key="pet.idle";case .run:key="pet.run";case .strike:key="pet.strike"}
+            pill(.pet(.pose(pose)),tr(key),mid-239+Double(i)*159,78,145,trial.pose==pose,true,45)
+        }
+        pill(.pet(.turn),tr("pet.turn"),mid+238,78,145,false,true,45)
+    }
     func petMenu() {
+        if let id=enlargedCard {fullCard(id);return}
+        if let kind=petView.preview {petPreview(kind);return}
         if let trip=petView.receipt {petReceipt(trip);return}
         if let kind=petView.sending {petMap(kind);return}
         frame(tr("pet.title"),tr("pet.help"))
@@ -98,6 +152,7 @@ extension Game {
             light("haze",rare ? 0xff8048:0x60cdff,x,365,156,owned ? 0.48:0.24)
             light("ring",edge,x,319,121,0.78,0,0.18)
             drawPet(kind,x,318,87,1,b.clock+Double(kind.rawValue)*0.67,opacity:owned ? 1:0.64)
+            orb(.pet(.preview(kind)),"eye.fill",x-78,400,37,accent)
             if !owned {symbol("lock.fill",x+77,401,21,pale)}
             else if chosen {symbol("checkmark.circle.fill",x+77,400,24,gold)}
             petStars(stars,x,rare ? 306:300)
@@ -128,6 +183,39 @@ extension Game {
         label(petView.notice ?? tr("pet.duplicates"),mid-112,80,17,petView.notice==nil ? pale:gold,false,510)
         pill(.pet(boxes>0 ? .bag:.shop),boxes>0 ? tr("pet.bag",boxes.formatted()):tr("pet.buy"),mid+306,79,256,true,true,45)
     }
+    private func petDrops(_ plan:[PetHunt],_ r:Double) {
+        // Use the same live tables as PetLoot.hunt, excluding unavailable rolls.
+        var icons=[Ink]()
+        if plan.contains(where:{$0.foe.goldReward>0}) {icons.append(.walkIcon(4))}
+        for (i,kind) in Supply.kinds.enumerated() where kind.base>0 {
+            icons.append(.art("potion\(i)"))
+        }
+        if LootKind.stoneOne.base>0 {icons.append(.jewel(0))}
+        if LootKind.optionStone.base>0 {
+            for i in 1...4 {icons.append(.jewel(i))}
+        }
+        let cards=petView.dropCards
+        let left=cards.isEmpty ? r:r-70
+        label(tr("pet.drops"),left,224,17,pale,false,250)
+        for (i,icon) in icons.enumerated() {
+            let cols=min(6,icons.count-i/6*6)
+            let x=left+(Double(i%6)-Double(cols-1)*0.5)*43
+            let y=icons.count<=6 ? 158.0:181-Double(i/6)*46
+            box(x,y,40,40,9,0x304b71,0x111a36,0x516c95)
+            send(icon,x,y,36,36)
+        }
+        guard !cards.isEmpty else {return}
+        fill(r+65,172,1,124,0x6b89ae,0.5)
+        label(tr("pet.cards"),r+139,224,17,gold,false,132)
+        for (i,id) in cards.enumerated() {
+            let x=r+105+Double(i)*68
+            let region=MonsterCard(id:id).region
+            send(.cardFrame(region),x,158,60,84)
+            cardPortrait(id,x,166,51)
+            symbol("plus.magnifyingglass",x,131,18,gold)
+            button(.viewCard(id),x,158,66,98)
+        }
+    }
     private func petMap(_ kind:PetKind) {
         let n=petView.map,stage=Stage(n),pets=p.kennel
         frame(tr("pet.adventure"),tr(kind.key)+"    •    "+tr("pet.duration"))
@@ -152,18 +240,20 @@ extension Game {
         let plan=PetHunt.plan(p,stage)
         let kills=plan.reduce(0){$0+$1.kills}
         label(tr("pet.location",String(format:"%02d",n))+"    •    "+(language == .th ? stage.name:stage.area),r,359,20,gold,true,410)
+        fill(r,340,390,1,0x6b89ae,0.5)
+        fill(r,309,1,44,0x6b89ae,0.5)
         for (i,row) in plan.enumerated() {
-            let y=304-Double(i)*74,f=row.foe
-            cardPortrait(f.species,r-161,y,59)
-            label(f.info.name+"  Lv. \(f.level)",r+31,y+14,19,white,true,294)
+            let cx=r-105+Double(i)*210,f=row.foe
+            label(f.info.name+"  Lv. \(f.level)",cx,321,18,white,true,193)
             let time=row.seconds.isFinite ? tr("pet.kill",String(format:"%.2f",row.seconds)):tr("pet.miss")
-            label(time+"  •  ×"+row.kills.formatted(),r+31,y-13,17,0x9deff9,false,300)
+            label(time+"  •  ×"+row.kills.formatted(),cx,296,16,0x9deff9,false,193)
         }
         let busy=pets.trips.contains{$0.map==n}
         let ready=saves.bossClock.estimate != nil
         let state=n>p.highest ? "pet.locked":busy ? "pet.taken":!ready ? "pet.sync":kills==0 ? "pet.miss":nil
-        label(petView.notice ?? state.map{tr($0)} ?? tr("pet.total",kills.formatted()),r,167,19,gold,true,410)
-        label(tr("pet.rules"),r,125,15,pale,false,410)
+        label(petView.notice ?? state.map{tr($0)} ?? tr("pet.total",kills.formatted()),r,264,19,gold,true,410)
+        fill(r,245,390,1,0x6b89ae,0.5)
+        petDrops(plan,r)
         pill(.pet(.cancel),tr("walk.cancel"),mid-225,68,327,false,true,42)
         pill(.pet(.send(kind,n)),tr("pet.go"),r,68,337,true,state==nil,42)
     }

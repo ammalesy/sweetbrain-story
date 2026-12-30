@@ -553,8 +553,12 @@ final class Game {
             }
             return
         case .viewCard(let id):
-            guard old == .album,Species.all.indices.contains(id) else {return}
-            if enlargedCard==nil && albumTab != 2 {cardPick=id}
+            guard Species.all.indices.contains(id) else {return}
+            if old == .album {
+                if enlargedCard==nil && albumTab != 2 {cardPick=id}
+            } else {
+                guard old == .pets,petView.dropCards.contains(id) else {return}
+            }
             enlargedCard=id;clear();b.play(.tap);return
         case .closeCard:
             walking.resultCard=nil;enlargedCard=nil;clear();return
@@ -712,6 +716,8 @@ final class Game {
             b.screen=m;zone=b.stage.zone;location=b.stage.id;index=0;page=0;chosenSlot=nil
         case .resume:
             // Keep the level-up effect and sound for the return to the field.
+            if old == .pets,enlargedCard != nil {enlargedCard=nil;clear();return}
+            if old == .pets,petView.preview != nil {petView.preview=nil;clear();return}
             if old == .pets && (petView.sending != nil || petView.receipt != nil) {
                 petView.sending=nil;petView.receipt=nil;petView.notice=nil;clear();return
             }

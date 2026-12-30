@@ -58,7 +58,7 @@ final class Visitor {
     // receipt. Never stretch a takeoff or landing to a walking interval.
     private var airborne=false,correction=0.0
     private(set) var verticalSpeed=0.0
-    private(set) var petReaction=PetReaction()
+    private(set) var petReaction=PetReaction(),walker=WalkingPet()
     private func heightSample(_ next:TownPose,_ gap:Double,_ warp:Bool) {
         let height=Double(next.y),dy=height-Double(pose.y)
         let rise=PlatformMotion.riseGravity,fall=PlatformMotion.fallGravity
@@ -170,7 +170,7 @@ final class Visitor {
         shows.append(Show(skill:skill,style:style,dir:dir,start:end,duration:duration,
                           invocation:cast,effects:effects))
     }
-    func advance(_ dt:Double) {
+    func advance(_ dt:Double,ledges:[Ledge]=[]) {
         petReaction.advance(model.activePet,dt)
         age+=dt;remaining-=dt
         if remaining<=0 {speech=nil}
@@ -188,6 +188,8 @@ final class Visitor {
             x=abs(tx-x)<0.15 ? tx:x+(tx-x)*weight
             facing=next.face
         }
+        walker.advance(model.activePet,dt,x:x,y:y,velocity:verticalSpeed,direction:Double(facing),down:!airborne,
+                       wings:model.looks.wearing[1],ledges:ledges,width:CityCamp.width)
         gait.advanceHero(airborne ? 0:(x-old)*Double(facing),dt)
         air=(air+(airborne ? 1.0:-1.0)*dt*12).clamped(0,1)
     }
@@ -338,7 +340,7 @@ extension Game {
         if b.screen == .visitor && room.selected == nil {act(.resume)}
         room.viewWidth=w
         if b.screen != .field {room.tray=nil}
-        for guest in room.guests {guest.advance(dt)}
+        for guest in room.guests {guest.advance(dt,ledges:city.ledges)}
         if room.waiting {
             room.elapsed+=dt
             if room.elapsed>12 {
@@ -612,7 +614,9 @@ extension Game {
             guard x > -180,x<w+180 else {continue}
             visitor.model.reduced=p.reduced
             showCampSkills(visitor,scroll,base)
-            if let pet=visitor.model.activePet {
+            if visitor.walker.kind != nil {
+                walkingFollower(visitor.walker,scroll,base,b.clock,visitor.petReaction)
+            } else if let pet=visitor.model.activePet,pet.airborne {
                 petBeside(pet,x,y,Double(visitor.facing),b.clock,motion:visitor.motion,vy:visitor.verticalSpeed,
                           wings:visitor.model.looks.wearing[1],reaction:visitor.petReaction)
             }

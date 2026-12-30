@@ -456,7 +456,7 @@ import ImageIO
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         var p=hero(0)
-        p.coins=2000
+        p.coins=20000
         saves.write(p)
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         game.play(0);let b=game.b
@@ -600,7 +600,7 @@ import ImageIO
         tap(.menu(.shop))
         let coins=b.p.coins
         // A new guest may have a free Engineer Pass. The discount rounds down per bottle.
-        let total=b.warpAllowed() ? 2*29:2*42
+        let total=b.warpAllowed() ? 2*700:2*1000
         tap(.openOrder(2));tap(.quantity(11))
         precondition(game.quantity==11 && b.p.coins==coins)
         snapshot(game,"Order");tap(.cancelOrder)

@@ -153,7 +153,7 @@ extension Game {
         }
         orb(.closeCard,"xmark",x+299,529,59)
         if walking.resultCard != nil {return}
-        let ids=albumTab==2 ? book.active:Array((albumTab==1 ? 25:0)..<Species.all.count)
+        let ids=b.screen == .pets ? petView.dropCards : (albumTab==2 ? book.active:Array((albumTab==1 ? 25:0)..<Species.all.count))
         if let i=ids.firstIndex(of:id),ids.count>1 {
             orb(.viewCard(ids[(i+ids.count-1)%ids.count]),"chevron.left",x-272,y,67,edge)
             orb(.viewCard(ids[(i+1)%ids.count]),"chevron.right",x+272,y,67,edge)

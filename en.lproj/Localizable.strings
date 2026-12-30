@@ -1656,7 +1656,13 @@
 "pet.total" = "%@ kills";
 "pet.locked" = "Stage locked";
 "pet.taken" = "Stage already occupied";
-"pet.rules" = "No bosses or gear • Cards and upgrade stones at ⅓ rate";
+"pet.preview" = "Battle preview";
+"pet.idle" = "Idle";
+"pet.run" = "Run";
+"pet.strike" = "Attack";
+"pet.turn" = "Turn";
+"pet.drops" = "Possible drops";
+"pet.cards" = "View cards";
 "pet.go" = "Start 5-hour adventure";
 "pet.refund" = "+%@ gems";
 "pet.spare" = "Extra potions refill automatically";
