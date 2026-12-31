@@ -209,7 +209,7 @@ extension Game {
             var model=room.models[i]
             model.reduced=p.reduced
             petFollower(room.petTrails[i],-offset,ground,clock,motion:motion,wings:model.looks.wearing[1],
-                        opacity:opacity,scale:scale)
+                        opacity:opacity,scale:scale,tappable:i==room.side)
             avatar(model,px,py,DuelRoom.heroHeight,s.face,opacity,motion)
             shieldArt(px,py,s.shieldTime)
             if !s.hidden {

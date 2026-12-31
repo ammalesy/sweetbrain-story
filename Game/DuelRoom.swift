@@ -375,6 +375,9 @@ final class DuelRoom {
                                width:DuelMatch.width,scale:width/DuelMatch.viewWidth,sound:i==side ? cue:nil)
         }
     }
+    func tapDragon() {
+        if let sound=petTrails[side].breathe() {cue?(sound)}
+    }
     func tick(_ dt:Double,width:Double=DuelMatch.viewWidth) {
         defer {walk(dt,width)}
         clock+=dt
@@ -450,6 +453,7 @@ extension Game {
         guard let action else {return}
         if case .duel=action {act(action);return}
         guard let match=duel.match,match.fighting,!duel.confirmExit else {return}
+        if action == .dragonBreath {duel.tapDragon();return}
         if action == .joystick {moveStick(id,pt);return}
         if let code=pressedSkill(action) {
             guard code>=0,match.frame.players[duel.side].cooldown[code]<=0 else {return}

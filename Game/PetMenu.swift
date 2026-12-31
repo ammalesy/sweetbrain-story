@@ -10,7 +10,9 @@ struct PetMenu {
     var preview:PetKind?
     var trial=FittingRoom()
     var flightWarp=PetWarp(),flightFace=1.0
-    mutating func tickFlight(_ dt:Double) {
+    var breath=DragonBreath()
+    mutating func tickFlight(_ dt:Double,sound:((Cue)->Void)?=nil) {
+        if let cue=breath.advance(preview,dt,automatic:false) {sound?(cue)}
         guard preview?.airborne==true else {return}
         if flightWarp.advance(dt,requested:flightFace != trial.facing) {flightFace=trial.facing}
     }
@@ -39,6 +41,7 @@ extension Game {
             guard petView.sending==nil else {return}
             if petView.preview==nil {petView.trial=FittingRoom(started:b.clock)}
             petView.flightWarp=PetWarp();petView.flightFace=petView.trial.facing
+            petView.breath=DragonBreath()
             petView.preview=kind;clear();b.play(.tap);return
         }
         if petView.preview != nil {
@@ -131,7 +134,8 @@ extension Game {
         let petX=mid-petFace*gap*0.54
         let petY=y+flightHeight(kind,motion,kind.trailingDistance,wings)*scale
         petWarpLight(kind,petX,petY,t,petView.flightWarp.light,scale:scale)
-        drawPet(kind,petX,petY,kind.fieldHeight*scale,petFace,t,gait:motion.gait,opacity:petView.flightWarp.opacity)
+        drawPet(kind,petX,petY,kind.fieldHeight*scale,petFace,t,gait:motion.gait,opacity:petView.flightWarp.opacity,breath:petView.breath.pose)
+        if kind == .dragon && petView.flightWarp.opacity>0.15 {dragonTarget(petX,petY,kind.fieldHeight*scale)}
         previewAvatar(model,x,y,HeroPose.height*scale,dir,motion)
         let kinds=PetKind.allCases
         for step in [-1,1] {
@@ -144,6 +148,16 @@ extension Game {
             pill(.pet(.pose(pose)),tr(key),mid-239+Double(i)*159,78,145,trial.pose==pose,true,45)
         }
         pill(.pet(.turn),tr("pet.turn"),mid+238,78,145,false,true,45)
+    }
+    func petOdds(_ y:Double) {
+        for kind in PetKind.allCases {
+            let x=mid+(Double(kind.rawValue)-1.5)*144,rare=kind == .dragon
+            box(x,y,136,86,13,rare ? 0x713942:0x354f77,rare ? 0x402039:0x192945,rare ? gold:0x6083a8)
+            drawPet(kind,x,y+2,36,1,0)
+            label(tr(kind.key),x,y-7,15,white,true,126)
+            label(kind.oddsLabel,x,y-28,18,rare ? gold:0x92efff,true,126)
+        }
+        label(tr("pet.odds",PetCollection.duplicateRefund.formatted()),mid,y-64,17,pale,false,574)
     }
     func petMenu() {
         if let id=enlargedCard {fullCard(id);return}
@@ -162,6 +176,7 @@ extension Game {
             light("haze",rare ? 0xff8048:0x60cdff,x,365,156,owned ? 0.48:0.24)
             light("ring",edge,x,319,121,0.78,0,0.18)
             drawPet(kind,x,318,87,1,b.clock+Double(kind.rawValue)*0.67,opacity:owned ? 1:0.64)
+            if kind == .dragon {dragonTarget(x,318,87)}
             orb(.pet(.preview(kind)),"eye.fill",x-78,400,37,accent)
             if !owned {symbol("lock.fill",x+77,401,21,pale)}
             else if chosen {symbol("checkmark.circle.fill",x+77,400,24,gold)}
@@ -321,7 +336,7 @@ extension Game {
             petStars(p.kennel.stars(k),x,219)
             let before=run.before.kennel
             let extra=max(0,before.counts[k.rawValue]+run.hatched[k]!-7)
-            let note=extra>0 ? tr("pet.refund",(1000*extra).formatted()):before.owns(k) ? "+\(p.kennel.stars(k)-before.stars(k)) ★":"NEW"
+            let note=extra>0 ? tr("pet.refund",(PetCollection.duplicateRefund*extra).formatted()):before.owns(k) ? "+\(p.kennel.stars(k)-before.stars(k)) ★":"NEW"
             label(note,x,184,18,gold,true,199)
         }
         pill(.activity(.cancel),tr("walk.done"),mid,123,258,true,true,48)

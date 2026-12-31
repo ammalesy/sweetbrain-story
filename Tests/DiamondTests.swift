@@ -67,14 +67,14 @@ import ImageIO
         precondition(DiamondPack.all.map(\.amount)==[35,77,116,193,385,578,770,1155,1925,3850])
         precondition(DiamondPack.all.map(\.cents)==[99,199,299,499,999,1499,1999,2999,4999,9999])
         precondition(Set(DiamondPack.all.map(\.productID)).count==10)
-        precondition(DiamondItem.allCases.map(\.price)==[300,200,10,35,35,35,35,399,349,1500,1500,1100,1100,2500])
+        precondition(DiamondItem.allCases.map(\.price)==[300,200,10,99,99,99,99,399,349,1500,1500,1500,1500,999])
         for item in [DiamondItem.attack,.defense] {
             var buyer=hero(1),funds=WalkBag()
-            funds.wallet.purchased=1099
+            funds.wallet.purchased=1499
             buyer.eventItems=funds
             precondition(buyer.diamondLimit(item)==0 && !buyer.buyWithDiamonds(item))
             precondition(buyer.walkBag==funds && buyer.stones.available.isEmpty)
-            funds.wallet.purchased=2_200
+            funds.wallet.purchased=3_000
             buyer.eventItems=funds
             precondition(buyer.diamondLimit(item)==2 && buyer.buyWithDiamonds(item,quantity:2,roll:{75}))
             precondition(buyer.walkBag.diamonds==0 && buyer.stones.count(Affix(item.stat!,75).key)==2)
@@ -86,7 +86,7 @@ import ImageIO
             for value in [4,5,15,16] {
                 let before=p.walkBag.diamonds,ok=(5...15).contains(value)
                 precondition(p.buyWithDiamonds(item,roll:{value})==ok)
-                precondition(p.walkBag.diamonds==before-(ok ? 35:0))
+                precondition(p.walkBag.diamonds==before-(ok ? 99:0))
                 if ok {precondition(p.stones.counts[Affix(stat,value).key]==1)}
             }
         }
@@ -103,10 +103,10 @@ import ImageIO
 
     static func bulkOrders() {
         var p=hero(0),funds=WalkBag()
-        funds.wallet.purchased=8_840
+        funds.wallet.purchased=9_608
         p.eventItems=funds
-        precondition(p.diamondLimit(.cards)==29 && p.diamondLimit(.pass)==1)
-        for n in [-1,0,30,Int.max] {
+        precondition(p.diamondLimit(.cards)==32 && p.diamondLimit(.pass)==1)
+        for n in [-1,0,33,Int.max] {
             precondition(!p.buyWithDiamonds(.cards,quantity:n) && p.walkBag==funds)
         }
         precondition(!p.buyWithDiamonds(.pass,quantity:2) && !p.hasSecretPass && p.walkBag==funds)
@@ -357,7 +357,7 @@ import ImageIO
         defer {d.removePersistentDomain(forName:key)}
         let s=Saves(d),g=Game(URL(fileURLWithPath:"Art",isDirectory:true),s)
         var p=hero(0),bag=p.walkBag
-        bag.wallet.purchased=9999*35;p.eventItems=bag
+        bag.wallet.purchased=9999*99;p.eventItems=bag
         p.stones.add(12,option:Affix(2,15))
         s.write(p);g.play(0);g.act(.menu(.shop));g.act(.diamonds(.page(.items)))
         let before=p.stones
@@ -366,7 +366,7 @@ import ImageIO
         let groups=PurchaseResult.breakdown(2,from:before,to:p.stones)
         precondition(groups.count==11 && groups.allSatisfy{$0.count==909} && groups.first?.option==Affix(2,15))
         s.write(p);g.b.p=p
-        g.presentPurchase(PurchaseResult(item:.shop(.intellect),count:9999,currency:.diamonds,cost:n*35,
+        g.presentPurchase(PurchaseResult(item:.shop(.intellect),count:9999,currency:.diamonds,cost:n*99,
             balance:0,detail:g.tr("receipt.rolls"),started:0,rolls:groups))
         g.w=1067;g.b.p.reduced=true;snapshot(g,"ReceiptMax")
         g.b.p.reduced=false

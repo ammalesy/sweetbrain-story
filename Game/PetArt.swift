@@ -210,6 +210,11 @@ struct PetTrail {
     private(set) var kind:PetKind?
     private var waiting=false,stageAge=0.0
 
+    mutating func breathe()->Cue? {
+        guard kind == .dragon else {return nil}
+        return breath.start()
+    }
+
     mutating func advance(_ b:Battle,_ dt:Double,sound:((Cue)->Void)?=nil) {
         guard dt>0 else {return}
         if b.age<stageAge {kind=nil}
@@ -231,7 +236,7 @@ struct PetTrail {
         guard dt>0 else {return}
         let cue=breath.advance(pet,dt)
         if let cue {sound?(cue)}
-        reaction.advance(pet,dt,delay:cue == .dragonCharge ? DragonBreath.duration:0)
+        reaction.advance(pet,dt,delay:breath.pose.map{DragonBreath.duration-$0.age} ?? 0)
         if kind != pet {kind=nil;warp=PetWarp();waiting=false}
         guard let k=pet else {return}
         let gap=k.followDistance(wings)/scale
@@ -346,7 +351,7 @@ extension Game {
         }
     }
     func petFollower(_ path:PetTrail,_ scroll:Double,_ base:Double,_ time:Double,
-                     motion:HeroMotion,wings:Int?,opacity:Double=1,scale:Double=1,local:Bool=false) {
+                     motion:HeroMotion,wings:Int?,opacity:Double=1,scale:Double=1,local:Bool=false,tappable:Bool=false) {
         guard let k=path.kind else {return}
         let alpha=opacity*path.warp.opacity
         var x=path.point.x*scale-scroll,y=path.point.y+base
@@ -363,7 +368,13 @@ extension Game {
         petWarpLight(k,x,y,time,path.warp.light*opacity)
         guard alpha>0 else {return}
         drawPet(k,x,y,k.fieldHeight,path.face,time,gait:path.gait,opacity:alpha,breath:path.breath.pose)
+        if (local && b.screen == .field || tappable) && k == .dragon && alpha>0.15 {
+            dragonTarget(x,y,k.fieldHeight)
+        }
         petSticker(path.reaction,k,x,y,alpha)
+    }
+    func dragonTarget(_ x:Double,_ y:Double,_ height:Double) {
+        button(.dragonBreath,x,y+height*0.5,height*1.16,height)
     }
     func petFollower(_ scroll:Double,_ base:Double) {
         guard let k=p.activePet else {return}

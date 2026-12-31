@@ -32,7 +32,7 @@ struct Affix:Codable,Equatable {
 
 enum ForgeTool:Int,CaseIterable {
     case chisel=8,tin
-    static let price=1_500_000
+    static let price=2_500_000
     var nameKey:String {self == .chisel ? "tool.chisel":"tool.tin"}
     var tint:Int {self == .chisel ? 0xffca74:0xaeeaff}
     func fits(_ gear:Gear)->Bool {

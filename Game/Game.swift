@@ -3,7 +3,7 @@ import CoreGraphics
 
 enum Action:Equatable {
     case bagCount(Int),bagResults(Int)
-    case pet(PetAction)
+    case pet(PetAction),dragonBreath
     case patch(PatchAction)
     case raid(RaidAction)
     case watch(WatchAction)
@@ -75,7 +75,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 201
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 203
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var requestGuestExit:(()->Void)?
@@ -258,7 +258,7 @@ final class Game {
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
         if b.screen == .field && duel==nil {petTrail.advance(b,dt,sound:b.play)}
-        if b.screen == .pets {petView.tickFlight(dt)}
+        if b.screen == .pets {petView.tickFlight(dt,sound:b.play)}
         if b.screen != .select,p.checkIn==nil,b.dailyDay != nil {beginCheckIn()}
         if b.raid != nil {simulateRaid(dt);return}
         if b.screen == .worldBoss {pollRaidMenu()}
@@ -375,7 +375,7 @@ final class Game {
             if b.raid?.countdown != nil {return}
             if b.raid?.closing==true && a != .raid(.leave) {return}
             switch a {
-            case .raid,.hit,.jump,.skill,.evade,.drink,.joystick,.toggleHunt,.inspectBuff:break
+            case .raid,.dragonBreath,.hit,.jump,.skill,.evade,.drink,.joystick,.toggleHunt,.inspectBuff:break
             default:return
             }
         }
@@ -485,6 +485,15 @@ final class Game {
         var adjustedAP=false
         var persist=true
         switch a {
+        case .dragonBreath:
+            if b.screen == .field,p.activePet == .dragon {
+                if petTrail.kind != .dragon {petTrail.advance(b,1.0/120)}
+                if let cue=petTrail.breathe() {b.play(cue)}
+            } else if b.screen == .pets,petView.sending==nil,petView.receipt==nil,enlargedCard==nil {
+                if petView.preview==nil {petAction(.preview(.dragon))}
+                if petView.preview == .dragon,let cue=petView.breath.start() {b.play(cue)}
+            }
+            return
         case .raid(let action):raidAction(action);return
         case .menu(.worldBoss):raidAction(.open);return
         case .watch(let command):watchAction(command);return

@@ -5,9 +5,17 @@ enum PetKind:Int,Codable,CaseIterable {
     case husky=0,siamese=1,hawk=2,dragon=3
     var key:String {"pet.\(rawValue)"}
     // A 60-way draw splits the non-rare 95% exactly equally.
+    static let ticketCount=60
+    private static let commonTickets=19
     static func hatch(_ ticket:Int)->Self {
-        precondition((0..<60).contains(ticket))
-        return ticket<57 ? Self(rawValue:ticket/19)!:.dragon
+        precondition((0..<ticketCount).contains(ticket))
+        return Self(rawValue:ticket/commonTickets)!
+    }
+    var oddsLabel:String {
+        let tickets=self == .dragon ? Self.ticketCount-3*Self.commonTickets:Self.commonTickets
+        let percent=tickets*100
+        if percent%Self.ticketCount==0 {return "\(percent/Self.ticketCount)%"}
+        return String(format:"≈%.2f%%",Double(percent)/Double(Self.ticketCount))
     }
 }
 
@@ -18,6 +26,7 @@ struct PetCollection:Codable,Equatable {
     var active:PetKind?
     var trips=[PetTrip]()
     static let maxStars=6
+    static let duplicateRefund=500
     var dragonMovePercent:Int {10+stars(.dragon)}
     func owns(_ kind:PetKind)->Bool {counts[kind.rawValue]>0}
     func stars(_ kind:PetKind)->Int {max(0,counts[kind.rawValue]-1)}
@@ -48,12 +57,12 @@ extension Profile {
     var petAP:Int {activePet.map{5+kennel.stars($0)} ?? 0}
     var petMoveMultiplier:Double {activePet == .dragon ? 1+Double(kennel.dragonMovePercent)/100:1}
     mutating func hatchPet(_ ticket:Int)->PetKind? {
-        guard kennel.boxes>0,(0..<60).contains(ticket) else {return nil}
+        guard kennel.boxes>0,(0..<PetKind.ticketCount).contains(ticket) else {return nil}
         let kind=PetKind.hatch(ticket)
         if kennel.stars(kind)==PetCollection.maxStars {
-            guard walkBag.wallet.purchased<=WalkLedger.upperBound-1000 else {return nil}
+            guard walkBag.wallet.purchased<=WalkLedger.upperBound-PetCollection.duplicateRefund else {return nil}
             var funds=walkBag
-            funds.wallet.purchased+=1000
+            funds.wallet.purchased+=PetCollection.duplicateRefund
             kennel.refunds+=1
             eventItems=funds
         } else {kennel.counts[kind.rawValue]+=1}

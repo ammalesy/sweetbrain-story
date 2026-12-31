@@ -3,7 +3,7 @@ import Foundation
 // IDs 0...5 remain the six loot bottles. Elixirs are sold only in the shop.
 enum Supply {
     static let sizes=["เล็ก","กลาง","ใหญ่"]
-    static let percent=[20,35,50],price=[15,100,1_000]
+    static let percent=[20,35,50],price=[15,100,8_000]
     static let attack=6,armor=7
     static let duration=600.0,boost=300.0
     static func cost(_ id:Int)->Int {
@@ -172,7 +172,7 @@ extension Game {
         if petView.opening {
             buttons.removeAll(keepingCapacity:true)
             cover(0x06091d,0.78)
-            bagQuantityPanel(.petBox,tr("pet.box"),.art("petChest"),tr("pet.odds"),tr("pet.odds.dragon"),
+            bagQuantityPanel(.petBox,tr("pet.box"),.art("petChest"),"","",
                              confirm:.pet(.open),cancel:.pet(.cancel))
         }
     }

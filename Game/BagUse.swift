@@ -57,7 +57,7 @@ struct BagRun {
             let result:Profile.WalkEffect
             switch source {
             case .petBox:
-                guard let kind=hero.hatchPet(draw(60)) else {finished=true;return}
+                guard let kind=hero.hatchPet(draw(PetKind.ticketCount)) else {finished=true;return}
                 hatched[kind,default:0]+=1
                 used+=1;continue
             case .reward(let item):
@@ -141,14 +141,18 @@ extension Game {
                           confirm:Action,cancel:Action) {
         buttons.removeAll(keepingCapacity:true)
         let available=source.stock(p),limit=source.limit(p),n=bagQuantity
-        box(mid,302,632,478,26,0x344878,0x111933,0xffd781)
-        light("haze",0x5aadff,mid-211,462,157,0.53)
-        send(icon,mid-211,462,97,97)
-        label(title,mid+47,486,26,gold,true,405)
-        label(tr("batch.stock",available.formatted()),mid+47,444,19,pale,false,401)
-        fill(mid,402,543,1,0x7688ae)
-        label(detail,mid,375,18,white,false,554)
-        label(hint,mid,342,17,0x91f3ec,false,556)
+        let dy:Double=source == .petBox ? 40:0
+        box(mid,302+dy/2,632,478+dy,26,0x344878,0x111933,0xffd781)
+        light("haze",0x5aadff,mid-211,462+dy,157,0.53)
+        send(icon,mid-211,462+dy,97,97)
+        label(title,mid+47,486+dy,26,gold,true,405)
+        label(tr("batch.stock",available.formatted()),mid+47,444+dy,19,pale,false,401)
+        fill(mid,402+dy,543,1,0x7688ae)
+        if source == .petBox {petOdds(391)}
+        else {
+            label(detail,mid,375,18,white,false,554)
+            label(hint,mid,342,17,0x91f3ec,false,556)
+        }
         quantityControls(n,limit,279){.bagCount($0)}
         label(tr("batch.left",(available-n).formatted()),mid-63,214,18,pale,false,339)
         fill(mid,175,543,1,0x6176a5)

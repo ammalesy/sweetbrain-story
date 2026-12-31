@@ -24,7 +24,7 @@ import CoreGraphics
         }
         for job in 0..<4 {
             var h=Profile(job:job)
-            h.coins=3_000_000;h.lessons=LessonRecord(muted:true)
+            h.coins=4_000_000;h.lessons=LessonRecord(muted:true)
             store.write(h)
         }
         let old=try JSONDecoder().decode(EngineerWatch.self,from:Data(#"{"day":20210,"count":0,"stacks":0,"remaining":0}"#.utf8))
@@ -49,7 +49,7 @@ import CoreGraphics
             precondition(h.purchase(id,2,pass:true) && h.coins==0)
         }
         tap(.openOrder(8));tap(.quantity(2));tap(.purchase(8))
-        precondition(g.purchaseResult?.cost==2_100_000 && g.p.coins==900_000)
+        precondition(g.purchaseResult?.cost==3_500_000 && g.p.coins==500_000)
         tap(.diamonds(.acknowledge));tap(.resume)
         let oldRules=LiveRules.current
         defer {LiveRules.current=oldRules}

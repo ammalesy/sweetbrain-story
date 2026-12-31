@@ -8,19 +8,30 @@ struct DragonBreath {
     private var clock=0.0
     private(set) var pose:BreathPose?
 
-    mutating func advance(_ kind:PetKind?,_ dt:Double)->Cue? {
+    // Manual casts share the pose and cues, without restarting the minute timer.
+    mutating func start()->Cue? {
+        guard pose==nil else {return nil}
+        pose=BreathPose(age:0)
+        return .dragonCharge
+    }
+    mutating func advance(_ kind:PetKind?,_ dt:Double,automatic:Bool=true)->Cue? {
         guard kind == .dragon else {self=DragonBreath();return nil}
         guard dt>0 else {return nil}
-        let previous=clock
-        clock+=dt
+        let before=pose?.age
+        if let before {
+            let age=before+dt
+            pose=age+1e-9<Self.duration ? BreathPose(age:age):nil
+        }
+        if automatic {clock+=dt}
         if clock+1e-9>=Self.interval {
             clock=max(0,clock-Self.interval).truncatingRemainder(dividingBy:Self.interval)
-            pose=clock<Self.duration ? BreathPose(age:clock):nil
-            return pose==nil ? nil:(clock>=Self.charge ? .dragonFire:.dragonCharge)
+            if pose==nil && clock<Self.duration {
+                pose=BreathPose(age:clock)
+                return clock+1e-9>=Self.charge ? .dragonFire:.dragonCharge
+            }
         }
-        guard pose != nil else {return nil}
-        pose=clock<Self.duration ? BreathPose(age:clock):nil
-        return pose != nil && previous+1e-9<Self.charge && clock+1e-9>=Self.charge ? .dragonFire:nil
+        guard let before,let pose else {return nil}
+        return before+1e-9<Self.charge && pose.age+1e-9>=Self.charge ? .dragonFire:nil
     }
 
     // Rising turbine whine and two bands of air, built once in the game's mono format.

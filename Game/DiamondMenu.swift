@@ -276,7 +276,7 @@ extension Game {
         case .warp:
             detail=tr("warp.add",(count*30).formatted())
             sub=tr("warp.scope",warpDuration(saves.warpRemaining(p.job)+Double(count)*Saves.warpPeriod))
-        case .petBox:detail=tr("pet.odds");sub=tr("pet.odds.dragon")
+        case .petBox:detail="";sub=""
         case .cards:detail=tr("walk.odds");sub=tr("gems.storeBox")
         case .equipment:detail=tr("walk.gearOdds");sub=tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
         case .ore:detail=tr("gems.forge");sub=tr("gems.stock",p.stones.stones.formatted())
@@ -290,13 +290,17 @@ extension Game {
             passOrder(count,limit,detail,sub,total)
             return
         }
-        box(mid,300,616,440,25,0x334979,0x11172e,0xffde91)
-        itemSymbol(item,mid-229,458,78)
-        label(tr("potion.qty",diamondName(item)),mid+39,476,26,gold,true,453)
-        label(tr("gems.unit",item.price.formatted(),p.walkBag.diamonds.formatted()),mid+39,440,18,0x92efff,false,448)
-        fill(mid,405,540,1,0x6483ad)
-        label(detail,mid,379,19,white,false,564)
-        label(sub,mid,349,17,pale,false,564)
+        let dy:Double=item == .petBox ? 60:0
+        box(mid,300+dy/2,616,440+dy,25,0x334979,0x11172e,0xffde91)
+        itemSymbol(item,mid-229,458+dy,78)
+        label(tr("potion.qty",diamondName(item)),mid+39,476+dy,26,gold,true,453)
+        label(tr("gems.unit",item.price.formatted(),p.walkBag.diamonds.formatted()),mid+39,440+dy,18,0x92efff,false,448)
+        fill(mid,405+dy,540,1,0x6483ad)
+        if item == .petBox {petOdds(411)}
+        else {
+            label(detail,mid,379,19,white,false,564)
+            label(sub,mid,349,17,pale,false,564)
+        }
         quantityControls(count,limit,290){.diamonds(.quantity(item,$0))}
         let topUp=p.walkBag.diamonds<item.price
         let enabled=count<=limit

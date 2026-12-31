@@ -1632,8 +1632,7 @@
 "pet.box" = "Mystic Pet Chest";
 "pet.short" = "Pet chest";
 "pet.store" = "Open in Bag › Items";
-"pet.odds" = "Husky • Siamese • Hunter Falcon share 95% equally (≈31.67% each)";
-"pet.odds.dragon" = "Dragon 5%  •  Duplicate +1 star  •  After 6 stars +1,000 gems";
+"pet.odds" = "1 pet per box  •  Duplicate +1 star  •  Already at 6 stars? Get %@ gems instead";
 "pet.help" = "One battle pet • All pets can adventure at once";
 "pet.rest" = "Recall";
 "pet.fight" = "Deploy";

@@ -59,7 +59,8 @@ import ImageIO
     }
 
     static func main() throws {
-        precondition((0...9).map(Supply.cost)==[15,100,1000,15,100,1000,20000,20000,1500000,1500000])
+        precondition((0...9).map(Supply.cost)==[15,100,8000,15,100,8000,20000,20000,2500000,2500000])
+        precondition(PetKind.allCases.map(\.oddsLabel)==["≈31.67%","≈31.67%","≈31.67%","5%"])
         precondition(PetKind.allCases.map{k in (0..<60).filter{PetKind.hatch($0)==k}.count}==[19,19,19,3])
         var hero=Profile(job:0)
         let plain=hero
@@ -83,7 +84,8 @@ import ImageIO
             }
         }
         print("PASS dragon movement +10...16% with unchanged normal attack delay and swing for all four jobs")
-        var bag=WalkBag();bag.wallet.purchased=100_000;hero.eventItems=bag
+        var bag=WalkBag();bag.wallet.purchased=39_960;hero.eventItems=bag
+        precondition(!hero.buyWithDiamonds(.petBox,quantity:41))
         precondition(hero.buyWithDiamonds(.petBox,quantity:40) && hero.walkBag.diamonds==0)
         for k in PetKind.allCases {
             for rank in 0...6 {
@@ -96,13 +98,22 @@ import ImageIO
                 precondition(hero.points==plain.points)
             }
             let balance=hero.walkBag.diamonds
-            precondition(hero.hatchPet(k.rawValue*19)==k && hero.walkBag.diamonds==balance+1000)
+            precondition(hero.hatchPet(k.rawValue*19)==k && hero.walkBag.diamonds==balance+500)
         }
         precondition(hero.kennel.boxes==8 && hero.kennel.refunds==4)
         var run=BagRun(source:.petBox,requested:8,before:hero)
         run.advance(&hero,draw:{_ in 59});run.advance(&hero)
-        precondition(hero.walkBag.diamonds==12000 && hero.kennel.boxes==0 && hero.kennel.refunds==12)
+        precondition(hero.walkBag.diamonds==6000 && hero.kennel.boxes==0 && hero.kennel.refunds==12)
         precondition(hero.valid && hero.hatchPet(0)==nil)
+        var capped=hero
+        let initialBalance=capped.walkBag.diamonds
+        precondition(capped.buyWithDiamonds(.petBox) && capped.hatchPet(59) == .dragon)
+        precondition(capped.walkBag.diamonds==initialBalance-499 && capped.kennel.stars(.dragon)==6)
+        var lastStar=hero
+        lastStar.kennel.counts[3]=6
+        lastStar.kennel.boxes=2
+        precondition(lastStar.hatchPet(59) == .dragon && lastStar.walkBag.diamonds==initialBalance)
+        precondition(lastStar.hatchPet(59) == .dragon && lastStar.walkBag.diamonds==initialBalance+500)
         hero.level=100;hero.highest=50;hero.recommend();hero.worn=[Gear(slot:0,level:100,rarity:4)]
         let clock=BossClock(signedIn:true,elapsed:{0})
         precondition(!hero.dispatchPet(.husky,map:1,server:clock,pass:true))
@@ -282,6 +293,41 @@ import ImageIO
         precondition(flames>0 && heard==[.dragonCharge,.dragonFire])
         step(1.3)
         precondition(g.petTrail.breath.pose==nil && g.petTrail.reaction.icon != nil)
+        let oldAudio=b.audio
+        defer {b.audio=oldAudio}
+        b.audio={heard.append($0)}
+        let startX=b.x
+        defer {b.x=startX}
+        b.x=g.mid;step(0.01)
+        g.render()
+        let target=g.buttons.first{$0.action == .dragonBreath}!.bounds
+        func touchDragon() {
+            g.touch(44,CGPoint(x:target.midX,y:target.midY),true)
+            g.touch(44,nil)
+        }
+        heard.removeAll()
+        touchDragon();step(1);touchDragon();step(0.6)
+        precondition(heard==[.dragonCharge,.dragonFire])
+        step(2);step(53.3)
+        precondition(heard==[.dragonCharge,.dragonFire,.dragonCharge])
+        g.buttons.removeAll()
+        g.petFollower(g.petTrail,0,80,b.clock,motion:b.heroMotion,wings:nil)
+        precondition(!g.buttons.contains{$0.action == .dragonBreath})
+        var overlap=DragonBreath()
+        _=overlap.advance(.dragon,59)
+        precondition(overlap.start() == .dragonCharge && overlap.advance(.dragon,1)==nil)
+        precondition(overlap.advance(.dragon,0.56) == .dragonFire)
+        let room=DuelRoom(g.p)
+        g.enterDuel(room);room.command(.fight)
+        for _ in 0..<620 {g.simulate(1.0/120)}
+        g.render()
+        let targets=g.buttons.filter{$0.action == .dragonBreath}
+        precondition(targets.count==1)
+        let hit=targets[0].bounds
+        g.touch(45,CGPoint(x:hit.midX,y:hit.midY),true);g.touch(45,nil)
+        precondition(room.petTrails[room.side].breath.pose != nil)
+        precondition(room.petTrails[1-room.side].breath.pose==nil)
+        g.duel=nil;g.clear()
         print("PASS dragon-only minute cadence, jaw, flame, audio, sticker handoff and follower resets")
     }
 
@@ -629,7 +675,11 @@ import ImageIO
         }
         tap(.menu(.more));preview("more");tap(.menu(.pets));preview("empty")
         let initial=g.p.pets
-        tap(.pet(.preview(.dragon)));preview("dragon")
+        tap(.dragonBreath)
+        precondition(g.petView.preview == .dragon && g.petView.breath.pose != nil)
+        g.petView.tickFlight(3)
+        tap(.dragonBreath);preview("dragon")
+        precondition(g.petView.breath.pose != nil)
         for dir in [-1.0,1.0] {
             tap(.pet(.turn))
             g.petView.tickFlight(1.0/60)
@@ -643,8 +693,10 @@ import ImageIO
         tap(.resume)
         precondition(g.petView.preview==nil && g.p.pets==initial && saves.load(g.p.job)?.pets==initial)
         tap(.pet(.shop));preview("purchase");tap(.diamonds(.quantity(.petBox,11)))
-        tap(.diamonds(.confirm(.item(.petBox))));tap(.diamonds(.acknowledge));preview("shop")
-        tap(.resume);tap(.pet(.bag));tap(.pet(.inspect));tap(.bagCount(11));tap(.bagCount(10));tap(.pet(.open));preview("result")
+        tap(.diamonds(.confirm(.item(.petBox))))
+        precondition(g.purchaseResult?.cost==10_989 && g.p.walkBag.diamonds==89_011)
+        tap(.diamonds(.acknowledge));preview("shop")
+        tap(.resume);tap(.pet(.bag));tap(.pet(.inspect));preview("unbox");tap(.bagCount(11));tap(.bagCount(10));tap(.pet(.open));preview("result")
         precondition(g.p.kennel.boxes==1 && g.bagRun?.used==10)
         tap(.activity(.cancel));tap(.pet(.inspect));tap(.pet(.open))
         precondition(g.p.kennel.boxes==0 && g.bagRun?.used==1)

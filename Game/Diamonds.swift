@@ -28,13 +28,13 @@ enum DiamondItem:Int,CaseIterable {
         switch self {
         case .cards:return 300
         case .equipment:return 200
-        case .petBox:return 2_500
+        case .petBox:return 999
         case .chisel,.tin:return 1_500
-        case .attack,.defense:return 1_100
+        case .attack,.defense:return 1_500
         case .ore:return 10
         case .pass:return 399
         case .warp:return 349
-        default:return 35
+        case .strength,.intellect,.luck,.dexterity:return 99
         }
     }
     var stat:Int? {
