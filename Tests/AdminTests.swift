@@ -10,7 +10,7 @@ import ImageIO
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         var player=Profile(job:0)
-        player.level=70;player.unlockedClass=2;player.mastery.level=82;player.xp=21;player.mastery.xp=13;player.coins=762
+        player.level=70;player.unlockedClass=2;player.mastery.level=82;player.baseXP=21;player.mastery.xp=13;player.coins=762
         player.attributes=[30,25,10,1]
         player.worn=(0...5).map{Gear(slot:$0,level:65,rarity:0)}
         for n in 1...8 {player.mastery.learn(n,base:70)}
@@ -40,7 +40,7 @@ import ImageIO
         cmd(.tab(2));snapshot(game,"PotionRates")
         cmd(.allDrops);cmd(.apply)
         precondition(game.p.worn.count==6 && game.p.valid && game.p.points==495 && game.p.mastery.points==119)
-        precondition(game.p.level==100 && game.p.mastery.level==120 && game.p.xp==0 && game.p.mastery.xp==0)
+        precondition(game.p.level==100 && game.p.mastery.level==120 && game.p.baseXP==0 && game.p.mastery.xp==0)
         precondition(LootKind.allCases.allSatisfy{game.b.odds($0)==10000})
         tap(.resume)
         let old=game.p.supplies.counts
@@ -52,7 +52,7 @@ import ImageIO
         game.b.tick(0.05);game.render()
         let trial=game.p
         tap(.menu(.more));tap(.menu(.pause));cmd(.open);cmd(.switchSave)
-        precondition(!saves.inTrial(0) && game.p.level==70 && game.p.xp==21 && game.p.mastery.level==82 && game.p.mastery.xp==13)
+        precondition(!saves.inTrial(0) && game.p.level==70 && game.p.baseXP==21 && game.p.mastery.level==82 && game.p.mastery.xp==13)
         precondition(game.p.book==player.book && game.p.coins==player.coins && game.p.worn.map{$0.id}==player.worn.map{$0.id})
         precondition(game.b.odds(.monsterCard)==1 && game.b.odds(.bossCard)==1)
         cmd(.open);cmd(.switchSave)

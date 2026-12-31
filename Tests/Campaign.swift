@@ -10,13 +10,15 @@ import Foundation
         verifyRoutes()
     }
     static func verifyProgression() {
-        precondition(Experience.base.count==100 && Experience.base.reduce(0,+)==144280253)
-        precondition(Experience.job.count==120 && Experience.job.reduce(0,+)==18614634)
-        precondition(Experience.base[59]==917625 && Experience.base[60]==967995)
+        precondition(Experience.base.count==100 && Experience.base.reduce(0,+)==2429652476)
+        precondition(Experience.job.count==120 && Experience.job.reduce(0,+)==244589299)
+        precondition(Experience.savedBase[59]==917625 && Experience.savedBase[60]==967995)
         precondition(Experience.job[1]==10 && zip(Experience.job,Experience.job.dropFirst()).allSatisfy{$0<$1})
         for i in [15,40,80,88,120] {
-            precondition(Experience.job[..<i].reduce(0,+)==Experience.savedJob[..<i].reduce(0,+))
+            precondition(Experience.build199Job[..<i].reduce(0,+)==Experience.savedJob[..<i].reduce(0,+))
         }
+        precondition(zip(Experience.base,Experience.base.dropFirst()).allSatisfy{$0<$1})
+        verifyBaseSaves()
         verifyJobSaves()
         let health=(1...100).map{Experience.health($0,boss:false)}
         precondition(health.reduce(0,+)==1294068 && health.enumerated().reduce(0){$0+($1.offset+1)*$1.element}==107839303)
@@ -58,16 +60,16 @@ import Foundation
         saves.write(hero)
         let loaded=saves.load(0)!
         precondition(loaded.mastery.slots==hero.mastery.slots && loaded.appearance==hero.appearance)
-        var old=Profile(job:1);old.level=20;old.xp=120;old.version=1;old.highest=9
+        var old=Profile(job:1);old.version=1;old.level=20;old.baseXP=120;old.highest=9
         old.looks.owned=[1,2,3];old.bag=[Gear(slot:3,level:10,rarity:4)]
         defaults.set(try! JSONEncoder().encode(old),forKey:"slot.1")
         let moved=saves.load(1)!
-        precondition(moved.version==4 && moved.xp==moved.need/2 && moved.bag==old.bag && moved.looks==old.looks && moved.valid)
-        old.style=Appearance(hair:3,tone:8);old.version=2;old.xp=LegacyExperience.base[20]/2
+        precondition(moved.version==4 && moved.baseXP==moved.need/2 && moved.bag==old.bag && moved.looks==old.looks && moved.valid)
+        old.style=Appearance(hair:3,tone:8);old.version=2;old.baseXP=LegacyExperience.base[20]/2
         old.mastery.xp=15
         defaults.set(try! JSONEncoder().encode(old),forKey:"slot.1")
         let v3=saves.load(1)!
-        precondition(v3.xp==v3.need/2 && v3.mastery.xp==5 && v3.valid && v3.version==4)
+        precondition(v3.baseXP==v3.need/2 && v3.mastery.xp==5 && v3.valid && v3.version==4)
         precondition(v3.style==Appearance(hair:1))
         saves.write(v3)
         precondition(saves.load(1)!.mastery.xp==5)
@@ -86,6 +88,28 @@ import Foundation
         }
         print("Base 1–100, Job 1–120, 12 max ranks, slots, migration, 50,000 loot outcomes and 3,000 stat pairs passed.")
     }
+    static func verifyBaseSaves() {
+        let codec=JSONEncoder(),decoder=JSONDecoder()
+        for index in 1..<100 {
+            let old=Experience.savedBase[index],now=Experience.base[index]
+            var p=Profile(job:0)
+            p.level=index
+            for amount in [0,1,now/2,now-1] {
+                p.baseXP=amount
+                let data=try! codec.encode(p)
+                var raw=try! JSONSerialization.jsonObject(with:data) as! [String:Any]
+                precondition(raw["xp"] as! Int==amount*old/now)
+                let round=try! decoder.decode(Profile.self,from:data)
+                precondition(round.valid && round.level==index && round.baseXP==amount)
+                raw.removeValue(forKey:"baseProgress")
+                raw["xp"]=old-1
+                let prior=try! decoder.decode(Profile.self,from:JSONSerialization.data(withJSONObject:raw))
+                precondition(prior.valid && prior.level==index && prior.baseXP==(old-1)*now/old)
+            }
+            p.gain(1)
+            precondition(p.level==index+1 && p.baseXP==0 && p.valid)
+        }
+    }
     static func verifyJobSaves() {
         let codec=JSONEncoder(),decoder=JSONDecoder()
         for index in 1..<120 {
@@ -100,6 +124,13 @@ import Foundation
                 precondition(t["xp"] as! Int==amount*old/now)
                 let round=try! decoder.decode(Profile.self,from:data)
                 precondition(round.valid && round.mastery.level==index && round.mastery.xp==amount)
+                let previous=Experience.build199Job[index],balance=previous/2
+                var legacy=t
+                legacy["xp"]=balance*old/previous
+                raw["training"]=legacy
+                raw["jobProgress"]=["level":index,"xp":balance]
+                let migrated=try! decoder.decode(Profile.self,from:JSONSerialization.data(withJSONObject:raw))
+                precondition(migrated.valid && migrated.mastery.xp==balance*now/previous)
                 raw.removeValue(forKey:"jobProgress")
                 var encoded=t
                 encoded["xp"]=old-1

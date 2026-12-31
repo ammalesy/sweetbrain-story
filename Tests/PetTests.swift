@@ -88,7 +88,7 @@ import ImageIO
         clock.accept(18110,revision:1,times:times)
         precondition(hero.claimPet(trip.id,server:clock)==trip)
         precondition(hero.claimPet(trip.id,server:clock)==nil && hero.coins==before+trip.loot.gold)
-        precondition(hero.bag.isEmpty && hero.xp==0 && hero.stones.stones==trip.kills)
+        precondition(hero.bag.isEmpty && hero.baseXP==0 && hero.stones.stones==trip.kills)
         precondition(hero.dispatchPet(.husky,map:10,server:clock,pass:true,draw:{n in n==30000 ? 1:n-1}))
         precondition(hero.kennel.trip(.husky)!.loot.ore==0 && hero.kennel.trip(.husky)!.loot.cards.isEmpty)
         let boosted=hero.kennel.trip(.husky)!.loot

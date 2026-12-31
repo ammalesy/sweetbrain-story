@@ -110,10 +110,10 @@ extension Game {
         var mission:String
         if b.camp != nil {
             mission=st.id==1 ? tr("camp.firstRoute"):String(format:"← %02d   ·   %02d →",st.id-1,st.id)
-        } else if b.inSecret {mission=tr("secret.name")}
+        } else if b.inSecret && !b.waitingForBoss {mission=tr("secret.name")}
         else if b.waitingForBoss && (b.bossDeadline==nil || b.now()<=0 || (b.bossDeadline ?? 0)<=b.now()) {
             mission=tr("boss.checkTime")
-        } else if let until=b.bossDeadline,st.hasNext || p.finished {
+        } else if let until=b.bossDeadline,b.inSecret || st.hasNext || p.finished {
             let left=Int(ceil((until-b.now()).clamped(0,86400)))
             mission=tr("boss.respawn",left/60,left%60)
         } else if let gate=b.gates.first(where:{$0.to>st.id}) {

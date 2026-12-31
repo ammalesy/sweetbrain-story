@@ -9,11 +9,14 @@ import Foundation
         let catalog=response.monsters
         let rows=catalog.creatures!
         let baseline=MonsterIndex(catalog)!
-        let p=Profile(job:0)
-        precondition(response.config==LiveRules() && rows.count==30 && rows.flatMap{$0.levels}.count==105)
+        var p=Profile(job:0)
+        var expected=LiveRules()
+        expected.shopRevision=1
+        precondition(response.config==expected && rows.count==30 && rows.flatMap{$0.levels}.count==105)
         for c in rows {
             for r in c.levels {
                 let f=Foe(c.id,r.level,0,0,0,map:r.map)
+                p.level=f.level
                 let stats=f.reference
                 precondition(r.hp==stats.hp && r.mp==stats.mp && r.atk==stats.physical && r.magic==stats.magic)
                 precondition(r.def==stats.armor && r.mdef==stats.resistance && r.avoid==stats.avoid && r.acc==stats.accuracy)
@@ -52,6 +55,9 @@ import Foundation
         let f=GuideSelection(0,1).foe
         precondition(f.level==77 && f.full==333 && f.reference.accuracy==12 && f.reference.avoid==13)
         precondition(f.reference.mp==31 && f.damage==42 && f.projectile==53 && f.pace==46.5)
+        p.level=1
+        precondition(p.experience(for:f)==(10,25))
+        p.level=77
         precondition(f.reference.armor==7 && f.reference.resistance==8 && f.goldReward==999 && p.experience(for:f)==(200,500))
         precondition(GuideSelection(0,2).foe.level==3 && GuideSelection(0,2).foe.full==38)
         let titan=GuideSelection(29,50).foe

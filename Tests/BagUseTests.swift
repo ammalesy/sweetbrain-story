@@ -10,7 +10,7 @@ import ImageIO
         let game=Game(art,saves)
         var hero=Profile(job:0),wallet=WalkBag()
         hero.lessons=LessonRecord(muted:true)
-        hero.level=35;hero.xp=hero.need-1;hero.unlockedClass=0
+        hero.level=35;hero.baseXP=hero.need-1;hero.unlockedClass=0
         hero.giftEXP=6;hero.giftJob=8;hero.dailyBottles=10;hero.dailyBoxes=17
         hero.watch=EngineerWatch(day:2)
         precondition(hero.useWatch())
@@ -65,7 +65,7 @@ import ImageIO
         for _ in 0..<3 {sum+=expected.dailyEXP;_ = expected.drinkDailyBottle()}
         precondition(sum != start.dailyEXP*3)
         confirm(.daily(.drink))
-        precondition(b.p.xp==expected.xp && b.p.level==expected.level && game.bagRun?.total==sum)
+        precondition(b.p.baseXP==expected.baseXP && b.p.level==expected.level && game.bagRun?.total==sum)
         precondition(saves.load(0)?.dailyBottles==7)
         tap(.activity(.cancel))
         tap(.daily(.box));tap(.bagCount(17));confirm(.daily(.openBox))
@@ -103,7 +103,7 @@ import ImageIO
         precondition(game.bagRun==nil && game.bagUse==nil && b.p.walkBag.count(.gearBox)==2)
         precondition(!game.buttons.contains{if case .bagCount=$0.action {return true};return false})
         game.act(.activity(.cancel));tap(.resume);tap(.menu(.bag));tap(.category(true))
-        b.p.level=99;b.p.xp=b.p.need-3
+        b.p.level=99;b.p.baseXP=b.p.need-3
         tap(.daily(.bottle));tap(.bagCount(7));confirm(.daily(.drink))
         precondition(b.p.level==100 && b.p.dailyBottles==6 && game.bagRun?.total==3 && game.bagRun?.used==1)
         tap(.activity(.cancel));tap(.daily(.bottle));game.render()

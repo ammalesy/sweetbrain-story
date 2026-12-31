@@ -48,7 +48,7 @@ import ImageIO
         for level in 1...99 {
             var p=Profile(job:2);p.level=level
             let cost=(p.need+99)/100
-            p.xp=cost
+            p.baseXP=cost
             let b=Battle(p)
             b.inv=0;b.hurt(1e9,0)
             precondition(b.p.balanceXP==0 && b.deathLoss==cost)

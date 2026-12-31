@@ -110,9 +110,9 @@ import ImageIO
         precondition(b.screen == .field)
         visit(0)
         tap(.daily(.meetQA))
-        let xp=b.p.xp,amount=(b.p.need+5)/10
+        let xp=b.p.baseXP,amount=(b.p.need+5)/10
         tap(.daily(.collect(.boss,today)))
-        precondition(b.p.xp==xp && b.p.daily?.completed==1 && b.p.dailyBottles==1)
+        precondition(b.p.baseXP==xp && b.p.daily?.completed==1 && b.p.dailyBottles==1)
         precondition(game.dailyView.page == .receipt(DailyReceipt(prize:.bottle,bonus:false)))
         capture(game,"AstraWorld-EXP-Reward-154")
         tap(.daily(.back))
@@ -120,7 +120,7 @@ import ImageIO
         for _ in 0..<20 {b.p.daily?.record(boss:false,on:today)}
         precondition(b.p.daily?.monsters==30)
         tap(.daily(.collect(.monsters,today)))
-        precondition(b.p.xp==xp && b.p.dailyBottles==2 && saves.load(0)?.dailyBottles==2)
+        precondition(b.p.baseXP==xp && b.p.dailyBottles==2 && saves.load(0)?.dailyBottles==2)
         tap(.daily(.back))
         let gems=b.p.walkBag.diamonds,gold=b.p.coins
         tap(.daily(.collect(.engineer,today)))
@@ -139,13 +139,13 @@ import ImageIO
         precondition(game.stockedItems.first == .dailyBottle)
         capture(game,"AstraWorld-EXP-Bag-154")
         game.dailyAction(.drink)
-        precondition(b.p.dailyBottles==2 && b.p.xp==xp)
+        precondition(b.p.dailyBottles==2 && b.p.baseXP==xp)
         tap(.daily(.bottle));tap(.daily(.back))
-        precondition(b.screen == .bag && b.p.dailyBottles==2 && b.p.xp==xp)
+        precondition(b.screen == .bag && b.p.dailyBottles==2 && b.p.baseXP==xp)
         tap(.daily(.bottle))
         capture(game,"AstraWorld-EXP-Prompt-154")
         tap(.daily(.drink));game.dailyAction(.drink)
-        precondition(b.p.dailyBottles==1 && b.p.xp==xp+amount && saves.load(0)?.dailyBottles==1)
+        precondition(b.p.dailyBottles==1 && b.p.baseXP==xp+amount && saves.load(0)?.dailyBottles==1)
         precondition(game.dailyView.page == .receipt(DailyReceipt(prize:.exp(amount),bonus:false)))
         capture(game,"AstraWorld-EXP-Result-154")
         tap(.daily(.back))
@@ -155,7 +155,7 @@ import ImageIO
         precondition(saves.load(0)?.dailyBoxes==1 && DailyLog.gold.contains(b.p.coins-gold+5000))
         tap(.daily(.back))
         precondition(b.screen == .bag && b.p.dailyLog(on:today+1)?.accepted==0)
-        b.p.level=99;b.p.xp=b.p.need-3;b.hp=1;b.mp=0
+        b.p.level=99;b.p.baseXP=b.p.need-3;b.hp=1;b.mp=0
         tap(.daily(.bottle));tap(.daily(.drink))
         precondition(game.dailyView.page == .receipt(DailyReceipt(prize:.exp(3),bonus:false)))
         precondition(b.hp==b.p.maxHP && b.mp==b.p.maxMP && b.p.level==100 && b.p.dailyBottles==nil)
@@ -176,7 +176,7 @@ import ImageIO
         capture(game,"AstraWorld-EXP-Max-154")
         precondition(!game.buttons.contains{$0.action == .daily(.drink)})
         game.dailyAction(.drink)
-        precondition(b.p.level==100 && b.p.dailyBottles==2 && b.p.xp==0)
+        precondition(b.p.level==100 && b.p.dailyBottles==2 && b.p.baseXP==0)
         tap(.daily(.back))
         precondition(b.screen == .bag && saves.load(0)?.dailyBottles==2)
         print("Daily quests passed • 5 camps, server midnight, accept, kills, saved EXP potions, level cap, boxes, diamonds, 288 names")
@@ -230,14 +230,14 @@ import ImageIO
             precondition(a.collectDaily(t,on:day)==nil)
             for _ in 0..<t.goal {a.daily?.record(boss:t == .boss,on:day)}
         }
-        a.xp=a.need-1
+        a.baseXP=a.need-1
         let amount=a.dailyEXP,job=a.mastery.xp
         let prior=a.walkBag.diamonds
         precondition(a.collectDaily(.boss,on:day)?.prize == .bottle)
         precondition(a.collectDaily(.boss,on:day)==nil && a.dailyBottles==1)
         precondition(a.collectDaily(.monsters,on:day)==DailyReceipt(prize:.bottle,bonus:true))
         precondition(a.walkBag.diamonds==prior+3 && a.collectDaily(.monsters,on:day)==nil)
-        precondition(a.dailyBottles==2 && a.level==45 && a.xp==a.need-1 && other.dailyBottles==nil)
+        precondition(a.dailyBottles==2 && a.level==45 && a.baseXP==a.need-1 && other.dailyBottles==nil)
         // Older saves already paid out the EXP. Never backfill their completed jobs.
         var legacy=a
         legacy.dailyBottles=nil
@@ -247,11 +247,11 @@ import ImageIO
         a.coins=EngineerWatch.price
         precondition(a.buyWatch(on:day,accountDay:day-1) && a.useWatch())
         precondition(a.drinkDailyBottle()?.prize == .exp(amount))
-        precondition(a.level==46 && a.xp==amount-1 && a.mastery.xp==job)
+        precondition(a.level==46 && a.baseXP==amount-1 && a.mastery.xp==job)
         let next=(a.need+5)/10
         precondition(next != amount && a.dailyBottles==1)
-        a.xp=0;a.expDebt=10
-        precondition(a.drinkDailyBottle()?.prize == .exp(next) && a.xp==next-10 && a.expDebt==nil)
+        a.baseXP=0;a.expDebt=10
+        precondition(a.drinkDailyBottle()?.prize == .exp(next) && a.baseXP==next-10 && a.expDebt==nil)
         precondition(a.drinkDailyBottle()==nil && a.dailyBottles==nil && a.mastery.xp==job)
         precondition(a.dailyLog(on:day-1)==nil && other.daily==nil && other.walkBag.diamonds==0)
         other.level=100

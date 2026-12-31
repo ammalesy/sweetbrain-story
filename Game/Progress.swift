@@ -273,11 +273,13 @@ struct Profile: Codable {
     // Keep training.xp on the scale understood by older builds and the admin.
     // Save the exact in-game amount too, so small gains survive round trips.
     private var training:Mastery?
-    private struct JobProgress:Codable {
+    private struct BarProgress:Codable {
         let level:Int
         let xp:Int
+        // Build 199 recorded an exact Job balance without the denominator.
+        let bar:Int?
     }
-    private var jobProgress:JobProgress?
+    private var jobProgress:BarProgress?
     var mastery:Mastery {
         get {
             guard var m=training else {return Mastery()}
@@ -285,9 +287,11 @@ struct Profile: Codable {
             let old=Experience.savedJob[m.level]
             guard (0..<old).contains(m.xp) else {m.xp = -1;return m}
             if old==m.need {return m}
-            if let exact=jobProgress,exact.level==m.level,(0..<m.need).contains(exact.xp),
-               exact.xp*old/m.need==m.xp {
-                m.xp=exact.xp
+            let bar=jobProgress?.bar ?? Experience.build199Job[m.level]
+            if let exact=jobProgress,exact.level==m.level,
+               (bar==m.need || bar==Experience.build199Job[m.level]),
+               (0..<bar).contains(exact.xp),exact.xp*old/bar==m.xp {
+                m.xp=exact.xp*m.need/bar
             } else {
                 // An old save or an admin edit takes precedence over stale progress.
                 m.xp=m.xp*m.need/old
@@ -299,7 +303,7 @@ struct Profile: Codable {
             jobProgress=nil
             if version>=3,(1..<120).contains(stored.level),stored.need != Experience.savedJob[stored.level] {
                 if (0..<stored.need).contains(stored.xp) {
-                    jobProgress=JobProgress(level:stored.level,xp:stored.xp)
+                    jobProgress=BarProgress(level:stored.level,xp:stored.xp,bar:stored.need)
                     stored.xp=stored.xp*Experience.savedJob[stored.level]/stored.need
                 } else {
                     stored.xp = -1
@@ -325,23 +329,46 @@ struct Profile: Codable {
     var version=4
     var vitality:VitalGrowth?
     var job:Int
-    // Keep xp readable by older clients, with any deficit stored separately.
     var partyPaid:Int?
     // Combat-only overlays for a borrowed copy. Never store in a save.
     var partyHP:Int?
     var partyAP:Int?
     var worldGold:Int?,worldGems:Int?,worldBoxes:Int?
+    // The admin validates xp against the original catalog. Keep that wire
+    // value proportional and save the unrounded balance alongside it.
+    private var xp=0
+    private var baseProgress:BarProgress?
+    var baseXP:Int {
+        get {
+            guard version==4,(1..<100).contains(level) else {return xp}
+            let old=Experience.savedBase[level]
+            guard (0..<old).contains(xp) else {return -1}
+            if let exact=baseProgress,exact.level==level,exact.bar==need,
+               (0..<need).contains(exact.xp),exact.xp*old/need==xp {
+                return exact.xp
+            }
+            return xp*need/old
+        }
+        set {
+            baseProgress=nil
+            guard version==4,(1..<100).contains(level) else {xp=newValue;return}
+            guard (0..<need).contains(newValue) else {xp = -1;return}
+            let old=Experience.savedBase[level]
+            xp=newValue*old/need
+            if newValue>0 && need != old {baseProgress=BarProgress(level:level,xp:newValue,bar:need)}
+        }
+    }
     var expDebt:Int?
-    var balanceXP:Int {xp-(expDebt ?? 0)}
+    var balanceXP:Int {baseXP-(expDebt ?? 0)}
     @discardableResult mutating func loseExperience()->Int {
         guard level<100 else {return 0}
         let loss=max(1,(need+99)/100)
         let balance=balanceXP-loss
-        xp=max(0,balance)
+        baseXP=max(0,balance)
         expDebt=balance<0 ? -balance:nil
         return loss
     }
-    var level=1, xp=0, coins=0, stage=1, highest=1
+    var level=1, coins=0, stage=1, highest=1
     var finished=false
 
     // The old high-water mark can include a gate that the player never used.
@@ -423,6 +450,7 @@ struct Profile: Codable {
     }
     var activePet:PetKind? {pets?.active}
     var bossFields:[Int:BossRecord]?
+    var secretBossFields:[Int:BossRecord]?
     // Only an actual visit, or saved loot from that same hidden floor, reveals the gate.
     private(set) var secretMaps:Set<Int>?
     mutating func discoverSecret(_ map:Int) {
@@ -499,13 +527,13 @@ struct Profile: Codable {
         let old=level
         let balance=balanceXP+amount
         expDebt=balance<0 ? -balance:nil
-        xp=max(0,balance)
-        while level<100 && xp>=need {
+        var remaining=max(0,balance)
+        while level<100 && remaining>=need {
             var next=growth
             next.advance(job:job,intellect:int){Int.random(in:$0)}
-            xp-=need;level+=1;vitality=next
+            remaining-=need;level+=1;vitality=next
         }
-        if level>=100 { xp=0 }
+        baseXP=level==100 ? 0:remaining
         #if DEBUG
         if level>old && deferredEquipment != nil {restoreEquipment()}
         #endif
@@ -557,8 +585,9 @@ struct Profile: Codable {
         (1...50).contains(highest) && (1...highest).contains(stage) && validVisits &&
         (campVisit.map{(1...highest).contains($0.origin)} ?? true) &&
         (secretVisit.map{campVisit==nil && $0.map==stage && Stage(stage).boss != nil && (0...SecretVisit.savedKillLimit).contains($0.regularKills)} ?? true) &&
+        (secretBossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
         (bossFields?.allSatisfy{$0.value.valid(on:$0.key)} ?? true) &&
-        (version<4 || xp<max(1,need)) && attributes.count==4 &&
+        (version<4 || xp<max(1,level==100 ? 0:Experience.savedBase[level])) && attributes.count==4 &&
         attributes.allSatisfy{(0...495).contains($0)} && attributes.reduce(0,+)<=(level-1)*(version<4 ? 2:5) &&
         (0...WalkLedger.upperBound).contains(worldGold ?? 0) && (0...WalkLedger.upperBound).contains(worldGems ?? 0) &&
         (0...WalkLedger.upperBound).contains(worldBoxes ?? 0) && (worldBoxes ?? 0)<=walkBag.wallet.gearBoxes &&
@@ -685,9 +714,9 @@ final class Saves {
                     else if p.version==1 {from=60+p.level*9}
                     else if p.version==2 {from=LegacyExperience.base[p.level]}
                     else {from=Experience.v3Base[p.level]}
-                    p.xp=min(p.xp,from-1)*p.need/from
+                    let converted=min(p.baseXP,from-1)*p.need/from
                     let legacyJob=p.version<3 ? p.mastery:nil
-                    p.version=4
+                    p.version=4;p.baseXP=converted
                     if var m=legacyJob {
                         let from=m.level==120 ? 1:LegacyExperience.job[m.level]
                         m.xp=m.xp*m.need/from
@@ -780,19 +809,20 @@ final class Saves {
         }
         guard let data=try? JSONEncoder().encode(p) else {return}
         let key=scope+"slot.\(p.job)"
+        func newDefeat(_ current:[Int:BossRecord]?,_ prior:[Int:BossRecord]?)->Bool {
+            current?.contains { map,record in
+                guard case .defeated(_,_,let id)=record else {return false}
+                if case .defeated(_,_,let before)=prior?[map] {return id != before}
+                return true
+            } == true
+        }
         var priority=false
         if let old=defaults.data(forKey:key),let last=try? JSONDecoder().decode(Profile.self,from:old),last.valid {
             priority = p.pets != last.pets || p.expDebt != last.expDebt || p.partyPaid != last.partyPaid || p.watch?.count != last.watch?.count || p.watch?.stacks != last.watch?.stacks ||
                 p.daily?.day != last.daily?.day || p.daily?.accepted != last.daily?.accepted || p.daily?.claimed != last.daily?.claimed || p.dailyBoxes != last.dailyBoxes ||
                 p.checkIn != last.checkIn || p.giftEXP != last.giftEXP || p.giftJob != last.giftJob ||
                 p.dailyBottles != last.dailyBottles || p.eventItems != last.eventItems || p.secretPass != last.secretPass || p.secretMaps != last.secretMaps ||
-                p.bossFields?.contains(where:{ map,record in
-                    if case .defeated(_,_,let id)=record {
-                        if case .defeated(_,_,let previous)=last.bossFields?[map] {return previous != id}
-                        return true
-                    }
-                    return false
-                }) == true
+                newDefeat(p.bossFields,last.bossFields) || newDefeat(p.secretBossFields,last.secretBossFields)
             defaults.set(old,forKey:scope+"backup.\(p.job)")
         }
         defaults.set(data,forKey:key)

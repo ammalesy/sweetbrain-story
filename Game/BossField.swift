@@ -22,7 +22,9 @@ final class BossClock {
             return Double(v.seconds)+Double(v.attoseconds)/1e18
         }
     }
-    static func key(_ job:Int,_ map:Int)->String {"\(job):\(map)"}
+    static func key(_ job:Int,_ map:Int,secret:Bool=false)->String {
+        (secret ? "secret:":"")+"\(job):\(map)"
+    }
     var estimate:Double? {sample.map{$0+max(0,elapsed()-anchor)}}
     func accept(_ seconds:Double,revision:Int=0,times:[String:BossTime]=[:]) {
         guard seconds.isFinite,seconds>0,revision>=self.revision,
@@ -35,9 +37,9 @@ final class BossClock {
         nextRequest=elapsed()+5
         request()
     }
-    func deadline(_ job:Int,_ map:Int,_ id:UUID?,_ local:Double)->Double? {
+    func deadline(_ job:Int,_ map:Int,_ id:UUID?,_ local:Double,secret:Bool=false)->Double? {
         if !signedIn {return local>0 ? local:nil}
-        guard let value=times[Self.key(job,map)],value.id==id else {return nil}
+        guard let value=times[Self.key(job,map,secret:secret)],value.id==id else {return nil}
         return value.until
     }
     func petDeadline(_ job:Int,_ map:Int,_ id:UUID)->Double? {
@@ -120,24 +122,38 @@ extension Battle {
         let fraction=[0.32,0.72,0.43,0.81,0.67][stage.zone]
         return Gate(to:stage.id,foot:Joint(stage.width*fraction,0),passage:.entrance)
     }
+    // A visit carries only the return objective. HP and deadlines belong to
+    // the hero and persist even while the hero is in the other field.
+    var fieldBoss:BossRecord? {
+        get {inSecret ? p.secretBossFields?[stage.id]:p.bossFields?[stage.id]}
+        set {
+            if inSecret {
+                if p.secretBossFields==nil {p.secretBossFields=[:]}
+                p.secretBossFields?[stage.id]=newValue
+            } else {
+                if p.bossFields==nil {p.bossFields=[:]}
+                p.bossFields?[stage.id]=newValue
+            }
+        }
+    }
     func rememberBoss(_ f:Foe) {
-        guard !inSecret,stage.boss==f.species,f.spawnID==stage.count,f.hp>0,
-              case .alive=p.bossFields?[stage.id] else {return}
-        p.bossFields?[stage.id] = .alive(BossSnapshot(f))
+        guard raid==nil,stage.boss==f.species,f.spawnID==stage.count,f.hp>0,
+              case .alive=fieldBoss else {return}
+        fieldBoss = .alive(BossSnapshot(f))
     }
     func defeatBoss(_ f:Foe) {
-        guard !inSecret,stage.boss==f.species,f.spawnID==stage.count,
-              case .alive=p.bossFields?[stage.id] else {return}
+        guard raid==nil,stage.boss==f.species,f.spawnID==stage.count,
+              case .alive=fieldBoss else {return}
         let death=now()
-        p.bossFields?[stage.id] = .defeated(until:death>0 ? death+BossRecord.cooldown:0,previousHome:f.home,id:UUID())
+        fieldBoss = .defeated(until:death>0 ? death+BossRecord.cooldown:0,previousHome:f.home,id:UUID())
     }
     var bossDeadline:TimeInterval? {
-        guard !inSecret,stage.boss != nil,case .defeated(let until,_,let id)=p.bossFields?[stage.id] else {return nil}
+        guard raid==nil,camp==nil,stage.boss != nil,case .defeated(let until,_,let id)=fieldBoss else {return nil}
         guard let server else {return until}
-        return server.deadline(p.job,stage.id,id,until)
+        return server.deadline(p.job,stage.id,id,until,secret:inSecret)
     }
     var waitingForBoss:Bool {
-        guard camp==nil,!inSecret,stage.boss != nil,case .defeated=p.bossFields?[stage.id] else {return false}
+        guard camp==nil,raid==nil,stage.boss != nil,case .defeated=fieldBoss else {return false}
         return true
     }
     var readyToSpawn:Bool {
@@ -146,9 +162,9 @@ extension Battle {
         return now()>=deadline
     }
     func enterBossField() {
-        guard let species=stage.boss,!inSecret,camp==nil,!enemies.contains(where:{$0.boss}) else {return}
+        guard let species=stage.boss,raid==nil,camp==nil,!enemies.contains(where:{$0.boss}) else {return}
         let oldHome:Double?
-        switch p.bossFields?[stage.id] {
+        switch fieldBoss {
         case .alive(let saved):
             let f=Foe(species,stage.id*2,saved.home,0,stage.width,map:stage.id)
             saved.restore(f);f.spawnID=stage.count;enemies.append(f)
@@ -164,14 +180,13 @@ extension Battle {
         var blocked=gates.filter{$0.foot.y==0}.map{$0.foot.x}
         if let entry=secretEntrance {blocked.append(entry.foot.x)}
         if let previous=oldHome {blocked.append(previous)}
-        if traveler.foot.y==0 {blocked.append(traveler.foot.x)}
+        if !inSecret,traveler.foot.y==0 {blocked.append(traveler.foot.x)}
         let spots=stride(from:420.0,through:stage.width-420,by:45).filter { px in
             blocked.allSatisfy{abs($0-px)>310}
         }
         let f=Foe(species,stage.id*2,spots.randomElement() ?? stage.width/2,0,stage.width,map:stage.id)
         f.spawnID=stage.count;f.timer=2.3
         enemies.append(f)
-        if p.bossFields==nil {p.bossFields=[:]}
-        p.bossFields?[stage.id] = .alive(BossSnapshot(f))
+        fieldBoss = .alive(BossSnapshot(f))
     }
 }

@@ -35,7 +35,7 @@ struct CloudSave:Codable {
             p.style?.photo=nil
             if importGuest {
                 // Copying a guest save must not duplicate paid or redeemed inventory.
-                p.eventItems=nil;p.pets=nil;p.secretPass=nil;p.secretVisit=nil
+                p.eventItems=nil;p.pets=nil;p.secretPass=nil;p.secretVisit=nil;p.secretBossFields=nil
             } else {
                 if saves.secretUnlocked {p.secretPass=true}
                 if p.secretPass != true {p.secretVisit=nil}
@@ -67,7 +67,7 @@ struct CloudSave:Codable {
             guard let p=item else {continue}
             guard p.job==slot,p.version==4,(1...100).contains(p.level),(1...50).contains(p.stage),
                   p.style?.photo==nil,p.valid else {return false}
-            if format==1 && (p.pets != nil || p.eventItems != nil || p.secretPass != nil || p.secretVisit != nil) {return false}
+            if format==1 && (p.pets != nil || p.eventItems != nil || p.secretPass != nil || p.secretVisit != nil || p.secretBossFields != nil) {return false}
             if p.secretVisit != nil && p.secretPass != true {return false}
             #if DEBUG
             guard p.eventItems?.trialDiamonds==nil,p.debugRates==nil,p.testSecretPass==nil,p.trialForge==nil,p.deferredEquipment==nil else {return false}

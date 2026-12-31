@@ -441,7 +441,7 @@ import ImageIO
         }
         var expected=before
         expected.gain(10000);expected.mastery.gain(10000)
-        precondition(b.p.level==expected.level && b.p.xp==expected.xp && b.p.mastery.xp==expected.mastery.xp && b.p.mastery.level==expected.mastery.level)
+        precondition(b.p.level==expected.level && b.p.baseXP==expected.baseXP && b.p.mastery.xp==expected.mastery.xp && b.p.mastery.level==expected.mastery.level)
         precondition(b.p.book.collected==1 && saves.load(1)?.walkBag==b.p.walkBag)
         tap(.activity(.select(.job)));tap(.activity(.confirm(.job)));bounds()
         precondition(game.stockedItems.prefix(3).elementsEqual([.reward(.base),.reward(.box),.ore]))

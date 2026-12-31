@@ -26,16 +26,16 @@ import ImageIO
             visitor.stage=q.recipient.map ?? 41
             precondition(visitor.transact(q,at:q.recipient))
         }
-        precondition(visitor.level==1 && visitor.xp==3 && visitor.valid)
+        precondition(visitor.level==1 && visitor.baseXP==3 && visitor.valid)
         let delivery=Quest.byID[0]!
         precondition(visitor.transact(delivery,at:delivery.giver))
-        visitor.level=60;visitor.xp=visitor.need-1
+        visitor.level=60;visitor.baseXP=visitor.need-1
         let expected=(visitor.need+10)/20
         precondition(visitor.transact(delivery,at:delivery.recipient))
-        precondition(visitor.level==61 && visitor.xp==expected-1)
+        precondition(visitor.level==61 && visitor.baseXP==expected-1)
         var hero=Profile(job:0)
         hero.highest=50
-        func earned()->Int {Experience.base[..<hero.level].reduce(0,+)+hero.xp}
+        func earned()->Int {Experience.base[..<hero.level].reduce(0,+)+hero.baseXP}
         for q in Quest.all {
             let start=earned(),reward=q.baseEXP(for:hero)
             precondition(hero.transact(q,at:q.giver) && earned()==start)
@@ -388,7 +388,7 @@ import ImageIO
             case .advance:preconditionFailure("Class trials must be separate from town quests")
             }
             precondition(b.p.coins==coins && b.p.supplies==expected && b.p.journal.unopened==boxes)
-            precondition(b.p.level==100 && b.p.xp==0 && game.questView.earnedEXP==0)
+            precondition(b.p.level==100 && b.p.baseXP==0 && game.questView.earnedEXP==0)
             precondition(!b.p.transact(q,at:q.giver) && !b.p.transact(q,at:q.recipient))
             precondition(store.load(0)?.journal==b.p.journal && b.p.valid)
         }
@@ -450,7 +450,7 @@ import ImageIO
         // result only after verifying that the level was already saved.
         for (slot,level) in [(2,19),(3,99)] {
             var newcomer=Profile(job:slot)
-            newcomer.level=level;newcomer.xp=newcomer.need-1
+            newcomer.level=level;newcomer.baseXP=newcomer.need-1
             newcomer.lessons=LessonRecord(muted:true)
             store.write(newcomer);game.play(slot)
             let field=game.b,q=jobs[0]
@@ -461,7 +461,7 @@ import ImageIO
             game.act(.quest(.meet(q.id)));game.act(.quest(.commit(q.id)))
             let actual=level==99 ? 1:(newcomer.need+10)/20
             precondition(game.questView.page == .result && game.questView.earnedEXP==actual)
-            precondition(store.load(slot)?.level==level+1 && store.load(slot)?.xp==actual-1)
+            precondition(store.load(slot)?.level==level+1 && store.load(slot)?.baseXP==actual-1)
             precondition(field.promotion==nil)
             game.act(.resume)
             precondition(field.hp==game.p.maxHP && field.mp==game.p.maxMP)

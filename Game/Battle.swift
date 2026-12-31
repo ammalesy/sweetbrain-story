@@ -413,9 +413,9 @@ final class Battle {
             arrive(from:city.visit.origin)
         } else {
             spawnMonsters()
+            if stage.boss != nil {enterBossField()}
             if inSecret {arrive(from:stage.id)}
             else {
-                if stage.boss != nil {enterBossField()}
                 placeTraveler()
             }
         }
@@ -661,7 +661,7 @@ final class Battle {
             }
         }
         let previousKills=killed
-        let bossFight=stage.boss != nil && !inSecret && !bossSlain
+        let bossFight=stage.boss != nil && !bossSlain
         var firstBossHit=false
         for f in connected {
             if let effect=Effect.onHit(s.id,f.x,f.mid,f.y,hue) {effects.append(effect)}

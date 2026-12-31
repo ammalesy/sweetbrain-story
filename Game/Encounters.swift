@@ -104,8 +104,8 @@ extension Battle {
         fx(.columns,x,y+57,0x7bf5ff,253,0.63)
         play(.event(.warp))
     }
-    private var regularCount:Int {inSecret ? Stage.enemyLimit:stage.count}
-    private var groundCount:Int {max(22,regularCount-ledges.count)}
+    private var regularCount:Int {inSecret ? 10:stage.count}
+    private var groundCount:Int {min(regularCount,max(22,regularCount-ledges.count))}
     private var groundSpan:ClosedRange<Double> {
         let start=inSecret ? 610.0:395.0
         return start...(stage.width-(stage.boss==nil || inSecret ? 205:635))
@@ -156,8 +156,8 @@ extension Battle {
     }
     func advanceSpawns(_ dt:Double) {
         if waitingForBoss,let server,!server.signedIn,let t=server.estimate,
-           case .defeated(0,let home,let id)=p.bossFields?[stage.id] {
-            p.bossFields?[stage.id] = .defeated(until:t+BossRecord.cooldown,previousHome:home,id:id)
+           case .defeated(0,let home,let id)=fieldBoss {
+            fieldBoss = .defeated(until:t+BossRecord.cooldown,previousHome:home,id:id)
             save?(p)
         }
         if waitingForBoss,readyToSpawn {

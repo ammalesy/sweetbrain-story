@@ -353,8 +353,16 @@ import ImageIO
         }
         var saved=b.p
         saved.level=40;saved.mastery.level=45
-        func base(_ p:Profile)->Int {Experience.base[..<p.level].reduce(0,+)+p.xp}
+        func base(_ p:Profile)->Int {Experience.base[..<p.level].reduce(0,+)+p.baseXP}
         func job(_ p:Profile)->Int {Experience.job[..<p.mastery.level].reduce(0,+)+p.mastery.xp}
+        for (gap,percent) in [(-1,100),(5,100),(6,75),(10,75),(11,50),(15,50),(16,25),(20,25),(21,10),(25,10),(26,5),(60,5)] {
+            let foe=Foe(0,saved.level+gap,1000,0,0)
+            let raw=Experience.reward(foe.level,boss:false)
+            let result=saved.experience(for:foe)
+            precondition(Experience.huntPercent(hero:saved.level,enemy:foe.level)==percent)
+            precondition(result.base==max(1,(raw.base*percent+50)/100)*6)
+            precondition(result.job==max(1,(raw.job*percent+50)/100)*6)
+        }
         for id in [0,25,29] {
             let field=Battle(saved,seed:34)
             let f=Foe(id,id==29 ? 100:20,1000,0,0)
@@ -374,7 +382,7 @@ import ImageIO
         precondition(rewards.useReward(.base) != nil && rewards.useReward(.job) != nil)
         precondition(base(rewards)-base(saved)==q.baseEXP(for:saved)+10000 && job(rewards)-job(saved)==10000)
         rewards.level=99;rewards.mastery.level=119
-        rewards.xp=rewards.need-1;rewards.mastery.xp=rewards.mastery.need-1
+        rewards.baseXP=rewards.need-1;rewards.mastery.xp=rewards.mastery.need-1
         let capped=Battle(rewards,seed:5)
         capped.reward(Foe(0,1,1200,0,0),persist:false)
         precondition(capped.p.level==100 && capped.p.mastery.level==120 && capped.p.valid)

@@ -69,7 +69,10 @@ import Foundation
             precondition(sounds.filter{$0 == .event(.warp)}.count==1)
             precondition(b.inSecret && b.stage.id==map && b.stage.theme==Stage(map).theme)
             precondition(b.gates.count==1 && b.nearGate?.passage == .exit && b.secretEntrance==nil)
-            precondition(b.ledges.isEmpty && b.enemies.count==40 && b.enemies.allSatisfy{!$0.boss && $0.base==0})
+            precondition(b.ledges.isEmpty && b.enemies.count==11 && b.enemies.allSatisfy{$0.base==0})
+            let extra=b.enemies.first{$0.boss}!
+            precondition(extra.species==boss.species && extra.hp==extra.full && !extra.revealed)
+            precondition(b.enemies.filter{!$0.boss}.count==10)
             for quarter in 0..<4 {
                 precondition(b.enemies.contains{Int(4*$0.home/b.stage.width)==quarter})
             }
@@ -78,10 +81,12 @@ import Foundation
             b.p.piles=[GearPile(x:200,y:0,items:[secret])]
             let mob=b.enemies.first!
             b.resolve(strike(mob,2000000))
-            precondition(b.enemies.count==39 && b.regularKills==0 && !b.p.hasVisited(map+1))
+            precondition(b.enemies.count==10 && b.regularKills==0 && !b.p.hasVisited(map+1))
             b.advanceSpawns(3.51)
-            precondition(b.enemies.count==40 && Set(b.enemies.map(\.spawnID)).count==40 && b.p.valid)
+            precondition(b.enemies.count==11 && Set(b.enemies.map(\.spawnID)).count==11 && b.p.valid)
+            b.resolve(strike(extra,99))
             b=Battle(saves.load(0)!,now:{time});g.b=b;b.save=saves.write
+            precondition(b.enemies.first{$0.boss}!.hp==extra.full-99)
             precondition(b.inSecret && b.p.piles[0].items[0].id==secret.id)
             b.screen = .defeat;g.act(.again)
             precondition(b.inSecret && b.ledges.isEmpty)
@@ -100,12 +105,12 @@ import Foundation
             precondition(victim.hp==resumed.hp && victim.revealed && victim.x==resumed.x)
             let finish=strike(victim,Int(victim.full))
             b.resolve(finish);b.resolve(finish)
-            precondition(b.bossDeadline==time+600 && b.killed==1 && b.waiting.isEmpty)
+            precondition(b.bossDeadline==time+300 && b.killed==1 && b.waiting.isEmpty)
             precondition(markers(g).isEmpty && b.bossSlain)
             let dead=saves.load(0)!
-            b.load(map-1);time+=599.99
+            b.load(map-1);time+=299.99
             b=Battle(saves.load(0)!,now:{time});g.b=b;b.save=saves.write
-            b.load(map);b.advanceSpawns(600)
+            b.load(map);b.advanceSpawns(300)
             precondition(b.bossSlain && !b.enemies.contains{$0.boss})
             for _ in 0..<25 {b.recordKill(Foe(0,1,0,0,0))}
             precondition(!b.p.hasVisited(map+1) && b.p.finished==(map==50))
@@ -119,7 +124,7 @@ import Foundation
             let offline=Battle(dead,now:{time+400})
             precondition(offline.enemies.filter{$0.boss}.count==1 && offline.bossDeadline==nil)
         }
-        print("PASS five bosses, hit vs MISS, markers, save/reload, 599.99/600 s, five hidden gates, flat respawns, return and separate gear piles")
+        print("PASS five bosses, hit vs MISS, markers, save/reload, 299.99/300 s, five hidden gates, flat respawns, return and separate gear piles")
     }
 
     static func targeting() {
@@ -157,24 +162,24 @@ import Foundation
             b.load(map)
             let f=b.enemies.first{$0.boss}!
             b.resolve(strike(f,Int(f.full)))
-            time+=90
+            time+=45
         }
         let data=try JSONEncoder().encode(b.p)
         let restored=Battle(try JSONDecoder().decode(Profile.self,from:data),now:{time})
         for map in [50,40,30,20,10] {
             restored.load(map)
-            precondition(restored.bossDeadline==2600+Double(map/10-1)*90)
+            precondition(restored.bossDeadline==2300+Double(map/10-1)*45)
         }
         let other=Battle(hero(10,1),now:{time})
         precondition(other.bossDeadline==nil)
         restored.x=restored.secretEntrance!.foot.x;restored.warp()
-        time=2600;restored.advanceSpawns(0)
-        precondition(restored.inSecret && !restored.enemies.contains{$0.boss})
+        time=2300;restored.advanceSpawns(0)
+        precondition(restored.inSecret && restored.enemies.filter{$0.boss}.count==1)
         restored.warp()
         let survivor=restored.enemies.first{$0.boss}!
         survivor.hp=survivor.full/12;restored.tick(0.1)
         let destination=survivor.flight!.destination
-        restored.load(20);precondition(restored.bossDeadline==2690)
+        restored.load(20);precondition(restored.bossDeadline==2345)
         restored.load(10)
         let escaping=restored.enemies.first{$0.boss}!
         precondition(escaping.flight?.destination==destination && escaping.x==survivor.x)
@@ -244,13 +249,51 @@ import Foundation
         precondition(!offline.enemies.contains{$0.boss})
         guest.accept(20000)
         offline.advanceSpawns(0)
-        precondition(offline.bossDeadline==20600)
-        guest.accept(20600);offline.advanceSpawns(0)
+        precondition(offline.bossDeadline==20300)
+        guest.accept(20300);offline.advanceSpawns(0)
         precondition(offline.enemies.filter{$0.boss}.count==1)
         print("PASS trusted boss times, local clock jump, stale response, offline, guest and reload")
     }
 
+    static func twoClocks() throws {
+        let server=BossClock(signedIn:true,elapsed:{0})
+        server.accept(1000,revision:1)
+        let b=Battle(hero(50),server:server)
+        let secret=SecretVisit(map:50,regularKills:25,bossSlain:false)
+        func kill()->UUID {
+            let f=b.enemies.first{$0.boss}!
+            b.resolve(strike(f,Int(f.full)))
+            guard case .defeated(_,_,let id)=b.fieldBoss,let id else {fatalError()}
+            return id
+        }
+        b.load(50,secret:secret)
+        let hidden=kill()
+        precondition(!b.p.finished && b.bossDeadline==nil && b.enemies.count==10)
+        var times=["secret:0:50":BossTime(until:1300,id:hidden)]
+        server.accept(1050,revision:2,times:times)
+        precondition(b.bossDeadline==1300)
+        b.warp()
+        precondition(!b.bossSlain && b.regularKills==25 && b.enemies.count==40)
+        let normal=kill()
+        precondition(b.p.finished && normal != hidden)
+        times["0:50"]=BossTime(until:1350,id:normal)
+        server.accept(1299.99,revision:3,times:times)
+        b.load(50,secret:secret)
+        let restored=Battle(try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(b.p)),server:server)
+        precondition(restored.bossDeadline==1300 && restored.enemies.count==10)
+        server.accept(1300,revision:3,times:times)
+        restored.advanceSpawns(0);restored.advanceSpawns(0)
+        precondition(restored.enemies.count==11 && restored.enemies.filter{$0.boss}.count==1)
+        restored.load(50)
+        precondition(restored.bossDeadline==1350 && !restored.enemies.contains{$0.boss})
+        server.accept(1350,revision:4,times:times)
+        restored.advanceSpawns(0)
+        precondition(restored.enemies.count==40 && restored.enemies.filter{$0.boss}.count==1)
+        print("PASS secret and ordinary bosses use independent server times, HP and map-50 objectives")
+    }
+
     static func main() throws {
+        try twoClocks()
         try trustedTime()
         setbuf(stdout,nil)
         let key="BossFieldTests."+UUID().uuidString,db=UserDefaults(suiteName:key)!

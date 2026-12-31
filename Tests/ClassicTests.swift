@@ -52,7 +52,7 @@ import CoreGraphics
             precondition(battle.exp==reward.base && battle.jobExp==reward.job)
             precondition(battle.p.coins==coins+(6+lv*2)*12)
             // Include XP consumed on level-ups, not only what's left on each bar.
-            precondition(Experience.base[1..<battle.p.level].reduce(0,+)+battle.p.xp==reward.base)
+            precondition(Experience.base[1..<battle.p.level].reduce(0,+)+battle.p.baseXP==reward.base)
             precondition(Experience.job[1..<battle.p.mastery.level].reduce(0,+)+battle.p.mastery.xp==reward.job)
             battle.enemies.removeAll{$0.boss}
             // A real finishing blow must pay once even when several hits
@@ -66,7 +66,7 @@ import CoreGraphics
             duel.resolve(impact);duel.resolve(impact)
             precondition(duel.killed==1 && duel.bossSlain && duel.exp==reward.base && duel.jobExp==reward.job)
             precondition(duel.waiting.isEmpty && duel.bossDeadline != nil)
-            now+=599;battle.advanceSpawns(599)
+            now+=299;battle.advanceSpawns(299)
             precondition(!battle.enemies.contains{$0.boss})
             now+=1;battle.advanceSpawns(1)
             precondition(battle.enemies.first{$0.boss}?.hp==boss.full)
@@ -77,7 +77,7 @@ import CoreGraphics
         evasive.level=100;evasive.raise(3,by:evasive.points)
         close(evasive.dodgeRate(level:20,boss:true),Double(evasive.avoid)/(165*4.5))
         close(evasive.dodgeRate(level:80,boss:true),Double(evasive.avoid)/(420*4.5))
-        print("Four boss stat and reward totals, unchanged movement, avoid and gold, field guide, map, same-level mobs, 10-minute respawns and re-entry passed.")
+        print("Four boss stat and reward totals, unchanged movement, avoid and gold, field guide, map, same-level mobs, 5-minute respawns and re-entry passed.")
         for job in 0..<4 {
             let main=[0,2,1,3][job]
             var trained=Profile(job:job)
@@ -110,7 +110,7 @@ import CoreGraphics
                 precondition(p.hitRate(target,level:n)>0.5 && target.exp>0 && target.hp>0)
                 if n<100 {precondition(p.gain(p.need))}
             }
-            precondition(p.level==100 && !p.gain(9) && p.xp==0 && p.totalAP==495)
+            precondition(p.level==100 && !p.gain(9) && p.baseXP==0 && p.totalAP==495)
             store.write(p)
             precondition(store.load(job)?.vitality==p.vitality)
             let before=p.growth
@@ -119,7 +119,7 @@ import CoreGraphics
             p.attributes[3]+=1;precondition(!p.valid)
             for lv in [1,9,10,29,30,59,60,70,99,100] {
                 var v=Profile(job:job);v.version=3;v.level=lv;v.attributes=[2*(lv-1),0,0,0]
-                v.xp=lv==100 ? 0:Experience.v3Base[lv]/2
+                v.baseXP=lv==100 ? 0:Experience.v3Base[lv]/2
                 v.coins=421;v.highest=50;v.stage=40;v.looks.owned=[2,3];v.looks.toggle(2)
                 v.mastery.level=55;v.mastery.xp=150;v.mastery.learn(1,base:lv)
                 v.autoOptions=AutoOptions(hp:20,mp:30,walk:false,skills:true)
@@ -128,11 +128,11 @@ import CoreGraphics
                 let data=try! JSONEncoder().encode(v);d.set(data,forKey:"slot.\(job)")
                 let q=store.load(job)!
                 precondition(q.version==4 && q.level==lv && q.points==q.totalAP && q.attributes==[0,0,0,0])
-                precondition(q.xp==(lv==100 ? 0:v.xp*q.need/Experience.v3Base[lv]) && q.bag==v.bag && q.worn==v.worn)
+                precondition(q.baseXP==(lv==100 ? 0:v.baseXP*q.need/Experience.v3Base[lv]) && q.bag==v.bag && q.worn==v.worn)
                 precondition(q.mastery.xp==150 && q.mastery.level==55 && q.mastery.ranks==v.mastery.ranks && q.mastery.slots==v.mastery.slots)
                 precondition(q.coins==421 && q.stage==40 && q.book==v.book && q.looks==v.looks && q.bestiary==v.bestiary && q.autoOptions==v.autoOptions)
                 store.write(q)
-                precondition(store.load(job)?.xp==q.xp && d.data(forKey:"backup.\(job)")==data)
+                precondition(store.load(job)?.baseXP==q.baseXP && d.data(forKey:"backup.\(job)")==data)
             }
             game.play(job)
             game.act(.menu(.stats))

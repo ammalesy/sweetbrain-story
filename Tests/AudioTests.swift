@@ -86,7 +86,7 @@ import Foundation
         game.act(.menu(.bag));game.act(.resume)
         precondition(heard==[.event(.openPage),.event(.closePage)])
         let b=game.b
-        b.p.xp=b.p.need-1;b.p.mastery.xp=b.p.mastery.need-1
+        b.p.baseXP=b.p.need-1;b.p.mastery.xp=b.p.mastery.need-1
         let coins=b.p.coins
         b.reward(Foe(0,1,b.x+90,0,0))
         precondition(b.p.coins>coins && !heard.contains(.event(.gold)) && heard.contains(.event(.level)))

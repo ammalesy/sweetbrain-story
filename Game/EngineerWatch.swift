@@ -74,9 +74,14 @@ extension Profile {
     func experience(for foe:Foe)->Experience.Reward {
         let amount=foe.habitat.map{(base:$0.exp,job:$0.job)} ?? Experience.reward(foe.level,boss:foe.boss)
         let r=LiveRules.current
-        let multiplier=foe.boss ? 1:expMultiplier
-        return (r.scaled(amount.base,foe.species,"exp",r.exp)*multiplier,
-                r.scaled(amount.job,foe.species,"job",r.job)*multiplier)
+        let base=r.scaled(amount.base,foe.species,"exp",r.exp)
+        let job=r.scaled(amount.job,foe.species,"job",r.job)
+        guard !foe.boss else {return (base,job)}
+        let percent=Experience.huntPercent(hero:level,enemy:foe.level)
+        func adjusted(_ value:Int)->Int {
+            value==0 ? 0:max(1,(value*percent+50)/100)*expMultiplier
+        }
+        return (adjusted(base),adjusted(job))
     }
     mutating func buyWatch(on day:Int,accountDay:Int,accountCount:Int=1,pass:Bool=false)->Bool {
         let price=EngineerPass.price(EngineerWatch.price,active:pass)

@@ -267,9 +267,9 @@ import ImageIO
         game.resize(GameViewport(size:CGSize(width:844,height:390),side:47,bottom:21))
         render("phone")
         raid.total=1_000_001
-        let oldXP=b.p.xp
+        let oldXP=b.p.baseXP
         b.inv=0;b.hurt(b.p.maxHP*10,foe.x)
-        precondition(b.p.xp==oldXP && b.hp==0 && b.screen == .field)
+        precondition(b.p.baseXP==oldXP && b.hp==0 && b.screen == .field)
         game.simulate(0.02)
         precondition(game.musicTrack==previousMusic)
         precondition(game.b===original && game.b.screen == .worldBoss && game.raidMenu.receipt?.gold==70000)

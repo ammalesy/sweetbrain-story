@@ -85,7 +85,7 @@ import ImageIO
             for state in ["empty","partial","debt","full"] {
                 b.p.level=state=="full" ? 100:28
                 b.p.mastery.level=state=="full" ? 120:30
-                b.p.xp=state=="partial" ? b.p.need/3:0
+                b.p.baseXP=state=="partial" ? b.p.need/3:0
                 b.p.expDebt=state=="debt" ? b.p.need/2:nil
                 b.p.mastery.xp=state=="partial" ? b.p.mastery.need/2:0
                 var ticks=[CGRect]()

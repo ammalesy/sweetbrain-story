@@ -177,7 +177,9 @@ extension Game {
             }
             label(f.info.attack+"    •    "+moves.joined(separator:"  /  "),x,264,18,blue,false,429)
             let map=language == .th ? guide.stage.name:guide.stage.area
-            label(tr(f.info.air ? "hunt.air":"hunt.land")+"    •    "+map,x,238,16,pale,false,427)
+            let percent=Experience.huntPercent(hero:p.level,enemy:f.level)
+            let note=percent<100 ? (language == .th ? "ต่างระดับ" : "Level gap")+" • EXP / JOB \(percent)%" : tr(f.info.air ? "hunt.air":"hunt.land")
+            label(note+"    •    "+map,x,238,16,percent<100 ? gold:pale,false,427)
         }
     }
 }
