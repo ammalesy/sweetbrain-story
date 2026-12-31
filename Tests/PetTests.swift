@@ -32,6 +32,7 @@ import ImageIO
         // re-encoding until the server allows the trip to be claimed.
         var raw=try JSONSerialization.jsonObject(with:JSONEncoder().encode(trip)) as! [String:Any]
         raw.removeValue(forKey:"hunts")
+        raw.removeValue(forKey:"missed")
         let legacy=try JSONDecoder().decode(PetTrip.self,from:JSONSerialization.data(withJSONObject:raw))
         var old=hero
         old.kennel.trips[0]=legacy
@@ -50,6 +51,7 @@ import ImageIO
         var batch=Bestiary()
         precondition(batch.record(a.species,kills:11_000)==[.first,.second] && batch.attackPercent==3)
         precondition(batch.record(a.species,kills:0).isEmpty && batch.total==11_000)
+        raw["missed"]=trip.missed
         raw["hunts"]=[["species":25,"level":10,"kills":a.kills],["species":b.species,"level":b.level,"kills":b.kills]]
         let forged=try JSONDecoder().decode(PetTrip.self,from:JSONSerialization.data(withJSONObject:raw))
         precondition(!forged.valid)
@@ -105,6 +107,13 @@ import ImageIO
         let clock=BossClock(signedIn:true,elapsed:{0})
         precondition(!hero.dispatchPet(.husky,map:1,server:clock,pass:true))
         clock.accept(100)
+        precondition(PetHunt.missRange(1_000)==10...100)
+        precondition(PetHunt.missRange(0)==0...0 && PetHunt.missRange(9)==0...0)
+        precondition(PetHunt.missRange(10)==1...1 && PetHunt.missRange(101)==2...10)
+        for n in 10...30_000 {
+            let range=PetHunt.missRange(n)
+            precondition(range.lowerBound*100>=n && range.upperBound*10<=n)
+        }
         let normal=LiveRules.current
         LiveRules.current.drops=[10000,0,10000,0,1,10000,0,0,0,0,0,0,0,1,10000,0,10000]
         for (i,k) in PetKind.allCases.enumerated() {
@@ -114,10 +123,15 @@ import ImageIO
             precondition(hero.dispatchPet(k,map:map,server:clock,pass:false,draw:{n in n==30000 ? 0:n-1}),"map \(map) counts \(hero.kennel.counts) plan \(plan.map{[$0.seconds,Double($0.kills),Double($0.foe.species)]})")
             precondition(!hero.dispatchPet(k,map:map+1,server:clock,pass:false))
             let trip=hero.kennel.trip(k)!
-            precondition(trip.hunts?.map(\.kills)==plan.map(\.kills) && trip.hunts?.map(\.level)==plan.map{$0.foe.level})
+            let planned=plan.reduce(0){$0+$1.kills}
+            let least=PetHunt.resolve(plan,draw:{_ in 0})
+            precondition(least.missed==(planned+99)/100 && least.hunts[0].kills==plan[0].kills-least.missed)
+            precondition(trip.missed==planned/10 && trip.kills+trip.missed! == planned)
+            precondition(trip.hunts![0].kills==plan[0].kills && trip.hunts![1].kills==plan[1].kills-planned/10)
+            precondition(trip.hunts?.map(\.level)==plan.map{$0.foe.level})
             precondition(trip.loot.ore==trip.kills && trip.loot.cards.values.reduce(0,+)==trip.kills)
             precondition(trip.loot.cards.keys.allSatisfy{$0<25} && trip.loot.options.isEmpty)
-            let originalGold=plan.reduce(0){$0+$1.kills*$1.foe.goldReward}
+            let originalGold=zip(plan,trip.hunts!).reduce(0){$0+$1.1.kills*$1.0.foe.goldReward}
             precondition(trip.loot.gold==originalGold/10 && trip.loot.potions.allSatisfy{$0==0})
             if i==0 {precondition(!hero.dispatchPet(.hawk,map:map,server:clock,pass:true))}
         }
@@ -148,7 +162,7 @@ import ImageIO
         precondition(hero.dispatchPet(.husky,map:10,server:clock,pass:true,draw:{n in n==30000 ? 1:n-1}))
         precondition(hero.kennel.trip(.husky)!.loot.ore==0 && hero.kennel.trip(.husky)!.loot.cards.isEmpty)
         let boosted=hero.kennel.trip(.husky)!.loot
-        let original=PetHunt.plan(hero,Stage(10)).reduce(0){$0+$1.kills*$1.foe.goldReward}
+        let original=zip(PetHunt.plan(hero,Stage(10)),hero.kennel.trip(.husky)!.hunts!).reduce(0){$0+$1.1.kills*$1.0.foe.goldReward}
         precondition(boosted.gold==original*3/10 && boosted.potions.allSatisfy{$0==0})
         let forced=PetLoot.hunt(PetHunt.plan(hero,Stage(1)),pass:false,draw:{_ in 0})
         precondition(forced.potions.allSatisfy{$0==0})
@@ -157,6 +171,9 @@ import ImageIO
             var model=Profile(job:job);model.level=100;model.recommend()
             for n in 1...50 {
                 let plan=PetHunt.plan(model,Stage(n))
+                let resolved=PetHunt.resolve(plan,draw:{Int.random(in:0..<$0)})
+                precondition(zip(plan,resolved.hunts).allSatisfy{(0...$0.kills).contains($1.kills)})
+                precondition(plan.reduce(0){$0+$1.kills}==resolved.hunts.reduce(0){$0+$1.kills}+resolved.missed)
                 precondition(plan.map{$0.foe.species}==Stage(n).pair && plan.allSatisfy{$0.seconds>0 && $0.kills>=0 && $0.kills<=30000})
             }
         }

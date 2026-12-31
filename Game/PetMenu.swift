@@ -252,12 +252,15 @@ extension Game {
             let cx=r-105+Double(i)*210,f=row.foe
             label(f.info.name+"  Lv. \(f.level)",cx,321,18,white,true,193)
             let time=row.seconds.isFinite ? tr("pet.kill",String(format:"%.2f",row.seconds)):tr("pet.miss")
-            label(time+"  •  ×"+row.kills.formatted(),cx,296,16,0x9deff9,false,193)
+            label(time+"  •  ≤"+row.kills.formatted(),cx,296,16,0x9deff9,false,193)
         }
         let busy=pets.trips.contains{$0.map==n}
         let ready=saves.bossClock.estimate != nil
         let state=n>p.highest ? "pet.locked":busy ? "pet.taken":!ready ? "pet.sync":kills==0 ? "pet.miss":nil
-        label(petView.notice ?? state.map{tr($0)} ?? tr("pet.total",kills.formatted()),r,264,19,gold,true,410)
+        let misses=PetHunt.missRange(kills)
+        let low=kills-misses.upperBound,high=kills-misses.lowerBound
+        let estimate=low==high ? tr("pet.total",low.formatted()):tr("pet.estimate",low.formatted(),high.formatted())
+        label(petView.notice ?? state.map{tr($0)} ?? estimate,r,264,19,gold,true,410)
         fill(r,245,390,1,0x6b89ae,0.5)
         petDrops(plan,r)
         pill(.pet(.cancel),tr("walk.cancel"),mid-225,68,327,false,true,42)
@@ -265,7 +268,9 @@ extension Game {
     }
     private func petReceipt(_ receipt:PetClaim) {
         let trip=receipt.trip
-        frame(tr("daily.result"),tr(trip.kind.key)+"   •   "+tr("pet.location",String(trip.map))+"   •   "+tr("pet.total",trip.kills.formatted()))
+        var summary=[tr(trip.kind.key),tr("pet.location",String(trip.map)),tr("pet.total",trip.kills.formatted())]
+        if let missed=trip.missed {summary.append(tr("pet.missed",missed.formatted()))}
+        frame(tr("daily.result"),summary.joined(separator:"  •  "))
         let loot=trip.loot,x=mid-291
         light("haze",0xa659ff,x,300,261,0.4)
         light("ring",gold,x,207,181,0.8,0,0.21)

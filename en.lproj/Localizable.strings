@@ -1655,6 +1655,8 @@
 "pet.kill" = "%@ s/kill";
 "pet.miss" = "Insufficient damage or accuracy";
 "pet.total" = "%@ kills";
+"pet.estimate" = "Est. %@–%@ kills • 1–10%% miss rate";
+"pet.missed" = "%@ missed";
 "pet.locked" = "Stage locked";
 "pet.taken" = "Stage already occupied";
 "pet.preview" = "Battle preview";

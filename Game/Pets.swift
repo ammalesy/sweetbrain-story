@@ -67,7 +67,7 @@ extension Profile {
 struct PetHunt {
     let foe:Foe
     let seconds:Double
-    let kills:Int
+    private(set) var kills:Int
     init(_ hero:Profile,_ stage:Stage,_ slot:Int) {
         let enemy=Foe(stage.pair[slot],stage.levels[slot],0,0,0,map:stage.id)
         foe=enemy
@@ -91,6 +91,25 @@ struct PetHunt {
         var model=hero
         model.attackTime=nil;model.cardBook?.veilTime=0
         return (0...1).map{PetHunt(model,stage,$0)}
+    }
+    // Whole monsters only. A hunt of fewer than ten cannot miss one
+    // without exceeding 10%. The preview never consumes randomness.
+    static func missRange(_ total:Int)->ClosedRange<Int> {
+        let upper=total/10
+        return min(upper,(total+99)/100)...upper
+    }
+    static func resolve(_ plan:[PetHunt],draw:(Int)->Int)->(hunts:[PetHunt],missed:Int) {
+        let total=plan.reduce(0){$0+$1.kills}
+        let range=missRange(total)
+        let missed=range.lowerBound+(range.count>1 ? draw(range.count):0)
+        var rows=plan
+        // Sample missed targets without replacement across the two spawn
+        // slots. Each planned target has the same chance to be missed.
+        for i in 0..<missed {
+            let slot=draw(total-i)<rows[0].kills ? 0:1
+            rows[slot].kills-=1
+        }
+        return (rows,missed)
     }
 }
 
@@ -167,11 +186,14 @@ struct PetTrip:Codable,Equatable {
     let id:UUID,kind:PetKind,map:Int,started:Double,kills:Int,loot:PetLoot
     // Trips dispatched before build 201 only stored the combined kill count.
     let hunts:[Hunt]?
+    let missed:Int?
     var valid:Bool {
         guard (1...50).contains(map),started.isFinite,started>0,(1...30_000).contains(kills),
               loot.valid,Set(loot.cards.keys).isSubset(of:Stage(map).pair),
               loot.cards.values.reduce(0,+)<=kills else {return false}
-        guard let hunts else {return true}
+        guard let hunts else {return missed==nil}
+        guard let missed,(0...3_000).contains(missed),kills+missed<=30_000,
+              PetHunt.missRange(kills+missed).contains(missed) else {return false}
         return hunts.map(\.species)==Stage(map).pair && hunts.allSatisfy {
             (1...100).contains($0.level) && (0...kills).contains($0.kills) &&
             $0.kills >= (loot.cards[$0.species] ?? 0) && (loot.levels[$0.species] ?? $0.level)==$0.level
@@ -216,13 +238,13 @@ extension Profile {
                                                     draw:(Int)->Int={Int.random(in:0..<$0)})->Bool {
         guard (1...highest).contains(map),kennel.owns(kind),kennel.trip(kind)==nil,
               !kennel.trips.contains(where:{$0.map==map}),let now=server.estimate else {return false}
-        let plan=PetHunt.plan(self,Stage(map))
+        let (plan,missed)=PetHunt.resolve(PetHunt.plan(self,Stage(map)),draw:draw)
         let kills=plan.reduce(0){$0+$1.kills}
         guard kills>0 else {return false}
         let loot=PetLoot.hunt(plan,pass:pass,draw:draw)
         var next=kennel
         let hunts=plan.map{PetTrip.Hunt(species:$0.foe.species,level:$0.foe.level,kills:$0.kills)}
-        next.trips.append(PetTrip(id:UUID(),kind:kind,map:map,started:now,kills:kills,loot:loot,hunts:hunts))
+        next.trips.append(PetTrip(id:UUID(),kind:kind,map:map,started:now,kills:kills,loot:loot,hunts:hunts,missed:missed))
         guard next.valid else {return false}
         kennel=next
         return true
