@@ -9,11 +9,11 @@ import ImageIO
         let a=hunts[0],b=hunts[1]
         precondition(hunts.map(\.species)==Stage(trip.map).pair && a.kills>1 && b.kills>1)
         var p=hero
-        p.bestiary=Bestiary(party:Species.all.indices.map{$0==a.species ? 9_999:$0==b.species ? 99_999:0})
+        p.bestiary=Bestiary(party:Species.all.indices.map{$0==a.species ? 49_999:$0==b.species ? 149_999:0})
         let original=p
         let receipt=p.claimPet(trip.id,server:clock)!
         precondition(receipt.progress.map(\.prizes)==[[.second],[.card]])
-        precondition(p.bestiary!.counts[a.species]==9_999+a.kills && p.bestiary!.counts[b.species]==99_999+b.kills)
+        precondition(p.bestiary!.counts[a.species]==49_999+a.kills && p.bestiary!.counts[b.species]==149_999+b.kills)
         precondition(p.bestiary!.total==original.bestiary!.total+trip.kills && p.bestiary!.attackPercent==6)
         precondition(p.book.copies[b.species]==trip.loot.cards[b.species]! && p.book.levels[b.species]==b.level)
         precondition(p.book.copies[a.species]==trip.loot.cards[a.species]!-1)
@@ -49,8 +49,8 @@ import ImageIO
         let previous=prior.claimPet(trip.id,server:clock)!
         precondition(previous.progress[1].prizes.isEmpty && prior.book.copies[b.species]==p.book.copies[b.species]-1)
         var batch=Bestiary()
-        precondition(batch.record(a.species,kills:11_000)==[.first,.second] && batch.attackPercent==3)
-        precondition(batch.record(a.species,kills:0).isEmpty && batch.total==11_000)
+        precondition(batch.record(a.species,kills:51_000)==[.first,.second] && batch.attackPercent==3)
+        precondition(batch.record(a.species,kills:0).isEmpty && batch.total==51_000)
         raw["missed"]=trip.missed
         raw["hunts"]=[["species":25,"level":10,"kills":a.kills],["species":b.species,"level":b.level,"kills":b.kills]]
         let forged=try JSONDecoder().decode(PetTrip.self,from:JSONSerialization.data(withJSONObject:raw))

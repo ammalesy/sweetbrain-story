@@ -8,8 +8,8 @@ struct Bestiary: Codable, Equatable {
         var target:Int {
             switch self {
             case .first:return 1_000
-            case .second:return 10_000
-            case .card:return 100_000
+            case .second:return 50_000
+            case .card:return 150_000
             }
         }
         var bonus:Int {
@@ -24,7 +24,7 @@ struct Bestiary: Codable, Equatable {
     // Prior saves stored counts only. A count at or above the old target
     // already paid a guaranteed card, independently of any random drops.
     private var cardTarget:Int?=Prize.card.target
-    // Only pre-100k guarantees need a separate marker. The card inventory
+    // Earlier guarantees need a separate marker. The card inventory
     // also includes random drops, so it cannot tell us which were earned.
     private var earlyCards:[Int]?
     init(party:[Int]) {counts=party}
@@ -35,16 +35,21 @@ struct Bestiary: Codable, Equatable {
         if counts.count==Species.axiom {counts.append(0)}
         cardTarget=try c.decodeIfPresent(Int.self,forKey:.cardTarget)
         earlyCards=try c.decodeIfPresent([Int].self,forKey:.earlyCards)
-        if cardTarget==25_000 {
-            let paid=counts.indices.filter { counts[$0]>=25_000 && counts[$0]<Prize.card.target }
+        if cardTarget != Prize.card.target {
+            let paid=counts.indices.filter { id in
+                counts[id]>=savedCardTarget(id) && counts[id]<Prize.card.target
+            }
             if !paid.isEmpty {earlyCards=Set((earlyCards ?? [])+paid).sorted()}
         }
+    }
+    private func savedCardTarget(_ id:Int)->Int {
+        // The oldest saves had a separate threshold for bosses and no marker.
+        cardTarget ?? (id>=25 ? 110_000:100_000)
     }
     mutating func updateCardTarget()->[Int] {
         guard cardTarget != Prize.card.target else {return []}
         let newlyEligible=counts.indices.filter { id in
-            let previous=cardTarget ?? (id>=25 ? 110_000:100_000)
-            return counts[id]>=Prize.card.target && counts[id]<previous
+            counts[id]>=Prize.card.target && counts[id]<savedCardTarget(id) && earlyCards?.contains(id) != true
         }
         cardTarget=Prize.card.target
         return newlyEligible
