@@ -132,7 +132,7 @@ extension Game {
         light("ring",tint,mid,y,478,0.65,0,0.13)
         let petFace=kind.airborne ? petView.flightFace:dir
         let petX=mid-petFace*gap*0.54
-        let petY=y+flightHeight(kind,motion,kind.trailingDistance,wings)*scale
+        let petY=y+flightHeight(kind,motion.airborne,kind.trailingDistance,wings)*scale
         petWarpLight(kind,petX,petY,t,petView.flightWarp.light,scale:scale)
         drawPet(kind,petX,petY,kind.fieldHeight*scale,petFace,t,gait:motion.gait,opacity:petView.flightWarp.opacity,breath:petView.breath.pose)
         if kind == .dragon && petView.flightWarp.opacity>0.15 {dragonTarget(petX,petY,kind.fieldHeight*scale)}

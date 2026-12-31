@@ -253,6 +253,35 @@ import ImageIO
             }
         }
     }
+    static func checkFlightDuringAttacks(_ g:Game) {
+        defer {g.draw=nil}
+        for k in [PetKind.hawk,.dragon] {
+            for wing:Int? in [nil,1,4,7,10,13] {
+                for air in [0.0,0.5,1.0] {
+                    var trail=PetTrail()
+                    trail.advance(k,1.0/60,x:520,y:0,direction:1,down:air==0,wings:wing,ledges:[],width:1100)
+                    // Hold the pet's own animation time fixed while the attack progresses.
+                    func body(_ motion:HeroMotion)->CGRect {
+                        var frame=CGRect.null
+                        g.draw={ink,_,r,_,_,_,_ in
+                            if case .pet(let kind,.body)=ink,kind==k {frame=r}
+                        }
+                        g.petFollower(trail,0,120,1.4,motion:motion,wings:wing)
+                        precondition(!frame.isNull)
+                        return frame
+                    }
+                    var motion=HeroMotion(airborne:air)
+                    let rest=body(motion)
+                    for step in 0...16 {
+                        motion.attack=Double(step)/16
+                        precondition(body(motion)==rest,"Flying pet followed the rider's attack")
+                    }
+                }
+            }
+        }
+        print("PASS independent hawk and dragon flight across attacks, jumps and all five wing sets")
+    }
+
     static func checkDragonBreath(_ g:Game) {
         let old=g.p,b=g.b
         defer {b.p=old;g.petTrail=PetTrail();g.draw=nil}
@@ -605,6 +634,7 @@ import ImageIO
         }
         g.draw=nil
         checkFalcon(g)
+        checkFlightDuringAttacks(g)
         let runner=Battle(hero)
         for k in PetKind.allCases {
             runner.p.kennel.counts=[1,1,1,1];runner.p.kennel.active=k

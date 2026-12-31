@@ -314,21 +314,22 @@ struct PetReaction {
 
 extension Game {
     // Leave extra clearance when a screen edge constrains the hover position.
-    func flightHeight(_ k:PetKind,_ motion:HeroMotion,_ behind:Double,_ wings:Int?)->Double {
+    func flightHeight(_ k:PetKind,_ airborne:Double,_ behind:Double,_ wings:Int?)->Double {
         guard k.airborne else {return k.altitude}
         let crossing=37*(1-eased(behind,46,87))
+        guard let wings else {return k.altitude+crossing}
+        // Fixed clearance for the full swing of each wing set. The hawk's
+        // tail dips lower than the dragon's curled silhouette on a downstroke.
         let reserve:Double
         switch wings {
-        case 10:reserve=11 // The upward-swept tips on the Rift Ryujin set.
-        case 13,4:reserve=6
-        case nil:reserve=0
-        default:reserve=4
+        case 4:reserve=13
+        case 10:reserve=15
+        case 13:reserve=k == .hawk ? 19:10
+        default:reserve=5
         }
-        let fan=7*motion.airborne+11*sin((motion.attack ?? 0)*Double.pi)
-        // Align the visible underside at the same hover height. The hawk's
-        // tail dips below the dragon's curled silhouette on the downstroke.
-        let tailClearance:Double = k == .hawk && wings != nil ? 9:0
-        return k.altitude+max(crossing,reserve+(wings==nil ? 0:fan))+tailClearance
+        let tailClearance:Double=k == .hawk ? 9:0
+        let jumpClearance=11*airborne
+        return k.altitude+reserve+tailClearance+jumpClearance+crossing
     }
     private func petSticker(_ reaction:PetReaction,_ k:PetKind,_ x:Double,_ y:Double,_ opacity:Double) {
         guard let icon=reaction.icon,opacity>0 else {return}
@@ -361,7 +362,7 @@ extension Game {
                 if b.grounded {light("haze",0x120c29,x,y,66,0.25*alpha,0,0.21,false,false)}
             }
             let behind=local ? (b.x-scroll-x)*path.face:k.trailingDistance
-            y+=flightHeight(k,motion,behind,wings)
+            y+=flightHeight(k,motion.airborne,behind,wings)
         } else {
             light("haze",0x120c29,x,y,66,0.58*alpha,0,0.21,false,false)
         }
