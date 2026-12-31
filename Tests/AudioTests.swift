@@ -250,9 +250,21 @@ import Foundation
         var clips=[Cue.combat(meteor):sample]
         loadWorldBossSounds(from:art,into:&clips)
         precondition(clips[.worldBoss(.rain)] === sample)
+        let astra=clips[.worldBoss(.beam)]!
+        loadPetSounds(from:art,into:&clips)
+        let fire=clips[.dragonFire]!
+        precondition(clips[.worldBoss(.beam)] === astra && fire !== astra)
+        precondition(fire.format.sampleRate==44100 && fire.frameLength==52920)
+        let peak=UnsafeBufferPointer(start:fire.floatChannelData![0],count:Int(fire.frameLength)).map{abs($0)}.max()!
+        precondition(EffectVoices.petVolume==0.60 && abs(peak*EffectVoices.petVolume-0.18)<0.002)
+        let charge=clips[.dragonCharge]!
+        precondition(abs(Double(charge.frameLength)/charge.format.sampleRate-DragonBreath.charge)<0.001)
         var voices=EffectVoices()
         let skill=voices.next(for:.combat(meteor),at:0,duration:1.96)
         let boss=voices.next(for:.combat(.boss(25,.quake)),at:0,duration:1)
+        let pet=voices.next(for:.dragonCharge,at:0,duration:DragonBreath.charge)!
+        precondition(pet==EffectVoices.pet && pet != boss && pet != skill)
+        precondition(voices.next(for:.dragonFire,at:DragonBreath.charge,duration:1.20)==pet)
         for pattern in [Pattern.rain,.beam,.fan] {
             let cue=Cue.worldBoss(pattern)
             let clip=clips[cue]!

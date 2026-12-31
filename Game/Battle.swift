@@ -17,6 +17,7 @@ enum CombatSound:Hashable,CaseIterable {
     }()
 }
 enum Cue:Hashable {
+    case dragonCharge,dragonFire
     case jump,hit,cast,ultimate,hurt,loot,up,win,tap,warning
     case combat(CombatSound),worldBoss(Pattern),skillImpact,event(EventSound),duo(CombatSound),duoImpact
 

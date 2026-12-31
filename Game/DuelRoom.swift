@@ -372,7 +372,7 @@ final class DuelRoom {
             let hero=match.heroes[i]
             petTrails[i].advance(hero.pet,dt,x:x,y:position(i).y,direction:fighter.face,
                                down:fighter.motion.grounded,wings:hero.costume[1],ledges:DuelMatch.ledges,
-                               width:DuelMatch.width,scale:width/DuelMatch.viewWidth)
+                               width:DuelMatch.width,scale:width/DuelMatch.viewWidth,sound:i==side ? cue:nil)
         }
     }
     func tick(_ dt:Double,width:Double=DuelMatch.viewWidth) {

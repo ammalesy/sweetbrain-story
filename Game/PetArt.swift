@@ -4,6 +4,7 @@ import CoreGraphics
 // The atlas and all pivots use top-left pixels. Paint caches the pieces once.
 // Motion below uses rotations about the shoulders, haunches and wing joints.
 enum PetPart:Hashable {
+    case snout,jaw
     case body,eyes,tail,front,back,hock,paw,farFront,farBack,plume
     case wing,wrist,tips,farWing,farWrist,farTips
 }
@@ -107,6 +108,8 @@ struct PetArt {
             case .back:return Slice(702,835,974,1188,[704,969,798,883,895,835,939,873,955,916,942,975,972,1040,958,1188,702,1188,712,1034])
             case .plume:return Slice(831,683,1060,900,[830,684,988,689,1057,750,1009,804,946,832,923,844,891,840,832,838])
             case .eyes:return Slice(1114,757,1169,802)
+            case .jaw:return Slice(1111,801,1250,864,[1115,842,1137,822,1168,808,1184,809,1200,814,1220,819,1234,818,1250,819,1250,864,1204,864,1194,844,1177,842,1150,850,1126,850])
+            case .snout:return Slice(892,643,1248,1143,[903,898,922,855,955,852,947,812,976,766,1011,739,922,645,1249,643,1249,821,1234,820,1220,821,1200,816,1184,811,1168,810,1139,824,1118,843,1126,848,1150,848,1177,840,1194,842,1204,864,1249,864,1249,1144,953,1144,944,1035,900,972])
             default:return Slice(892,643,1248,1143,[903,898,922,855,955,852,947,812,976,766,1011,739,922,645,1249,643,1249,1144,953,1144,944,1035,900,972])
             }
         }
@@ -202,17 +205,17 @@ struct PetWarp {
 }
 
 struct PetTrail {
-    private(set) var reaction=PetReaction(),warp=PetWarp()
+    private(set) var reaction=PetReaction(),warp=PetWarp(),breath=DragonBreath()
     private(set) var point=Joint.zero,face=1.0,gait=Gait()
     private(set) var kind:PetKind?
     private var waiting=false,stageAge=0.0
 
-    mutating func advance(_ b:Battle,_ dt:Double) {
+    mutating func advance(_ b:Battle,_ dt:Double,sound:((Cue)->Void)?=nil) {
         guard dt>0 else {return}
         if b.age<stageAge {kind=nil}
         stageAge=b.age
         advance(b.p.activePet,dt,x:b.x,y:b.y,direction:b.face,down:b.grounded,
-                wings:b.p.looks.wearing[1],ledges:b.ledges,width:b.worldWidth)
+                wings:b.p.looks.wearing[1],ledges:b.ledges,width:b.worldWidth,sound:sound)
     }
     private mutating func place(_ k:PetKind,_ goal:Joint,_ direction:Double) {
         kind=k;point=goal;face=direction;gait=Gait();waiting=false
@@ -224,9 +227,11 @@ struct PetTrail {
     }
 
     mutating func advance(_ pet:PetKind?,_ dt:Double,x:Double,y:Double,direction:Double,
-                          down:Bool,wings:Int?,ledges:[Ledge],width:Double,scale:Double=1) {
+                          down:Bool,wings:Int?,ledges:[Ledge],width:Double,scale:Double=1,sound:((Cue)->Void)?=nil) {
         guard dt>0 else {return}
-        reaction.advance(pet,dt)
+        let cue=breath.advance(pet,dt)
+        if let cue {sound?(cue)}
+        reaction.advance(pet,dt,delay:cue == .dragonCharge ? DragonBreath.duration:0)
         if kind != pet {kind=nil;warp=PetWarp();waiting=false}
         guard let k=pet else {return}
         let gap=k.followDistance(wings)/scale
@@ -287,14 +292,17 @@ struct PetReaction {
     private var kind:PetKind?
     private var last:CampSticker?
     private(set) var age=0.0
-    var icon:CampSticker? {age+1e-9<CampSticker.duration ? last:nil}
+    private var delay=0.0
+    var displayAge:Double {age-delay}
+    var icon:CampSticker? {displayAge>=0 && displayAge+1e-9<CampSticker.duration ? last:nil}
 
-    mutating func advance(_ pet:PetKind?,_ dt:Double) {
+    mutating func advance(_ pet:PetKind?,_ dt:Double,delay:Double=0) {
         if pet != kind {self=PetReaction();kind=pet}
         guard pet != nil,dt>0 else {return}
         age+=dt
         guard age+1e-9>=Self.interval else {return}
         age=max(0,age-Self.interval).truncatingRemainder(dividingBy:Self.interval)
+        self.delay=delay
         last=CampSticker.allCases.filter{$0 != last}.randomElement()
     }
 }
@@ -322,7 +330,7 @@ extension Game {
         let top=y+k.fieldHeight
         // Keep the badge clear of the raptor's upstroke and the dragon's horns.
         let clearance:Double = k == .hawk ? 38:(k == .dragon ? 33:29)
-        stickerBurst(icon,x,top+clearance,44,reaction.age,opacity)
+        stickerBurst(icon,x,top+clearance,44,reaction.displayAge,opacity)
     }
 
     func petWarpLight(_ k:PetKind,_ x:Double,_ y:Double,_ time:Double,_ glow:Double,scale:Double=1) {
@@ -354,7 +362,7 @@ extension Game {
         }
         petWarpLight(k,x,y,time,path.warp.light*opacity)
         guard alpha>0 else {return}
-        drawPet(k,x,y,k.fieldHeight,path.face,time,gait:path.gait,opacity:alpha)
+        drawPet(k,x,y,k.fieldHeight,path.face,time,gait:path.gait,opacity:alpha,breath:path.breath.pose)
         petSticker(path.reaction,k,x,y,alpha)
     }
     func petFollower(_ scroll:Double,_ base:Double) {
@@ -385,7 +393,7 @@ private struct PetBone {
 
 extension Game {
     func drawPet(_ k:PetKind,_ x:Double,_ y:Double,_ height:Double,_ face:Double,_ time:Double,
-                 gait:Gait=Gait(),leap:PetLeap=PetLeap(),opacity:Double=1) {
+                 gait:Gait=Gait(),leap:PetLeap=PetLeap(),opacity:Double=1,breath:BreathPose?=nil) {
         let moving = !p.reduced
         let t=moving ? time:0,scale=height/k.artHeight,reg=k.registration
         let stride=gait.phase*2*Double.pi
@@ -507,12 +515,33 @@ extension Game {
             wing(far:false)
         case .dragon:
             let wave=t*3.1
-            let chest=origin.hinge(1060,949,0.047*sin(wave),Joint(6*sin(t*1.6),16*sin(wave-0.4)))
+            let windup=breath?.windup ?? 0,kick=breath?.recoil ?? 0
+            let lean=moving ? 0.115*windup-0.066*kick:0
+            let offset=Joint(6*sin(t*1.6),16*sin(wave-0.4))
+            let chest=origin.hinge(1060,949,0.047*sin(wave)+lean,offset)
+            let fx=breath.map {DragonFire(game:self,pose:$0,base:Joint(x,y),face:face,
+                                          scale:height/k.fieldHeight,opacity:opacity,reduced:p.reduced)}
+            fx?.gather()
             let hips=chest.hinge(923,931,0.064*sin(wave-1.25))
             part(.tail,hips.hinge(752,1064,0.16*sin(wave-2.1)+0.045*sin(t*7)))
             part(.back,hips)
             part(.plume,chest.hinge(1001,761,0.057*sin(6.2*t)))
-            body(chest)
+            guard let cast=breath,let fx else {body(chest);return}
+            // Anchor the flame at the gap between both moving lips, then mirror
+            // the entire effect in the same space as the airborne follower.
+            let jaw=chest.hinge(1137,822,-0.57*cast.open)
+            let lip=Joint(1235,-819)
+            let mouth=chest.position(lip).toward(jaw.position(lip),0.48)-Joint(reg.x,-reg.y)
+            if cast.open>0 {
+                let throat=chest.hinge(1137,822,-0.27*cast.open)
+                let inside=throat.position(Joint(1181,-816))-Joint(reg.x,-reg.y)
+                send(.breath(.throat),x+inside.x*scale*face,y+inside.y*scale,
+                     107*scale,66*scale*cast.open,opacity,throat.turn*face,face<0)
+                part(.jaw,jaw)
+                part(.snout,chest)
+                if closed {part(.eyes,chest)}
+            } else {body(chest)}
+            fx.release(Joint(x+mouth.x*scale*face,y+mouth.y*scale),chest.turn)
         }
     }
 }

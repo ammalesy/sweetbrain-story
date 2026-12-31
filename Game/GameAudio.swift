@@ -67,6 +67,13 @@ func loadWorldBossSounds(from art:URL,into clips:inout [Cue:AVAudioPCMBuffer]) {
     }
 }
 
+func loadPetSounds(from art:URL,into clips:inout [Cue:AVAudioPCMBuffer]) {
+    do {
+        clips[.dragonFire]=try loadEffect(art,"Pets/Dragon-Fire.wav",0.38)
+    } catch {print("Cannot load dragon fire: \(error)")}
+    clips[.dragonCharge]=DragonBreath.chargeSound()
+}
+
 // Decode once into the mixer's mono format.
 private func loadEffect(_ art:URL,_ filename:String,_ gain:Float,maxFrames:AVAudioFramePosition=88_200) throws -> AVAudioPCMBuffer {
     let url=art.appendingPathComponent("SFX",isDirectory:true).appendingPathComponent(filename)
@@ -95,7 +102,9 @@ struct EffectVoices {
     private static let eventBase=generalCount+4
     private static let movement=eventBase+7
     static let duoContact=movement+1,duoCast=movement+2
-    static let count=movement+3
+    static let pet=movement+3
+    static let petVolume:Float=0.60
+    static let count=pet+1
     private var duoUntil=0.0
     private var nextCoin=0.0
     private var drinkUntil=0.0
@@ -104,6 +113,7 @@ struct EffectVoices {
     // through its own hits, without letting a late basic mask the spell.
     mutating func next(for cue:Cue,at now:Double,duration:Double)->Int? {
         switch cue {
+        case .dragonCharge,.dragonFire:return Self.pet
         case .event(let sound):
             if sound == .gold {
                 guard now>=nextCoin else {return nil}

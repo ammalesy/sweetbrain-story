@@ -257,7 +257,7 @@ final class Game {
     }
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
     func simulate(_ dt:Double) {
-        if b.screen == .field && duel==nil {petTrail.advance(b,dt)}
+        if b.screen == .field && duel==nil {petTrail.advance(b,dt,sound:b.play)}
         if b.screen == .pets {petView.tickFlight(dt)}
         if b.screen != .select,p.checkIn==nil,b.dailyDay != nil {beginCheckIn()}
         if b.raid != nil {simulateRaid(dt);return}

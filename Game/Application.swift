@@ -273,6 +273,8 @@ final class Sounds {
             catch {print("Cannot load event sound \(sound.filename): \(error)")}
         }
         loadWorldBossSounds(from:art,into:&clips)
+        loadPetSounds(from:art,into:&clips)
+        nodes[EffectVoices.pet].volume=EffectVoices.petVolume
         clips[.jump]=clips[.combat(.miss)]
         clips[.skillImpact]=clips[.combat(.impact)]
         for sound in CombatSound.allCases {clips[.duo(sound)]=clips[.combat(sound)]}

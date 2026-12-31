@@ -242,6 +242,49 @@ import ImageIO
             }
         }
     }
+    static func checkDragonBreath(_ g:Game) {
+        let old=g.p,b=g.b
+        defer {b.p=old;g.petTrail=PetTrail();g.draw=nil}
+        b.p.kennel.counts=[1,1,1,1]
+        for hz in [30,60,120] {
+            var timer=DragonBreath(),heard=[Cue]()
+            for frame in 1...125*hz {
+                if let cue=timer.advance(.dragon,1/Double(hz)) {
+                    let expected=60*(heard.count/2+1)*hz+(heard.count%2==0 ? 0:Int(ceil(DragonBreath.charge*Double(hz))))
+                    precondition(frame==expected)
+                    heard.append(cue)
+                }
+                if frame<60*hz {precondition(timer.pose==nil)}
+            }
+            precondition(heard==[.dragonCharge,.dragonFire,.dragonCharge,.dragonFire] && timer.pose==nil)
+        }
+        var timer=DragonBreath()
+        for other:PetKind? in [.husky,.siamese,.hawk,nil] {
+            precondition(timer.advance(.dragon,60) == .dragonCharge)
+            precondition(timer.advance(other,120)==nil && timer.pose==nil)
+            precondition(timer.advance(.dragon,1)==nil)
+            _=timer.advance(nil,1)
+        }
+        b.p.kennel.active = .dragon
+        var heard=[Cue]()
+        func step(_ dt:Double) {g.petTrail.advance(b,dt,sound:{heard.append($0)})}
+        step(59.8);step(0.2);step(1)
+        precondition(g.petTrail.reaction.icon==nil && heard==[.dragonCharge])
+        var jaws=0,flames=0
+        g.draw={ink,_,_,_,_,_,_ in
+            if case .pet(.dragon,.jaw)=ink {jaws+=1}
+            if case .breath(.flame)=ink {flames+=1}
+        }
+        g.petFollower(b.x-500,80)
+        precondition(jaws==1 && flames==0)
+        step(0.8)
+        for _ in 0..<2 {g.petFollower(b.x-500,80)}
+        precondition(flames>0 && heard==[.dragonCharge,.dragonFire])
+        step(1.3)
+        precondition(g.petTrail.breath.pose==nil && g.petTrail.reaction.icon != nil)
+        print("PASS dragon-only minute cadence, jaw, flame, audio, sticker handoff and follower resets")
+    }
+
     static func checkReactions(_ g:Game) {
         let original=g.b.p
         defer {g.b.p=original;g.petTrail=PetTrail();g.draw=nil}
@@ -350,6 +393,7 @@ import ImageIO
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         g.play(0)
         checkReactions(g)
+        checkDragonBreath(g)
         precondition(PetKind.dragon.fieldHeight==146 && PetKind.hawk.fieldHeight==64)
         for k in [PetKind.husky,.siamese] {
             checkTuckedLegs(g,k)
