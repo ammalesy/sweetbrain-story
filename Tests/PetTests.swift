@@ -469,7 +469,8 @@ import ImageIO
         g.play(0)
         checkReactions(g)
         checkDragonBreath(g)
-        precondition(PetKind.dragon.fieldHeight==146 && PetKind.hawk.fieldHeight==64)
+        precondition(PetKind.husky.fieldHeight==82.5 && PetKind.siamese.fieldHeight==60)
+        precondition(PetKind.dragon.fieldHeight==146 && PetKind.hawk.fieldHeight==76.8)
         for k in [PetKind.husky,.siamese] {
             checkTuckedLegs(g,k)
             let hip=k == .husky ? Joint(185,-354):Joint(527,-578)
@@ -522,17 +523,17 @@ import ImageIO
                 }
                 precondition(b.y==152 && trail.point.y==0)
                 let gap=k.followDistance(13)
-                precondition(gap<155 && gap>k.trailingDistance && k.trailingDistance<94)
-                b.x=570+gap+12
+                precondition(gap==(k == .husky ? 162:142) && k.trailingDistance==(k == .husky ? 95:84))
+                b.x=570+gap+25
                 for _ in 0..<hz {tick();precondition(trail.point==origin)}
-                b.x=806
+                b.x=840
                 var dimmed=false
                 for _ in 0..<hz {
                     tick()
                     if trail.warp.opacity<0.2 && trail.warp.light>0.5 {dimmed=true}
                     precondition(trail.point.y==0 || trail.point.y==152)
                 }
-                precondition(dimmed && trail.point==Joint(806-gap,152))
+                precondition(dimmed && trail.point==Joint(840-gap,152))
                 b.x=996
                 for _ in 0..<hz {tick()}
                 let held=trail.point
@@ -543,7 +544,7 @@ import ImageIO
                 }
                 // Until the new side is supported and the pet has fully faded,
                 // passing through its sprite must not displace its feet.
-                for _ in 0..<32 {
+                for _ in 0..<45 {
                     b.x-=4;tick()
                     if trail.face==1 {precondition(trail.point==held)}
                     precondition(trail.point.y==152)
@@ -577,14 +578,15 @@ import ImageIO
                     let edge=850+147*dir
                     advance(edge,dir)
                     let held=path.point
-                    for i in 0...151 {
+                    let crossing=Int(k.followDistance(13))+4
+                    for i in 0...crossing {
                         advance(edge-Double(i)*dir,-dir)
                         precondition(path.point==held && path.face==dir && path.warp.opacity==1)
                         precondition(path.gait.weight==0 && path.warp.light==0)
                     }
-                    precondition((edge-151*dir-held.x)*dir<0)
+                    precondition((edge-Double(crossing)*dir-held.x)*dir<0)
                     // Losing the new foothold before the handoff cancels the relocation.
-                    let valid=850-38*dir
+                    let valid=850-72*dir
                     advance(valid,-dir)
                     precondition(path.warp.opacity<1 && path.point==held)
                     for _ in 0..<hz {advance(850,-dir);precondition(path.point==held)}

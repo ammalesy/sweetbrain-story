@@ -120,7 +120,7 @@ extension Game {
         let t=p.reduced ? 0:b.clock
         var motion=trial.motion(b.clock,model:model)
         motion.idleTime=t
-        let scale:Double=kind == .dragon ? 1.22:kind == .hawk ? 1.65:trial.pose == .strike ? 1.65:2.12
+        let scale:Double=kind == .dragon ? 1.22:kind == .hawk ? 1.48:trial.pose == .strike ? 1.65:2.12
         let gap=kind.followDistance(wings)*scale
         let x=mid+dir*gap*0.46,y=kind.airborne ? 139.0:164.0
         let tint=kind == .dragon ? 0xffae6c:0x83e8ff

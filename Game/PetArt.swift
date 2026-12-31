@@ -11,24 +11,35 @@ enum PetPart:Hashable {
 
 extension PetKind {
     var airborne:Bool {self == .dragon || self == .hawk}
+    // Only followers scale up. The album and shop art use fixed icon sizes.
+    var groundScale:Double {
+        switch self {case .husky:return 1.5;case .siamese:return 1.2;default:return 1}
+    }
     var trailingDistance:Double {
-        airborne ? 89:78
+        // Offset the extra nose length, keeping the visible gap to the hero.
+        switch self {case .husky:return 95;case .siamese:return 84;default:return 89}
     }
     func followDistance(_ wing:Int?)->Double {
         guard !airborne,let wing else {return trailingDistance}
-        // Measured from each wing's lower silhouette to the nose and ears.
+        // Match the prior nose/ear clearance at each wing's new contact height.
         switch wing {
-        case 1,4:return self == .husky ? 127:122
-        case 7:return self == .husky ? 131:123
-        case 10:return self == .husky ? 136:126
-        default:return self == .husky ? 136:132
+        case 1:return self == .husky ? 155:133
+        case 4:return self == .husky ? 153:140
+        case 7:return self == .husky ? 159:139
+        case 10:return self == .husky ? 164:145
+        default:return self == .husky ? 162:142
         }
     }
     var altitude:Double {
         airborne ? HeroPose.height-10:0
     }
     var fieldHeight:Double {
-        switch self {case .dragon:return 73*2;case .hawk:return 64;case .husky:return 55;case .siamese:return 50}
+        switch self {
+        case .dragon:return 73*2
+        case .hawk:return 64*1.2
+        case .husky:return 55*groundScale
+        case .siamese:return 50*groundScale
+        }
     }
     // Atlas origin at ground contact, or bottom of the flight envelope.
     var registration:Joint {
@@ -259,7 +270,7 @@ struct PetTrail {
             }
             return
         }
-        let margin=(k == .husky ? 27.0:26.0)/scale
+        let margin=(k == .husky ? 27.0:26.0)*k.groundScale/scale
         // Remote camp coordinates are rounded to whole world units. Snap back
         // to the actual surface, never to a lower floor beneath a missing tile.
         func landing()->Joint? {
@@ -323,7 +334,7 @@ extension Game {
         let reserve:Double
         switch wings {
         case 4:reserve=13
-        case 10:reserve=15
+        case 10:reserve=k == .hawk ? 18:15
         case 13:reserve=k == .hawk ? 19:10
         default:reserve=5
         }
@@ -341,7 +352,7 @@ extension Game {
 
     func petWarpLight(_ k:PetKind,_ x:Double,_ y:Double,_ time:Double,_ glow:Double,scale:Double=1) {
         guard !p.reduced,glow>0 else {return}
-        let size=scale*(k == .dragon ? 1.42:1)
+        let size=scale*(k == .dragon ? 1.42:k.groundScale)
         let radius=(72+24*(1-glow))*size
         light("ring",0x89efff,x,y+3*size,radius,0.61*glow,0,0.24)
         light("haze",0x6dcdff,x,y+24*size,105*size,0.32*glow)
@@ -364,7 +375,7 @@ extension Game {
             let behind=local ? (b.x-scroll-x)*path.face:k.trailingDistance
             y+=flightHeight(k,motion.airborne,behind,wings)
         } else {
-            light("haze",0x120c29,x,y,66,0.58*alpha,0,0.21,false,false)
+            light("haze",0x120c29,x,y,66*k.groundScale,0.58*alpha,0,0.21,false,false)
         }
         petWarpLight(k,x,y,time,path.warp.light*opacity)
         guard alpha>0 else {return}
