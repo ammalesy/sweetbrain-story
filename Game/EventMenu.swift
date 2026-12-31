@@ -115,9 +115,9 @@ extension Game {
                 let previous=p
                 b.p=next;b.itemUsed(after:previous)
                 switch result {
-                case .exp(let old,let new):
+                case .exp(let old,let new,let amount):
                     let level=item == .base ? "Lv.":"Job Lv."
-                    walking.notice="+\(p.boostedEXP(item.amount).formatted()) "+(item == .base ? "EXP":"Job EXP")+"    •    \(level) \(old) → \(new)"
+                    walking.notice="+\(amount.formatted()) "+(item == .base ? "EXP":"Job EXP")+"    •    \(level) \(old) → \(new)"
                 case .card(let id):
                     walking.resultCard=id
                 case .gear(let gear):
@@ -265,7 +265,7 @@ extension Game {
             } else if source.isCard {
                 detail=tr("walk.odds");hint=tr(trial ? "batch.trial":"batch.card")
             } else {
-                detail=tr("batch.per",p.boostedEXP(item.amount).formatted(),source.isJob ? "Job EXP":"EXP")
+                detail=tr("batch.per",item.amount.formatted(),source.isJob ? "Job EXP":"EXP")
                 hint=tr("batch.limit")
             }
             bagQuantityPanel(source,quest.map{questBoxName($0)} ?? tr(item.nameKey),.walkIcon(item.icon),detail,hint,
@@ -298,9 +298,7 @@ extension Game {
         } else if item == .box {
             hint=store ? tr("walk.storeInfo",p.displayName):tr(trial ? "walk.openTrial":"walk.openInfo")
         } else {hint=store ? tr("walk.shared"):tr("walk.consume")}
-        let boosted=ready && !store && p.expMultiplier>1 && (item == .base || item == .job)
-        let bonus=boosted ? "×\(p.expMultiplier)  •  +\(p.boostedEXP(item.amount).formatted()) "+(item == .base ? "EXP":"Job EXP"):hint
-        label(bonus,mid,208,17,ready ? 0x84ffdc:0xffaba0,false,523)
+        label(hint,mid,208,17,ready ? 0x84ffdc:0xffaba0,false,523)
         pill(.activity(.cancel),tr("walk.cancel"),mid-126,137,233,false,true,54)
         #if DEBUG
         if store && trial {

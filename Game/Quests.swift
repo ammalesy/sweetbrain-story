@@ -58,28 +58,17 @@ struct Quest {
         if case .hunt(_,let count)=objective {return count}
         return 0
     }
-    // Use the zone's level curve, never the player's level at hand-in.
-    // Later chains have a higher floor even if they revisit an early field.
-    var baseEXP:Int {
+    // A fixed share of the hero's full bar at hand-in, regardless of zone.
+    var expPercent:Int {
         if trial != nil {return 0}
-        let start=giver.zone*20
-        let chainLevel=start+min(sequence*4,19)
-        let reference:Int,percent:Int
         switch objective {
-        case .delivery(let destination):
-            reference=max(chainLevel,(destination.map ?? 0)*2)
-            percent=destination.map==nil ? 10:16
-        case .hunt(let species,let count):
-            if let map=giver.map {
-                reference=map*2
-                percent=60
-            } else {
-                reference=max(chainLevel,start+(species%5)*4+2)
-                percent=20+count/4
-            }
+        case .delivery:return 5
+        case .hunt(let species,_):return Species.bosses.contains(species) ? 25:10
         }
-        let level=min(reference,Experience.base.count-1)
-        return (Experience.base[level]*percent+50)/100
+    }
+    func baseEXP(for hero:Profile)->Int {
+        let amount=(hero.need*expPercent+50)/100
+        return hero.level==99 ? min(amount,hero.need-hero.balanceXP):amount
     }
 
     var box:QuestBox? {
@@ -284,7 +273,8 @@ extension Profile {
                 unlockedClass=trial.tier
             case .box:break
             }
-            if q.baseEXP>0 {gain(boostedEXP(q.baseEXP))}
+            let exp=q.baseEXP(for:self)
+            if exp>0 {gain(exp)}
             log.finish(q)
         }
         quests=log

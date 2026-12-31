@@ -63,7 +63,8 @@ import ImageIO
             let trip=hero.kennel.trip(k)!
             precondition(trip.loot.ore==trip.kills && trip.loot.cards.values.reduce(0,+)==trip.kills)
             precondition(trip.loot.cards.keys.allSatisfy{$0<25} && trip.loot.options.isEmpty)
-            precondition(trip.loot.gold==plan.reduce(0){$0+$1.kills*$1.foe.goldReward})
+            let originalGold=plan.reduce(0){$0+$1.kills*$1.foe.goldReward}
+            precondition(trip.loot.gold==originalGold/10 && trip.loot.potions.allSatisfy{$0==0})
             if i==0 {precondition(!hero.dispatchPet(.hawk,map:map,server:clock,pass:true))}
         }
         if ProcessInfo.processInfo.environment["SNAP"] != nil {
@@ -90,7 +91,11 @@ import ImageIO
         precondition(hero.bag.isEmpty && hero.xp==0 && hero.stones.stones==trip.kills)
         precondition(hero.dispatchPet(.husky,map:10,server:clock,pass:true,draw:{n in n==30000 ? 1:n-1}))
         precondition(hero.kennel.trip(.husky)!.loot.ore==0 && hero.kennel.trip(.husky)!.loot.cards.isEmpty)
-        precondition(hero.kennel.trip(.husky)!.loot.gold==trip.loot.gold*3)
+        let boosted=hero.kennel.trip(.husky)!.loot
+        let original=PetHunt.plan(hero,Stage(10)).reduce(0){$0+$1.kills*$1.foe.goldReward}
+        precondition(boosted.gold==original*3/10 && boosted.potions.allSatisfy{$0==0})
+        let forced=PetLoot.hunt(PetHunt.plan(hero,Stage(1)),pass:false,draw:{_ in 0})
+        precondition(forced.potions.allSatisfy{$0==0})
         LiveRules.current=normal
         for job in 0...3 {
             var model=Profile(job:job);model.level=100;model.recommend()

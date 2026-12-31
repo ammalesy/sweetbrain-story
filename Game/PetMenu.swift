@@ -197,9 +197,6 @@ extension Game {
         // Use the same live tables as PetLoot.hunt, excluding unavailable rolls.
         var icons=[Ink]()
         if plan.contains(where:{$0.foe.goldReward>0}) {icons.append(.walkIcon(4))}
-        for (i,kind) in Supply.kinds.enumerated() where kind.base>0 {
-            icons.append(.art("potion\(i)"))
-        }
         if LootKind.stoneOne.base>0 {icons.append(.jewel(0))}
         if LootKind.optionStone.base>0 {
             for i in 1...4 {icons.append(.jewel(i))}
@@ -208,9 +205,8 @@ extension Game {
         let left=cards.isEmpty ? r:r-70
         label(tr("pet.drops"),left,224,17,pale,false,250)
         for (i,icon) in icons.enumerated() {
-            let cols=min(6,icons.count-i/6*6)
-            let x=left+(Double(i%6)-Double(cols-1)*0.5)*43
-            let y=icons.count<=6 ? 158.0:181-Double(i/6)*46
+            let x=left+(Double(i)-Double(icons.count-1)*0.5)*43
+            let y=158.0
             box(x,y,40,40,9,0x304b71,0x111a36,0x516c95)
             send(icon,x,y,36,36)
         }
@@ -290,7 +286,9 @@ extension Game {
             send(row.0,cx-109,cy,41,41)
             label(row.1,cx+19,cy,17,white,false,215)
         }
-        if p.kennel.sparePotions != nil {label(tr("pet.spare"),x,122,15,pale,false,284)}
+        if loot.potions.contains(where:{$0>0}) && p.kennel.sparePotions != nil {
+            label(tr("pet.spare"),x,122,15,pale,false,284)
+        }
         pill(.resume,tr("walk.done"),mid,76,263,true,true,44)
     }
     func petOpeningResult(_ run:BagRun) {

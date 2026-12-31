@@ -50,7 +50,7 @@ import ImageIO
             capture(game,"Patches-\(i)")
             bounds()
         }
-        if note.version=="1.0.6" && note.body != original.body {
+        if note.body != original.body {
             precondition(game.patches.pages.allSatisfy{$0.count<=9 && $0.first!.heading})
         }
         tap(.patch(.refresh))

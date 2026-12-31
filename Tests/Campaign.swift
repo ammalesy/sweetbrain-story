@@ -13,7 +13,11 @@ import Foundation
         precondition(Experience.base.count==100 && Experience.base.reduce(0,+)==144280253)
         precondition(Experience.job.count==120 && Experience.job.reduce(0,+)==18614634)
         precondition(Experience.base[59]==917625 && Experience.base[60]==967995)
-        precondition(Experience.job[1]==10 && Experience.job[10]==60 && Experience.job[59]==2500 && Experience.job[108]==12800)
+        precondition(Experience.job[1]==10 && zip(Experience.job,Experience.job.dropFirst()).allSatisfy{$0<$1})
+        for i in [15,40,80,88,120] {
+            precondition(Experience.job[..<i].reduce(0,+)==Experience.savedJob[..<i].reduce(0,+))
+        }
+        verifyJobSaves()
         let health=(1...100).map{Experience.health($0,boss:false)}
         precondition(health.reduce(0,+)==1294068 && health.enumerated().reduce(0){$0+($1.offset+1)*$1.element}==107839303)
         let solo=(1...100).map {Experience.reward($0,boss:false)}
@@ -81,6 +85,46 @@ import Foundation
             }
         }
         print("Base 1–100, Job 1–120, 12 max ranks, slots, migration, 50,000 loot outcomes and 3,000 stat pairs passed.")
+    }
+    static func verifyJobSaves() {
+        let codec=JSONEncoder(),decoder=JSONDecoder()
+        for index in 1..<120 {
+            let old=Experience.savedJob[index],now=Experience.job[index]
+            var p=Profile(job:0)
+            p.mastery.level=index
+            for amount in [0,1,now/2,now-1] {
+                p.mastery.xp=amount
+                let data=try! codec.encode(p)
+                var raw=try! JSONSerialization.jsonObject(with:data) as! [String:Any]
+                let t=raw["training"] as! [String:Any]
+                precondition(t["xp"] as! Int==amount*old/now)
+                let round=try! decoder.decode(Profile.self,from:data)
+                precondition(round.valid && round.mastery.level==index && round.mastery.xp==amount)
+                raw.removeValue(forKey:"jobProgress")
+                var encoded=t
+                encoded["xp"]=old-1
+                raw["training"]=encoded
+                let prior=try! decoder.decode(Profile.self,from:JSONSerialization.data(withJSONObject:raw))
+                precondition(prior.valid && prior.mastery.level==index && prior.mastery.xp==(old-1)*now/old)
+                precondition(prior.mastery.ranks==p.mastery.ranks && prior.mastery.slots==p.mastery.slots)
+            }
+            p.mastery.gain(1)
+            precondition(p.mastery.level==index+1 && p.mastery.xp==0 && p.valid)
+            p.mastery.level=index
+            p.mastery.xp=now
+            precondition(!p.valid)
+        }
+        // An admin can replace the old level and XP without touching the precise snapshot.
+        var p=Profile(job:0)
+        p.mastery.level=59;p.mastery.xp=1
+        var raw=try! JSONSerialization.jsonObject(with:codec.encode(p)) as! [String:Any]
+        var training=raw["training"] as! [String:Any]
+        training["level"]=108;training["xp"]=0;raw["training"]=training
+        let edited=try! decoder.decode(Profile.self,from:JSONSerialization.data(withJSONObject:raw))
+        precondition(edited.valid && edited.mastery.level==108 && edited.mastery.xp==0)
+        training["xp"]=Experience.savedJob[108];raw["training"]=training
+        let invalid=try! decoder.decode(Profile.self,from:JSONSerialization.data(withJSONObject:raw))
+        precondition(!invalid.valid)
     }
     static func verifyGear() {
         let encoder=JSONEncoder(),decoder=JSONDecoder()

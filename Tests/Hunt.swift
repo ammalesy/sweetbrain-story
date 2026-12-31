@@ -167,12 +167,12 @@ import ImageIO
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),Saves(d))
         game.play(0)
         let b=game.b
-        b.p.coins=1_999
+        b.p.coins=19_999
         for id in [Supply.attack,Supply.armor] {
-            precondition(Supply.cost(id)==2_000 && b.p.buyLimit(id)==0 && !b.p.purchase(id,1))
-            precondition(b.p.coins==1_999)
+            precondition(Supply.cost(id)==20_000 && b.p.buyLimit(id)==0 && !b.p.purchase(id,1))
+            precondition(b.p.coins==19_999)
         }
-        b.p.coins=8_000
+        b.p.coins=80_000
         precondition(!b.p.purchase(6,5) && b.p.buyLimit(6)==4)
         precondition(b.p.purchase(6,2) && b.p.purchase(7,2) && b.p.coins==0 && !b.p.purchase(7,1))
         let base=b.p,peer=DuelHero(base)
@@ -360,18 +360,19 @@ import ImageIO
             let f=Foe(id,id==29 ? 100:20,1000,0,0)
             let amount=Experience.reward(f.level,boss:f.boss)
             field.reward(f,persist:false)
-            precondition(field.exp==6*amount.base && field.jobExp==6*amount.job)
+            let scale=f.boss ? 1:6
+            precondition(field.exp==scale*amount.base && field.jobExp==scale*amount.job)
             precondition(base(field.p)-base(saved)==field.exp && job(field.p)-job(saved)==field.jobExp)
             precondition(field.gold==f.goldReward)
         }
         var rewards=saved
         let q=Quest.all[0]
         precondition(rewards.transact(q,at:q.giver) && rewards.transact(q,at:q.recipient))
-        precondition(base(rewards)-base(saved)==q.baseEXP*6 && job(rewards)==job(saved))
+        precondition(base(rewards)-base(saved)==q.baseEXP(for:saved) && job(rewards)==job(saved))
         var bag=WalkBag()
         bag.delivered[0]=1;bag.delivered[1]=1;rewards.eventItems=bag
         precondition(rewards.useReward(.base) != nil && rewards.useReward(.job) != nil)
-        precondition(base(rewards)-base(saved)==q.baseEXP*6+60000 && job(rewards)-job(saved)==60000)
+        precondition(base(rewards)-base(saved)==q.baseEXP(for:saved)+10000 && job(rewards)-job(saved)==10000)
         rewards.level=99;rewards.mastery.level=119
         rewards.xp=rewards.need-1;rewards.mastery.xp=rewards.mastery.need-1
         let capped=Battle(rewards,seed:5)
@@ -483,13 +484,13 @@ import ImageIO
             }
             game.touch(1,CGPoint(x:pt.midX,y:pt.midY),true);game.touch(1,nil)
         }
-        game.b.p.coins=4_000
+        game.b.p.coins=Supply.cost(6)+Supply.cost(7)
         tap(.menu(.shop));tap(.openOrder(6));tap(.purchase(6));tap(.diamonds(.acknowledge));tap(.openOrder(7));tap(.purchase(7));tap(.diamonds(.acknowledge))
         precondition(game.b.p.coins==0)
         tap(.resume)
         tap(.drink(2));tap(.drink(3))
         precondition(game.p.attackTime==600 && game.p.armorTime==600)
-        game.b.p.coins=2000
+        game.b.p.coins=Supply.cost(5)+(0..<6).map(Supply.cost).reduce(0,+)*10
         tap(.menu(.bag));tap(.category(true));tap(.menu(.shop))
         for n in 0..<6 {
             tap(.openOrder(n));precondition(game.quantity==1)
@@ -497,7 +498,7 @@ import ImageIO
             precondition(game.purchaseResult?.item == .potion(n) && game.purchaseResult?.count==10)
             tap(.diamonds(.acknowledge))
         }
-        precondition(game.p.coins==300 && !game.b.p.purchase(5,10))
+        precondition(game.p.coins==Supply.cost(5) && !game.b.p.purchase(5,10))
         snapshot(game,"Shop")
         tap(.resume);tap(.bind(2));tap(.bind(4));snapshot(game,"Supplies");tap(.resume)
         precondition(game.b.screen == .field && game.b.camp?.zone==0)

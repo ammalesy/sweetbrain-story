@@ -71,11 +71,12 @@ struct EngineerWatch:Codable,Equatable {
 
 extension Profile {
     var expMultiplier:Int {watch?.multiplier ?? 1}
-    func boostedEXP(_ amount:Int)->Int {amount*expMultiplier}
     func experience(for foe:Foe)->Experience.Reward {
         let amount=foe.habitat.map{(base:$0.exp,job:$0.job)} ?? Experience.reward(foe.level,boss:foe.boss)
         let r=LiveRules.current
-        return (boostedEXP(r.scaled(amount.base,foe.species,"exp",r.exp)),boostedEXP(r.scaled(amount.job,foe.species,"job",r.job)))
+        let multiplier=foe.boss ? 1:expMultiplier
+        return (r.scaled(amount.base,foe.species,"exp",r.exp)*multiplier,
+                r.scaled(amount.job,foe.species,"job",r.job)*multiplier)
     }
     mutating func buyWatch(on day:Int,accountDay:Int,accountCount:Int=1,pass:Bool=false)->Bool {
         let price=EngineerPass.price(EngineerWatch.price,active:pass)
@@ -188,8 +189,9 @@ extension Game {
         light("sigil",0x98fffc,mid,398,147,0.38,p.reduced ? 0:b.clock*0.3)
         art("engineerWatch",mid,398,111)
         label(buy ? tr("watch.bonus"):"EXP + Job EXP   "+change,mid,319,24,0x8affea,true,539)
-        label(tr(buy ? "watch.stack":extend ? "watch.extend":active ? "watch.reset":"watch.duration"),mid,281,18,white,false,540)
-        label(buy ? tr("watch.daily",watchesLeft,watchLimit):tr("walk.useInfo",stock.formatted(),max(0,stock-1).formatted()),mid,250,17,pale,false,530)
+        label(tr("watch.scope"),mid,292,17,0x8affea,false,539)
+        label(tr(buy ? "watch.stack":extend ? "watch.extend":active ? "watch.reset":"watch.duration"),mid,264,18,white,false,540)
+        label(buy ? tr("watch.daily",watchesLeft,watchLimit):tr("walk.useInfo",stock.formatted(),max(0,stock-1).formatted()),mid,236,17,pale,false,530)
         let spend=enough ? tr("potion.total",watchPrice.formatted(),(p.coins-watchPrice).formatted()):tr("watch.funds")
         let effect=active ? tr("watch.time",p.watch?.time ?? "",preview?.time ?? ""):tr("watch.stack")
         label(buy ? spend:effect,mid,205,19,enabled ? gold:0xffa3aa,false,533)

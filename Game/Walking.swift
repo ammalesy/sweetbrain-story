@@ -229,7 +229,7 @@ extension Profile {
         walkBag.count(item)>0 && !(item == .base && level>=100) && !(item == .job && mastery.level>=120)
             && (item != .gearBox || bag.count<Self.bagLimit)
     }
-    enum WalkEffect:Equatable {case exp(Int,Int),card(Int),gear(Gear)}
+    enum WalkEffect:Equatable {case exp(Int,Int,amount:Int),card(Int),gear(Gear)}
     mutating func drawCardPrize(_ draw:(Int)->Int)->Int? {
         let id=WalkPrize.card(draw(WalkPrize.denominator),draw)
         guard book.copies[id]<CardBook.copyLimit else {return nil}
@@ -241,9 +241,11 @@ extension Profile {
         let result:WalkEffect
         switch item {
         case .base:
-            let old=level;gain(boostedEXP(item.amount));result = .exp(old,level)
+            let old=level,amount=min(item.amount,Experience.base[level...].reduce(0,+)-balanceXP)
+            gain(amount);result = .exp(old,level,amount:amount)
         case .job:
-            let old=mastery.level;mastery.gain(boostedEXP(item.amount));result = .exp(old,mastery.level)
+            let old=mastery.level,amount=min(item.amount,Experience.job[old...].reduce(0,+)-mastery.xp)
+            mastery.gain(amount);result = .exp(old,mastery.level,amount:amount)
         case .box:
             guard let id=drawCardPrize(draw) else {return nil}
             result = .card(id)

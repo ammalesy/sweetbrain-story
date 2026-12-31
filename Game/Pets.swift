@@ -13,7 +13,7 @@ enum PetKind:Int,Codable,CaseIterable {
 
 struct PetCollection:Codable,Equatable {
     var boxes=0,refunds=0,counts=[0,0,0,0]
-    // Keep travel drops above the ordinary stack limit until a bottle is used.
+    // Keep overflow from adventures dispatched before potion drops were retired.
     var sparePotions:[Int]?
     var active:PetKind?
     var trips=[PetTrip]()
@@ -96,6 +96,7 @@ struct PetHunt {
 
 struct PetLoot:Codable,Equatable {
     var gold=0,ore=0
+    // Existing trip snapshots are immutable. New trips keep the six zeros for save compatibility.
     var potions=Array(repeating:0,count:6)
     var options=[Int:Int](),cards=[Int:Int]()
     var levels=[Int:Int]()
@@ -108,12 +109,19 @@ struct PetLoot:Codable,Equatable {
             && cards.keys==levels.keys && cards.allSatisfy{(0..<25).contains($0.key) && bounded($0.value)}
             && levels.values.allSatisfy{(1...100).contains($0)}
     }
-    mutating func hunt(_ plan:PetHunt,pass:Bool,draw:(Int)->Int) {
+    static func hunt(_ plan:[PetHunt],pass:Bool,draw:(Int)->Int)->PetLoot {
+        var loot=PetLoot()
+        for row in plan where !row.foe.boss && row.kills>0 {
+            loot.gold+=row.foe.goldReward*row.kills
+            loot.rollDrops(row,draw:draw)
+        }
+        // Round only once, after combining both species and the Pass multiplier.
+        loot.gold=loot.gold*(pass ? 3:1)/10
+        return loot
+    }
+    private mutating func rollDrops(_ plan:PetHunt,draw:(Int)->Int) {
         let enemy=plan.foe
-        guard !enemy.boss,plan.kills>0 else {return}
-        gold+=enemy.goldReward*plan.kills*(pass ? 3:1)
         for _ in 0..<plan.kills {
-            if let bottle=Supply.drop(draw(10_000)) {potions[bottle]+=1}
             // Triple the denominator, not integer-divide a tiny numerator by three.
             if draw(30_000)<LootKind.monsterCard.base {
                 cards[enemy.species,default:0]+=1
@@ -177,8 +185,7 @@ extension Profile {
         let plan=PetHunt.plan(self,Stage(map))
         let kills=plan.reduce(0){$0+$1.kills}
         guard kills>0 else {return false}
-        var loot=PetLoot()
-        for row in plan {loot.hunt(row,pass:pass,draw:draw)}
+        let loot=PetLoot.hunt(plan,pass:pass,draw:draw)
         var next=kennel
         next.trips.append(PetTrip(id:UUID(),kind:kind,map:map,started:now,kills:kills,loot:loot))
         guard next.valid else {return false}

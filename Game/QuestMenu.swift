@@ -59,8 +59,7 @@ extension Game {
             guard b.p.transact(q,at:npc) else {return}
             saves.write(p)
             if sending {
-                let remaining=Experience.base[before.level...].reduce(0,+)-before.xp
-                questView.earnedEXP=min(before.boostedEXP(q.baseEXP),remaining)
+                questView.earnedEXP=q.baseEXP(for:before)
                 if p.level>before.level {questView.levelUpFromClass=before.classIndex}
                 questView.page = .result;questView.resultAt=b.clock
                 questView.milestone=p.journal.milestone(for:q)
@@ -114,9 +113,10 @@ extension Game {
             label(tr(paid ? "advance.paid":"advance.fee",trial.fee.formatted()),x,187,18,
                   paid || p.coins>=trial.fee ? QuestView.green:0xffab98,false,width)
         } else {
-            let boosted=p.expMultiplier>1 && !p.journal.finished.contains(q.id)
-            let exp=boosted ? p.boostedEXP(q.baseEXP):q.baseEXP
-            label("+\(exp.formatted()) EXP"+(boosted ? "  (×\(p.expMultiplier))":""),x,187,18,QuestView.green,false,width)
+            let exp=q.baseEXP(for:p)
+            let line=p.journal.finished.contains(q.id) ? tr("quest.earned") :
+                exp==0 ? "EXP MAX":"+\(exp.formatted()) EXP  (\(q.expPercent)%)"
+            label(line,x,187,18,QuestView.green,false,width)
         }
     }
     private func prizeArt(_ q:Quest,_ x:Double,_ y:Double,_ size:Double) {

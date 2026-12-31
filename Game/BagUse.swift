@@ -30,7 +30,7 @@ enum BagUse:Equatable {
             Experience.base.dropFirst(hero.level).reduce(0,+)-hero.balanceXP
         let amount:Int
         switch self {
-        case .reward(let item):amount=hero.boostedEXP(item.amount)
+        case .reward(let item):amount=item.amount
         case .gift(let kind):amount=kind.amount
         default:return 0
         }
@@ -77,13 +77,7 @@ struct BagRun {
                 total+=amount;used+=1;continue
             }
             switch result {
-            case .exp:
-                // The last bottle may overfill the level cap or pay off EXP debt.
-                if source.isJob {
-                    total=Experience.job[before.mastery.level..<hero.mastery.level].reduce(0,+)+hero.mastery.xp-before.mastery.xp
-                } else {
-                    total=Experience.base[before.level..<hero.level].reduce(0,+)+hero.balanceXP-before.balanceXP
-                }
+            case .exp(_,_,let amount):total+=amount
             case .gear(let piece):gear.append(piece)
             case .card(let id):
                 if cards[id]==nil {cardOrder.append(id)}

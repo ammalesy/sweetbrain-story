@@ -91,7 +91,7 @@ import ImageIO
                 precondition(result.gear.count==8 && b.p.bag==Array(result.gear.reversed()))
                 precondition(saves.load(0)?.bag==b.p.bag)
                 check("BatchGear");tap(.bagResults(1));check("BatchPage2");tap(.bagResults(0))
-            } else {precondition(result.total==60000)}
+            } else {precondition(result.total==amount*10_000)}
             check("BatchWon-\(item)")
             tap(.activity(.cancel))
         }

@@ -270,10 +270,43 @@ struct Profile: Codable {
         get {wardrobe ?? Wardrobe()}
         set {wardrobe=newValue}
     }
+    // Keep training.xp on the scale understood by older builds and the admin.
+    // Save the exact in-game amount too, so small gains survive round trips.
     private var training:Mastery?
+    private struct JobProgress:Codable {
+        let level:Int
+        let xp:Int
+    }
+    private var jobProgress:JobProgress?
     var mastery:Mastery {
-        get {training ?? Mastery()}
-        set {training=newValue}
+        get {
+            guard var m=training else {return Mastery()}
+            guard version>=3,(1..<120).contains(m.level) else {return m}
+            let old=Experience.savedJob[m.level]
+            guard (0..<old).contains(m.xp) else {m.xp = -1;return m}
+            if old==m.need {return m}
+            if let exact=jobProgress,exact.level==m.level,(0..<m.need).contains(exact.xp),
+               exact.xp*old/m.need==m.xp {
+                m.xp=exact.xp
+            } else {
+                // An old save or an admin edit takes precedence over stale progress.
+                m.xp=m.xp*m.need/old
+            }
+            return m
+        }
+        set {
+            var stored=newValue
+            jobProgress=nil
+            if version>=3,(1..<120).contains(stored.level),stored.need != Experience.savedJob[stored.level] {
+                if (0..<stored.need).contains(stored.xp) {
+                    jobProgress=JobProgress(level:stored.level,xp:stored.xp)
+                    stored.xp=stored.xp*Experience.savedJob[stored.level]/stored.need
+                } else {
+                    stored.xp = -1
+                }
+            }
+            training=stored
+        }
     }
     // Missing in older saves. Each hero keeps a separate configuration.
     private var savedAuto:AutoOptions?
@@ -653,13 +686,15 @@ final class Saves {
                     else if p.version==2 {from=LegacyExperience.base[p.level]}
                     else {from=Experience.v3Base[p.level]}
                     p.xp=min(p.xp,from-1)*p.need/from
-                    if p.version<3 {
-                        let oldJob=p.mastery.level==120 ? 1:LegacyExperience.job[p.mastery.level]
-                        p.mastery.xp=p.mastery.xp*p.mastery.need/oldJob
+                    let legacyJob=p.version<3 ? p.mastery:nil
+                    p.version=4
+                    if var m=legacyJob {
+                        let from=m.level==120 ? 1:LegacyExperience.job[m.level]
+                        m.xp=m.xp*m.need/from
+                        p.mastery=m
                     }
                     p.attributes=[0,0,0,0]
                     p.vitality=VitalGrowth.historical[p.job][p.level]
-                    p.version=4
                 }
                 if p.unlockedClass==nil {p.unlockedClass=p.classIndex}
                 let migrated=p.supplies;p.supplies=migrated

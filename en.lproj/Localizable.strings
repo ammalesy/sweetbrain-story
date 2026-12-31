@@ -1394,6 +1394,7 @@
 "watch.stock" = "%d in bag";
 "watch.daily" = "%d/%d left today per account • Resets at midnight ICT";
 "watch.bonus" = "2× EXP and Job EXP for 40 min";
+"watch.scope" = "Only for defeating regular monsters";
 "watch.duration" = "40 minutes of play time. The timer pauses when you leave.";
 "watch.stack" = "Reset to 40 min at ×4 and ×6. Further uses add 40 min.";
 "watch.reset" = "Increasing the multiplier resets the timer to 40 minutes.";

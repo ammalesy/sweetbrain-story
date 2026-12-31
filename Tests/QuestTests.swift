@@ -4,23 +4,40 @@ import ImageIO
 
 @main struct QuestTests {
     static func rewards() {
-        for zone in 0..<5 {
-            let local=Quest.byZone[zone]!.filter{$0.giver.map==nil}
-            let values=local.map(\.baseEXP)
-            let total=values.reduce(0,+)
-            let budget=Experience.base[(zone*20+1)..<min(zone*20+21,100)].reduce(0,+)
-            print("zone",zone+1,"EXP",values.min()!,values.max()!,total,"share",100*total/budget)
-            precondition(values.min()!>0 && total<budget/2)
-            if zone>0 {
-                let prior=Quest.byZone[zone-1]!.filter{$0.giver.map==nil}
-                for (a,b) in zip(prior,local) {precondition(a.baseEXP<b.baseEXP)}
+        for level in [1,20,45,59,60,90,99,100] {
+            var sample=Profile(job:0)
+            sample.level=level
+            for q in Quest.all {
+                let percent=q.target==nil ? 5:q.giver.map==nil ? 10:25
+                precondition(q.expPercent==percent)
+                precondition(q.baseEXP(for:sample)==(sample.need*percent+50)/100)
             }
+            for trial in ClassTrial.all {precondition(trial.quest.baseEXP(for:sample)==0)}
         }
+        var visitor=Profile(job:0)
+        visitor.highest=43;visitor.stage=41;visitor.coins=3000
+        for count in 0..<3 {
+            precondition(visitor.buyWatch(on:2,accountDay:2,accountCount:count,pass:true) && visitor.useWatch())
+        }
+        precondition(visitor.expMultiplier==6)
+        for id in [505,40,42] {
+            let q=Quest.byID[id]!
+            precondition(visitor.transact(q,at:q.giver))
+            visitor.stage=q.recipient.map ?? 41
+            precondition(visitor.transact(q,at:q.recipient))
+        }
+        precondition(visitor.level==1 && visitor.xp==3 && visitor.valid)
+        let delivery=Quest.byID[0]!
+        precondition(visitor.transact(delivery,at:delivery.giver))
+        visitor.level=60;visitor.xp=visitor.need-1
+        let expected=(visitor.need+10)/20
+        precondition(visitor.transact(delivery,at:delivery.recipient))
+        precondition(visitor.level==61 && visitor.xp==expected-1)
         var hero=Profile(job:0)
         hero.highest=50
         func earned()->Int {Experience.base[..<hero.level].reduce(0,+)+hero.xp}
         for q in Quest.all {
-            let start=earned()
+            let start=earned(),reward=q.baseEXP(for:hero)
             precondition(hero.transact(q,at:q.giver) && earned()==start)
             if let species=q.target {
                 let stage=Stage(MonsterCard.sources[species].first!.map)
@@ -33,7 +50,7 @@ import ImageIO
                 hero.supplies.counts[i]=prior
             }
             precondition(hero.transact(q,at:q.recipient))
-            precondition(!hero.transact(q,at:q.recipient) && earned()==start+q.baseEXP)
+            precondition(!hero.transact(q,at:q.recipient) && earned()==start+reward)
             precondition(hero.mastery.level==1 && hero.mastery.xp==0 && hero.valid)
         }
     }
@@ -442,7 +459,7 @@ import ImageIO
             let foot=field.camp!.people[q.recipient.role].foot
             field.x=foot.x;field.y=foot.y;field.hp=1;field.mp=0
             game.act(.quest(.meet(q.id)));game.act(.quest(.commit(q.id)))
-            let actual=level==99 ? 1:q.baseEXP
+            let actual=level==99 ? 1:(newcomer.need+10)/20
             precondition(game.questView.page == .result && game.questView.earnedEXP==actual)
             precondition(store.load(slot)?.level==level+1 && store.load(slot)?.xp==actual-1)
             precondition(field.promotion==nil)

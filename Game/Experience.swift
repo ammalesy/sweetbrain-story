@@ -29,9 +29,8 @@ enum Experience {
         4200000,4300000,4400000,4500000,4700000,4900000,5100000,5300000,5500000,5800000,
         6100000,6400000,6700000,7000000,7400000,7800000,8200000,8600000,9999999,9999999
     ]
-    // One continuous track. Sequentially consume the non-cap entries in
-    // Novice (1–9), First (10–58), Second (59–107), Third (108–119).
-    static let job=[
+    // Job thresholds used by v3/v4 saves and the existing admin catalog.
+    static let savedJob=[
         0,10,18,28,40,91,151,205,268,340,
         60,130,260,460,780,1060,1300,1560,1910,3435,
         4020,4485,5010,5610,6540,7455,8295,9180,10050,16180,
@@ -45,6 +44,24 @@ enum Experience {
         696000,737100,767700,837900,882000,926100,981000,1036200,12800,16384,
         20971,26843,34359,43980,56294,72057,92233,118059,151115,193428
     ]
+    // Smooth the old class resets without changing the total cost of any
+    // adjusted band. Index L is the full bar going from L to L+1.
+    static let job:[Int]={
+        var curve=savedJob
+        curve[5..<15]=[55,74,98,128,166,217,291,391,542,783]
+        func ramp(_ levels:Range<Int>,step:Int) {
+            let count=levels.count
+            let budget=savedJob[levels].reduce(0,+)-step*count*(count-1)/2
+            for (i,level) in levels.enumerated() {
+                let extra=i>=count-budget%count ? 1:0
+                curve[level]=budget/count+step*i+extra
+            }
+        }
+        ramp(40..<80,step:1400)
+        ramp(88..<120,step:10500)
+        return curve
+    }()
+
     // https://gamingph.com/2021/07/list-of-all-monsters-and-exp-calculator-in-ragnarok-x-next-generation-rox-guide/
     // Solo Job payouts stay at 1x. Scale only boss entries.
     private static let soloJob=[
