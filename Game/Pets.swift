@@ -160,11 +160,36 @@ struct PetLoot:Codable,Equatable {
     }
 }
 struct PetTrip:Codable,Equatable {
+    struct Hunt:Codable,Equatable {
+        let species:Int,level:Int,kills:Int
+    }
     static let duration=18_000.0
     let id:UUID,kind:PetKind,map:Int,started:Double,kills:Int,loot:PetLoot
+    // Trips dispatched before build 201 only stored the combined kill count.
+    let hunts:[Hunt]?
     var valid:Bool {
-        (1...50).contains(map) && started.isFinite && started>0 && (1...30_000).contains(kills)
-            && loot.valid && Set(loot.cards.keys).isSubset(of:Stage(map).pair)
+        guard (1...50).contains(map),started.isFinite,started>0,(1...30_000).contains(kills),
+              loot.valid,Set(loot.cards.keys).isSubset(of:Stage(map).pair),
+              loot.cards.values.reduce(0,+)<=kills else {return false}
+        guard let hunts else {return true}
+        return hunts.map(\.species)==Stage(map).pair && hunts.allSatisfy {
+            (1...100).contains($0.level) && (0...kills).contains($0.kills) &&
+            $0.kills >= (loot.cards[$0.species] ?? 0) && (loot.levels[$0.species] ?? $0.level)==$0.level
+        } && hunts.reduce(0){$0+$1.kills}==kills
+    }
+    func huntsForClaim(_ hero:Profile)->[Hunt] {
+        if let hunts {return hunts}
+        // Preserve the legacy total. Approximate the split once using the
+        // same hunting formula, with dropped cards as per-species minima.
+        let plan=PetHunt.plan(hero,Stage(map))
+        let total=plan[0].kills+plan[1].kills
+        let estimate=total>0 ? (kills*plan[0].kills+total/2)/total:kills/2
+        let first=max(loot.cards[plan[0].foe.species] ?? 0,
+                      min(estimate,kills-(loot.cards[plan[1].foe.species] ?? 0)))
+        return plan.enumerated().map { i,row in
+            let id=row.foe.species
+            return Hunt(species:id,level:loot.levels[id] ?? row.foe.level,kills:i==0 ? first:kills-first)
+        }
     }
     func deadline(_ clock:BossClock,job:Int,practice:Bool)->Double? {
         if !clock.signedIn || practice {return started+Self.duration}
@@ -177,6 +202,15 @@ struct PetTrip:Codable,Equatable {
     }
 }
 
+struct PetClaim {
+    struct Progress {
+        let hunt:PetTrip.Hunt
+        let prizes:[Bestiary.Prize]
+    }
+    let trip:PetTrip
+    let progress:[Progress]
+}
+
 extension Profile {
     @discardableResult mutating func dispatchPet(_ kind:PetKind,map:Int,server:BossClock,pass:Bool,
                                                     draw:(Int)->Int={Int.random(in:0..<$0)})->Bool {
@@ -187,17 +221,30 @@ extension Profile {
         guard kills>0 else {return false}
         let loot=PetLoot.hunt(plan,pass:pass,draw:draw)
         var next=kennel
-        next.trips.append(PetTrip(id:UUID(),kind:kind,map:map,started:now,kills:kills,loot:loot))
+        let hunts=plan.map{PetTrip.Hunt(species:$0.foe.species,level:$0.foe.level,kills:$0.kills)}
+        next.trips.append(PetTrip(id:UUID(),kind:kind,map:map,started:now,kills:kills,loot:loot,hunts:hunts))
         guard next.valid else {return false}
         kennel=next
         return true
     }
-    mutating func claimPet(_ id:UUID,server:BossClock,practice:Bool=false)->PetTrip? {
+    mutating func claimPet(_ id:UUID,server:BossClock,practice:Bool=false)->PetClaim? {
         guard let i=kennel.trips.firstIndex(where:{$0.id==id}) else {return nil}
         var next=self
         let trip=next.kennel.trips.remove(at:i)
-        guard trip.ready(server,job:job,practice:practice),trip.loot.deliver(&next),next.valid else {return nil}
+        guard trip.valid,trip.ready(server,job:job,practice:practice),trip.loot.deliver(&next) else {return nil}
+        var log=next.bestiary ?? Bestiary()
+        var progress=[PetClaim.Progress]()
+        for hunt in trip.huntsForClaim(self) where hunt.kills>0 {
+            let prizes=log.record(hunt.species,kills:hunt.kills)
+            if prizes.contains(.card) {
+                guard next.book.copies[hunt.species]<CardBook.copyLimit else {return nil}
+                next.book.collect(hunt.species,hunt.level)
+            }
+            progress.append(.init(hunt:hunt,prizes:prizes))
+        }
+        next.bestiary=log
+        guard next.valid else {return nil}
         self=next
-        return trip
+        return PetClaim(trip:trip,progress:progress)
     }
 }

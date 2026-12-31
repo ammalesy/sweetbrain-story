@@ -20,7 +20,7 @@ struct PetMenu {
         return Stage(map).pair
     }
     var map=1
-    var receipt:PetTrip?
+    var receipt:PetClaim?
     var notice:String?
 }
 
@@ -148,7 +148,7 @@ extension Game {
     func petMenu() {
         if let id=enlargedCard {fullCard(id);return}
         if let kind=petView.preview {petPreview(kind);return}
-        if let trip=petView.receipt {petReceipt(trip);return}
+        if let receipt=petView.receipt {petReceipt(receipt);return}
         if let kind=petView.sending {petMap(kind);return}
         frame(tr("pet.title"),tr("pet.help"))
         let pets=p.kennel
@@ -263,13 +263,24 @@ extension Game {
         pill(.pet(.cancel),tr("walk.cancel"),mid-225,68,327,false,true,42)
         pill(.pet(.send(kind,n)),tr("pet.go"),r,68,337,true,state==nil,42)
     }
-    private func petReceipt(_ trip:PetTrip) {
+    private func petReceipt(_ receipt:PetClaim) {
+        let trip=receipt.trip
         frame(tr("daily.result"),tr(trip.kind.key)+"   •   "+tr("pet.location",String(trip.map))+"   •   "+tr("pet.total",trip.kills.formatted()))
         let loot=trip.loot,x=mid-291
         light("haze",0xa659ff,x,300,261,0.4)
         light("ring",gold,x,207,181,0.8,0,0.21)
         drawPet(trip.kind,x,207,148,1,b.clock)
         label("+\(loot.gold.formatted()) G",x,162,24,gold,true,280)
+        label(tr("hunt.title"),mid+140,452,19,gold,true,459)
+        for (i,item) in receipt.progress.enumerated() {
+            let hunt=item.hunt,cx=mid+140+(Double(i)-Double(receipt.progress.count-1)/2)*286
+            let bonus=item.prizes.reduce(0){$0+$1.bonus}
+            let prize=item.prizes.contains(.card) ? " +"+tr("hunt.card"):bonus>0 ? "  ATK +\(bonus)%":""
+            box(cx,401,276,57,12,0x264765,0x132238,0x5b8cab)
+            cardPortrait(hunt.species,cx-106,401,44)
+            label(Species.all[hunt.species].name,cx+22,412,17,white,true,206)
+            label("+\(hunt.kills.formatted())"+prize,cx+22,389,16,prize.isEmpty ? 0x9deff9:gold,false,206)
+        }
         var rows=[(Ink,String)]()
         if loot.ore>0 {rows.append((.jewel(0),tr("forge.ore")+" ×\(loot.ore)"))}
         for i in 0..<4 {
@@ -280,10 +291,11 @@ extension Game {
             rows.append((.art("potion\(i)"),potionName(i)+" ×\(loot.potions[i])"))
         }
         for id in loot.cards.keys.sorted() {rows.append((.art("portrait\(id)"),Species.all[id].name+" ×\(loot.cards[id]!)"))}
+        let step=rows.count>10 ? 35.0:46.0
         for (i,row) in rows.enumerated() {
-            let cx=mid+Double(i%2)*286-3,cy=434-Double(i/2)*49
-            box(cx,cy,276,45,12,0x263a61,0x101931,0x476189)
-            send(row.0,cx-109,cy,41,41)
+            let cx=mid+Double(i%2)*286-3,cy=340-Double(i/2)*step
+            box(cx,cy,276,step-4,12,0x263a61,0x101931,0x476189)
+            send(row.0,cx-109,cy,step-7,step-7)
             label(row.1,cx+19,cy,17,white,false,215)
         }
         if loot.potions.contains(where:{$0>0}) && p.kennel.sparePotions != nil {

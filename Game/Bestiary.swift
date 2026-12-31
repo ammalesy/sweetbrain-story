@@ -64,13 +64,17 @@ struct Bestiary: Codable, Equatable {
     var attackPercent:Int {counts.indices.reduce(0){$0+attack($1)}}
 
     @discardableResult mutating func record(_ id:Int)->Prize? {
-        guard counts.indices.contains(id),counts[id]<Int.max/Species.all.count else {return nil}
-        counts[id]+=1
-        if counts[id]==Prize.card.target && earlyCards?.contains(id)==true {return nil}
-        // A single transition, including the forced card, belongs to the
-        // same save as this kill. Rendering or loading cannot grant it.
-        for prize in Prize.allCases where counts[id]==prize.target {return prize}
-        return nil
+        record(id,kills:1).first
+    }
+    // A pet can cross several milestones in one claim. Only award transitions
+    // from unearned to earned, including the legacy guaranteed-card marker.
+    mutating func record(_ id:Int,kills:Int)->[Prize] {
+        guard counts.indices.contains(id),kills>0 else {return []}
+        let before=counts[id]
+        counts[id]+=min(kills,Int.max/Species.all.count-before)
+        return Prize.allCases.filter {
+            before<$0.target && counts[id]>=$0.target && ($0 != .card || earlyCards?.contains(id) != true)
+        }
     }
 }
 

@@ -3,6 +3,59 @@ import CoreGraphics
 import ImageIO
 
 @main struct PetTests {
+    static func checkHuntCredit(_ hero:Profile,_ clock:BossClock) throws {
+        let trip=hero.kennel.trips[0]
+        let hunts=trip.hunts!
+        let a=hunts[0],b=hunts[1]
+        precondition(hunts.map(\.species)==Stage(trip.map).pair && a.kills>1 && b.kills>1)
+        var p=hero
+        p.bestiary=Bestiary(party:Species.all.indices.map{$0==a.species ? 9_999:$0==b.species ? 99_999:0})
+        let original=p
+        let receipt=p.claimPet(trip.id,server:clock)!
+        precondition(receipt.progress.map(\.prizes)==[[.second],[.card]])
+        precondition(p.bestiary!.counts[a.species]==9_999+a.kills && p.bestiary!.counts[b.species]==99_999+b.kills)
+        precondition(p.bestiary!.total==original.bestiary!.total+trip.kills && p.bestiary!.attackPercent==6)
+        precondition(p.book.copies[b.species]==trip.loot.cards[b.species]! && p.book.levels[b.species]==b.level)
+        precondition(p.book.copies[a.species]==trip.loot.cards[a.species]!-1)
+        precondition(p.bestiary!.counts.dropFirst(25).allSatisfy{$0==0})
+        var loaded=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(p))
+        precondition(loaded.claimPet(trip.id,server:clock)==nil && loaded.bestiary==p.bestiary && loaded.book==p.book)
+
+        var full=original
+        full.stones.stones=StonePouch.limit
+        precondition(full.claimPet(trip.id,server:clock)==nil && full.kennel==original.kennel)
+        precondition(full.bestiary==original.bestiary && full.coins==original.coins && full.book==original.book)
+        full.stones=original.stones
+        precondition(full.claimPet(trip.id,server:clock) != nil && full.bestiary==p.bestiary)
+
+        // Build 200 recorded a total only. The original snapshot must survive
+        // re-encoding until the server allows the trip to be claimed.
+        var raw=try JSONSerialization.jsonObject(with:JSONEncoder().encode(trip)) as! [String:Any]
+        raw.removeValue(forKey:"hunts")
+        let legacy=try JSONDecoder().decode(PetTrip.self,from:JSONSerialization.data(withJSONObject:raw))
+        var old=hero
+        old.kennel.trips[0]=legacy
+        precondition(legacy.valid && legacy.hunts==nil && old.valid)
+        let credit=old.claimPet(trip.id,server:clock)!
+        precondition(credit.progress.map(\.hunt)==hunts && old.bestiary!.total==legacy.kills)
+        precondition(old.claimPet(trip.id,server:clock)==nil)
+
+        // Earlier guaranteed cards must not be paid a second time.
+        var prior=original
+        let record=try JSONSerialization.data(withJSONObject:["counts":original.bestiary!.counts,"cardTarget":25_000])
+        prior.bestiary=try JSONDecoder().decode(Bestiary.self,from:record)
+        _=prior.migrateBestiary()
+        let previous=prior.claimPet(trip.id,server:clock)!
+        precondition(previous.progress[1].prizes.isEmpty && prior.book.copies[b.species]==p.book.copies[b.species]-1)
+        var batch=Bestiary()
+        precondition(batch.record(a.species,kills:11_000)==[.first,.second] && batch.attackPercent==3)
+        precondition(batch.record(a.species,kills:0).isEmpty && batch.total==11_000)
+        raw["hunts"]=[["species":25,"level":10,"kills":a.kills],["species":b.species,"level":b.level,"kills":b.kills]]
+        let forged=try JSONDecoder().decode(PetTrip.self,from:JSONSerialization.data(withJSONObject:raw))
+        precondition(!forged.valid)
+        print("PASS pet hunt credit, milestones, legacy trips, full inventory, saved claims and retries")
+    }
+
     static func main() throws {
         precondition((0...9).map(Supply.cost)==[15,100,1000,15,100,1000,20000,20000,1500000,1500000])
         precondition(PetKind.allCases.map{k in (0..<60).filter{PetKind.hatch($0)==k}.count}==[19,19,19,3])
@@ -61,6 +114,7 @@ import ImageIO
             precondition(hero.dispatchPet(k,map:map,server:clock,pass:false,draw:{n in n==30000 ? 0:n-1}),"map \(map) counts \(hero.kennel.counts) plan \(plan.map{[$0.seconds,Double($0.kills),Double($0.foe.species)]})")
             precondition(!hero.dispatchPet(k,map:map+1,server:clock,pass:false))
             let trip=hero.kennel.trip(k)!
+            precondition(trip.hunts?.map(\.kills)==plan.map(\.kills) && trip.hunts?.map(\.level)==plan.map{$0.foe.level})
             precondition(trip.loot.ore==trip.kills && trip.loot.cards.values.reduce(0,+)==trip.kills)
             precondition(trip.loot.cards.keys.allSatisfy{$0<25} && trip.loot.options.isEmpty)
             let originalGold=plan.reduce(0){$0+$1.kills*$1.foe.goldReward}
@@ -84,9 +138,11 @@ import ImageIO
         var times=[String:BossTime]()
         times["pet:0:10"]=BossTime(until:18110,id:trip.id)
         clock.accept(18109,revision:1,times:times)
-        precondition(hero.claimPet(trip.id,server:clock)==nil)
+        precondition(hero.claimPet(trip.id,server:clock)==nil && hero.bestiary==nil)
         clock.accept(18110,revision:1,times:times)
-        precondition(hero.claimPet(trip.id,server:clock)==trip)
+        try checkHuntCredit(back,clock)
+        precondition(hero.claimPet(trip.id,server:clock)?.trip==trip)
+        precondition(hero.bestiary?.total==trip.kills)
         precondition(hero.claimPet(trip.id,server:clock)==nil && hero.coins==before+trip.loot.gold)
         precondition(hero.bag.isEmpty && hero.baseXP==0 && hero.stones.stones==trip.kills)
         precondition(hero.dispatchPet(.husky,map:10,server:clock,pass:true,draw:{n in n==30000 ? 1:n-1}))
@@ -568,8 +624,14 @@ import ImageIO
         precondition(g.petsDue)
         tap(.menu(.more));preview("badge");tap(.menu(.pets));preview("ready")
         for trip in g.p.kennel.trips {
+            let before=g.p.bestiary ?? Bestiary()
             tap(.pet(.collect(trip.id)));preview("receipt")
-            precondition(g.petView.receipt==trip)
+            precondition(g.petView.receipt?.trip==trip)
+            let saved=saves.load(g.p.job)!.bestiary!
+            precondition(saved==g.p.bestiary && saved.total==before.total+trip.kills)
+            for row in trip.hunts! {
+                precondition(saved.counts[row.species]==before.counts[row.species]+row.kills)
+            }
             tap(.resume)
         }
         precondition(!g.petsDue && saves.load(0)?.pets==g.p.pets)
