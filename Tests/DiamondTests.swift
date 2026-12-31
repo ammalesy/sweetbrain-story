@@ -67,7 +67,23 @@ import ImageIO
         precondition(DiamondPack.all.map(\.amount)==[35,77,116,193,385,578,770,1155,1925,3850])
         precondition(DiamondPack.all.map(\.cents)==[99,199,299,499,999,1499,1999,2999,4999,9999])
         precondition(Set(DiamondPack.all.map(\.productID)).count==10)
-        precondition(DiamondItem.allCases.map(\.price)==[300,200,10,99,99,99,99,399,349,1500,1500,1500,1500,999])
+        precondition(DiamondItem.allCases.map(\.price)==[300,200,10,99,99,99,99,399,349,1500,1500,1500,1500,999,1])
+        var exchange=hero(0)
+        precondition(!exchange.buyWithDiamonds(.gold))
+        exchange.coins=123
+        exchange.eventItems=WalkBag()
+        exchange.eventItems!.wallet.purchased=10
+        for n in [-1,0,11,Int.max] {
+            precondition(!exchange.buyWithDiamonds(.gold,quantity:n))
+            precondition(exchange.coins==123 && exchange.walkBag.diamonds==10)
+        }
+        var full=exchange
+        full.coins=WalkLedger.upperBound-10_000
+        precondition(full.diamondLimit(.gold)==1 && !full.buyWithDiamonds(.gold,quantity:2))
+        precondition(full.buyWithDiamonds(.gold) && full.coins==WalkLedger.upperBound)
+        precondition(!full.buyWithDiamonds(.gold) && full.walkBag.diamonds==9)
+        precondition(exchange.buyWithDiamonds(.gold,quantity:10) && exchange.coins==100_123)
+        precondition(exchange.walkBag.diamonds==0 && exchange.walkBag.wallet.spent==10)
         for item in [DiamondItem.attack,.defense] {
             var buyer=hero(1),funds=WalkBag()
             funds.wallet.purchased=1499
@@ -219,7 +235,7 @@ import ImageIO
             g.language = .th;g.words=Language.th.resources(g.paint.root)
         }
         for item in DiamondItem.allCases {
-            let before=g.p.walkBag.diamonds
+            let before=g.p.walkBag.diamonds,goldBefore=g.p.coins
             tap(.diamonds(.select(.item(item))))
             precondition(g.gemMenu.quantity==1)
             if item == .pass {
@@ -242,13 +258,14 @@ import ImageIO
             guard let result=g.purchaseResult else {fatalError("Missing item result")}
             precondition(result.item == .shop(item) && result.count==1 && result.cost==item.price)
             precondition(result.balance==before-item.price && result.currency == .diamonds)
+            precondition(g.p.coins==goldBefore+(item == .gold ? 10_000:0))
             if let stat=item.stat {
                 let roll=result.rolls.first!
                 precondition(roll.count==1 && roll.option.stat==stat && g.p.stones.count(roll.option.key)==1)
             }
             g.act(.resume);g.act(.diamonds(.page(.packs)));bounds()
             precondition(g.buttons.map(\.action)==[.diamonds(.acknowledge)] && g.gemMenu.page == .items)
-            if !practice && [.strength,.pass,.warp].contains(item) {snapshot(g,"Receipt-\(item)")}
+            if !practice && [.strength,.pass,.warp,.gold].contains(item) {snapshot(g,"Receipt-\(item)")}
             tap(.diamonds(.acknowledge))
             precondition(!g.showingReceipt)
         }
@@ -272,6 +289,7 @@ import ImageIO
             let prior=g.p
             tap(.diamonds(.select(.item(item))))
             tap(.diamonds(.quantity(item,11)));tap(.diamonds(.quantity(item,12)));bounds()
+            if !practice && item == .gold {snapshot(g,"GoldExchange")}
             if !practice && item == .equipment {
                 snapshot(g,"GemBulkTH")
                 g.w=1067;g.words=Language.en.resources(g.paint.root)
@@ -297,6 +315,7 @@ import ImageIO
             switch item {
             case .cards:precondition(saved.walkBag.count(.box)==12)
             case .equipment:precondition(saved.walkBag.count(.gearBox)==12)
+            case .gold:precondition(saved.coins==prior.coins+120_000 && saved.coins==g.p.coins)
             case .petBox:precondition(saved.kennel.boxes==13)
             case .ore:precondition(saved.stones.stones==13)
             case .warp:precondition(g.b.warpAllowed())

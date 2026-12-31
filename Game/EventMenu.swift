@@ -265,8 +265,8 @@ extension Game {
             } else if source.isCard {
                 detail=tr("walk.odds");hint=tr(trial ? "batch.trial":"batch.card")
             } else {
-                detail=tr("batch.per",item.amount.formatted(),source.isJob ? "Job EXP":"EXP")
-                hint=tr("batch.limit")
+                detail=tr("walk.next",p.walkPotionEXP(item).formatted(),source.isJob ? "Job EXP":"EXP")
+                hint=tr("batch.recalculate")
             }
             bagQuantityPanel(source,quest.map{questBoxName($0)} ?? tr(item.nameKey),.walkIcon(item.icon),detail,hint,
                 confirm:.activity(quest.map(EventAction.openQuest) ?? .confirm(item)),cancel:.activity(.cancel))
@@ -297,7 +297,9 @@ extension Game {
                        : tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
         } else if item == .box {
             hint=store ? tr("walk.storeInfo",p.displayName):tr(trial ? "walk.openTrial":"walk.openInfo")
-        } else {hint=store ? tr("walk.shared"):tr("walk.consume")}
+        } else if item == .base || item == .job {
+            hint=store ? tr("walk.consume"):tr("walk.next",p.walkPotionEXP(item).formatted(),item == .job ? "Job EXP":"EXP")
+        } else {hint=tr("walk.shared")}
         label(hint,mid,208,17,ready ? 0x84ffdc:0xffaba0,false,523)
         pill(.activity(.cancel),tr("walk.cancel"),mid-126,137,233,false,true,54)
         #if DEBUG

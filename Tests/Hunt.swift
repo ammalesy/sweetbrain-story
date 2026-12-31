@@ -379,8 +379,9 @@ import ImageIO
         precondition(base(rewards)-base(saved)==q.baseEXP(for:saved) && job(rewards)==job(saved))
         var bag=WalkBag()
         bag.delivered[0]=1;bag.delivered[1]=1;rewards.eventItems=bag
+        let baseBottle=max(1,(rewards.need+25)/50),jobBottle=max(1,(rewards.mastery.need+25)/50)
         precondition(rewards.useReward(.base) != nil && rewards.useReward(.job) != nil)
-        precondition(base(rewards)-base(saved)==q.baseEXP(for:saved)+10000 && job(rewards)-job(saved)==10000)
+        precondition(base(rewards)-base(saved)==q.baseEXP(for:saved)+baseBottle && job(rewards)-job(saved)==jobBottle)
         rewards.level=99;rewards.mastery.level=119
         rewards.baseXP=rewards.need-1;rewards.mastery.xp=rewards.mastery.need-1
         let capped=Battle(rewards,seed:5)

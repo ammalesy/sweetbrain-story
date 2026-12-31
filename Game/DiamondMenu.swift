@@ -64,7 +64,7 @@ extension Game {
     private func purchaseItem(_ item:DiamondItem,_ count:Int) {
         if item == .warp {purchaseWarp(count);return}
         var next=p
-        guard let saved=saves.load(p.job),saved.walkBag==p.walkBag,
+        guard let saved=saves.load(p.job),saved.walkBag==p.walkBag,saved.coins==p.coins,
               saved.pets==p.pets,saved.hasSecretPass==p.hasSecretPass,saved.stones==p.stones,next.buyWithDiamonds(item,quantity:count) else {
             shopNotice=tr("gems.failed");return
         }
@@ -75,7 +75,7 @@ extension Game {
         }
         #endif
         saves.write(next)
-        guard let saved=saves.load(p.job),saved.walkBag==next.walkBag,
+        guard let saved=saves.load(p.job),saved.walkBag==next.walkBag,saved.coins==next.coins,
               saved.stones==next.stones,saved.pets==next.pets,saved.hasSecretPass==next.hasSecretPass else {
             shopNotice=tr("gems.failed");return
         }
@@ -98,6 +98,7 @@ extension Game {
     }
     private func diamondName(_ item:DiamondItem)->String {
         switch item {
+        case .gold:return DiamondItem.goldPerDiamond.formatted()+" G"
         case .petBox:return tr("pet.box")
         case .cards:return tr("walk.box")
         case .equipment:return tr("walk.gearBox")
@@ -111,6 +112,7 @@ extension Game {
     private func itemSymbol(_ item:DiamondItem,_ x:Double,_ y:Double,_ size:Double) {
         let icon:Ink
         switch item {
+        case .gold:icon = .walkIcon(4)
         case .petBox:icon = .art("petChest")
         case .cards:icon = .walkIcon(WalkPrize.box.icon)
         case .equipment:icon = .walkIcon(WalkPrize.gearBox.icon)
@@ -160,7 +162,7 @@ extension Game {
                 if price != nil && !gemStore.busy {button(.diamonds(.select(.pack(i))),x,y,170,171)}
             }
         } else {
-            warpBanner()
+            featuredItems()
             let inventory:[DiamondItem]=[.cards,.equipment,.ore,.pass,.strength,.intellect,.luck,.dexterity,
                                          .chisel,.tin,.attack,.defense]
             for (i,item) in inventory.enumerated() {
@@ -276,6 +278,9 @@ extension Game {
         case .warp:
             detail=tr("warp.add",(count*30).formatted())
             sub=tr("warp.scope",warpDuration(saves.warpRemaining(p.job)+Double(count)*Saves.warpPeriod))
+        case .gold:
+            detail=tr("gems.gold.receive",(count*DiamondItem.goldPerDiamond).formatted())
+            sub=tr("gems.gold.balance",p.coins.formatted())
         case .petBox:detail="";sub=""
         case .cards:detail=tr("walk.odds");sub=tr("gems.storeBox")
         case .equipment:detail=tr("walk.gearOdds");sub=tr("walk.gearLevel",Gear.equipmentLevel(p.level),WalkPrize.gearBossLevels)
@@ -293,8 +298,11 @@ extension Game {
         let dy:Double=item == .petBox ? 60:0
         box(mid,300+dy/2,616,440+dy,25,0x334979,0x11172e,0xffde91)
         itemSymbol(item,mid-229,458+dy,78)
-        label(tr("potion.qty",diamondName(item)),mid+39,476+dy,26,gold,true,453)
-        label(tr("gems.unit",item.price.formatted(),p.walkBag.diamonds.formatted()),mid+39,440+dy,18,0x92efff,false,448)
+        let title=item == .gold ? tr("gems.gold"):tr("potion.qty",diamondName(item))
+        let unit=item == .gold ? tr("gems.gold.rate",DiamondItem.goldPerDiamond.formatted())+"   •   "+tr("gems.gold.funds",p.walkBag.diamonds.formatted()):
+            tr("gems.unit",item.price.formatted(),p.walkBag.diamonds.formatted())
+        label(title,mid+39,476+dy,26,gold,true,453)
+        label(unit,mid+39,440+dy,18,0x92efff,false,448)
         fill(mid,405+dy,540,1,0x6483ad)
         if item == .petBox {petOdds(411)}
         else {
@@ -310,7 +318,7 @@ extension Game {
         fill(mid,185,540,1,0x52658e)
         pill(.diamonds(.cancel),tr("walk.cancel"),mid-136,136,247,false,true,51)
         let action:DiamondAction=topUp ? .page(.packs):.confirm(.item(item))
-        let caption=topUp ? tr("gems.top"):tr("gems.buy")+" ×"+count.formatted()
+        let caption=topUp ? tr("gems.top"):tr(item == .gold ? "gems.gold.confirm":"gems.buy")+" ×"+count.formatted()
         pill(.diamonds(action),caption,mid+136,136,247,true,enabled || topUp,51)
     }
 }
@@ -424,30 +432,34 @@ extension Game {
         label(tr("warp.shop"),x+15,y+1,19,gold,false,width-57)
         button(.diamonds(.offerWarp),x,y,width,56)
     }
-    private func warpBanner() {
+    private func featuredItems() {
         let y=422.0,active=b.warpAllowed()
-        let chest=mid+322
-        box(chest,y,244,80,17,0x79458a,0x271536,0xffd07b)
-        light("haze",0xf7bc62,chest-77,y,108,0.52)
-        itemSymbol(.petBox,chest-76,y,77)
-        if !p.reduced {light("star",0xfffbe4,chest-103,y+21,29,0.60+0.38*sin(b.clock*3))}
-        label(diamondName(.petBox),chest+36,y+17,19,gold,true,155)
-        send(.walkIcon(5),chest+5,y-14,27,27)
-        label(DiamondItem.petBox.price.formatted(),chest+54,y-14,20,0x96faff,true,75)
-        button(.diamonds(.select(.item(.petBox))),chest,y,244,80)
-        box(mid-127,y,634,80,17,0x204f71,0x11243c,0x70d8e6)
-        light("haze",0x02dbff,mid-399,y,113,0.42)
-        send(.art("engineerPass"),mid-399,y,86,57)
-        label(tr("warp.name"),mid-255,y+13,21,gold,true,201)
-        label(tr("warp.shared"),mid-255,y-15,15,pale,false,202)
-        fill(mid-146,y,1,50,0x78b2d2,0.7)
-        label(warpStatus,mid-60,y+12,16,active ? 0x8effd6:gold,false,160)
-        label(tr("warp.features"),mid-60,y-14,15,pale,false,160)
-        let bx=mid+105
-        box(bx,y,146,46,15,0xffec99,0xffad54,0xfff6c3)
-        send(.walkIcon(5),bx-51,y,26,26)
-        label(tr(active ? "warp.extend":"warp.buy",DiamondItem.warp.price),bx+15,y+1,17,navy,false,107)
-        button(.diamonds(.select(.item(.warp))),mid-127,y,634,80)
+        let pass=mid-227
+        box(pass,y,434,80,17,0x204f71,0x11243c,0x70d8e6)
+        light("haze",0x02dbff,pass-173,y,107,0.42)
+        itemSymbol(.warp,pass-173,y,70)
+        label(tr("warp.name"),pass-36,y+21,18,gold,true,187)
+        label(warpStatus,pass-36,y,15,active ? 0x8effd6:gold,false,187)
+        label(tr("warp.shared"),pass-36,y-21,14,pale,false,187)
+        let bx=pass+136
+        box(bx,y+10,139,39,15,0xffec99,0xffad54,0xfff6c3)
+        send(.walkIcon(5),bx-48,y+10,24,24)
+        label(tr(active ? "warp.extend":"warp.buy",DiamondItem.warp.price),bx+14,y+11,17,navy,false,101)
+        label(tr("warp.features"),bx,y-20,14,pale,false,150)
+        button(.diamonds(.select(.item(.warp))),pass,y,434,80)
+
+        for item in [DiamondItem.petBox,.gold] {
+            let pet=item == .petBox,x=mid+(pet ? 114:341),width=pet ? 224.0:206.0
+            let icon=x-(pet ? 71:62)
+            box(x,y,width,80,17,pet ? 0x79458a:0x80512c,pet ? 0x271536:0x301e21,0xffd07b)
+            light("haze",0xf7bc62,icon,y,100,0.52)
+            itemSymbol(item,icon,y,pet ? 72:58)
+            if !p.reduced {light("star",0xfffbe4,icon-22,y+21,26,0.60+0.38*sin(b.clock*3))}
+            label(diamondName(item),x+34,y+17,19,gold,true,width-80)
+            send(.walkIcon(5),x+10,y-14,27,27)
+            label(item.price.formatted(),x+51,y-14,20,0x96faff,true,65)
+            button(.diamonds(.select(.item(item))),x,y,width,80)
+        }
     }
     private func shopLimit(_ item:DiamondItem)->Int {
         let limit=p.diamondLimit(item)
@@ -554,6 +566,7 @@ extension Game {
         switch item {
         case .pass:detail=tr("gems.unlocked")
         case .warp:detail=tr("warp.receipt",(count*30).formatted(),warpStatus)
+        case .gold:detail=tr("gems.gold.balance",p.coins.formatted())
         case .petBox:detail=tr("pet.store")
         case .cards,.equipment:detail=tr("gems.box")
         case .ore:detail=tr("gems.stock",p.stones.stones.formatted())
@@ -573,6 +586,7 @@ extension Game {
         switch result.item {
         case .shop(let item):
             itemSymbol(item,x,y,size)
+            if item == .gold {return "+"+(result.count*DiamondItem.goldPerDiamond).formatted()+" G"}
             name=diamondName(item)
         case .potion(let id):
             if let tool=ForgeTool(rawValue:id) {send(.tool(tool),x,y,size,size)}

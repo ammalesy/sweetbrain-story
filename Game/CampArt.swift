@@ -359,7 +359,8 @@ extension Game {
             return tr("advance.next",trial.tier+1,trial.level,advanceCamp(trial.zone))
         }
         if trial.zone != zone {return tr("advance.visit",advanceCamp(trial.zone))}
-        return tr("advance.progress")
+        let q=trial.quest
+        return tr("advance.progress",Species.all[q.target!].name,trial.map,p.journal.progress(q),trial.count)
     }
 
     // Draw above the avatars but below menus. Keep the bubble inside the safe area

@@ -91,7 +91,19 @@ import ImageIO
                 precondition(result.gear.count==8 && b.p.bag==Array(result.gear.reversed()))
                 precondition(saves.load(0)?.bag==b.p.bag)
                 check("BatchGear");tap(.bagResults(1));check("BatchPage2");tap(.bagResults(0))
-            } else {precondition(result.total==amount*10_000)}
+            } else {
+                var expected=result.before,total=0
+                for _ in 0..<amount {
+                    if item == .base {
+                        let gain=max(1,(expected.need+25)/50)
+                        total+=gain;expected.gain(gain)
+                    } else {
+                        let gain=max(1,(expected.mastery.need+25)/50)
+                        total+=gain;expected.mastery.gain(gain)
+                    }
+                }
+                precondition(result.total==total && b.p.baseXP==expected.baseXP && b.p.mastery.xp==expected.mastery.xp)
+            }
             check("BatchWon-\(item)")
             tap(.activity(.cancel))
         }

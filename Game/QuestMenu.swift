@@ -291,6 +291,12 @@ extension Game {
         let count=Quest.chains[q.giver]?.count ?? 1
         return questPlace(q.giver)+(count>1 ? "   •   \(q.sequence) / \(count)":"")
     }
+    func questDialogueText(_ q:Quest,end:Bool)->String {
+        let key="quest.\(q.id)."+(end ? "end":"start")
+        guard let trial=q.trial,let target=q.target else {return tr(key)}
+        let boss=Species.all[target].name,fee=trial.fee.formatted()
+        return end ? tr(key,boss,trial.count,fee):tr(key,boss,trial.map,trial.count,fee)
+    }
     private func questDialogue(_ q:Quest,end:Bool) {
         let npc=end ? q.recipient:q.giver
         let tint=[0xffcc78,0x7fffea,0xffbdd7,0xeab3ff,0x90eaff][npc.zone]
@@ -305,8 +311,7 @@ extension Game {
         label(tr(npc.sprite.nameKey),l,177,24,tint,true,230)
         label(end ? questPlace(npc):questChapter(q),l,101,19,tint,false,268)
         box(r,389,584,134,19,0xfffbef,0xffe5bf,0xf5c687)
-        let key="quest.\(q.id)."+(end ? "end":"start")
-        for (i,line) in tr(key).components(separatedBy:"\n").enumerated() {
+        for (i,line) in questDialogueText(q,end:end).components(separatedBy:"\n").enumerated() {
             label(line,r,421-Double(i)*33,21,0x392840,false,543)
         }
         label(task(q),r,289,21,white,false,556)
@@ -333,10 +338,9 @@ extension Game {
         for end in history ? [false,true]:[false] {
             let npc=end ? q.recipient:q.giver
             let center=300.0+(history ? (end ? -98:98):0)
-            let key="quest.\(q.id)."+(end ? "end":"start")
             label(tr(npc.sprite.nameKey),mid,center+74,21,end ? 0x87ffdc:gold,false,503)
             box(mid,center-17,674,128,17,0xfffaed,0xffe9cc,0xedbd84)
-            for (i,line) in tr(key).components(separatedBy:"\n").enumerated() {
+            for (i,line) in questDialogueText(q,end:end).components(separatedBy:"\n").enumerated() {
                 label(line,mid,center+17-Double(i)*34,22,0x37243b,false,640)
             }
         }

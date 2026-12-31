@@ -26,14 +26,11 @@ enum BagUse:Equatable {
         if isGear {return min(available,max(0,Profile.bagLimit-hero.bag.count))}
         if isBox {return available}
         if self == .dailyEXP {return hero.dailyEXP>0 ? available:0}
+        if case .reward(let item)=self {return hero.canUse(item) ? available:0}
+        guard case .gift(let kind)=self else {return 0}
+        let amount=kind.amount
         let remaining=isJob ? Experience.job.dropFirst(hero.mastery.level).reduce(0,+)-hero.mastery.xp :
             Experience.base.dropFirst(hero.level).reduce(0,+)-hero.balanceXP
-        let amount:Int
-        switch self {
-        case .reward(let item):amount=item.amount
-        case .gift(let kind):amount=kind.amount
-        default:return 0
-        }
         return min(available,max(0,(remaining+amount-1)/amount))
     }
 }

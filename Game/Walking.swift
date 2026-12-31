@@ -6,7 +6,7 @@ enum WalkPrize:Int,CaseIterable {
     var cost:Int {[1000,1000,5000,500,10000,5000][rawValue]}
     var icon:Int {[1,3,2,4,5,6][rawValue]}
     var storable:Bool {self != .gold && self != .diamond}
-    var amount:Int {[10000,10000,1,10000,10,1][rawValue]}
+    var amount:Int {self == .gold ? 10_000:self == .diamond ? 10:1}
     var nameKey:String {["walk.exp","walk.job","walk.box","walk.gold","walk.gem","walk.gearBox"][rawValue]}
     // Use the same boss levels as the bestiary, including when a Lv.100 hero opens the box.
     private static let gearBosses=Species.bosses.map { (id:$0,level:Gear.bossLevel($0)) }
@@ -225,9 +225,22 @@ extension Profile {
         coins+=delta;eventItems=bag
         return true
     }
+    // Two percent of the current full bar, rounded to whole XP. Re-evaluate after every bottle.
+    func walkPotionEXP(_ item:WalkPrize)->Int {
+        let bar:Int,room:Int
+        switch item {
+        case .base:
+            bar=need;room=level==99 ? need-balanceXP:need
+        case .job:
+            bar=mastery.need;room=mastery.level==119 ? bar-mastery.xp:bar
+        default:return 0
+        }
+        return min(room,max(1,(bar+25)/50))
+    }
     func canUse(_ item:WalkPrize)->Bool {
-        walkBag.count(item)>0 && !(item == .base && level>=100) && !(item == .job && mastery.level>=120)
-            && (item != .gearBox || bag.count<Self.bagLimit)
+        guard walkBag.count(item)>0 else {return false}
+        if item == .base || item == .job {return walkPotionEXP(item)>0}
+        return item != .gearBox || bag.count<Self.bagLimit
     }
     enum WalkEffect:Equatable {case exp(Int,Int,amount:Int),card(Int),gear(Gear)}
     mutating func drawCardPrize(_ draw:(Int)->Int)->Int? {
@@ -241,10 +254,10 @@ extension Profile {
         let result:WalkEffect
         switch item {
         case .base:
-            let old=level,amount=min(item.amount,Experience.base[level...].reduce(0,+)-balanceXP)
+            let old=level,amount=walkPotionEXP(item)
             gain(amount);result = .exp(old,level,amount:amount)
         case .job:
-            let old=mastery.level,amount=min(item.amount,Experience.job[old...].reduce(0,+)-mastery.xp)
+            let old=mastery.level,amount=walkPotionEXP(item)
             mastery.gain(amount);result = .exp(old,mastery.level,amount:amount)
         case .box:
             guard let id=drawCardPrize(draw) else {return nil}

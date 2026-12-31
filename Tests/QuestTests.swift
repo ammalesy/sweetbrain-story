@@ -93,7 +93,21 @@ import ImageIO
         game.play(0)
         let b=game.b,role=CityCamp.engineerIndex
         precondition(ClassTrial.all.map(\.level)==[20,45,80])
-        precondition(ClassTrial.all.map(\.fee)==[2_000,20_000,1_000_000])
+        precondition(ClassTrial.all.map(\.map)==[10,20,40])
+        precondition(ClassTrial.all.map(\.count)==[5,10,30])
+        precondition(ClassTrial.all.map(\.fee)==[100_000,1_000_000,5_000_000])
+        for lang in Language.allCases {
+            game.words=lang.resources(game.paint.root)
+            for trial in ClassTrial.all {
+                let q=trial.quest,boss=Species.all[q.target!].name
+                for end in [false,true] {
+                    let message=game.questDialogueText(q,end:end)
+                    precondition(message.components(separatedBy:"\n").count==3 && message.contains(boss))
+                    precondition(message.contains(trial.fee.formatted()+" G") && message.contains(String(trial.count)))
+                    precondition(end || message.contains(String(trial.map)))
+                }
+            }
+        }
         for trial in ClassTrial.all {
             let q=trial.quest,first=trial.zone*10+1,skill=trial.tier*3
             game.words=(trial.tier==2 ? Language.en:Language.th).resources(game.paint.root)
@@ -135,10 +149,13 @@ import ImageIO
             precondition(b.p.classOffer==nil && b.p.journal.active==[q.id])
             game.act(.speak(role))
             precondition(b.screen == .field && b.camp?.speaking==role && b.p.contact(q.giver)==nil)
-            precondition(game.engineerDialogue(in:trial.zone)==game.tr("advance.progress"))
+            let reminder=game.engineerDialogue(in:trial.zone)
+            precondition(reminder.contains(Species.all[q.target!].name) && reminder.contains("0/\(trial.count)"))
             precondition(b.destination(q) == .monster(q.target!,map:trial.map))
-            b.p.quests?.record(q.target!,on:Stage(10))
-            b.p.quests?.record(Stage(10).boss!,on:Stage(trial.map))
+            let wrong=Stage(trial.tier==1 ? 20:trial.tier==2 ? 30:10)
+            b.p.quests?.record(wrong.boss!,on:wrong)
+            b.p.quests?.record(q.target!,on:wrong)
+            b.p.quests?.record(wrong.boss!,on:Stage(trial.map))
             precondition(b.p.journal.progress(q)==0 && !b.p.transact(q,at:q.giver))
             for i in 1...trial.count {
                 b.p.quests?.record(q.target!,on:Stage(trial.map))

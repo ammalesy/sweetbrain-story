@@ -245,6 +245,33 @@ import ImageIO
         precondition(hero.book.ranks[25]==1 && hero.book.copies[25]==1 && hero.useReward(.box)==nil)
         print("1 boss roll and 1,999 regular rolls, all 30 cards reachable, duplicate cards, Base 100 and Job 120 caps passed")
     }
+    static func walkPotions() {
+        var hero=Profile(job:0),bag=WalkBag()
+        bag.delivered[0]=6;bag.delivered[1]=6;hero.eventItems=bag
+        precondition(hero.useReward(.base) == .exp(1,1,amount:1))
+        precondition(hero.useReward(.job) == .exp(1,1,amount:1))
+        hero.level=20;hero.baseXP=hero.need-1
+        hero.mastery.level=35;hero.mastery.xp=hero.mastery.need-1
+        for item in [WalkPrize.base,.job] {
+            let table=item == .base ? Experience.base:Experience.job
+            let old=item == .base ? hero.level:hero.mastery.level
+            var run=BagRun(source:.reward(item),requested:2,before:hero)
+            run.advance(&hero)
+            let expected=(table[old]+25)/50+(table[old+1]+25)/50
+            precondition(run.finished && run.used==2 && run.total==expected)
+            precondition((item == .base ? hero.baseXP:hero.mastery.xp)==expected-1)
+        }
+        hero.level=99;hero.baseXP=hero.need-3
+        hero.mastery.level=119;hero.mastery.xp=hero.mastery.need-7
+        for item in [WalkPrize.base,.job] {
+            var run=BagRun(source:.reward(item),requested:3,before:hero)
+            run.advance(&hero)
+            precondition(run.finished && run.used==1 && run.total==(item == .base ? 3:7))
+            precondition(hero.walkBag.count(item)==2 && hero.useReward(item)==nil)
+        }
+        precondition(hero.level==100 && hero.mastery.level==120)
+        print("2% walking potions, rounding, separate bars, recalculation on level up and keeping unused bottles at cap passed")
+    }
     static func gearBoxes() throws {
         let old=Data(#"{"start":0,"connected":true,"earned":28000,"spent":17000,"grants":[[1,1,1,0,1],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]]}"#.utf8)
         let oldItems=Data(#"{"delivered":[1,1,1,0,1],"used":[0,1,0]}"#.utf8)
@@ -440,7 +467,7 @@ import ImageIO
             if item == .box {snapshot(game,"WalkCard");tap(.closeCard)}
         }
         var expected=before
-        expected.gain(10000);expected.mastery.gain(10000)
+        expected.gain(max(1,(before.need+25)/50));expected.mastery.gain(max(1,(before.mastery.need+25)/50))
         precondition(b.p.level==expected.level && b.p.baseXP==expected.baseXP && b.p.mastery.xp==expected.mastery.xp && b.p.mastery.level==expected.mastery.level)
         precondition(b.p.book.collected==1 && saves.load(1)?.walkBag==b.p.walkBag)
         tap(.activity(.select(.job)));tap(.activity(.confirm(.job)));bounds()
@@ -505,7 +532,7 @@ import ImageIO
     }
     static func main() throws {
         setbuf(stdout,nil)
-        accounting();try uncappedDays();try online();drops();try gearBoxes();menus()
+        accounting();try uncappedDays();try online();drops();walkPotions();try gearBoxes();menus()
     }
     static func snapshot(_ game:Game,_ name:String) {
         let image=canvas(game.w,600,1.4) {ctx,_ in
