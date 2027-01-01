@@ -20,11 +20,13 @@ import ImageIO
         hero.debugRates=Array(repeating:0,count:LootKind.allCases.count)
         #endif
         for id in Species.all.indices {
-            let source=MonsterCard.sources[id].last!,limit=150_000
+            let source=MonsterCard.sources[id].last!,boss=id>=25
+            let (first,second,limit)=boss ? (100,200,3_000):(1_000,50_000,150_000)
+            precondition(Bestiary.Prize.allCases.map{$0.target(id)}==[first,second,limit])
             let actor=Foe(id,source.level,440,0,0)
             let battle=Battle(hero,seed:578)
             battle.save=saves.write
-            for (n,old,new) in [(1000,0,1),(50_000,1,3),(limit,3,3)] {
+            for (n,old,new) in [(first,0,1),(second,1,3),(limit,3,3)] {
                 battle.p.bestiary=counts([id:n-1])
                 precondition(battle.p.atk==power*(1+Double(old)/100))
                 battle.reward(actor)
@@ -42,16 +44,16 @@ import ImageIO
             }
             if id>=25 {
                 let before=Battle(hero,seed:321)
-                before.p.bestiary=counts([id:99_999])
+                before.p.bestiary=counts([id:2_998])
                 before.reward(actor)
                 precondition(before.p.book.ranks[id]==0 && before.cardDrops.queue.isEmpty)
             }
         }
-        print("30 species: 1,000 / 50,000 ATK and 150,000 card milestones, no early boss awards, automatic save and reload without repeats passed")
+        print("25 regular species and 5 bosses: separate ATK and guaranteed card milestones, automatic save and reload without repeats passed")
         for job in 0...3 {
             var p=Profile(job:job);p.level=100
             let initial=p.atk
-            p.bestiary=counts([0:999,1:50_000,28:1_000])
+            p.bestiary=counts([0:999,1:50_000,28:100])
             let b=Battle(p,seed:17)
             b.reward(Foe(0,1,1,0,0));b.load(1);b.reward(Foe(0,20,1,0,0))
             precondition(b.p.bestiary!.counts[0]==1001 && b.p.bestiary!.attackPercent==5)
@@ -79,7 +81,7 @@ import ImageIO
         print("Meteor Storm multi-hit: three enemies, two milestones, one atomic profile save passed")
         #if DEBUG
         for id in [0,28] {
-            hero.bestiary=counts([id:149_999])
+            hero.bestiary=counts([id:id==0 ? 149_999:2_999])
             hero.debugRates![MonsterCard(id:id).dropKind.rawValue]=10000
             hero.book.collect(id,100)
             let b=Battle(hero,seed:12)
@@ -104,18 +106,18 @@ import ImageIO
         let result=saves.load(3)!
         precondition(result.bestiary?.counts==old.bestiary?.counts)
         precondition(result.bestiary?.attack(4)==1 && result.bestiary?.attack(5)==3)
-        precondition(game.b.cardDrops.queue.isEmpty && result.book==old.book)
+        precondition(game.b.cardDrops.queue.map(\.id)==[25,26,28])
+        precondition(game.b.cardDrops.queue.allSatisfy(\.milestone))
+        precondition(result.book.copies[26]==old.book.copies[26]+1 && result.book.copies[27]==old.book.copies[27])
         var legacy=result.bestiary!
-        for id in [2,27] {
+        for id in [2,25,26,27,28] {
             precondition(legacy.hasEarned(.card,id) && legacy.record(id,kills:50_000).isEmpty)
-        }
-        for id in [26,28] {
-            precondition(!legacy.hasEarned(.card,id) && legacy.record(id,kills:50_000)==[.card])
         }
         game.play(3)
         precondition(game.b.cardDrops.queue.isEmpty && game.p.book==result.book)
         precondition(saves.load(3)?.book==result.book)
         var early=Profile(job:2)
+        early.cardBook=result.book
         let prior=Species.all.indices.map{[0:25_000,1:99_999,2:24_999,28:99_999][$0] ?? 0}
         let data=try! JSONSerialization.data(withJSONObject:["cardTarget":25_000,"counts":prior])
         early.bestiary=try! JSONDecoder().decode(Bestiary.self,from:data)
@@ -148,13 +150,30 @@ import ImageIO
             precondition(!updated.record(id,kills:150_000-previous[id]).contains(.card))
         }
         precondition(updated.record(1,kills:50_000).isEmpty && updated.record(1) == .card)
+        // Build 207, including a paid guarantee, a random drop and a boss just below the new target.
+        let mixed=Species.all.indices.map{[0:3_000,25:2_999,26:3_000,27:149_999,28:150_000,29:4_000][$0] ?? 0}
+        let archived=try! JSONSerialization.data(withJSONObject:["counts":mixed,"cardTarget":150_000,"earlyCards":[29]])
+        var currentSave=Profile(job:1)
+        currentSave.bestiary=try! JSONDecoder().decode(Bestiary.self,from:archived)
+        currentSave.book.collect(26,40)
+        precondition(currentSave.migrateBestiary().queue.map{$0.id}==[26,27])
+        precondition(currentSave.book.copies[26]==1 && currentSave.book.ranks[27]==1)
+        precondition(currentSave.bestiary?.counts==mixed && currentSave.bestiary?.attackPercent==16)
+        precondition(currentSave.bestiary?.record(25) == .card)
+        let encoded=try! JSONEncoder().encode(currentSave.bestiary!)
+        var reloaded=try! JSONDecoder().decode(Bestiary.self,from:encoded)
+        precondition(reloaded.updateCardTarget().isEmpty)
+        var oldClient=try! JSONSerialization.jsonObject(with:encoded) as! [String:Any]
+        oldClient.removeValue(forKey:"bossCardTarget")
+        reloaded=try! JSONDecoder().decode(Bestiary.self,from:JSONSerialization.data(withJSONObject:oldClient))
+        precondition(reloaded.updateCardTarget().isEmpty)
         var current=Bestiary()
-        for i in 1...150_001 {
+        for i in 1...3_001 {
             let prize=current.record(28)
             switch i {
-            case 1_000:precondition(prize == .first)
-            case 50_000:precondition(prize == .second)
-            case 150_000:precondition(prize == .card)
+            case 100:precondition(prize == .first)
+            case 200:precondition(prize == .second)
+            case 3_000:precondition(prize == .card)
             default:precondition(prize==nil)
             }
         }
@@ -173,7 +192,7 @@ import ImageIO
         game.play(2)
         let battle=game.b
         battle.p.highest=50
-        battle.p.bestiary=counts([0:6_420,1:101_230,2:347,3:13_907,4:64,25:1_025,28:16_424])
+        battle.p.bestiary=counts([0:6_420,1:101_230,2:347,3:13_907,4:64,25:99,28:214])
         let data=battle.p.bestiary,seed=battle.seed
         game.w=1120;game.inset=16
         let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
@@ -349,7 +368,7 @@ import ImageIO
         precondition(game.paint.cache.keys.contains(where:{if case .label("Fashion set complete",_,_,_)=$0 {return true};return false}))
         battle.p.debugRates![LootKind.bossCard.rawValue]=0
         tap(.resume)
-        battle.p.bestiary=counts([28:149_999])
+        battle.p.bestiary=counts([28:2_999])
         battle.reward(Foe(28,80,400,0,0));battle.tick(1)
         capture(game,"BestiaryPrize")
         precondition(battle.cardDrops.requiresClose);tap(.skipDrop)

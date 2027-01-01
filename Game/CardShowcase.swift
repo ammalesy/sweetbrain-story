@@ -128,7 +128,7 @@ extension Game {
         }
         cardPose=nil
         if reward?.milestone == true {
-            let limit=Bestiary.Prize.card.target.formatted()
+            let limit=Bestiary.Prize.card.target(id).formatted()
             box(x-326,302,202,114,19,0x67475d,0x241c3d,gold)
             symbol("crown.fill",x-326,336,30,gold)
             label(tr("hunt.prize"),x-326,302,20,gold,false,188)

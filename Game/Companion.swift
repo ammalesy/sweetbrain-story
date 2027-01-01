@@ -13,7 +13,7 @@ struct PartyBuild:Decodable {
     func model(_ hero:RankedHero)->Profile? {
         guard hero.valid,attributes.count==4,attributes.allSatisfy({(0...495).contains($0)}),
               ranks.count==12,ranks.allSatisfy({(0...10).contains($0)}),ranks[0]>0,
-              milestones.count==Species.all.count,milestones.allSatisfy({[0,1000,4000,10000,Bestiary.Prize.second.target].contains($0)}),
+              milestones.count==Species.all.count,milestones.allSatisfy({[0,1000,4000,10000,Bestiary.Prize.second.regularTarget].contains($0)}),
               cards.count<=CardBook.limit,Set(cards.map(\.id)).count==cards.count,
               cards.allSatisfy({Species.all.indices.contains($0.id) && (1...5).contains($0.rank) && (1...100).contains($0.level)}),
               (0...107374182375).contains(bonusHP),(0...21474836475).contains(bonusAP) else {return nil}
@@ -22,7 +22,10 @@ struct PartyBuild:Decodable {
         if let vitality,vitality.valid {m.vitality=vitality}
         m.attackTime=attackTime;m.armorTime=armorTime
         // Duo transmits tier tokens, not the actual kill counts.
-        m.bestiary=Bestiary(party:milestones.map{$0>=4000 ? Bestiary.Prize.second.target:$0})
+        m.bestiary=Bestiary(party:milestones.enumerated().map { id,token in
+            guard token>0 else {return 0}
+            return (token>=4000 ? Bestiary.Prize.second:.first).target(id)
+        })
         m.cardBook=CardBook(party:cards)
         m.partyHP=bonusHP*MonsterCard.extraHP
         m.partyAP=bonusAP*MonsterCard.extraAll

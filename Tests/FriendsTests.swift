@@ -636,6 +636,11 @@ import ImageIO
             let ally=PartyBuild(attributes:stats.attributes,ranks:stats.ranks,milestones:[1000,token]+Array(repeating:0,count:28),
                                 cards:[],vitality:nil,attackTime:0,armorTime:0,bonusHP:0,bonusAP:0)
             precondition(ally.model(h)?.bestiary?.attackPercent==4)
+            let bosses=PartyBuild(attributes:stats.attributes,ranks:stats.ranks,
+                                   milestones:Array(repeating:0,count:25)+[1000,token,0,0,0],
+                                   cards:[],vitality:nil,attackTime:0,armorTime:0,bonusHP:0,bonusAP:0)
+            let log=bosses.model(h)!.bestiary!
+            precondition(log.attack(25)==1 && log.attack(26)==3 && log.attackPercent==4)
         }
         guard let m=stats.model(h) else {fatalError("bad model")}
         precondition(m.speed==660 && m.dex==243 && m.bossRank(26)==3 && m.critFactor==2.04)

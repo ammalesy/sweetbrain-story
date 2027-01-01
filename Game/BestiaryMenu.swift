@@ -191,7 +191,7 @@ extension Game {
         label(tr("hunt.kills")+"   "+n.formatted(),c-2,197,19,white,false,231)
         label("ATK +\(log.attack(id))%",c+240,197,19,0x81f6d5)
         for prize in Bestiary.Prize.allCases {
-            let row=prize.rawValue,y=156.0-Double(row)*42,target=prize.target
+            let row=prize.rawValue,y=156.0-Double(row)*42,target=prize.target(id)
             let done=log.hasEarned(prize,id),ratio=min(Double(n)/Double(target),1)
             let hi=[0x70fff1,0xb29aff,0xffe47c][row],lo=[0x068e96,0x5e4cde,0xd46624][row]
             let left=c-125.0,width=315.0,center=left+width/2

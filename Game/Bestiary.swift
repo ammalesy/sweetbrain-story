@@ -5,12 +5,22 @@ import Foundation
 struct Bestiary: Codable, Equatable {
     enum Prize: Int, CaseIterable {
         case first, second, card
-        var target:Int {
+        var regularTarget:Int {
             switch self {
             case .first:return 1_000
             case .second:return 50_000
             case .card:return 150_000
             }
+        }
+        var bossTarget:Int {
+            switch self {
+            case .first:return 100
+            case .second:return 200
+            case .card:return 3_000
+            }
+        }
+        func target(_ id:Int)->Int {
+            Species.bosses.contains(id) ? bossTarget:regularTarget
         }
         var bonus:Int {
             switch self {
@@ -23,7 +33,8 @@ struct Bestiary: Codable, Equatable {
     private(set) var counts=Array(repeating:0,count:Species.all.count)
     // Prior saves stored counts only. A count at or above the old target
     // already paid a guaranteed card, independently of any random drops.
-    private var cardTarget:Int?=Prize.card.target
+    private var cardTarget:Int?=Prize.card.regularTarget
+    private var bossCardTarget:Int?=Prize.card.bossTarget
     // Earlier guarantees need a separate marker. The card inventory
     // also includes random drops, so it cannot tell us which were earned.
     private var earlyCards:[Int]?
@@ -34,37 +45,48 @@ struct Bestiary: Codable, Equatable {
         counts=try c.decode([Int].self,forKey:.counts)
         if counts.count==Species.axiom {counts.append(0)}
         cardTarget=try c.decodeIfPresent(Int.self,forKey:.cardTarget)
+        bossCardTarget=try c.decodeIfPresent(Int.self,forKey:.bossCardTarget)
         earlyCards=try c.decodeIfPresent([Int].self,forKey:.earlyCards)
-        if cardTarget != Prize.card.target {
-            let paid=counts.indices.filter { id in
-                counts[id]>=savedCardTarget(id) && counts[id]<Prize.card.target
-            }
-            if !paid.isEmpty {earlyCards=Set((earlyCards ?? [])+paid).sorted()}
+        // Retain guarantees earned under earlier, lower thresholds.
+        let paid=counts.indices.filter { id in
+            counts[id]>=savedCardTarget(id) && counts[id]<Prize.card.target(id)
         }
+        if !paid.isEmpty {earlyCards=Set((earlyCards ?? [])+paid).sorted()}
     }
     private func savedCardTarget(_ id:Int)->Int {
-        // The oldest saves had a separate threshold for bosses and no marker.
-        cardTarget ?? (id>=25 ? 110_000:100_000)
+        if Species.bosses.contains(id) {return bossCardTarget ?? cardTarget ?? 110_000}
+        return cardTarget ?? 100_000
+    }
+    private mutating func markBossCard(_ id:Int) {
+        // Older clients preserve earlyCards even when they omit bossCardTarget.
+        if Species.bosses.contains(id),earlyCards?.contains(id) != true {
+            earlyCards=((earlyCards ?? [])+[id]).sorted()
+        }
     }
     mutating func updateCardTarget()->[Int] {
-        guard cardTarget != Prize.card.target else {return []}
-        let newlyEligible=counts.indices.filter { id in
-            counts[id]>=Prize.card.target && counts[id]<savedCardTarget(id) && earlyCards?.contains(id) != true
+        guard cardTarget != Prize.card.regularTarget || bossCardTarget != Prize.card.bossTarget else {return []}
+        var newlyEligible=[Int]()
+        for id in counts.indices where counts[id]>=Prize.card.target(id) {
+            if counts[id]<savedCardTarget(id),earlyCards?.contains(id) != true {
+                newlyEligible.append(id)
+            }
+            markBossCard(id)
         }
-        cardTarget=Prize.card.target
+        cardTarget=Prize.card.regularTarget
+        bossCardTarget=Prize.card.bossTarget
         return newlyEligible
     }
     var valid:Bool {
         counts.count==Species.all.count && counts.allSatisfy{(0...Int.max/Species.all.count).contains($0)}
     }
     func hasEarned(_ prize:Prize,_ id:Int)->Bool {
-        counts[id]>=prize.target || (prize == .card && earlyCards?.contains(id)==true)
+        counts[id]>=prize.target(id) || (prize == .card && earlyCards?.contains(id)==true)
     }
     var total:Int {counts.reduce(0,+)}
     func attack(_ id:Int)->Int {
         let n=counts[id]
-        return (n>=Prize.first.target ? Prize.first.bonus:0)
-             + (n>=Prize.second.target ? Prize.second.bonus:0)
+        return (n>=Prize.first.target(id) ? Prize.first.bonus:0)
+             + (n>=Prize.second.target(id) ? Prize.second.bonus:0)
     }
     var attackPercent:Int {counts.indices.reduce(0){$0+attack($1)}}
 
@@ -77,9 +99,11 @@ struct Bestiary: Codable, Equatable {
         guard counts.indices.contains(id),kills>0 else {return []}
         let before=counts[id]
         counts[id]+=min(kills,Int.max/Species.all.count-before)
-        return Prize.allCases.filter {
-            before<$0.target && counts[id]>=$0.target && ($0 != .card || earlyCards?.contains(id) != true)
+        let prizes=Prize.allCases.filter {
+            before<$0.target(id) && hasEarned($0,id) && ($0 != .card || earlyCards?.contains(id) != true)
         }
+        if prizes.contains(.card) {markBossCard(id)}
+        return prizes
     }
 }
 
@@ -120,7 +144,7 @@ extension Battle {
             fx(.seal,x,y+43,0xffda81,167,0.72)
             fx(.number,x,y+148,0xffde88,26,1.8,0,39,0,
                "\(f.info.name)   ATK +\(prize.bonus)%")
-            toast("\(f.info.name)   •   \(prize.target.formatted())   •   ATK +\(prize.bonus)%")
+            toast("\(f.info.name)   •   \(prize.target(f.species).formatted())   •   ATK +\(prize.bonus)%")
         }
     }
 }
