@@ -2,12 +2,13 @@ import Foundation
 
 enum PetAction:Equatable {
     case inspect,open,cancel,shop,bag
-    case preview(PetKind),pose(FittingRoom.Pose),turn
+    case preview(PetKind),pose(FittingRoom.Pose),turn,story
     case fight(PetKind),choose(PetKind),zone(Int),map(Int),send(PetKind,Int),collect(UUID)
 }
 struct PetMenu {
     var opening=false
     var preview:PetKind?
+    var readingStory=false
     var trial=FittingRoom()
     var flightWarp=PetWarp(),flightFace=1.0
     var breath=PetBreath()
@@ -45,7 +46,9 @@ extension Game {
             petView.preview=kind;clear();b.play(.tap);return
         }
         if petView.preview != nil {
+            guard !petView.readingStory else {return}
             switch a {
+            case .story:petView.readingStory=true
             case .pose(let pose):petView.trial.pose=pose;petView.trial.started=b.clock
             case .turn:petView.trial.facing *= -1
             default:return
@@ -56,7 +59,7 @@ extension Game {
         petView.notice=nil
         var next=p,changed=false
         switch a {
-        case .inspect,.open,.pose,.turn,.preview:return
+        case .inspect,.open,.pose,.turn,.preview,.story:return
         case .cancel:petView.sending=nil
         case .bag:
             guard p.kennel.boxes>0 else {return}
@@ -113,6 +116,50 @@ extension Game {
         }
     }
     private func petPreview(_ kind:PetKind) {
+        let tint=kind == .dragon ? 0xffae6c:0x83e8ff
+        if petView.readingStory {petStory(kind)}
+        else {petTrial(kind,tint)}
+        let kinds=PetKind.allCases
+        for step in [-1,1] {
+            let next=kinds[(kind.rawValue+step+kinds.count)%kinds.count]
+            orb(.pet(.preview(next)),step<0 ? "chevron.left":"chevron.right",mid+Double(step)*390,288,55,tint)
+        }
+    }
+    private func petStory(_ kind:PetKind) {
+        let accent=kind.rare ? 0xffc479:0x94e9ff
+        let portrait=mid-199,copy=mid+140
+        frame(tr("pet.story"),tr(kind.key))
+        box(mid,288,882,346,22,0x263e63,0x10152f,0x516c95)
+        let t=p.reduced ? 0:b.clock
+        light("haze",kind == .dragon ? 0xff764b:0x54c7ff,portrait,300,310,0.40)
+        let height:Double
+        switch kind {
+        case .husky:height=186
+        case .siamese:height=194
+        case .hawk:height=132
+        case .dragon:height=171
+        case .wagyu:height=159
+        }
+        let floor=kind == .hawk ? 234.0:kind == .dragon ? 219.0:201.0
+        light("haze",0x070f26,portrait,199,266,0.84,0,0.22,false,false)
+        light("ring",accent,portrait,199,256,0.64,0,0.15)
+        drawPet(kind,portrait+(kind == .wagyu ? 17:0),floor,height,1,t)
+        for pet in PetKind.allCases {
+            let x=portrait+Double(pet.rawValue-2)*22
+            if pet==kind {symbol("pawprint.fill",x,151,17,gold)}
+            else {box(x,151,6,6,3,0x8194b9,0x65789e)}
+        }
+        label(tr(kind.key+".title"),copy,403,27,gold,true,393)
+        for sign in [-1.0,1.0] {fill(copy+sign*86,369,136,1,accent,0.58)}
+        symbol("book.fill",copy,369,22,accent)
+        let lines=tr(kind.key+".story").split(separator:"|")
+        for (i,line) in lines.enumerated() {
+            let y=259+35*(Double(lines.count-1)/2-Double(i))
+            label(String(line),copy,y,21,white,false,404)
+        }
+        pill(.resume,tr("pet.backPreview"),mid,78,229,true,true,45)
+    }
+    private func petTrial(_ kind:PetKind,_ tint:Int) {
         // A transient copy also previews the right stride when switching to/from the dragon.
         var model=p
         model.kennel.active=kind
@@ -123,8 +170,12 @@ extension Game {
         let scale:Double=kind == .dragon ? 1.22:kind == .hawk ? 1.48:trial.pose == .strike ? 1.65:2.12
         let gap=kind.followDistance(wings)*scale
         let x=mid+dir*gap*0.46,y=kind.airborne ? 139.0:164.0
-        let tint=kind == .dragon ? 0xffae6c:0x83e8ff
         frame(tr("pet.preview"),tr(kind.key))
+        let storyX=mid+296
+        box(storyX,518,147,45,16,0x516791,0x24365d,0xe5cb91)
+        symbol("book.fill",storyX-45,518,24,gold)
+        label(tr("pet.story"),storyX+16,519,21,gold,false,92)
+        button(.pet(.story),storyX,518,147,49)
         box(mid,288,882,346,22,0x253c61,0x10152f,0x516c95)
         light("haze",tint,mid-dir*gap*0.45,302,357,0.28)
         light("haze",model.hero.hue,x,255,338,0.30)
@@ -138,11 +189,6 @@ extension Game {
         if kind == .wagyu {wagyuTarget(petX,petY,kind.fieldHeight*scale)}
         if kind == .dragon && petView.flightWarp.opacity>0.15 {dragonTarget(petX,petY,kind.fieldHeight*scale)}
         previewAvatar(model,x,y,HeroPose.height*scale,dir,motion)
-        let kinds=PetKind.allCases
-        for step in [-1,1] {
-            let next=kinds[(kind.rawValue+step+kinds.count)%kinds.count]
-            orb(.pet(.preview(next)),step<0 ? "chevron.left":"chevron.right",mid+Double(step)*390,288,55,tint)
-        }
         for (i,pose) in FittingRoom.Pose.allCases.enumerated() {
             let key:String
             switch pose {case .idle:key="pet.idle";case .run:key="pet.run";case .strike:key="pet.strike"}

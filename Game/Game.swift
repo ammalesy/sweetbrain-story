@@ -75,7 +75,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 216
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 218
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var requestGuestExit:(()->Void)?
@@ -522,7 +522,7 @@ final class Game {
             if b.screen == .field,p.activePet == kind {
                 if petTrail.kind != kind {petTrail.advance(b,1.0/120)}
                 if let cue=petTrail.breathe() {b.play(cue)}
-            } else if b.screen == .pets,petView.sending==nil,petView.receipt==nil,enlargedCard==nil {
+            } else if b.screen == .pets,!petView.readingStory,petView.sending==nil,petView.receipt==nil,enlargedCard==nil {
                 if petView.preview==nil {petAction(.preview(kind))}
                 if petView.preview == kind,let cue=petView.breath.start(kind) {b.play(cue)}
             }
@@ -761,6 +761,7 @@ final class Game {
         case .resume:
             // Keep the level-up effect and sound for the return to the field.
             if old == .pets,enlargedCard != nil {enlargedCard=nil;clear();return}
+            if old == .pets,petView.readingStory {petView.readingStory=false;clear();return}
             if old == .pets,petView.preview != nil {petView.preview=nil;clear();return}
             if old == .pets && (petView.sending != nil || petView.receipt != nil) {
                 petView.sending=nil;petView.receipt=nil;petView.notice=nil;clear();return

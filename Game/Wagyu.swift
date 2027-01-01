@@ -4,6 +4,14 @@ import CoreGraphics
 // Local coordinates are centred between the paws, positive Y up.
 struct WagyuRig {
     private static let angusScale=1.25
+    // Cache only the small eye strip at a fixed number of lid positions.
+    static let lidSteps=10
+    static func eyeStep(_ time:Double)->Int {
+        let phase=time.truncatingRemainder(dividingBy:8.6)
+        let awake=eased(phase,1.15,1.58)*(1-eased(phase,3.08,3.72))
+        let blink=eased(phase,2.32,2.42)*(1-eased(phase,2.47,2.63))
+        return Int((Double(lidSteps)*awake*(1-blink)).rounded())
+    }
     // Include the rider's extra height in tap and sticker clearance only.
     static let riddenHeight=1.05+(angusScale-1)*289*0.84/PetKind.wagyu.artHeight
     let game:Game
@@ -30,6 +38,15 @@ struct WagyuRig {
         game.light("haze",0x1a1029,shadow.x,shadow.y,675*size*scale,0.61*opacity,tilt*face,0.23,false,false)
         piece(.angusTail,hip,Joint(0.90,0.51),366*size,139*size,tilt+1.73+flick)
         piece(.angus,seat,anchor,width,height,tilt)
+        let step=Self.eyeStep(time)
+        if step>0 {
+            let eyes=PetPart.angusEyes(step)
+            let rider=PetArt.frame(.wagyu,.angus),strip=PetArt.frame(.wagyu,eyes)
+            let sx=width/rider.width,sy=height/rider.height
+            let offset=Joint((strip.midX-rider.minX)*sx-anchor.x*width,
+                             (rider.maxY-strip.midY)*sy-anchor.y*height)
+            piece(eyes,seat+offset.rotated(tilt),Joint(0.5,0.5),strip.width*sx,strip.height*sy,tilt)
+        }
     }
 
     func draw(time:Double,gait:Gait,run:Double,blink:Bool,breath:BreathPose?) {

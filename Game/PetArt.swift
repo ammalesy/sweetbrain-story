@@ -6,7 +6,7 @@ import CoreGraphics
 enum PetPart:Hashable {
     case snout,jaw,head
     case body,eyes,tail,front,back,hock,paw,farFront,farBack,plume
-    case angus,angusTail
+    case angus,angusTail,angusEyes(Int)
     case wing,wrist,tips,farWing,farWrist,farTips
 }
 
@@ -99,6 +99,7 @@ struct PetArt {
             switch a {
             case .angus:return Slice(184,64,1408,616)
             case .angusTail:return Slice(346,702,1082,982)
+            case .angusEyes:return Slice(985,266,1282,390)
             case .body:return Slice(12,2,957,558)
             case .head,.eyes:return Slice(975,18,1536,572)
             case .tail:return Slice(90,561,536,1024)
@@ -149,6 +150,9 @@ struct PetArt {
             if a == .eyes {
                 eyelids(k,c);return
             }
+            if case .angusEyes(let step)=a {
+                angusEyes(c,Double(step)/Double(WagyuRig.lidSteps));return
+            }
             c.saveGState()
             if !s.path.isEmpty {
                 c.move(to:CGPoint(x:s.path[0],y:s.path[1]))
@@ -198,6 +202,40 @@ struct PetArt {
                     options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
             }
         }
+    }
+    // Open along the two curved lashes in the sleeping pose. The lids reveal
+    // stationary pupils, so they don't shrink as Angus dozes off.
+    private static func angusEyes(_ c:CGContext,_ open:Double) {
+        func eye(_ x:Double,_ y:Double,_ width:Double,_ tilt:Double,_ gaze:Double) {
+            c.saveGState()
+            defer {c.restoreGState()}
+            c.translateBy(x:x,y:y);c.rotate(by:tilt);c.scaleBy(x:width,y:1)
+            let lid=CGMutablePath()
+            lid.move(to:.zero)
+            lid.addCurve(to:CGPoint(x:106,y:18),control1:CGPoint(x:32-19*open,y:-1-38*open),
+                         control2:CGPoint(x:73+24*open,y:-26-41*open))
+            let rim=CGMutablePath()
+            rim.addPath(lid)
+            rim.addCurve(to:.zero,control1:CGPoint(x:73+10*open,y:-26+75*open),
+                         control2:CGPoint(x:32-17*open,y:-1+48*open))
+            rim.closeSubpath()
+            c.saveGState()
+            c.addPath(rim);c.clip()
+            c.setFillColor(rgb(0x281523));c.fill(CGRect(x:0,y:-70,width:110,height:135))
+            c.addEllipse(in:rect(gaze,-6,89,93));c.clip()
+            c.drawLinearGradient(gradient(rgb(0x66280c),rgb(0xffdf61)),
+                                 start:CGPoint(x:0,y:-17),end:CGPoint(x:0,y:24),
+                                 options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+            c.setFillColor(rgb(0x180f1b));c.fillEllipse(in:rect(gaze,-6,45,63))
+            c.setFillColor(rgb(0xfffbee));c.fillEllipse(in:rect(gaze+(width>0 ? -16:16),-16,19,17))
+            c.fillEllipse(in:rect(gaze+(width>0 ? 15:-15),9,7,7))
+            c.restoreGState()
+            c.setLineCap(.round);c.setStrokeColor(rgb(0x2f1721))
+            c.setLineWidth(5);c.addPath(rim);c.strokePath()
+            c.setLineWidth(10);c.addPath(lid);c.strokePath()
+        }
+        eye(1010,332,1,0,60)
+        eye(1265,326,-0.70,-0.05,50)
     }
     // Eyelids follow each animal's eye contour, even when the body banks.
     private static func eyelids(_ k:PetKind,_ c:CGContext) {

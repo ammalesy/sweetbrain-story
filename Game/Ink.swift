@@ -166,7 +166,7 @@ final class Paint {
         case .pet(let pet,let part):
             let atlas:String
             switch part {
-            case .angus,.angusTail:atlas="petAngus"
+            case .angus,.angusTail,.angusEyes:atlas="petAngus"
             default:atlas=pet == .wagyu ? "petWagyu":pet == .siamese ? "petSiamese":"petFamiliars"
             }
             return PetArt.texture(pet,part,fetch(.art(atlas)))

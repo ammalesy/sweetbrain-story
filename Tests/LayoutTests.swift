@@ -188,7 +188,12 @@ import ImageIO
                 let r=matches[0].bounds
                 precondition(r.width<=164 && r.height==48 && r.minY>145+foot.y-b.camY+108)
                 precondition(abs(r.midX-(foot.x-b.cam))<92,"\(action) displaced from \(foot.x-b.cam) to \(r.midX) on \(width)")
-                precondition(g.buttons.filter{$0.bounds.intersects(r)}.count==1,"Blocked \(action) at \(foot) on \(width)")
+                let overlapping=g.buttons.filter{$0.bounds.intersects(r)}
+                precondition(overlapping.last?.action==action,"Blocked \(action) at \(foot) on \(width)")
+                precondition(overlapping.dropLast().allSatisfy{action == .warp && $0.action == .toggleHunt})
+                if action == .warp && foot.x==99 {
+                    precondition(abs(r.minX-max(g.inset+4,foot.x-b.cam-r.width/2))<0.01 && r.midY==296)
+                }
             }
             for field in [1,2,3,4,11,21,31,41] {
                 b.load(field)
@@ -197,6 +202,34 @@ import ImageIO
                     render("gate-\(field)-\(gate.to)",shot:field==1)
                     prompt(.warp,gate.foot)
                 }
+            }
+            if !pad {
+                // Reproduce the left town gate with a dragon behind the hero.
+                b.load(1)
+                let auto=g.sidebarFrame(.hunt),previousPets=b.p.pets
+                let gate=b.gates.first{$0.foot.x==99}!
+                stand(gate.foot)
+                b.x+=70;b.face=1
+                render("gate-no-pet")
+                let anchor=g.buttons.first{$0.action == .warp}!.bounds
+                var pets=PetCollection()
+                pets[.dragon]=1;pets.toggle(.dragon);b.p.pets=pets
+                g.petTrail=PetTrail();g.petTrail.advance(b,1.0/120)
+                render("gate-dragon",shot:true)
+                let portal=g.buttons.first{$0.action == .warp}!.bounds
+                let hunt=g.buttons.first{$0.action == .toggleHunt}!.bounds
+                let dragon=g.buttons.first{$0.action == .petBreath(.dragon)}!.bounds
+                precondition(portal==anchor && hunt==auto && abs(hunt.minX-g.inset)<0.01)
+                let shared=portal.intersection(hunt).intersection(dragon)
+                precondition(!shared.isEmpty,"No common touch area on \(width)")
+                let point=CGPoint(x:shared.midX,y:shared.midY)
+                g.touch(91,point,true);g.touch(91,nil)
+                precondition(b.camp != nil && !b.hunter.enabled)
+                b.p.pets=previousPets;g.petTrail=PetTrail()
+                b.load(1);b.x=340
+                render("away-from-gate")
+                precondition(!g.buttons.contains{$0.action == .warp})
+                tap(.toggleHunt);precondition(b.hunter.enabled);b.stopHunt()
             }
             b.load(1,visit:CampVisit(origin:1,viaGate:true))
             let resident=b.camp!.people[0]

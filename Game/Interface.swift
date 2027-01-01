@@ -159,14 +159,7 @@ extension Game {
         case .quests:width=p.journal.latest != nil ? 196:136
         }
         let y=462+hudRise-(b.raid != nil && row == .hunt ? 54:Double(row.rawValue)*54)
-        // The leftmost ground gate sits behind AUTO on short displays.
-        // Reserve its prompt for the whole time the player is within reach.
-        var left=inset
-        if row == .hunt,b.camp==nil,let gate=b.nearGate,gate.foot.x<=100,
-           y-23<145+gate.foot.y+151+28 {
-            left=max(inset+4+164,gate.foot.x-b.cam+82)+8
-        }
-        return rect(left+width/2,y,width,46)
+        return rect(inset+width/2,y,width,46)
     }
     private func partyHUD() {
         let frame=sidebarFrame(.duo),y=frame.midY
@@ -284,6 +277,8 @@ extension Game {
             // The actor itself remains tappable; the floating button takes priority.
             switch hit.action {
             case .speak,.town(.view):return nil
+            // Keep the gate anchored even when AUTO or a tappable pet is behind it.
+            case .toggleHunt where action == .warp, .petBreath where action == .warp:return nil
             case .daily(.meetQA) where hit.bounds.height>100:return nil
             default:return hit.bounds.insetBy(dx:-4,dy:-4)
             }
@@ -426,9 +421,6 @@ extension Game {
         questHUD()
         combatPad()
         if b.camp != nil {townBar()}
-        let firstPrompt=buttons.count
-        fieldPrompts(questContact)
-        if let city=b.camp {campDialogue(city,avoiding:buttons[firstPrompt...].map(\.bounds))}
         shifted(barOffset) {experienceBars()}
         let auto=sidebarFrame(.hunt),combo=b.window>0 && b.combo>=3
         if combo {
@@ -460,6 +452,10 @@ extension Game {
             let dir=target.x<b.x
             label(dir ? "◀  ศัตรู":"ศัตรู  ▶",dir ? auto.maxX+(combo ? 205:53):right-53,dir ? auto.midY:382+hudRise,18,gold,true)
         }
+        // The last prompt (warp) draws on top and wins reverse-order hit testing.
+        let firstPrompt=buttons.count
+        fieldPrompts(questContact)
+        if let city=b.camp {campDialogue(city,avoiding:buttons[firstPrompt...].map(\.bounds))}
     }
     private func experienceBars() {
         let base=p.balanceXP,job=p.mastery

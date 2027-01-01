@@ -416,6 +416,7 @@ import ImageIO
             b.p.reduced=reduced
             for face in [-1.0,1.0] {
                 var angles=[Double]()
+                var lidSteps=Set<Int>()
                 for frame in 0..<180 {
                     let time=Double(frame)/30
                     var parts=[PetPart:(Joint,Double)]()
@@ -433,6 +434,15 @@ import ImageIO
                     gait.weight=frame<30 ? 0:1;gait.phase=time.truncatingRemainder(dividingBy:1)
                     g.drawPet(.wagyu,500,90,70,face,time,gait:gait,opacity:0.75,breath:pose)
                     let (body,rock)=parts[.body]!,rider=parts[.angus]!,tail=parts[.angusTail]!
+                    let step=reduced ? 0:WagyuRig.eyeStep(time)
+                    let strips=parts.keys.filter{if case .angusEyes=$0 {return true};return false}
+                    if step>0 {
+                        precondition(strips == [.angusEyes(step)])
+                        let strip=parts[.angusEyes(step)]!
+                        let eyeOffset=(strip.0-rider.0).rotated(-rider.1)
+                        precondition(strip.1==rider.1 && (15...17).contains(eyeOffset.x*face) && abs(eyeOffset.y)<1)
+                        lidSteps.insert(step)
+                    } else {precondition(strips.isEmpty)}
                     let offset=(rider.0-body).rotated(-rock)
                     precondition((23...30).contains(offset.y) && abs(offset.x)<9)
                     precondition((tail.0-rider.0).x*face < -15)
@@ -446,9 +456,15 @@ import ImageIO
                 }
                 let swing=angles.max()!-angles.min()!
                 precondition(reduced ? swing<0.0001:swing>0.6)
+                precondition(reduced ? lidSteps.isEmpty:lidSteps.contains(WagyuRig.lidSteps) && lidSteps.count>=8)
             }
         }
-        print("PASS sleeping Angus stays on Wagyu through movement, charge, mirrored tail swings and reduced motion")
+        for t in [0.0,8.6,17.2] {
+            precondition(WagyuRig.eyeStep(t)==0 && WagyuRig.eyeStep(t+2)==WagyuRig.lidSteps)
+            precondition(WagyuRig.eyeStep(t+2.45)==0 && WagyuRig.eyeStep(t+2.8)==WagyuRig.lidSteps)
+            precondition(WagyuRig.eyeStep(t+4)==0)
+        }
+        print("PASS Angus wakes and blinks on Wagyu through movement, charge, mirrored tail swings and reduced motion")
         print("PASS Wagyu eye anchors, merged blue jet, minute cadence, tap, mirrored dragon reach and reduced motion")
     }
 
@@ -890,6 +906,32 @@ import ImageIO
         }
         tap(.menu(.more));preview("more");tap(.menu(.pets));preview("empty")
         let initial=g.p.pets
+        let language=g.language,clock=g.b.clock
+        g.b.clock=2
+        for lang in Language.allCases {
+            g.language=lang;g.words=lang.resources(g.paint.root)
+            tap(.pet(.preview(.husky)));tap(.pet(.turn));tap(.pet(.pose(.run)))
+            tap(.pet(.story))
+            for kind in PetKind.allCases {
+                precondition(g.petView.readingStory && g.petView.preview==kind)
+                let story=g.tr(kind.key+".story")
+                precondition((4...6).contains(story.split(separator:"|").count))
+                precondition(g.tr(kind.key+".title") != kind.key+".title")
+                preview("story-\(lang.rawValue)-\(kind.rawValue)")
+                precondition(g.buttons.allSatisfy{if case .pet(.preview)=$0.action {return true};return $0.action == .resume})
+                if kind != .wagyu {tap(.pet(.preview(PetKind(rawValue:kind.rawValue+1)!)))}
+            }
+            g.petAction(.fight(.wagyu));g.act(.petBreath(.wagyu))
+            precondition(g.petView.breath.pose==nil)
+            tap(.resume)
+            precondition(!g.petView.readingStory && g.petView.preview == .wagyu)
+            precondition(g.petView.trial.facing == -1 && g.petView.trial.pose == .run)
+            tap(.pet(.story));tap(.pet(.preview(.husky)));tap(.pet(.preview(.wagyu)))
+            tap(.resume);tap(.resume)
+            precondition(g.petView.preview==nil && g.p.pets==initial && saves.load(g.p.job)?.pets==initial)
+        }
+        g.language=language;g.words=language.resources(g.paint.root);g.b.clock=clock
+        print("PASS all five stories in both languages, locked previews, paging, return and save isolation")
         tap(.petBreath(.wagyu))
         precondition(g.petView.preview == .wagyu && g.petView.breath.pose?.age==0)
         g.petView.tickFlight(2);preview("wagyu-water")

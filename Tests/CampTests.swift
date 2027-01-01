@@ -26,7 +26,9 @@ import ImageIO
             guard let hit=game.buttons.first(where:{$0.action==action}) else {fatalError("Missing \(action)")}
             if action == .warp {
                 precondition(hit.bounds.width<=164 && hit.bounds.height==48)
-                precondition(game.buttons.filter{$0.bounds.intersects(hit.bounds)}.count==1)
+                let overlapping=game.buttons.filter{$0.bounds.intersects(hit.bounds)}
+                precondition(overlapping.last?.action == .warp)
+                precondition(overlapping.dropLast().allSatisfy{$0.action == .toggleHunt})
             }
             game.touch(1,CGPoint(x:hit.bounds.midX,y:hit.bounds.midY),true);game.touch(1,nil)
         }
