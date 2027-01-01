@@ -3,7 +3,7 @@ import CoreGraphics
 
 enum Action:Equatable {
     case bagCount(Int),bagResults(Int)
-    case pet(PetAction),dragonBreath
+    case pet(PetAction),petBreath(PetKind)
     case patch(PatchAction)
     case raid(RaidAction)
     case watch(WatchAction)
@@ -75,7 +75,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 208
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 214
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var requestGuestExit:(()->Void)?
@@ -375,7 +375,7 @@ final class Game {
             if b.raid?.countdown != nil {return}
             if b.raid?.closing==true && a != .raid(.leave) {return}
             switch a {
-            case .raid,.dragonBreath,.hit,.jump,.skill,.evade,.drink,.joystick,.toggleHunt,.inspectBuff:break
+            case .raid,.petBreath,.hit,.jump,.skill,.evade,.drink,.joystick,.toggleHunt,.inspectBuff:break
             default:return
             }
         }
@@ -485,13 +485,13 @@ final class Game {
         var adjustedAP=false
         var persist=true
         switch a {
-        case .dragonBreath:
-            if b.screen == .field,p.activePet == .dragon {
-                if petTrail.kind != .dragon {petTrail.advance(b,1.0/120)}
+        case .petBreath(let kind):
+            if b.screen == .field,p.activePet == kind {
+                if petTrail.kind != kind {petTrail.advance(b,1.0/120)}
                 if let cue=petTrail.breathe() {b.play(cue)}
             } else if b.screen == .pets,petView.sending==nil,petView.receipt==nil,enlargedCard==nil {
-                if petView.preview==nil {petAction(.preview(.dragon))}
-                if petView.preview == .dragon,let cue=petView.breath.start() {b.play(cue)}
+                if petView.preview==nil {petAction(.preview(kind))}
+                if petView.preview == kind,let cue=petView.breath.start(kind) {b.play(cue)}
             }
             return
         case .raid(let action):raidAction(action);return

@@ -71,7 +71,10 @@ func loadPetSounds(from art:URL,into clips:inout [Cue:AVAudioPCMBuffer]) {
     do {
         clips[.dragonFire]=try loadEffect(art,"Pets/Dragon-Fire.wav",0.38)
     } catch {print("Cannot load dragon fire: \(error)")}
-    clips[.dragonCharge]=DragonBreath.chargeSound()
+    do {
+        clips[.wagyuWater]=try loadEffect(art,"Pets/Wagyu-Water.wav",0.38)
+    } catch {print("Cannot load Wagyu water: \(error)")}
+    clips[.dragonCharge]=PetBreath.chargeSound()
 }
 
 // Decode once into the mixer's mono format.
@@ -113,7 +116,7 @@ struct EffectVoices {
     // through its own hits, without letting a late basic mask the spell.
     mutating func next(for cue:Cue,at now:Double,duration:Double)->Int? {
         switch cue {
-        case .dragonCharge,.dragonFire:return Self.pet
+        case .dragonCharge,.dragonFire,.wagyuWater:return Self.pet
         case .event(let sound):
             if sound == .gold {
                 guard now>=nextCoin else {return nil}

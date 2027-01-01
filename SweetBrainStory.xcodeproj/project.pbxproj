@@ -61,6 +61,7 @@
 		66BFF24492564342AA95FB29 /* PetMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDF0F2DF482E42DB92C6FAAB /* PetMenu.swift */; };
 		D20408A4DF231CC02E322917 /* DragonBreath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 643787431230B5EB36BA8EA3 /* DragonBreath.swift */; };
 		8577482D567C4B978281F291 /* PetArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C694BA1F26402D9C874D01 /* PetArt.swift */; };
+		2113C7C1E5AC4A9E89410AB1 /* Wagyu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2113C7C1E5AC4A9E89410AB2 /* Wagyu.swift */; };
 		C46340A6FDFF2CB078395199 /* Game.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A2C29BE33453C204213DDC /* Game.swift */; };
 		C56340A6FDFF2CB078395190 /* Camp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204213DD0 /* Camp.swift */; };
 		C56340A6FDFF2CB078395191 /* CampArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A562C29BE33453C204213DD1 /* CampArt.swift */; };
@@ -137,6 +138,7 @@
 		FDF0F2DF482E42DB92C6FAAB /* PetMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PetMenu.swift; sourceTree = "<group>"; };
 		643787431230B5EB36BA8EA3 /* DragonBreath.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DragonBreath.swift; sourceTree = "<group>"; };
 		A5C694BA1F26402D9C874D01 /* PetArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PetArt.swift; sourceTree = "<group>"; };
+		2113C7C1E5AC4A9E89410AB2 /* Wagyu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Wagyu.swift; sourceTree = "<group>"; };
 		46A2C29BE33453C204213DDC /* Game.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
 		529239246ACEA7797A787467 /* SceneArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneArt.swift; sourceTree = "<group>"; };
 		AC17B0006ACEA7797A787467 /* WorldBoss.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorldBoss.swift; sourceTree = "<group>"; };
@@ -278,6 +280,7 @@
 				FDF0F2DF482E42DB92C6FAAB /* PetMenu.swift */,
 				643787431230B5EB36BA8EA3 /* DragonBreath.swift */,
 				A5C694BA1F26402D9C874D01 /* PetArt.swift */,
+				2113C7C1E5AC4A9E89410AB2 /* Wagyu.swift */,
 				46A2C29BE33453C204213DDC /* Game.swift */,
 				A562C29BE33453C204213DD1 /* CampArt.swift */,
 				A562C29BE33453C204213DD0 /* Camp.swift */,
@@ -465,6 +468,7 @@
 				66BFF24492564342AA95FB29 /* PetMenu.swift in Sources */,
 				D20408A4DF231CC02E322917 /* DragonBreath.swift in Sources */,
 				8577482D567C4B978281F291 /* PetArt.swift in Sources */,
+				2113C7C1E5AC4A9E89410AB1 /* Wagyu.swift in Sources */,
 				C46340A6FDFF2CB078395199 /* Game.swift in Sources */,
 				C56340A6FDFF2CB078395191 /* CampArt.swift in Sources */,
 				C56340A6FDFF2CB078395190 /* Camp.swift in Sources */,
@@ -570,7 +574,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 209;
+				CURRENT_PROJECT_VERSION = 214;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -599,7 +603,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SweetBrainStory.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 209;
+				CURRENT_PROJECT_VERSION = 214;
 				DEVELOPMENT_TEAM = KGXM4YQY29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;

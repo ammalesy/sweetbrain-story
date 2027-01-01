@@ -518,7 +518,7 @@ import ImageIO
             try project(77,1,k)
             try project(-1,nil,nil)
         }
-        print("PASS cached camp guest draws all four pets, live swaps and dismissal without rejoining")
+        print("PASS cached camp guest draws all five pets, live swaps and dismissal without rejoining")
     }
     static func jumpPlayback(_ peer:TownPerson,_ h:RankedHero) {
         let dt=1.0/120.0

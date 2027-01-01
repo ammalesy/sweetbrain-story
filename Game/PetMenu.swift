@@ -10,7 +10,7 @@ struct PetMenu {
     var preview:PetKind?
     var trial=FittingRoom()
     var flightWarp=PetWarp(),flightFace=1.0
-    var breath=DragonBreath()
+    var breath=PetBreath()
     mutating func tickFlight(_ dt:Double,sound:((Cue)->Void)?=nil) {
         if let cue=breath.advance(preview,dt,automatic:false) {sound?(cue)}
         guard preview?.airborne==true else {return}
@@ -41,7 +41,7 @@ extension Game {
             guard petView.sending==nil else {return}
             if petView.preview==nil {petView.trial=FittingRoom(started:b.clock)}
             petView.flightWarp=PetWarp();petView.flightFace=petView.trial.facing
-            petView.breath=DragonBreath()
+            petView.breath=PetBreath()
             petView.preview=kind;clear();b.play(.tap);return
         }
         if petView.preview != nil {
@@ -135,6 +135,7 @@ extension Game {
         let petY=y+flightHeight(kind,motion.airborne,kind.trailingDistance,wings)*scale
         petWarpLight(kind,petX,petY,t,petView.flightWarp.light,scale:scale)
         drawPet(kind,petX,petY,kind.fieldHeight*scale,petFace,t,gait:motion.gait,opacity:petView.flightWarp.opacity,breath:petView.breath.pose)
+        if kind == .wagyu {wagyuTarget(petX,petY,kind.fieldHeight*scale)}
         if kind == .dragon && petView.flightWarp.opacity>0.15 {dragonTarget(petX,petY,kind.fieldHeight*scale)}
         previewAvatar(model,x,y,HeroPose.height*scale,dir,motion)
         let kinds=PetKind.allCases
@@ -151,11 +152,11 @@ extension Game {
     }
     func petOdds(_ y:Double) {
         for kind in PetKind.allCases {
-            let x=mid+(Double(kind.rawValue)-1.5)*144,rare=kind == .dragon
-            box(x,y,136,86,13,rare ? 0x713942:0x354f77,rare ? 0x402039:0x192945,rare ? gold:0x6083a8)
+            let x=mid+(Double(kind.rawValue)-2)*115,rare=kind.rare
+            box(x,y,109,86,13,rare ? 0x713942:0x354f77,rare ? 0x402039:0x192945,rare ? gold:0x6083a8)
             drawPet(kind,x,y+2,36,1,0)
-            label(tr(kind.key),x,y-7,15,white,true,126)
-            label(kind.oddsLabel,x,y-28,18,rare ? gold:0x92efff,true,126)
+            label(tr(kind.key),x,y-7,15,white,true,104)
+            label(kind.oddsLabel,x,y-28,18,rare ? gold:0x92efff,true,104)
         }
         label(tr("pet.odds",PetCollection.duplicateRefund.formatted()),mid,y-64,17,pale,false,574)
     }
@@ -167,45 +168,57 @@ extension Game {
         frame(tr("pet.title"),tr("pet.help"))
         let pets=p.kennel
         for kind in PetKind.allCases {
-            let x=mid+(Double(kind.rawValue)-1.5)*224
-            let owned=pets.owns(kind),chosen=pets.active==kind,rare=kind == .dragon
+            let x=mid+(Double(kind.rawValue)-2)*179
+            let owned=pets.owns(kind),chosen=pets.active==kind,rare=kind.rare
             let stars=pets.stars(kind),edge=chosen ? 0xffdf86:rare ? 0xea9275:0x5b779f
             let accent=rare ? 0xffbea0:0x9fefff
-            box(x,290,213,345,19,rare ? 0x67364b:chosen ? 0x335a74:0x2c416c,0x111831,edge)
-            label(tr(kind.key),x,438,20,rare ? gold:white,true,193)
+            box(x,290,171,345,19,rare ? 0x67364b:chosen ? 0x335a74:0x2c416c,0x111831,edge)
+            label(tr(kind.key),x,438,19,rare ? gold:white,true,157)
             light("haze",rare ? 0xff8048:0x60cdff,x,365,156,owned ? 0.48:0.24)
             light("ring",edge,x,319,121,0.78,0,0.18)
-            drawPet(kind,x,318,87,1,b.clock+Double(kind.rawValue)*0.67,opacity:owned ? 1:0.64)
-            if kind == .dragon {dragonTarget(x,318,87)}
-            orb(.pet(.preview(kind)),"eye.fill",x-78,400,37,accent)
-            if !owned {symbol("lock.fill",x+77,401,21,pale)}
-            else if chosen {symbol("checkmark.circle.fill",x+77,400,24,gold)}
+            drawPet(kind,x,318,76,1,b.clock+Double(kind.rawValue)*0.67,opacity:owned ? 1:0.64)
+            if kind == .wagyu {
+                // The card shares its upper left corner with the preview button.
+                let height=76*WagyuRig.riddenHeight
+                button(.petBreath(kind),x,318+height/2,74,height)
+            }
+            if kind == .dragon {button(.petBreath(kind),x,356,74,76)}
+            orb(.pet(.preview(kind)),"eye.fill",x-61,400,35,accent)
+            if !owned {symbol("lock.fill",x+63,401,21,pale)}
+            else if chosen {symbol("checkmark.circle.fill",x+63,400,24,gold)}
             petStars(stars,x,rare ? 306:300)
-            label("ALL AP +\(5+stars)",x,rare ? 287:275,17,accent,true,191)
-            if rare {
-                label(tr("pet.move",pets.dragonMovePercent),x,268,16,accent,true,193)
+            label("ALL AP +\(pets.allAP(kind))",x,rare ? 287:275,17,accent,true,157)
+            if kind == .wagyu {
+                label("ATK +\(pets.wagyuPower)  DEF +\(pets.wagyuPower)",x,268,15,accent,true,159)
+            } else if kind == .dragon {
+                label(tr("pet.move",pets.dragonMovePercent),x,268,16,accent,true,157)
             }
             if owned {
-                pill(.pet(.fight(kind)),tr(chosen ? "pet.rest":"pet.fight"),x,235,178,!chosen,true,41)
+                pill(.pet(.fight(kind)),tr(chosen ? "pet.rest":"pet.fight"),x,235,151,!chosen,true,41)
                 if let trip=pets.trip(kind) {
                     let ready=petReady(trip)
                     let map=String(format:"%02d",trip.map)
-                    label(tr("pet.location",map)+"  •  "+(ready ? tr("pet.ready"):petTime(trip)),x,192,15,ready ? gold:pale,false,191)
-                    pill(.pet(.collect(trip.id)),tr(ready ? "pet.claim":"pet.away"),x,154,178,ready,ready,41)
-                    if ready {alertDot(x+80,171)}
+                    label(tr("pet.location",map)+"  •  "+(ready ? tr("pet.ready"):petTime(trip)),x,192,15,ready ? gold:pale,false,157)
+                    pill(.pet(.collect(trip.id)),tr(ready ? "pet.claim":"pet.away"),x,154,151,ready,ready,41)
+                    if ready {alertDot(x+69,171)}
                 } else {
-                    label(tr("pet.duration"),x,192,15,pale,false,194)
-                    pill(.pet(.choose(kind)),tr("pet.send"),x,154,178,false,true,41)
+                    label(tr("pet.duration"),x,192,15,pale,false,157)
+                    pill(.pet(.choose(kind)),tr("pet.send"),x,154,151,false,true,41)
                 }
             } else {
                 symbol("pawprint.fill",x,225,27,edge)
-                label(tr("pet.missing"),x,190,17,pale,false,186)
-                label(rare ? "RARE   5%":"≈31.67%",x,154,18,rare ? gold:accent)
+                label(tr("pet.missing"),x,190,17,pale,false,157)
+                label((rare ? "RARE   ":"")+kind.oddsLabel,x,154,18,rare ? gold:accent)
             }
         }
         let boxes=pets.boxes
         send(.art("petChest"),mid-404,81,60,60)
-        label(petView.notice ?? tr("pet.duplicates"),mid-112,80,17,petView.notice==nil ? pale:gold,false,510)
+        if let notice=petView.notice {
+            label(notice,mid-112,80,17,gold,false,510)
+        } else {
+            label(tr("pet.duplicates"),mid-112,91,16,pale,false,510)
+            label(tr("pet.wagyuStars"),mid-112,70,16,gold,false,510)
+        }
         pill(.pet(boxes>0 ? .bag:.shop),boxes>0 ? tr("pet.bag",boxes.formatted()):tr("pet.buy"),mid+306,79,256,true,true,45)
     }
     private func petDrops(_ plan:[PetHunt],_ r:Double) {
@@ -239,7 +252,8 @@ extension Game {
     }
     private func petMap(_ kind:PetKind) {
         let n=petView.map,stage=Stage(n),pets=p.kennel
-        frame(tr("pet.adventure"),tr(kind.key)+"    •    "+tr("pet.duration"))
+        let bonus=kind == .wagyu ? "  •  "+tr("pet.wagyuAdventure"):""
+        frame(tr("pet.adventure"),tr(kind.key)+"  •  "+tr("pet.duration")+bonus)
         let x=mid-228,r=mid+220
         for i in 0..<5 {
             let px=mid+Double(i-2)*177
@@ -328,16 +342,18 @@ extension Game {
         box(mid,305,884,464,27,0x3b4378,0x13182f,0xffd782)
         label(tr("daily.result"),mid,493,28,gold,true)
         label(tr("batch.done",run.used.formatted(),p.kennel.boxes.formatted()),mid,450,18,pale)
+        let spacing=min(211,848/Double(max(1,kinds.count)))
         for (i,k) in kinds.enumerated() {
-            let x=mid+(Double(i)-Double(kinds.count-1)/2)*211
-            light("haze",k == .dragon ? 0xff9152:0x8ceaff,x,344,166,0.58)
-            drawPet(k,x,274,125,1,b.clock)
-            label(tr(k.key)+"  ×\(run.hatched[k]!)",x,253,20,white,true,201)
+            let x=mid+(Double(i)-Double(kinds.count-1)/2)*spacing
+            light("haze",k.rare ? 0xff9152:0x8ceaff,x,344,166,0.58)
+            let h=min(125,spacing*0.61)
+            drawPet(k,x,336-h/2,h,1,b.clock)
+            label(tr(k.key)+"  ×\(run.hatched[k]!)",x,253,20,white,true,spacing-10)
             petStars(p.kennel.stars(k),x,219)
             let before=run.before.kennel
-            let extra=max(0,before.counts[k.rawValue]+run.hatched[k]!-7)
+            let extra=max(0,before[k]+run.hatched[k]!-7)
             let note=extra>0 ? tr("pet.refund",(PetCollection.duplicateRefund*extra).formatted()):before.owns(k) ? "+\(p.kennel.stars(k)-before.stars(k)) ★":"NEW"
-            label(note,x,184,18,gold,true,199)
+            label(note,x,184,18,gold,true,spacing-10)
         }
         pill(.activity(.cancel),tr("walk.done"),mid,123,258,true,true,48)
     }

@@ -118,7 +118,7 @@ final class Visitor {
         guard let kind=PetKind(rawValue:id),let stars=row.petStars,(0...PetCollection.maxStars).contains(stars),
               model.activePet != kind || model.kennel.stars(kind) != stars else {return}
         var pets=PetCollection()
-        pets.active=kind;pets.counts[id]=stars+1
+        pets.active=kind;pets[kind]=stars+1
         model.pets=pets
     }
     func receive(_ next:TownPose,stamp:Double?=nil,action:Int?=nil,at:Double?=nil,width:Double=1230) {

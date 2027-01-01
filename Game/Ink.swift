@@ -17,6 +17,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
     case breath(BreathArt)
+    case water(WaterArt)
     case pet(PetKind,PetPart)
     case raidBanner,raidEye,raidImpact,raidFire,nine(NineFX)
     case oniBanner,dailyBox,dailyBottle,qa(QAPart)
@@ -161,8 +162,13 @@ final class Paint {
                 g.setStrokeColor(rgb(0xffe389));g.setLineWidth(3);g.addPath(ring);g.strokePath()
             }
         case .breath(let art):return art.texture()
+        case .water(let art):return art.texture()
         case .pet(let pet,let part):
-            let atlas=pet == .siamese ? "petSiamese":"petFamiliars"
+            let atlas:String
+            switch part {
+            case .angus,.angusTail:atlas="petAngus"
+            default:atlas=pet == .wagyu ? "petWagyu":pet == .siamese ? "petSiamese":"petFamiliars"
+            }
             return PetArt.texture(pet,part,fetch(.art(atlas)))
         case .tool(let tool):return SmithArt.tool(tool)
         case .jewel(let i):return SmithArt.jewel(i)

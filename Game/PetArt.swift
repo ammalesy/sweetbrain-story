@@ -4,8 +4,9 @@ import CoreGraphics
 // The atlas and all pivots use top-left pixels. Paint caches the pieces once.
 // Motion below uses rotations about the shoulders, haunches and wing joints.
 enum PetPart:Hashable {
-    case snout,jaw
+    case snout,jaw,head
     case body,eyes,tail,front,back,hock,paw,farFront,farBack,plume
+    case angus,angusTail
     case wing,wrist,tips,farWing,farWrist,farTips
 }
 
@@ -13,15 +14,16 @@ extension PetKind {
     var airborne:Bool {self == .dragon || self == .hawk}
     // Only followers scale up. The album and shop art use fixed icon sizes.
     var groundScale:Double {
-        switch self {case .husky:return 1.5;case .siamese:return 1.2;default:return 1}
+        switch self {case .husky:return 1.5;case .wagyu:return 1.4;case .siamese:return 1.2;default:return 1}
     }
     var trailingDistance:Double {
         // Offset the extra nose length, keeping the visible gap to the hero.
-        switch self {case .husky:return 95;case .siamese:return 84;default:return 89}
+        switch self {case .husky,.wagyu:return 95;case .siamese:return 84;default:return 89}
     }
     func followDistance(_ wing:Int?)->Double {
         guard !airborne,let wing else {return trailingDistance}
         // Match the prior nose/ear clearance at each wing's new contact height.
+        if self == .wagyu {return PetKind.siamese.followDistance(wing)+11}
         switch wing {
         case 1:return self == .husky ? 155:133
         case 4:return self == .husky ? 153:140
@@ -38,7 +40,7 @@ extension PetKind {
         case .dragon:return 73*2
         case .hawk:return 64*1.2
         case .husky:return 55*groundScale
-        case .siamese:return 50*groundScale
+        case .siamese,.wagyu:return 50*groundScale
         }
     }
     // Atlas origin at ground contact, or bottom of the flight envelope.
@@ -46,12 +48,13 @@ extension PetKind {
         switch self {
         case .husky:return Joint(314,551)
         case .siamese:return Joint(789,950)
+        case .wagyu:return Joint(760,982)
         case .hawk:return Joint(300,1212)
         case .dragon:return Joint(935,1178)
         }
     }
     var artHeight:Double {
-        switch self {case .husky:return 482;case .siamese:return 874;case .hawk:return 570;case .dragon:return 527}
+        switch self {case .husky:return 482;case .siamese:return 874;case .wagyu:return 964;case .hawk:return 570;case .dragon:return 527}
     }
 }
 
@@ -90,6 +93,18 @@ struct PetArt {
             case .front:return Slice(808,544,1019,965,[816,640,823,609,847,580,880,565,930,568,962,583,986,610,992,641,992,675,976,706,965,746,971,845,1014,905,1015,961,811,961,811,725])
             case .eyes:return Slice(1166,308,1307,407)
             default:return Slice(354,72,1380,756,[373,624,402,543,489,441,542,353,778,327,882,197,1056,194,1115,72,1380,72,1380,708,1160,617,1143,635,1135,677,1120,664,1105,681,1099,681,1073,700,1052,709,1024,720,1004,727,979,735,973,733,966,745,962,736,955,744,948,738,934,742,919,733,894,730,878,723,864,726,820,733,713,711,625,680,542,675,466,673,369,672])
+            }
+        case .wagyu:
+            // Complete separate cutouts. The belly never contains a standing leg.
+            switch a {
+            case .angus:return Slice(184,64,1408,616)
+            case .angusTail:return Slice(346,702,1082,982)
+            case .body:return Slice(12,2,957,558)
+            case .head,.eyes:return Slice(975,18,1536,572)
+            case .tail:return Slice(90,561,536,1024)
+            case .front,.farFront:return Slice(637,568,891,1007)
+            case .back,.farBack:return Slice(1031,570,1371,1007)
+            default:preconditionFailure("Unexpected Wagyu part")
             }
         case .hawk:
             switch a {
@@ -146,7 +161,7 @@ struct PetArt {
             }
             // The atlas paints chest fur across the upper part of the far leg.
             // Continue the shadow under it so rotating the leg never doubles the ruff.
-            if a == .farFront && !k.airborne {
+            if a == .farFront && (k == .husky || k == .siamese) {
                 let dog=k == .husky
                 c.scaleBy(x:1,y:-1)
                 let from=dog ? CGPoint(x:444,y:408):CGPoint(x:1042,y:686)
@@ -156,6 +171,22 @@ struct PetArt {
                     start:from,end:to,options:.drawsBeforeStartLocation)
             }
             c.restoreGState()
+            if k == .wagyu {
+                // Shadow only the limbs behind the body. Root feathering is
+                // applied to each moving piece, never painted on the trunk.
+                switch a {
+                case .farFront,.farBack:
+                    c.setBlendMode(.sourceAtop)
+                    c.setFillColor(rgb(0x282339,0.24));c.fill(r)
+                case .front,.back:
+                    c.setBlendMode(.destinationIn)
+                    c.drawLinearGradient(gradient(rgb(0xffffff,0),rgb(0xffffff)),
+                        start:CGPoint(x:0,y:r.minY+14),
+                        end:CGPoint(x:0,y:r.minY+133),
+                        options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+                default:break
+                }
+            }
             // The near shoulder rotates over the same coat on the chest.
             // Feather only the root in the cached texture, keeping the paw solid.
             if a == .front && (k == .husky || k == .siamese) {
@@ -184,6 +215,9 @@ struct PetArt {
         case .husky:close(529,204,54,34,0.23,0xf4ede7)
         case .siamese:
             close(1245,360,101,63,0.45,0x492f31)
+        case .wagyu:
+            close(1268,234,106,43,0.15,0xd2c6cd)
+            close(1394,227,62,45,-0.34,0xd5c6c4)
         case .hawk:close(501,967,43,29,0.45,0x262446)
         case .dragon:close(1143,783,42,24,0.31,0x463347)
         }
@@ -216,14 +250,14 @@ struct PetWarp {
 }
 
 struct PetTrail {
-    private(set) var reaction=PetReaction(),warp=PetWarp(),breath=DragonBreath()
+    private(set) var reaction=PetReaction(),warp=PetWarp(),breath=PetBreath()
     private(set) var point=Joint.zero,face=1.0,gait=Gait()
     private(set) var kind:PetKind?
     private var waiting=false,stageAge=0.0
 
     mutating func breathe()->Cue? {
-        guard kind == .dragon else {return nil}
-        return breath.start()
+        guard let kind else {return nil}
+        return breath.start(kind)
     }
 
     mutating func advance(_ b:Battle,_ dt:Double,sound:((Cue)->Void)?=nil) {
@@ -247,7 +281,8 @@ struct PetTrail {
         guard dt>0 else {return}
         let cue=breath.advance(pet,dt)
         if let cue {sound?(cue)}
-        reaction.advance(pet,dt,delay:breath.pose.map{DragonBreath.duration-$0.age} ?? 0)
+        let busy=breath.pose.map{PetBreath.duration-$0.age} ?? 0
+        reaction.advance(pet,dt,delay:busy)
         if kind != pet {kind=nil;warp=PetWarp();waiting=false}
         guard let k=pet else {return}
         let gap=k.followDistance(wings)/scale
@@ -270,7 +305,7 @@ struct PetTrail {
             }
             return
         }
-        let margin=(k == .husky ? 27.0:26.0)*k.groundScale/scale
+        let margin=(k == .wagyu ? 32.0:k == .husky ? 27.0:26.0)*k.groundScale/scale
         // Remote camp coordinates are rounded to whole world units. Snap back
         // to the actual surface, never to a lower floor beneath a missing tile.
         func landing()->Joint? {
@@ -344,7 +379,7 @@ extension Game {
     }
     private func petSticker(_ reaction:PetReaction,_ k:PetKind,_ x:Double,_ y:Double,_ opacity:Double) {
         guard let icon=reaction.icon,opacity>0 else {return}
-        let top=y+k.fieldHeight
+        let top=y+k.fieldHeight*(k == .wagyu ? WagyuRig.riddenHeight:1)
         // Keep the badge clear of the raptor's upstroke and the dragon's horns.
         let clearance:Double = k == .hawk ? 38:(k == .dragon ? 33:29)
         stickerBurst(icon,x,top+clearance,44,reaction.displayAge,opacity)
@@ -380,13 +415,18 @@ extension Game {
         petWarpLight(k,x,y,time,path.warp.light*opacity)
         guard alpha>0 else {return}
         drawPet(k,x,y,k.fieldHeight,path.face,time,gait:path.gait,opacity:alpha,breath:path.breath.pose)
-        if (local && b.screen == .field || tappable) && k == .dragon && alpha>0.15 {
-            dragonTarget(x,y,k.fieldHeight)
+        if (local && b.screen == .field || tappable) && alpha>0.15 {
+            if k == .dragon {dragonTarget(x,y,k.fieldHeight)}
+            if k == .wagyu {wagyuTarget(x,y,k.fieldHeight)}
         }
         petSticker(path.reaction,k,x,y,alpha)
     }
+    func wagyuTarget(_ x:Double,_ y:Double,_ height:Double) {
+        let total=height*WagyuRig.riddenHeight
+        button(.petBreath(.wagyu),x,y+total/2,height*1.4,total)
+    }
     func dragonTarget(_ x:Double,_ y:Double,_ height:Double) {
-        button(.dragonBreath,x,y+height*0.5,height*1.16,height)
+        button(.petBreath(.dragon),x,y+height*0.5,height*1.16,height)
     }
     func petFollower(_ scroll:Double,_ base:Double) {
         guard let k=p.activePet else {return}
@@ -436,6 +476,9 @@ extension Game {
             if closed {part(.eyes,bone)}
         }
         switch k {
+        case .wagyu:
+            WagyuRig(game:self,x:x,y:y,scale:scale,face:face,opacity:opacity)
+                .draw(time:t,gait:gait,run:run,blink:closed,breath:breath)
         case .husky,.siamese:
             let dog=k == .husky
             let unit=k.artHeight/482
@@ -542,9 +585,9 @@ extension Game {
             let lean=moving ? 0.115*windup-0.066*kick:0
             let offset=Joint(6*sin(t*1.6),16*sin(wave-0.4))
             let chest=origin.hinge(1060,949,0.047*sin(wave)+lean,offset)
-            let fx=breath.map {DragonFire(game:self,pose:$0,base:Joint(x,y),face:face,
-                                          scale:height/k.fieldHeight,opacity:opacity,reduced:p.reduced)}
-            fx?.gather()
+            let fx=breath.map {PetBreathEffect(game:self,pose:$0,face:face,
+                                              scale:height/k.fieldHeight,opacity:opacity,reduced:p.reduced)}
+            fx?.gatherFire(Joint(x,y))
             let hips=chest.hinge(923,931,0.064*sin(wave-1.25))
             part(.tail,hips.hinge(752,1064,0.16*sin(wave-2.1)+0.045*sin(t*7)))
             part(.back,hips)
@@ -564,7 +607,7 @@ extension Game {
                 part(.snout,chest)
                 if closed {part(.eyes,chest)}
             } else {body(chest)}
-            fx.release(Joint(x+mouth.x*scale*face,y+mouth.y*scale),chest.turn)
+            fx.releaseFire(Joint(x+mouth.x*scale*face,y+mouth.y*scale),chest.turn)
         }
     }
 }

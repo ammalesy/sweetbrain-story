@@ -76,7 +76,10 @@ private enum AccountAPI {
         if let token {request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
         var payload=body
         payload["action"]=action
-        if ["me","apple","register","login","save","moveGuest"].contains(action) {payload["clientBuild"]=build}
+        if ["me","apple","register","login","save","moveGuest","ranking"].contains(action) ||
+            (action=="friends" && (body["op"] as? String) != "disband") {
+            payload["clientBuild"]=build
+        }
         request.httpBody=try JSONSerialization.data(withJSONObject:payload)
         let (data,response)=try await client.data(for:request)
         guard let http=response as? HTTPURLResponse,http.url==request.url,data.count<4_500_000,

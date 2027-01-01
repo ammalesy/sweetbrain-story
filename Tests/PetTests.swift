@@ -60,8 +60,27 @@ import ImageIO
 
     static func main() throws {
         precondition((0...9).map(Supply.cost)==[15,100,8000,15,100,8000,20000,20000,2500000,2500000])
-        precondition(PetKind.allCases.map(\.oddsLabel)==["≈31.67%","≈31.67%","≈31.67%","5%"])
-        precondition(PetKind.allCases.map{k in (0..<60).filter{PetKind.hatch($0)==k}.count}==[19,19,19,3])
+        precondition(PetKind.allCases.map(\.oddsLabel)==["30%","30%","30%","5%","5%"])
+        precondition(PetKind.allCases.map{k in (0..<60).filter{PetKind.hatch($0)==k}.count}==[18,18,18,3,3])
+        var older=Profile(job:0)
+        older.kennel.counts=[3,1,0,5];older.kennel.boxes=1;older.kennel.active = .dragon
+        var migrated=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(older))
+        precondition(migrated.valid && !migrated.kennel.owns(.wagyu) && migrated.kennel.stars(.wagyu)==0)
+        precondition(migrated.hatchPet(59) == .wagyu && migrated.kennel.counts==[3,1,0,5,1])
+        precondition(migrated.valid && migrated.activePet == .dragon && migrated.petPower==0)
+        for job in 0...3 {
+            let base=Profile(job:job)
+            for rank in 0...6 {
+                var cat=base
+                cat.kennel[.wagyu]=rank+1;cat.kennel.toggle(.wagyu)
+                let power=Double(100+30*rank)
+                precondition(cat.atk==base.atk+power && cat.defense==base.defense+power)
+                precondition(cat.petAP==5 && cat.speed==base.speed && DuelHero(cat).pet == .wagyu)
+                cat.kennel.toggle(.wagyu)
+                precondition(cat.atk==base.atk && cat.defense==base.defense && cat.petAP==0)
+            }
+        }
+        print("PASS Wagyu legacy save, fixed ALL AP, flat ATK/DEF at every star, all classes and dismissal")
         var hero=Profile(job:0)
         let plain=hero
         for job in 0...3 {
@@ -84,36 +103,36 @@ import ImageIO
             }
         }
         print("PASS dragon movement +10...16% with unchanged normal attack delay and swing for all four jobs")
-        var bag=WalkBag();bag.wallet.purchased=39_960;hero.eventItems=bag
-        precondition(!hero.buyWithDiamonds(.petBox,quantity:41))
-        precondition(hero.buyWithDiamonds(.petBox,quantity:40) && hero.walkBag.diamonds==0)
+        var bag=WalkBag();bag.wallet.purchased=47_952;hero.eventItems=bag
+        precondition(!hero.buyWithDiamonds(.petBox,quantity:49))
+        precondition(hero.buyWithDiamonds(.petBox,quantity:48) && hero.walkBag.diamonds==0)
         for k in PetKind.allCases {
             for rank in 0...6 {
                 let before=hero.walkBag.diamonds
-                precondition(hero.hatchPet(k.rawValue*19)==k && hero.walkBag.diamonds==before)
+                precondition(hero.hatchPet([0,18,36,54,57][k.rawValue])==k && hero.walkBag.diamonds==before)
                 if rank==0 {hero.kennel.toggle(k)}
                 precondition(hero.kennel.stars(k)==rank && hero.activePet==k)
-                precondition((0..<4).allSatisfy{hero.stat($0)==plain.stat($0)+5+rank})
+                precondition((0..<4).allSatisfy{hero.stat($0)==plain.stat($0)+5+(k == .wagyu ? 0:rank)})
                 precondition(abs(hero.speed-plain.speed*(k == .dragon ? 1.1+Double(rank)/100:1))<0.001)
                 precondition(hero.points==plain.points)
             }
             let balance=hero.walkBag.diamonds
-            precondition(hero.hatchPet(k.rawValue*19)==k && hero.walkBag.diamonds==balance+500)
+            precondition(hero.hatchPet([0,18,36,54,57][k.rawValue])==k && hero.walkBag.diamonds==balance+500)
         }
-        precondition(hero.kennel.boxes==8 && hero.kennel.refunds==4)
+        precondition(hero.kennel.boxes==8 && hero.kennel.refunds==5)
         var run=BagRun(source:.petBox,requested:8,before:hero)
         run.advance(&hero,draw:{_ in 59});run.advance(&hero)
-        precondition(hero.walkBag.diamonds==6000 && hero.kennel.boxes==0 && hero.kennel.refunds==12)
+        precondition(hero.walkBag.diamonds==6500 && hero.kennel.boxes==0 && hero.kennel.refunds==13)
         precondition(hero.valid && hero.hatchPet(0)==nil)
         var capped=hero
         let initialBalance=capped.walkBag.diamonds
-        precondition(capped.buyWithDiamonds(.petBox) && capped.hatchPet(59) == .dragon)
+        precondition(capped.buyWithDiamonds(.petBox) && capped.hatchPet(56) == .dragon)
         precondition(capped.walkBag.diamonds==initialBalance-499 && capped.kennel.stars(.dragon)==6)
         var lastStar=hero
         lastStar.kennel.counts[3]=6
         lastStar.kennel.boxes=2
-        precondition(lastStar.hatchPet(59) == .dragon && lastStar.walkBag.diamonds==initialBalance)
-        precondition(lastStar.hatchPet(59) == .dragon && lastStar.walkBag.diamonds==initialBalance+500)
+        precondition(lastStar.hatchPet(56) == .dragon && lastStar.walkBag.diamonds==initialBalance)
+        precondition(lastStar.hatchPet(56) == .dragon && lastStar.walkBag.diamonds==initialBalance+500)
         hero.level=100;hero.highest=50;hero.recommend();hero.worn=[Gear(slot:0,level:100,rarity:4)]
         let clock=BossClock(signedIn:true,elapsed:{0})
         precondition(!hero.dispatchPet(.husky,map:1,server:clock,pass:true))
@@ -127,11 +146,35 @@ import ImageIO
         }
         let normal=LiveRules.current
         LiveRules.current.drops=[10000,0,10000,0,1,10000,0,0,0,0,0,0,0,1,10000,0,10000]
+        // Three field basis points become 100 card outcomes per million on
+        // a normal trip and 120 on Wagyu's trip, irrespective of battle pet.
+        for kind in PetKind.allCases {
+            let denominator=kind.adventureCardDenominator
+            precondition(3*1_000_000/denominator == (kind == .wagyu ? 120:100))
+            for rate in [0,1,3] {
+                LiveRules.current.drops[LootKind.monsterCard.rawValue]=rate
+                for roll in [max(0,rate-1),rate] {
+                    var check=hero
+                    check.kennel.active = kind == .wagyu ? .dragon:.wagyu
+                    var boosted=0
+                    precondition(check.dispatchPet(kind,map:1,server:clock,pass:true,draw:{n in
+                        if n==25_000 {boosted+=1}
+                        return n==25_000 || n==30_000 ? roll:n-1
+                    }))
+                    let trip=check.kennel.trip(kind)!
+                    precondition(boosted == (kind == .wagyu ? trip.kills:0))
+                    precondition(trip.loot.cards.values.reduce(0,+) == (roll<rate ? trip.kills:0))
+                    precondition(trip.loot.ore == (roll==0 ? trip.kills:0))
+                }
+            }
+        }
+        LiveRules.current.drops[LootKind.monsterCard.rawValue]=1
+        print("PASS Wagyu adventure card rate x1.2, zero rate, other pets and independent stones")
         for (i,k) in PetKind.allCases.enumerated() {
             let map=(i+1)*10
             let plan=PetHunt.plan(hero,Stage(map))
             precondition(plan.count==2 && plan.allSatisfy{!$0.foe.boss})
-            precondition(hero.dispatchPet(k,map:map,server:clock,pass:false,draw:{n in n==30000 ? 0:n-1}),"map \(map) counts \(hero.kennel.counts) plan \(plan.map{[$0.seconds,Double($0.kills),Double($0.foe.species)]})")
+            precondition(hero.dispatchPet(k,map:map,server:clock,pass:false,draw:{n in n==30_000 || n==25_000 ? 0:n-1}),"map \(map) counts \(hero.kennel.counts) plan \(plan.map{[$0.seconds,Double($0.kills),Double($0.foe.species)]})")
             precondition(!hero.dispatchPet(k,map:map+1,server:clock,pass:false))
             let trip=hero.kennel.trip(k)!
             let planned=plan.reduce(0){$0+$1.kills}
@@ -156,7 +199,7 @@ import ImageIO
         full.useBottle(0)
         precondition(full.kennel.sparePotions?[0]==11_999 && full.supplies.counts[0]==Supplies.limit)
         let back=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(hero))
-        precondition(back.valid && back.pets==hero.pets && back.activePet == .dragon)
+        precondition(back.valid && back.pets==hero.pets && back.activePet == .wagyu && back.kennel.trips.count==5)
         precondition(PetKind(rawValue:2) == .hawk && back.kennel.stars(.hawk)==6)
         precondition(back.kennel.trip(.hawk)?.map==30)
         let trip=back.kennel.trips[0],before=hero.coins
@@ -175,7 +218,7 @@ import ImageIO
         let boosted=hero.kennel.trip(.husky)!.loot
         let original=zip(PetHunt.plan(hero,Stage(10)),hero.kennel.trip(.husky)!.hunts!).reduce(0){$0+$1.1.kills*$1.0.foe.goldReward}
         precondition(boosted.gold==original*3/10 && boosted.potions.allSatisfy{$0==0})
-        let forced=PetLoot.hunt(PetHunt.plan(hero,Stage(1)),pass:false,draw:{_ in 0})
+        let forced=PetLoot.hunt(PetHunt.plan(hero,Stage(1)),kind:.husky,pass:false,draw:{_ in 0})
         precondition(forced.potions.allSatisfy{$0==0})
         LiveRules.current=normal
         for job in 0...3 {
@@ -282,15 +325,142 @@ import ImageIO
         print("PASS independent hawk and dragon flight across attacks, jumps and all five wing sets")
     }
 
+    static func checkWagyu(_ g:Game) {
+        for hz in [30,60,120] {
+            var timer=PetBreath(),starts=[Int](),heard=[Cue]()
+            for frame in 1...126*hz {
+                if let cue=timer.advance(.wagyu,1/Double(hz)) {
+                    heard.append(cue)
+                    if cue == .dragonCharge {starts.append(frame)}
+                }
+            }
+            precondition(starts==[60*hz,120*hz] && timer.pose==nil)
+            precondition(heard==[.dragonCharge,.wagyuWater,.dragonCharge,.wagyuWater])
+        }
+        var timer=PetBreath()
+        _=timer.advance(.wagyu,59)
+        precondition(timer.start(.wagyu) == .dragonCharge && timer.advance(.wagyu,1)==nil)
+        precondition(timer.start(.wagyu)==nil && timer.pose?.age==1)
+        precondition(timer.advance(.wagyu,0.55) == .wagyuWater)
+        precondition(timer.advance(.dragon,1)==nil && timer.pose==nil)
+        precondition(timer.advance(.dragon,59) == .dragonCharge)
+        precondition(timer.advance(.wagyu,1)==nil && timer.pose==nil)
+
+        let b=g.b,original=b.p,x=b.x,audio=b.audio
+        defer {b.p=original;b.x=x;b.audio=audio;g.petTrail=PetTrail();g.draw=nil;g.buttons.removeAll()}
+        var cues=[Cue]()
+        b.audio={cues.append($0)}
+        b.x=g.mid;b.p.kennel[.wagyu]=1;b.p.kennel.active = .wagyu
+        g.petTrail.advance(b,0.01);g.render()
+        let target=g.buttons.first{$0.action == .petBreath(.wagyu)}!.bounds
+        func tap() {g.touch(46,CGPoint(x:target.midX,y:target.midY),true);g.touch(46,nil)}
+        tap()
+        precondition(g.petTrail.breath.pose?.age==0)
+        let start=g.petTrail.point
+        b.x+=18;g.petTrail.advance(b,1,sound:b.play)
+        tap()
+        precondition((start-g.petTrail.point).length>10 && g.petTrail.breath.pose?.age==1)
+        var effects=[WaterArt]()
+        g.draw={ink,_,_,_,_,_,_ in if case let .water(part)=ink {effects.append(part)}}
+        g.buttons.removeAll()
+        g.petFollower(g.petTrail,0,80,b.clock,motion:b.heroMotion,wings:nil)
+        precondition(!g.buttons.contains{$0.action == .petBreath(.wagyu)})
+        precondition(!effects.isEmpty && effects.allSatisfy{$0 == .orbit || $0 == .drop})
+        precondition(!effects.contains(.ray))
+        g.petTrail.advance(b,0.85,sound:b.play)
+        g.petFollower(b.x-500,80)
+        precondition(effects.filter{$0 == .ray}.count==2 && cues==[.dragonCharge,.wagyuWater])
+        g.petTrail.advance(b,1.2,sound:b.play)
+        precondition(g.petTrail.breath.pose==nil)
+
+        for reduced in [false,true] {
+            b.p.reduced=reduced
+            for face in [-1.0,1.0] {
+                for i in 1...82 {
+                    let pose=BreathPose(age:PetBreath.charge+Double(i)/100)
+                    var eyes=[Joint](),sources=[Joint](),ends=[Joint]()
+                    var origin=Joint.zero,water=0.0,fire=0.0
+                    g.draw={ink,_,r,angle,_,flip,_ in
+                        let middle=Joint(r.midX,r.midY)
+                        let half=Joint(face*r.width/2,0).rotated(angle)
+                        if ink == .pet(.wagyu,.head) {
+                            let scale=r.width/553
+                            eyes=[Joint(12,60),Joint(136,67)].map {
+                                middle+Joint(face*$0.x*scale,$0.y*scale).rotated(angle)
+                            }
+                        }
+                        if ink == .water(.ray) {
+                            precondition(flip == (face<0))
+                            sources.append(middle-half);ends.append(middle+half)
+                        }
+                        if ink == .breath(.waterFlame),r.width>water {
+                            water=r.width;origin=middle-half;precondition(flip == (face<0))
+                        }
+                        if ink == .breath(.flame) {fire=max(fire,r.width)}
+                    }
+                    var gait=Gait()
+                    gait.weight=1;gait.phase=Double(i%23)/23
+                    for kind in [PetKind.wagyu,.dragon] {
+                        g.drawPet(kind,500,90,kind.fieldHeight,face,pose.age,gait:gait,breath:pose)
+                    }
+                    precondition(eyes.count==2 && sources.count==2 && (eyes[0]-eyes[1]).length>8)
+                    for j in 0...1 {
+                        precondition((eyes[j]-sources[j]).length<1e-6)
+                        precondition((ends[j]-origin).length<1e-6 && (origin.x-eyes[j].x)*face>0)
+                    }
+                    precondition(water>0 && abs(water-fire)<1e-6)
+                }
+            }
+        }
+        for reduced in [false,true] {
+            b.p.reduced=reduced
+            for face in [-1.0,1.0] {
+                var angles=[Double]()
+                for frame in 0..<180 {
+                    let time=Double(frame)/30
+                    var parts=[PetPart:(Joint,Double)]()
+                    let pose=frame<90 ? nil:BreathPose(age:time-3)
+                    g.draw={ink,_,r,angle,alpha,flip,_ in
+                        if case let .pet(.wagyu,part)=ink {
+                            precondition(flip == (face<0) && alpha==0.75)
+                            parts[part]=(Joint(r.midX,r.midY),angle)
+                        }
+                        if case let .water(part)=ink,let pose,pose.fired<=0 {
+                            precondition(part == .orbit || part == .drop)
+                        }
+                    }
+                    var gait=Gait()
+                    gait.weight=frame<30 ? 0:1;gait.phase=time.truncatingRemainder(dividingBy:1)
+                    g.drawPet(.wagyu,500,90,70,face,time,gait:gait,opacity:0.75,breath:pose)
+                    let (body,rock)=parts[.body]!,rider=parts[.angus]!,tail=parts[.angusTail]!
+                    let offset=(rider.0-body).rotated(-rock)
+                    precondition((23...30).contains(offset.y) && abs(offset.x)<9)
+                    precondition((tail.0-rider.0).x*face < -15)
+                    // The striped tail must stay behind the rump and curl upward
+                    // throughout the stride and the full windup/recoil cycle.
+                    let wagyuTail=parts[.tail]!
+                    let back=(wagyuTail.0-body).rotated(-rock)
+                    precondition(back.x*face < -42 && (1.1...1.8).contains((wagyuTail.1-rock)*face))
+                    precondition((tail.0-wagyuTail.0).x*face > 10)
+                    angles.append(tail.1-rock)
+                }
+                let swing=angles.max()!-angles.min()!
+                precondition(reduced ? swing<0.0001:swing>0.6)
+            }
+        }
+        print("PASS sleeping Angus stays on Wagyu through movement, charge, mirrored tail swings and reduced motion")
+        print("PASS Wagyu eye anchors, merged blue jet, minute cadence, tap, mirrored dragon reach and reduced motion")
+    }
+
     static func checkDragonBreath(_ g:Game) {
         let old=g.p,b=g.b
         defer {b.p=old;g.petTrail=PetTrail();g.draw=nil}
-        b.p.kennel.counts=[1,1,1,1]
+        b.p.kennel.counts=[1,1,1,1,1]
         for hz in [30,60,120] {
-            var timer=DragonBreath(),heard=[Cue]()
+            var timer=PetBreath(),heard=[Cue]()
             for frame in 1...125*hz {
                 if let cue=timer.advance(.dragon,1/Double(hz)) {
-                    let expected=60*(heard.count/2+1)*hz+(heard.count%2==0 ? 0:Int(ceil(DragonBreath.charge*Double(hz))))
+                    let expected=60*(heard.count/2+1)*hz+(heard.count%2==0 ? 0:Int(ceil(PetBreath.charge*Double(hz))))
                     precondition(frame==expected)
                     heard.append(cue)
                 }
@@ -298,7 +468,7 @@ import ImageIO
             }
             precondition(heard==[.dragonCharge,.dragonFire,.dragonCharge,.dragonFire] && timer.pose==nil)
         }
-        var timer=DragonBreath()
+        var timer=PetBreath()
         for other:PetKind? in [.husky,.siamese,.hawk,nil] {
             precondition(timer.advance(.dragon,60) == .dragonCharge)
             precondition(timer.advance(other,120)==nil && timer.pose==nil)
@@ -329,7 +499,7 @@ import ImageIO
         defer {b.x=startX}
         b.x=g.mid;step(0.01)
         g.render()
-        let target=g.buttons.first{$0.action == .dragonBreath}!.bounds
+        let target=g.buttons.first{$0.action == .petBreath(.dragon)}!.bounds
         func touchDragon() {
             g.touch(44,CGPoint(x:target.midX,y:target.midY),true)
             g.touch(44,nil)
@@ -341,16 +511,16 @@ import ImageIO
         precondition(heard==[.dragonCharge,.dragonFire,.dragonCharge])
         g.buttons.removeAll()
         g.petFollower(g.petTrail,0,80,b.clock,motion:b.heroMotion,wings:nil)
-        precondition(!g.buttons.contains{$0.action == .dragonBreath})
-        var overlap=DragonBreath()
+        precondition(!g.buttons.contains{$0.action == .petBreath(.dragon)})
+        var overlap=PetBreath()
         _=overlap.advance(.dragon,59)
-        precondition(overlap.start() == .dragonCharge && overlap.advance(.dragon,1)==nil)
+        precondition(overlap.start(.dragon) == .dragonCharge && overlap.advance(.dragon,1)==nil)
         precondition(overlap.advance(.dragon,0.56) == .dragonFire)
         let room=DuelRoom(g.p)
         g.enterDuel(room);room.command(.fight)
         for _ in 0..<620 {g.simulate(1.0/120)}
         g.render()
-        let targets=g.buttons.filter{$0.action == .dragonBreath}
+        let targets=g.buttons.filter{$0.action == .petBreath(.dragon)}
         precondition(targets.count==1)
         let hit=targets[0].bounds
         g.touch(45,CGPoint(x:hit.midX,y:hit.midY),true);g.touch(45,nil)
@@ -363,7 +533,7 @@ import ImageIO
     static func checkReactions(_ g:Game) {
         let original=g.b.p
         defer {g.b.p=original;g.petTrail=PetTrail();g.draw=nil}
-        g.b.p.kennel.counts=[1,1,1,1]
+        g.b.p.kennel.counts=[1,1,1,1,1]
         for k in PetKind.allCases {
             for hz in [30,60,120] {
                 let dt=1/Double(hz)
@@ -468,6 +638,7 @@ import ImageIO
         let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         g.play(0)
         checkReactions(g)
+        checkWagyu(g)
         checkDragonBreath(g)
         precondition(PetKind.husky.fieldHeight==82.5 && PetKind.siamese.fieldHeight==60)
         precondition(PetKind.dragon.fieldHeight==146 && PetKind.hawk.fieldHeight==76.8)
@@ -494,7 +665,7 @@ import ImageIO
         for k in [PetKind.husky,.siamese] {
             for hz in [30,60,120] {
                 var model=hero
-                model.kennel.counts=[1,1,1,1];model.kennel.active=k
+                model.kennel.counts=[1,1,1,1,1];model.kennel.active=k
                 let b=Battle(model),dt=1.0/Double(hz)
                 b.load(1);b.ledges=[];b.enemies=[]
                 var trail=PetTrail()
@@ -567,7 +738,7 @@ import ImageIO
         print("PASS grounded waits, double jumps, footprint checks, blocked turns and warp at 30/60/120 Hz")
         for hz in [30,60,120] {
             let dt=1.0/Double(hz)
-            for k in [PetKind.husky,.siamese] {
+            for k in [PetKind.husky,.siamese,.wagyu] {
                 for dir in [-1.0,1.0] {
                     var path=PetTrail()
                     let ledge=Ledge(x:850,y:151,w:300)
@@ -639,7 +810,7 @@ import ImageIO
         checkFlightDuringAttacks(g)
         let runner=Battle(hero)
         for k in PetKind.allCases {
-            runner.p.kennel.counts=[1,1,1,1];runner.p.kennel.active=k
+            runner.p.kennel.counts=[1,1,1,1,1];runner.p.kennel.active=k
             runner.x=300;runner.y=0;runner.face=1
             var trail=PetTrail()
             trail.advance(runner,1.0/60)
@@ -672,7 +843,7 @@ import ImageIO
             precondition(pieces[.eyes] != nil && pieces[joint] != rest)
             g.draw=nil
         }
-        print("PASS companion spacing, jumps, facing, gait, wing or tail motion and blink for all four pets")
+        print("PASS companion spacing, jumps, facing, gait, wing or tail motion and blink for all five pets")
         func tap(_ a:Action) {
             g.render()
             guard let r=g.buttons.first(where:{$0.action==a})?.bounds else {fatalError("missing \(a) \(g.b.screen) \(g.buttons.map(\.action))")}
@@ -707,10 +878,15 @@ import ImageIO
         }
         tap(.menu(.more));preview("more");tap(.menu(.pets));preview("empty")
         let initial=g.p.pets
-        tap(.dragonBreath)
+        tap(.petBreath(.wagyu))
+        precondition(g.petView.preview == .wagyu && g.petView.breath.pose?.age==0)
+        g.petView.tickFlight(2);preview("wagyu-water")
+        tap(.petBreath(.wagyu));precondition(g.petView.breath.pose?.age==2)
+        tap(.resume)
+        tap(.petBreath(.dragon))
         precondition(g.petView.preview == .dragon && g.petView.breath.pose != nil)
         g.petView.tickFlight(3)
-        tap(.dragonBreath);preview("dragon")
+        tap(.petBreath(.dragon));preview("dragon")
         precondition(g.petView.breath.pose != nil)
         for dir in [-1.0,1.0] {
             tap(.pet(.turn))
@@ -719,6 +895,7 @@ import ImageIO
             for _ in 0..<40 {g.petView.tickFlight(1.0/60)}
             precondition(g.petView.flightFace==dir && g.petView.flightWarp.opacity==1)
         }
+        tap(.pet(.preview(.wagyu)));tap(.pet(.pose(.run)));preview("wagyu")
         tap(.pet(.preview(.husky)));tap(.pet(.pose(.run)));preview("running")
         tap(.pet(.turn));tap(.pet(.pose(.strike)));preview("strike")
         precondition(g.petView.trial.facing == -1 && g.petView.trial.pose == .strike)
@@ -733,8 +910,9 @@ import ImageIO
         tap(.activity(.cancel));tap(.pet(.inspect));tap(.pet(.open))
         precondition(g.p.kennel.boxes==0 && g.bagRun?.used==1)
         tap(.activity(.cancel));tap(.resume)
-        g.b.p.kennel.counts=[7,3,2,4];saves.write(g.p)
+        g.b.p.kennel.counts=[7,3,2,4,2];saves.write(g.p)
         tap(.menu(.more));tap(.menu(.pets));tap(.pet(.fight(.dragon)));preview("team")
+        tap(.pet(.choose(.wagyu)));preview("wagyu-map");tap(.pet(.cancel))
         tap(.pet(.choose(.dragon)));tap(.pet(.zone(0)));tap(.pet(.map(10)));preview("map")
         let choice=g.cardPick,stock=g.p.pets
         for n in 1...50 {

@@ -3,19 +3,24 @@ import CoreGraphics
 import AVFoundation
 
 // All timing belongs to the deployed follower. No battle hits, targets or save state.
-struct DragonBreath {
+struct PetBreath {
+    private var owner:PetKind?
+    private var release:Cue {owner == .wagyu ? .wagyuWater:.dragonFire}
     static let interval=60.0,charge=1.55,duration=2.95
     private var clock=0.0
     private(set) var pose:BreathPose?
 
     // Manual casts share the pose and cues, without restarting the minute timer.
-    mutating func start()->Cue? {
+    mutating func start(_ pet:PetKind)->Cue? {
+        guard pet == .dragon || pet == .wagyu else {return nil}
+        if owner != pet {self=PetBreath();owner=pet}
         guard pose==nil else {return nil}
         pose=BreathPose(age:0)
         return .dragonCharge
     }
     mutating func advance(_ kind:PetKind?,_ dt:Double,automatic:Bool=true)->Cue? {
-        guard kind == .dragon else {self=DragonBreath();return nil}
+        if owner != kind {self=PetBreath();owner=kind}
+        guard kind == .dragon || kind == .wagyu else {return nil}
         guard dt>0 else {return nil}
         let before=pose?.age
         if let before {
@@ -27,11 +32,11 @@ struct DragonBreath {
             clock=max(0,clock-Self.interval).truncatingRemainder(dividingBy:Self.interval)
             if pose==nil && clock<Self.duration {
                 pose=BreathPose(age:clock)
-                return clock+1e-9>=Self.charge ? .dragonFire:.dragonCharge
+                return clock+1e-9>=Self.charge ? release:.dragonCharge
             }
         }
         guard let before,let pose else {return nil}
-        return before+1e-9<Self.charge && pose.age+1e-9>=Self.charge ? .dragonFire:nil
+        return before+1e-9<Self.charge && pose.age+1e-9>=Self.charge ? release:nil
     }
 
     // Rising turbine whine and two bands of air, built once in the game's mono format.
@@ -62,7 +67,12 @@ struct DragonBreath {
 
 struct BreathPose {
     let age:Double
-    var fired:Double {age-DragonBreath.charge}
+    var fired:Double {age-PetBreath.charge}
+    // Same world-space reach and extension curve for both pets, independent of sprite height.
+    func length(reduced:Bool)->Double {
+        let flutter=reduced ? 0:6*sin(fired*36)+3*sin(fired*74)
+        return (202+flutter)*eased(fired,-0.02,0.18)
+    }
     var windup:Double {eased(age,0,1.36)*(1-eased(fired,-0.13,0.08))}
     var recoil:Double {eased(fired,-0.05,0.1)*(1-eased(fired,0.16,0.8))}
     var open:Double {(0.84*eased(age,0.2,1.22)+0.16*eased(fired,-0.1,0.04))*(1-eased(fired,0.59,1.04))}
@@ -72,7 +82,7 @@ struct BreathPose {
 // Only the textures below are rasterized. The ribbons, core and trailing
 // tongues of flame move independently using the same sprite batch as skills.
 enum BreathArt:Hashable {
-    case throat,ribbon,flame,ember
+    case throat,ribbon,flame,ember,waterFlame,spray
     func texture()->CGImage {
         switch self {
         case .throat:
@@ -116,11 +126,19 @@ enum BreathArt:Hashable {
                 lick(1.13,0.63,105,-1,4,0xff380e)
                 lick(0.22,1.25,94,0,2,0xff3417)
             }
-        case .flame:
+        case .flame,.waterFlame:
+            let blue=self == .waterFlame
             return canvas(384,100,1.5){c,_ in
                 c.translateBy(x:0,y:50)
                 // Asymmetric, hooked wisps on either edge of the jet.
-                for (sx,sy,hue) in [(1.0,1.0,0xd91116),(0.97,0.78,0xff460b),(0.92,0.56,0xffa50e),(0.89,0.34,0xfff19a),(0.79,0.19,0xfffef1)] {
+                let layers:[(Double,Double,Int)]=[
+                    (1,1,blue ? 0x0748d8:0xd91116),
+                    (0.97,0.78,blue ? 0x008aff:0xff460b),
+                    (0.92,0.56,blue ? 0x00d6ff:0xffa50e),
+                    (0.89,0.34,blue ? 0x86faff:0xfff19a),
+                    (0.79,0.19,blue ? 0xf5ffff:0xfffef1)
+                ]
+                for (sx,sy,hue) in layers {
                     c.saveGState();c.scaleBy(x:sx,y:sy)
                     c.move(to:CGPoint(x:0,y:0))
                     func curve(_ x:Double,_ y:Double,_ a:Double,_ b:Double,_ d:Double,_ e:Double) {
@@ -143,31 +161,31 @@ enum BreathArt:Hashable {
                     c.setFillColor(rgb(hue));c.fillPath();c.restoreGState()
                 }
             }
-        case .ember:
+        case .ember,.spray:
             return canvas(60,16,2){c,_ in
                 c.move(to:CGPoint(x:0,y:8))
                 c.addQuadCurve(to:CGPoint(x:58,y:9),control:CGPoint(x:47,y:-7))
                 c.addQuadCurve(to:CGPoint(x:0,y:8),control:CGPoint(x:54,y:24))
-                c.setFillColor(rgb(0xff5311));c.fillPath()
-                c.setFillColor(rgb(0xffed92));c.fillEllipse(in:rect(40,9,28,6))
+                c.setFillColor(rgb(self == .spray ? 0x159dff:0xff5311));c.fillPath()
+                c.setFillColor(rgb(self == .spray ? 0xc4ffff:0xffed92));c.fillEllipse(in:rect(40,9,28,6))
             }
         }
     }
 }
 
-struct DragonFire {
-    let game:Game,pose:BreathPose,base:Joint,face:Double,scale:Double,opacity:Double,reduced:Bool
-    private func spot(_ from:Joint,_ dx:Double,_ dy:Double)->Joint {
+struct PetBreathEffect {
+    let game:Game,pose:BreathPose,face:Double,scale:Double,opacity:Double,reduced:Bool
+    func spot(_ from:Joint,_ dx:Double,_ dy:Double)->Joint {
         from+Joint(dx*face,dy)*scale
     }
     private func piece(_ art:BreathArt,_ pt:Joint,_ width:Double,_ height:Double,_ angle:Double,_ alpha:Double) {
         game.send(.breath(art),pt.x,pt.y,width*scale,height*scale,alpha*opacity,angle*face,face<0)
     }
-    private func glow(_ pt:Joint,_ color:Int,_ size:Double,_ alpha:Double,_ ratio:Double=1,_ angle:Double=0) {
+    func glow(_ pt:Joint,_ color:Int,_ size:Double,_ alpha:Double,_ ratio:Double=1,_ angle:Double=0) {
         game.light("haze",color,pt.x,pt.y,size*scale,opacity*alpha,angle*face,ratio)
     }
 
-    func gather() {
+    func gatherFire(_ base:Joint) {
         let aura=spot(base,6,68),energy=pose.energy
         glow(aura,0xff0c16,231,energy*(reduced ? 0.35:0.75))
         guard !reduced else {return}
@@ -181,7 +199,7 @@ struct DragonFire {
         }
     }
 
-    func release(_ lip:Joint,_ pitch:Double) {
+    func releaseFire(_ lip:Joint,_ pitch:Double) {
         let t=pose.age,f=pose.fired
         let power=eased(t,0.26,1.52)*(1-eased(f,0.41,0.95))
         let convergence=eased(t,0,0.42)*(1-eased(f,-0.07,0.18))
@@ -197,7 +215,7 @@ struct DragonFire {
                 glow(p,0xff2205,16,a*0.7)
             }
         }
-        if f>0 {jet(core,pitch)}
+        if f>0 {jet(core,axis:reduced ? 0.025:pitch*0.55+0.053,element:.fire)}
         let size=2+power*19+pose.recoil*6
         glow(core,0xff1308,size*4.3,power*0.93)
         glow(core,0xff5d0d,size*2.1,power*1.2)
@@ -209,11 +227,15 @@ struct DragonFire {
         }
     }
 
-    private func jet(_ core:Joint,_ pitch:Double) {
+    enum Element {case fire,water}
+
+    // The dragon and Wagyu share the silhouette, reach and motion of the jet.
+    func jet(_ core:Joint,axis:Double,element:Element) {
+        let blue=element == .water
+        let flame:BreathArt=blue ? .waterFlame:.flame
         let f=pose.fired
-        let length=(202+(reduced ? 0:6*sin(f*36)+3*sin(f*74)))*eased(f,-0.02,0.18)
+        let length=pose.length(reduced:reduced)
         let energy=(1-eased(f,0.49,0.84))
-        let axis=(reduced ? 0.025:pitch*0.55+0.053)
         func at(_ x:Double,_ y:Double)->Joint {
             let p=Joint(x,y).rotated(axis)
             return spot(core,p.x,p.y)
@@ -221,8 +243,8 @@ struct DragonFire {
         if energy>0 {
             let width=(40+(reduced ? 0:4*sin(f*41)))*energy
             let mid=at(length/2,0)
-            glow(mid,0xff1a03,length*1.45,energy,0.37,axis)
-            piece(.flame,mid,length,width,axis,energy)
+            glow(mid,blue ? 0x006dff:0xff1a03,length*1.45,energy,0.37,axis)
+            piece(flame,mid,length,width,axis,energy)
             if !reduced {
                 // Advect small, independently curling flames towards the tip.
                 for j in 0..<9 {
@@ -230,11 +252,11 @@ struct DragonFire {
                     let u=(i*0.73+f*2.9).truncatingRemainder(dividingBy:1)
                     let alpha=energy*sin(.pi*u)
                     let center=at((0.14+0.82*u)*length,side*width*(0.05+0.52*u))
-                    piece(.flame,center,length*0.36,width*0.47,axis+side*(0.28*sin(i+f*17)+0.14),alpha)
+                    piece(flame,center,length*0.36,width*0.47,axis+side*(0.28*sin(i+f*17)+0.14),alpha)
                 }
             }
-            glow(mid,0xffd73f,length*1.08,0.9*energy,0.089,axis)
-            glow(at(length*0.31,0),0xfffbdc,length*0.65,energy,0.078,axis)
+            glow(mid,blue ? 0x3beaff:0xffd73f,length*1.08,0.9*energy,0.089,axis)
+            glow(at(length*0.31,0),blue ? 0xc7ffff:0xfffbdc,length*0.65,energy,0.078,axis)
         }
         guard !reduced else {return}
         for j in 0..<20 {
@@ -244,8 +266,8 @@ struct DragonFire {
             let travel=(170+90*cos(0.33*i))*pow(u,0.68)
             let p=at(travel,(49*side+32*u)*u)
             let fade=sin(.pi*u)
-            glow(p,0xff3806,17,fade*0.7)
-            piece(.ember,p,3+12*(1-u),3.5,axis+side*u*0.56+0.4*u,fade)
+            glow(p,blue ? 0x009dff:0xff3806,17,fade*0.7)
+            piece(blue ? .spray:.ember,p,3+12*(1-u),3.5,axis+side*u*0.56+0.4*u,fade)
         }
     }
 }

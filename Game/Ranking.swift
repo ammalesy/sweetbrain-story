@@ -48,7 +48,7 @@ struct RankedHero:Decodable {
         var hero=Profile(job:job)
         hero.nickname=name;hero.level=level;hero.unlockedClass=tier;hero.mastery.level=jobLevel
         if let kind=appearance.pet,let stars=appearance.petStars,(0...6).contains(stars) {
-            hero.kennel.counts[kind.rawValue]=stars+1;hero.kennel.active=kind
+            hero.kennel[kind]=stars+1;hero.kennel.active=kind
         }
         hero.worn=worn;hero.appearance=appearance.look;hero.looks=appearance.outfit
         return hero

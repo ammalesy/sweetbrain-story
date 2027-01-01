@@ -2,21 +2,24 @@ import Foundation
 
 enum PetKind:Int,Codable,CaseIterable {
     // Keep slot 2 stable for owned pets, stars and adventures from build 191.
-    case husky=0,siamese=1,hawk=2,dragon=3
+    case husky=0,siamese=1,hawk=2,dragon=3,wagyu=4
     var key:String {"pet.\(rawValue)"}
-    // A 60-way draw splits the non-rare 95% exactly equally.
-    static let ticketCount=60
-    private static let commonTickets=19
+    var rare:Bool {self == .dragon || self == .wagyu}
+    private var tickets:Int {rare ? 3:18}
+    static let ticketCount=allCases.reduce(0){$0+$1.tickets}
     static func hatch(_ ticket:Int)->Self {
         precondition((0..<ticketCount).contains(ticket))
-        return Self(rawValue:ticket/commonTickets)!
+        var remaining=ticket
+        for kind in allCases {
+            if remaining<kind.tickets {return kind}
+            remaining-=kind.tickets
+        }
+        preconditionFailure("Unassigned pet ticket")
     }
-    var oddsLabel:String {
-        let tickets=self == .dragon ? Self.ticketCount-3*Self.commonTickets:Self.commonTickets
-        let percent=tickets*100
-        if percent%Self.ticketCount==0 {return "\(percent/Self.ticketCount)%"}
-        return String(format:"≈%.2f%%",Double(percent)/Double(Self.ticketCount))
-    }
+    var oddsLabel:String {"\(tickets*100/Self.ticketCount)%"}
+    // Adventure cards use 1/3 of the field rate. 30,000 / 1.2 keeps the
+    // Wagyu bonus exact even when the rate is just one basis point.
+    var adventureCardDenominator:Int {self == .wagyu ? 25_000:30_000}
 }
 
 struct PetCollection:Codable,Equatable {
@@ -28,13 +31,23 @@ struct PetCollection:Codable,Equatable {
     static let maxStars=6
     static let duplicateRefund=500
     var dragonMovePercent:Int {10+stars(.dragon)}
-    func owns(_ kind:PetKind)->Bool {counts[kind.rawValue]>0}
-    func stars(_ kind:PetKind)->Int {max(0,counts[kind.rawValue]-1)}
+    // Four-slot saves stay byte-compatible until their first Wagyu.
+    subscript(_ kind:PetKind)->Int {
+        get {counts.indices.contains(kind.rawValue) ? counts[kind.rawValue]:0}
+        set {
+            while counts.count<=kind.rawValue {counts.append(0)}
+            counts[kind.rawValue]=newValue
+        }
+    }
+    func owns(_ kind:PetKind)->Bool {self[kind]>0}
+    func stars(_ kind:PetKind)->Int {max(0,self[kind]-1)}
+    func allAP(_ kind:PetKind)->Int {kind == .wagyu ? 5:5+stars(kind)}
+    var wagyuPower:Int {100+30*stars(.wagyu)}
     func trip(_ kind:PetKind)->PetTrip? {trips.first{$0.kind==kind}}
     var valid:Bool {
         if let spare=sparePotions,spare.count != 6 || !spare.allSatisfy({(0...WalkLedger.upperBound).contains($0)}) {return false}
-        guard counts.count==4,(0...WalkLedger.upperBound/1000).contains(refunds),(0...WalkLedger.upperBound).contains(boxes),
-              counts.allSatisfy({(0...7).contains($0)}),trips.count<=4,
+        guard (4...PetKind.allCases.count).contains(counts.count),(0...WalkLedger.upperBound/1000).contains(refunds),(0...WalkLedger.upperBound).contains(boxes),
+              counts.allSatisfy({(0...7).contains($0)}),trips.count<=counts.count,
               Set(trips.map(\.map)).count==trips.count,Set(trips.map(\.kind)).count==trips.count,
               Set(trips.map(\.id)).count==trips.count,trips.allSatisfy({$0.valid && owns($0.kind)}) else {return false}
         return active.map(owns) ?? true
@@ -54,7 +67,8 @@ extension Profile {
         spare[id]-=refill
         pets?.sparePotions=spare.contains(where:{$0>0}) ? spare:nil
     }
-    var petAP:Int {activePet.map{5+kennel.stars($0)} ?? 0}
+    var petAP:Int {activePet.map{kennel.allAP($0)} ?? 0}
+    var petPower:Double {activePet == .wagyu ? Double(kennel.wagyuPower):0}
     var petMoveMultiplier:Double {activePet == .dragon ? 1+Double(kennel.dragonMovePercent)/100:1}
     mutating func hatchPet(_ ticket:Int)->PetKind? {
         guard kennel.boxes>0,(0..<PetKind.ticketCount).contains(ticket) else {return nil}
@@ -65,7 +79,7 @@ extension Profile {
             funds.wallet.purchased+=PetCollection.duplicateRefund
             kennel.refunds+=1
             eventItems=funds
-        } else {kennel.counts[kind.rawValue]+=1}
+        } else {kennel[kind]+=1}
         kennel.boxes-=1
         return kind
     }
@@ -137,21 +151,20 @@ struct PetLoot:Codable,Equatable {
             && cards.keys==levels.keys && cards.allSatisfy{(0..<25).contains($0.key) && bounded($0.value)}
             && levels.values.allSatisfy{(1...100).contains($0)}
     }
-    static func hunt(_ plan:[PetHunt],pass:Bool,draw:(Int)->Int)->PetLoot {
+    static func hunt(_ plan:[PetHunt],kind:PetKind,pass:Bool,draw:(Int)->Int)->PetLoot {
         var loot=PetLoot()
         for row in plan where !row.foe.boss && row.kills>0 {
             loot.gold+=row.foe.goldReward*row.kills
-            loot.rollDrops(row,draw:draw)
+            loot.rollDrops(row,cardDenominator:kind.adventureCardDenominator,draw:draw)
         }
         // Round only once, after combining both species and the Pass multiplier.
         loot.gold=loot.gold*(pass ? 3:1)/10
         return loot
     }
-    private mutating func rollDrops(_ plan:PetHunt,draw:(Int)->Int) {
+    private mutating func rollDrops(_ plan:PetHunt,cardDenominator:Int,draw:(Int)->Int) {
         let enemy=plan.foe
         for _ in 0..<plan.kills {
-            // Triple the denominator, not integer-divide a tiny numerator by three.
-            if draw(30_000)<LootKind.monsterCard.base {
+            if draw(cardDenominator)<LootKind.monsterCard.base {
                 cards[enemy.species,default:0]+=1
                 levels[enemy.species]=enemy.level
             }
@@ -250,7 +263,7 @@ extension Profile {
         let (plan,missed)=PetHunt.resolve(PetHunt.plan(self,Stage(map)),draw:draw)
         let kills=plan.reduce(0){$0+$1.kills}
         guard kills>0 else {return false}
-        let loot=PetLoot.hunt(plan,pass:pass,draw:draw)
+        let loot=PetLoot.hunt(plan,kind:kind,pass:pass,draw:draw)
         var next=kennel
         let hunts=plan.map{PetTrip.Hunt(species:$0.foe.species,level:$0.foe.level,kills:$0.kills)}
         next.trips.append(PetTrip(id:UUID(),kind:kind,map:map,started:now,kills:kills,loot:loot,hunts:hunts,missed:missed))
