@@ -311,6 +311,52 @@ import ImageIO
         }
         print("PASS idle head and chest motion, planted feet, reduced effects and transitions for all 30 creatures")
     }
+    static func axiomArms(_ game:Game) {
+        let f=Foe(Species.axiom,100,200,0,0)
+        let originalAge=game.b.age
+        defer {game.draw=nil;game.b.age=originalAge}
+        // Recover the visible sockets and clenched fists from the final draws.
+        // Matching image rectangles alone would miss the different insets.
+        for face in [-1.0,1] {
+            f.face=face
+            for frame in 0..<120 {
+                let t=Double(frame%30)/30
+                game.b.age=t*3
+                f.idleWeight=frame<30 ? 1:0
+                f.gait=Gait(phase:t,weight:(30..<60).contains(frame) ? 1:0)
+                f.charge=1.30
+                f.cast=(60..<90).contains(frame) ? f.charge*(1-t):0
+                f.strike=frame>=90 ? 0.28*(1-t):0
+                var joints=[Ink:[(Double,Double)->Joint]]()
+                game.draw={key,image,r,angle,_,flip,_ in
+                    joints[key,default:[]].append {x,y in
+                        let dx=(x/Double(image.width)-0.5)*r.width*(flip ? -1:1)
+                        let dy=(0.5-y/Double(image.height))*r.height
+                        return Joint(r.midX,r.midY)+Joint(dx,dy).rotated(angle)
+                    }
+                }
+                game.creature(f,400,100,100)
+                let shoulders=joints[.art("foe29_2")]!
+                precondition(shoulders.count==2)
+                let inner=shoulders[0],outer=shoulders[1]
+                let back=joints[.art("foe29_3")]![0],palm=joints[.art("foe29_7")]![0]
+                let a=outer(111,351),b=inner(111,351)
+                // Each plate flares away from the torso even when facing right.
+                for (plate,side) in [(outer,1.0),(inner,-1.0)] {
+                    let elbow=plate(111,351)
+                    let shaft=elbow-plate(130,163),tip=plate(9,264)-elbow
+                    precondition(face*side*(shaft.x*tip.y-shaft.y*tip.x)<0)
+                }
+                precondition((a-back(119,40)).length<0.01 && (b-palm(103,39)).length<0.01)
+                precondition(abs((a-outer(130,163)).length-(b-inner(130,163)).length)<0.01)
+                precondition(abs((a-back(75,302)).length-(b-palm(69,317)).length)<0.01)
+                let w1=(back(21,295)-back(133,295)).length
+                let w2=(palm(4,295)-palm(141,295)).length
+                precondition(abs(w1/w2-1)<0.04)
+            }
+        }
+        print("PASS AXIOM shoulder, elbow, fist reach and width in 240 poses")
+    }
     static func coreTests() {
         for dir in [-1.0,1] {
             let b=Battle(character(0,50),seed:173)
@@ -415,6 +461,7 @@ import ImageIO
         game.b=b
         floorWarnings(game)
         idle(game)
+        axiomArms(game)
         snapshot(game,"BossMotion",1285) { ctx in
             let titles=["ตั้งท่า","เตรียมโจมตี","โจมตี","บินหนี"]
             for i in Species.cycles.indices {

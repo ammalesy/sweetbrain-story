@@ -521,7 +521,7 @@ struct Profile: Codable {
         return veiled ? 100:min(75,bonus(.critical)+chance+(maxSet>=6 ? 10:0)+extra*100)
     }
     var walkSpeed:Double {speed*Gait.walkScale}
-    var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(bossRank(Species.axiom)>0 ? 2:1)*(veiled ? 2:1)*petMoveMultiplier}
+    var speed:Double {(hero.speed+bonus(.speed)+worn.reduce(0.0){$0+$1.speed})*(bossRank(Species.axiom)>0 ? 2:1)*petMoveMultiplier}
     @discardableResult mutating func gain(_ amount:Int) -> Bool {
         if unlockedClass==nil {unlockedClass=classIndex}
         let old=level

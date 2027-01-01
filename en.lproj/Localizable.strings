@@ -486,7 +486,8 @@
 
 "tele.cool" = "0 MP  •  %g s cooldown";
 "rift.hide" = "Attacks, hits and Seeker cannot reveal you";
-"rift.bonus" = "100% CRIT • 2× speed • Immune to Seeker";
+"rift.crit" = "100% CRIT";
+"rift.bonus" = "100% CRIT • Immune to Seeker";
 "seek.type" = "Card • Detection";
 "seek.short" = "Reveal Vanish ahead • %g s";
 "seek.range" = "Reveal Vanish ahead across your lane";

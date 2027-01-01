@@ -63,7 +63,7 @@ struct MonsterCard {
     func bonusValue(_ count:Int)->String {
         boss ? "ALL AP +\((count*Self.extraAll).formatted())":"Max HP +\((count*Self.extraHP).formatted())"
     }
-    static let healPercent=10,healCooldown=30.0
+    static let healPercent=10,healCooldown=15.0
     static func healDuration(_ star:Int)->Int {star>0 ? 4+min(5,star):0}
     static let healTrigger="HP ≤50%  •  คูลดาวน์ \(Int(healCooldown)) วิ"
     static func crit(_ star:Int)->Double {Double(star)*10}
@@ -145,6 +145,12 @@ struct CardBook:Codable,Equatable {
         veilTime=try c.decode(Double.self,forKey:.veilTime)
         veilWait=try c.decode(Double.self,forKey:.veilWait)
         healing=try c.decodeIfPresent(CardHealing.self,forKey:.healing)
+        // Old saves may already be past the new cooldown. Their last pulse
+        // finished by second nine, so discard only the expired timer.
+        if let heal=healing,(MonsterCard.healCooldown..<30.0).contains(heal.elapsed),
+           heal.duration==0 || (5...9).contains(heal.duration) {
+            healing=nil
+        }
         teleportWait=try c.decodeIfPresent(Double.self,forKey:.teleportWait)
         seekerWait=try c.decodeIfPresent(Double.self,forKey:.seekerWait)
         // Only migrate an intact pre-90 album. Do not repair mixed-size saves.

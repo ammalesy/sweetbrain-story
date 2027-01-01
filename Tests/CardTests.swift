@@ -371,8 +371,11 @@ import ImageIO
             let b=Battle(base,seed:2)
             b.p.book=deck
             b.hp=100;b.inv=0;b.timers(0.01)
-            precondition(b.p.veiled && b.p.crit==100 && b.p.speed==2*base.speed)
+            precondition(b.p.veiled && b.p.crit==100 && b.p.speed==base.speed)
             precondition(b.p.book.veilTime==Double(15+5*k))
+            b.p.book.collect(29,100)
+            precondition(b.p.book.toggle(29) && b.p.speed==2*base.speed)
+            precondition(b.p.book.toggle(29) && b.p.speed==base.speed && b.p.veiled)
             b.timers(0.98);precondition(b.hp==100)
             b.timers(0.01)
             precondition(abs(b.hp-100-b.p.maxHP*0.1)<0.00001)
@@ -398,6 +401,18 @@ import ImageIO
         print("All boss ranks: timed HP, critical damage, skill cooldowns, concealment, duration and re-equip passed")
     }
     static func healing() {
+        // Decode the old 30-second clock, keeping its elapsed time until expiry.
+        var book=CardBook()
+        collect(25,1,&book)
+        precondition(book.toggle(25))
+        var legacy=try! JSONSerialization.jsonObject(with:JSONEncoder().encode(book)) as! [String:Any]
+        for elapsed in [0.75,14.5,15.0,29.99,30.0] {
+            legacy["healing"]=["duration":5,"elapsed":elapsed] as [String:Any]
+            let restored=try! JSONDecoder().decode(CardBook.self,from:JSONSerialization.data(withJSONObject:legacy))
+            if elapsed<15 {precondition(restored.valid && restored.healing?.wait==15-elapsed)}
+            else if elapsed<30 {precondition(restored.valid && restored.healing==nil)}
+            else {precondition(!restored.valid)}
+        }
         for k in 1...5 {
             var player=hero(2)
             collect(25,k,&player.book)
@@ -410,9 +425,9 @@ import ImageIO
             b.hp=cap*0.5+0.01;b.timers(8)
             precondition(b.p.book.healing==nil)
             b.hp=cap*0.5+1;b.inv=0;b.hurt(1,0,contact:true)
-            precondition(b.hp==cap*0.5 && b.p.book.healing?.wait==30)
+            precondition(b.hp==cap*0.5 && b.p.book.healing?.wait==15)
             b.screen = .pause;b.tick(2.75)
-            precondition(b.p.book.healing?.wait==30)
+            precondition(b.p.book.healing?.wait==15)
             b.screen = .field
             b.timers(0.99);precondition(b.hp==cap*0.5)
             b.timers(0.01);precondition(abs(b.hp-cap*0.6)<1e-7)
@@ -428,7 +443,7 @@ import ImageIO
             b.timers(b.p.book.healing!.wait-0.01)
             precondition(b.hp==cap*0.5 && b.p.book.healing!.wait<0.02)
             b.timers(0.01)
-            precondition(b.p.book.healing?.wait==30 && b.p.book.healing?.duration==4+k)
+            precondition(b.p.book.healing?.wait==15 && b.p.book.healing?.duration==4+k)
             b.timers(0.4)
             let data=try! JSONEncoder().encode(b.p)
             let restored=try! JSONDecoder().decode(Profile.self,from:data)
@@ -441,22 +456,22 @@ import ImageIO
             b.p.book.toggle(25);b.p.book.toggle(25);b.timers(1)
             precondition(b.hp==cap*0.5 && b.p.book.healing?.remaining==0 && b.p.valid)
             b.load(1)
-            precondition(abs(b.p.book.healing!.wait-28.6)<1e-6)
-            b.timers(30)
+            precondition(abs(b.p.book.healing!.wait-13.6)<1e-6)
+            b.timers(15)
             precondition(b.p.book.healing==nil && b.hp==cap)
             b.hp=cap*0.49;b.timers(0.1)
             b.inv=0;b.hurt(cap,0)
             precondition(b.hp==0 && b.screen == .defeat && b.p.book.healing?.remaining==0)
             b.timers(1);precondition(b.hp==0)
         }
-        print("Phaya Sawet 1–5 stars: HP <= 50%, 10% each second for 5–9s, 30s cooldown, pause, death, load, cap and re-equip passed")
+        print("Phaya Sawet 1–5 stars: HP <= 50%, 10% each second for 5–9s, 15s cooldown, pause, death, load, cap and re-equip passed")
     }
     static func menus() {
         let key="AlbumTests."+UUID().uuidString,defaults=UserDefaults(suiteName:key)!
         defer {defaults.removePersistentDomain(forName:key)}
         let saves=Saves(defaults)
         var p=hero(0)
-        p.coins=20000
+        p.coins=100_000
         saves.write(p)
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         game.play(0);let b=game.b
@@ -600,7 +615,7 @@ import ImageIO
         tap(.menu(.shop))
         let coins=b.p.coins
         // A new guest may have a free Engineer Pass. The discount rounds down per bottle.
-        let total=b.warpAllowed() ? 2*700:2*1000
+        let total=b.warpAllowed() ? 2*5_600:2*8_000
         tap(.openOrder(2));tap(.quantity(11))
         precondition(game.quantity==11 && b.p.coins==coins)
         snapshot(game,"Order");tap(.cancelOrder)

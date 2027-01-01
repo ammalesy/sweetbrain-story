@@ -198,7 +198,7 @@ import CoreGraphics
             foe.stun=1
             b.think(foe,1.0/120)
             precondition(foe.gait.phase==start)
-            for part in 0...(id==Species.axiom ? 6:3) {
+            for part in 0...(id==Species.axiom ? 7:3) {
                 precondition(FileManager.default.fileExists(atPath:"Art/foe\(id)_\(part).png"))
             }
         }

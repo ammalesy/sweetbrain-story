@@ -189,7 +189,7 @@ final class Foe {
     // A stride spans one complete pair of steps in standing heights.
     static let strides:[Int:Double]=[
         0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.58,11:0.57,12:0.64,
-        13:0.60,14:0.52,15:0.45,16:0.77,17:0.46,18:0.60,21:0.55,22:0.64,25:0.62,27:0.52,Species.axiom:0.56
+        13:0.60,14:0.52,15:0.45,16:0.77,17:0.46,18:0.60,21:0.55,22:0.64,25:0.62,27:0.52,Species.axiom:0.42
     ]
     var revealed=false
     var home:Double

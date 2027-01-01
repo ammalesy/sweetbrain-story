@@ -120,7 +120,7 @@ extension Game {
         } else if id==Species.axiom {
             label(tr("axiom.stars"),x,67,16,pale,false,327)
         } else if id==28 {
-            label("คริติคอล 100%  •  ความเร็วเดิน ×2",x,76,16,white)
+            label(tr("rift.crit"),x,76,16,white)
             label(tr("rift.hide"),x,57,15,pale,false,325)
         } else {
             let text=rank==0 ? "แสดงความสามารถเมื่อได้ใบแรก":"ดาวถัดไป   "+card.ability(rank+1,level)

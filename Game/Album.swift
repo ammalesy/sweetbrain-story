@@ -123,7 +123,7 @@ extension Game {
             } else if id==Species.axiom {
                 label(tr("axiom.stars"),x,214,16,pale,false,294)
             } else if id==28 {
-                label("คริติคอล 100%  •  ความเร็วเดิน ×2",x,224,16,white)
+                label(tr("rift.crit"),x,224,16,white)
                 label(tr("rift.hide"),x,202,16,pale,false,294)
             } else {
                 let detail=rank==0 ? "ได้ใบแรกแล้วเปิด 1 ดาวทันที":active ? "กำลังใช้งาน":"เปิดใช้เพื่อรับความสามารถ"

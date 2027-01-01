@@ -54,6 +54,29 @@ private struct RestPose {
     }
 }
 
+// Both shoulders share one pauldron. Only the fists have separate views.
+// Calibrate the joint centres once in source pixels, measured from top left.
+private struct AxiomLimb {
+    static let upperLength=15.0,lowerLength=18.6
+    static let upperArm=AxiomLimb(2,250,Joint(130,163),Joint(111,351),1.12,upperLength)
+    static let outerFist=AxiomLimb(3,182,Joint(119,40),Joint(75,302),1.26,lowerLength)
+    static let innerFist=AxiomLimb(7,174,Joint(103,39),Joint(69,317),1.10,lowerLength)
+    let texture:String
+    let u,v,height,aspect,offset:Double
+    init(_ index:Int,_ width:Double,_ start:Joint,_ end:Joint,_ aspect:Double,_ length:Double) {
+        texture="foe\(Species.axiom)_\(index)"
+        let axis=Joint((end.x-start.x)*aspect,start.y-end.y)
+        self.aspect=aspect
+        u=start.x/width;v=1-start.y/380
+        height=380*length/axis.length
+        offset=atan2(axis.x,-axis.y)
+    }
+    func draw(_ rig:RigPainter,_ pivot:Joint,_ angle:Double,reverse:Bool=false) {
+        // Mirror the plate about the shoulder-to-elbow axis, keeping both sockets fixed.
+        rig.part(texture,pivot,height,angle+(reverse ? offset:-offset),u,v,1,reverse,aspect)
+    }
+}
+
 private struct CreaturePose {
     let id:Int
     let gait:Gait
@@ -62,12 +85,12 @@ private struct CreaturePose {
     let rig:RigPainter
     let rest:RestPose
     let prefix:String
-    let braced:Bool
+    let beamHold:Double
     init(_ f:Foe,_ rig:RigPainter,_ now:Double,defeat t:Double=0) {
         collapse=eased(t,0.19,0.56)
         recoil=sin(.pi*min(1,t/0.38))
         id=f.species;gait=f.gait
-        braced=f.pattern == .beam && f.duration>0
+        beamHold=f.pattern == .beam && f.duration>0 ? 1-eased(f.moveAge/f.duration,0.52,1):0
         air=f.flight?.tuck ?? 0
         var skeleton=rig
         if let flight=f.flight {skeleton.bank+=air*(-0.21-0.19*cos(flight.t*Double.pi))*(1-eased(t,0,0.34))}
@@ -168,35 +191,48 @@ private struct CreaturePose {
         let hx=Double(id==25 ? -26:id==7 ? -24:-19)
         part(0,Joint(hx+reach,neck-1.1*sway+2*wind-3*hit),h,tilt*0.74)
     }
-    // Both fists have the same forward vector. Only RigPainter mirrors the skeleton.
+    // AXIOM faces left in local coordinates. Both arms mirror with the torso.
     func axiom() {
-        let brace=braced ? 1.0:wind
-        let drift=Joint(1.3*sway-1.6*hit+recoil*2,-collapse*6)+rest.chest
+        let brace=max(beamHold,wind)
+        let walk=eased(gait.weight)
+        let cycle=gait.phase*2*Double.pi
+        let stride=cos(cycle)*walk
+        // Highest over the planted leg, lower between steps. Breathing moves
+        // the chest independently so it never bends the knees at rest.
+        let drop=0.36*walk+2.15*stride*stride
+        let lean=0.017*sway+0.045*hit-0.044*brace+0.46*rest.nod
+        let pelvis=Joint(0.54*sway-1.0*hit+recoil+0.72*brace,-drop-6*collapse-1.1*brace)
+        let drift=pelvis+Joint(-0.65*walk-0.5*hit+recoil+0.68*brace,0.23*drop)+rest.chest
         let chest=Joint(0,59)+drift
-        func arm(_ side:Double) {
-            let shoulder=chest+Joint(side*16.2,11.7)
-            let pitch=side*(0.10+0.25*brace-0.30*sway+rest.swing)+0.10*air
-            let elbow=shoulder+Joint(-0.6,-15.6).rotated(pitch)
-            let forearm=(-0.16+pitch*0.56-0.29*hit+0.09*brace).clamped(-0.65,0.24)
-            let alpha=side<0 ? 0.93:1.0
-            rig.part(prefix+"3",elbow,26,forearm,0.69,0.90,alpha,false,1.31)
-            rig.part(prefix+"2",shoulder,29,pitch,0.50,0.61,alpha,false,1.16)
+        func arm(_ near:Bool) {
+            let side=near ? 1.0 : -1.0
+            let shoulder=chest+Joint(side*15.65-0.9,10.2).rotated(lean)
+            let swing=0.21*cos(cycle-0.16)*walk+rest.swing
+            let pitch=lean+side*(0.085+swing+0.25*brace)+0.16*air-(near ? 0.48:0.13)*hit
+            let elbow=shoulder+Joint(0,-AxiomLimb.upperLength).rotated(pitch)
+            let bend = -0.34+0.78*pitch-0.21*brace-0.32*hit-0.28*air
+            (near ? AxiomLimb.outerFist:.innerFist).draw(rig,elbow,bend)
+            AxiomLimb.upperArm.draw(rig,shoulder,pitch,reverse:near)
         }
         func leg(_ side:Double) {
-            let step=gait.foot(side<0 ? 0.5:0,span,contact,9)*gait.weight
-            let sole=Joint(side*11.7-step.x,step.y+10*tuck)
-            let hip=Joint(side*9+drift.x*0.55,46+drift.y*0.65)
-            let ankle=sole+Joint(0,7)
-            let chain=Chain(hip,ankle,19,23,-1)
+            let step=gait.foot(side<0 ? 0.5:0,span,contact,4.4)*walk
+            let sole=Joint(side*11.2-step.x,step.y+10*tuck)
+            let hip=Joint(side*10,46)+pelvis
+            // Roll through toe-off and bring the heel forward before landing.
+            // Keep the entire sole level while it is in contact.
+            let roll=0.13*tuck-0.007*step.x*step.y
+            let ankle=sole+Joint(-0.35,8.2).rotated(roll)
+            let chain=Chain(hip,ankle,17.5,20.45,-1)
             rig.part(prefix+"4",hip,25,chain.upperTurn,0.50,0.86,1,false,1.26)
-            rig.part(prefix+"5",chain.joint,30,chain.lowerTurn,0.53,0.87,1,false,1.26)
-            rig.part(prefix+"6",sole,12.2,0.13*tuck,0.63,0.018)
+            // The shin sprite includes the top of the boot. Keep it behind the planted sole.
+            rig.part(prefix+"5",chain.joint,28.2,chain.lowerTurn,0.65,0.86,1,false,1.21)
+            rig.part(prefix+"6",sole,12.2,roll,0.60,0.018)
         }
-        arm(-1)
+        arm(false)
         leg(-1);leg(1)
-        rig.part(prefix+"1",chest,41,0.025*sway,0.5,0.5,1,false,1.06)
-        part(0,Joint(-4,85)+drift*0.50,29,0.035*sway-0.055*brace+0.076*hit)
-        arm(1)
+        rig.part(prefix+"1",chest,41,lean,0.48,0.5,1,false,1.09)
+        part(0,Joint(-4.7,85)+drift*0.66,29,lean-0.02*brace+0.032*hit)
+        arm(true)
     }
     func biped() {
         if id==Species.axiom {axiom();return}

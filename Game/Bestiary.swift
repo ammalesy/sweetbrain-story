@@ -16,7 +16,7 @@ struct Bestiary: Codable, Equatable {
             switch self {
             case .first:return 100
             case .second:return 200
-            case .card:return 3_000
+            case .card:return 10_000
             }
         }
         func target(_ id:Int)->Int {

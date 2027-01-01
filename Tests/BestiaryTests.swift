@@ -21,7 +21,7 @@ import ImageIO
         #endif
         for id in Species.all.indices {
             let source=MonsterCard.sources[id].last!,boss=id>=25
-            let (first,second,limit)=boss ? (100,200,3_000):(1_000,50_000,150_000)
+            let (first,second,limit)=boss ? (100,200,10_000):(1_000,50_000,150_000)
             precondition(Bestiary.Prize.allCases.map{$0.target(id)}==[first,second,limit])
             let actor=Foe(id,source.level,440,0,0)
             let battle=Battle(hero,seed:578)
@@ -44,7 +44,7 @@ import ImageIO
             }
             if id>=25 {
                 let before=Battle(hero,seed:321)
-                before.p.bestiary=counts([id:2_998])
+                before.p.bestiary=counts([id:9_998])
                 before.reward(actor)
                 precondition(before.p.book.ranks[id]==0 && before.cardDrops.queue.isEmpty)
             }
@@ -81,7 +81,7 @@ import ImageIO
         print("Meteor Storm multi-hit: three enemies, two milestones, one atomic profile save passed")
         #if DEBUG
         for id in [0,28] {
-            hero.bestiary=counts([id:id==0 ? 149_999:2_999])
+            hero.bestiary=counts([id:id==0 ? 149_999:9_999])
             hero.debugRates![MonsterCard(id:id).dropKind.rawValue]=10000
             hero.book.collect(id,100)
             let b=Battle(hero,seed:12)
@@ -151,7 +151,7 @@ import ImageIO
         }
         precondition(updated.record(1,kills:50_000).isEmpty && updated.record(1) == .card)
         // Build 207, including a paid guarantee, a random drop and a boss just below the new target.
-        let mixed=Species.all.indices.map{[0:3_000,25:2_999,26:3_000,27:149_999,28:150_000,29:4_000][$0] ?? 0}
+        let mixed=Species.all.indices.map{[0:3_000,25:9_999,26:10_000,27:149_999,28:150_000,29:14_000][$0] ?? 0}
         let archived=try! JSONSerialization.data(withJSONObject:["counts":mixed,"cardTarget":150_000,"earlyCards":[29]])
         var currentSave=Profile(job:1)
         currentSave.bestiary=try! JSONDecoder().decode(Bestiary.self,from:archived)
@@ -167,13 +167,26 @@ import ImageIO
         oldClient.removeValue(forKey:"bossCardTarget")
         reloaded=try! JSONDecoder().decode(Bestiary.self,from:JSONSerialization.data(withJSONObject:oldClient))
         precondition(reloaded.updateCardTarget().isEmpty)
+        // Build 208 paid at 3,000. Even without earlyCards, keep the old
+        // reward and never grant it again on crossing the raised threshold.
+        let priorBoss=Species.all.indices.map{[25:2_999,26:3_000,27:9_999,28:10_000,29:12_000][$0] ?? 0}
+        let paid=try! JSONSerialization.data(withJSONObject:["counts":priorBoss,"cardTarget":150_000,"bossCardTarget":3_000])
+        var existing=try! JSONDecoder().decode(Bestiary.self,from:paid)
+        precondition(existing.updateCardTarget().isEmpty && existing.counts==priorBoss)
+        existing=try! JSONDecoder().decode(Bestiary.self,from:JSONEncoder().encode(existing))
+        for id in 26...29 {
+            precondition(existing.hasEarned(.card,id))
+            precondition(existing.record(id,kills:8_000).isEmpty)
+        }
+        precondition(existing.record(25)==nil && !existing.hasEarned(.card,25))
+        precondition(existing.record(25,kills:6_999).isEmpty && existing.record(25) == .card)
         var current=Bestiary()
-        for i in 1...3_001 {
+        for i in 1...10_001 {
             let prize=current.record(28)
             switch i {
             case 100:precondition(prize == .first)
             case 200:precondition(prize == .second)
-            case 3_000:precondition(prize == .card)
+            case 10_000:precondition(prize == .card)
             default:precondition(prize==nil)
             }
         }
@@ -368,7 +381,7 @@ import ImageIO
         precondition(game.paint.cache.keys.contains(where:{if case .label("Fashion set complete",_,_,_)=$0 {return true};return false}))
         battle.p.debugRates![LootKind.bossCard.rawValue]=0
         tap(.resume)
-        battle.p.bestiary=counts([28:2_999])
+        battle.p.bestiary=counts([28:9_999])
         battle.reward(Foe(28,80,400,0,0));battle.tick(1)
         capture(game,"BestiaryPrize")
         precondition(battle.cardDrops.requiresClose);tap(.skipDrop)
