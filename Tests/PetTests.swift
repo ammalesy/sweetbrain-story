@@ -853,14 +853,24 @@ import ImageIO
             for (size,tablet) in [(CGSize(width:844,height:390),false),(CGSize(width:1180,height:820),true)] {
                 let v=GameViewport(size:size,side:tablet ? 0:47,bottom:20,tablet:tablet)
                 g.resize(v)
+                var cardBonuses=[CGRect]()
+                let bonus=g.tr("pet.wagyuAdventure")
                 let pic=canvas(g.w,g.h,0.78){c,_ in
                     g.draw={ink,img,r,z,a,flip,plus in
+                        if case .label(let text,_,_,_)=ink,text==bonus {cardBonuses.append(r)}
                         c.saveGState();c.setAlpha(a);c.translateBy(x:r.midX,y:r.midY);c.rotate(by:z)
                         if flip {c.scaleBy(x:-1,y:1)}
                         if plus {c.setBlendMode(.plusLighter)}
                         c.draw(img,in:rect(0,0,r.width,r.height));c.restoreGState()
                     }
                     g.render();g.draw=nil
+                }
+                if ["empty","team","away","ready","english"].contains(name) {
+                    precondition(cardBonuses.count==1)
+                    let bonusRect=cardBonuses[0]
+                    let eye=g.buttons.first{$0.action == .pet(.preview(.wagyu))}!.bounds
+                    precondition(bonusRect.minX>=eye.minX && bonusRect.maxX<=eye.maxX+122)
+                    precondition(!g.buttons.contains{$0.bounds.intersects(bonusRect)})
                 }
                 for (i,button) in g.buttons.enumerated() where g.b.screen != .field {
                     // Full-card viewer has an intentional background tap-to-close target.
@@ -936,7 +946,9 @@ import ImageIO
         precondition(g.p.activePet == .dragon && g.p.kennel.trips.count==1 && !g.petsDue)
         tap(.pet(.choose(.husky)));tap(.pet(.zone(0)));tap(.pet(.map(10)));g.render()
         precondition(!g.buttons.contains{$0.action == .pet(.send(.husky,10))})
-        tap(.pet(.map(1)));tap(.pet(.send(.husky,1)));preview("away")
+        tap(.pet(.map(1)));tap(.pet(.send(.husky,1)))
+        tap(.pet(.choose(.wagyu)));tap(.pet(.zone(0)));tap(.pet(.map(2)));tap(.pet(.send(.wagyu,2)));preview("away")
+        precondition(g.p.kennel.trip(.wagyu)?.map==2)
         let away=g.p.pets
         tap(.pet(.preview(.husky)));tap(.pet(.preview(.siamese)));tap(.pet(.preview(.hawk)));preview("hawk")
         tap(.resume)

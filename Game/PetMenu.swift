@@ -172,7 +172,7 @@ extension Game {
             let owned=pets.owns(kind),chosen=pets.active==kind,rare=kind.rare
             let stars=pets.stars(kind),edge=chosen ? 0xffdf86:rare ? 0xea9275:0x5b779f
             let accent=rare ? 0xffbea0:0x9fefff
-            box(x,290,171,345,19,rare ? 0x67364b:chosen ? 0x335a74:0x2c416c,0x111831,edge)
+            box(x,284,171,357,19,rare ? 0x67364b:chosen ? 0x335a74:0x2c416c,0x111831,edge)
             label(tr(kind.key),x,438,19,rare ? gold:white,true,157)
             light("haze",rare ? 0xff8048:0x60cdff,x,365,156,owned ? 0.48:0.24)
             light("ring",edge,x,319,121,0.78,0,0.18)
@@ -195,31 +195,38 @@ extension Game {
             }
             if owned {
                 pill(.pet(.fight(kind)),tr(chosen ? "pet.rest":"pet.fight"),x,235,151,!chosen,true,41)
+                let statusY:Double=kind == .wagyu ? 175:185
+                if kind == .wagyu {
+                    label(tr("pet.wagyuAdventure"),x,195,16,gold,true,157)
+                }
                 if let trip=pets.trip(kind) {
                     let ready=petReady(trip)
                     let map=String(format:"%02d",trip.map)
-                    label(tr("pet.location",map)+"  •  "+(ready ? tr("pet.ready"):petTime(trip)),x,192,15,ready ? gold:pale,false,157)
-                    pill(.pet(.collect(trip.id)),tr(ready ? "pet.claim":"pet.away"),x,154,151,ready,ready,41)
-                    if ready {alertDot(x+69,171)}
+                    label(tr("pet.location",map)+"  •  "+(ready ? tr("pet.ready"):petTime(trip)),x,statusY,15,ready ? gold:pale,false,157)
+                    pill(.pet(.collect(trip.id)),tr(ready ? "pet.claim":"pet.away"),x,141,151,ready,ready,41)
+                    if ready {alertDot(x+69,158)}
                 } else {
-                    label(tr("pet.duration"),x,192,15,pale,false,157)
-                    pill(.pet(.choose(kind)),tr("pet.send"),x,154,151,false,true,41)
+                    label(tr("pet.duration"),x,statusY,15,pale,false,157)
+                    pill(.pet(.choose(kind)),tr("pet.send"),x,141,151,false,true,41)
                 }
             } else {
-                symbol("pawprint.fill",x,225,27,edge)
-                label(tr("pet.missing"),x,190,17,pale,false,157)
-                label((rare ? "RARE   ":"")+kind.oddsLabel,x,154,18,rare ? gold:accent)
+                if kind == .wagyu {
+                    label(tr("pet.onAdventure"),x,234,15,pale,false,157)
+                    label(tr("pet.wagyuAdventure"),x,214,16,gold,true,157)
+                } else {
+                    symbol("pawprint.fill",x,224,27,edge)
+                }
+                label(tr("pet.missing"),x,181,17,pale,false,157)
+                label((rare ? "RARE   ":"")+kind.oddsLabel,x,145,18,rare ? gold:accent)
             }
         }
         let boxes=pets.boxes
-        send(.art("petChest"),mid-404,81,60,60)
+        let actionX=mid+(petView.notice==nil ? 29:306)
+        send(.art("petChest"),actionX-162,72,52,52)
         if let notice=petView.notice {
-            label(notice,mid-112,80,17,gold,false,510)
-        } else {
-            label(tr("pet.duplicates"),mid-112,91,16,pale,false,510)
-            label(tr("pet.wagyuStars"),mid-112,70,16,gold,false,510)
+            label(notice,mid-160,72,17,gold,false,510)
         }
-        pill(.pet(boxes>0 ? .bag:.shop),boxes>0 ? tr("pet.bag",boxes.formatted()):tr("pet.buy"),mid+306,79,256,true,true,45)
+        pill(.pet(boxes>0 ? .bag:.shop),boxes>0 ? tr("pet.bag",boxes.formatted()):tr("pet.buy"),actionX,72,256,true,true,45)
     }
     private func petDrops(_ plan:[PetHunt],_ r:Double) {
         // Use the same live tables as PetLoot.hunt, excluding unavailable rolls.

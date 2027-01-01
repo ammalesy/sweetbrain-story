@@ -1653,8 +1653,7 @@
 "pet.send" = "Send on adventure";
 "pet.missing" = "Not collected";
 "pet.move" = "Move Speed +%d%%";
-"pet.duplicates" = "Per star • Common pets and Dragon +1 ALL AP • Dragon +1% move speed";
-"pet.wagyuStars" = "Wagyu & Angus • +30 ATK/DEF per star • +20% card drop rate on adventures";
+"pet.onAdventure" = "On adventures";
 "pet.wagyuAdventure" = "+20% card drop rate";
 "pet.bag" = "Open in bag ×%@";
 "pet.buy" = "Buy pet chest";
