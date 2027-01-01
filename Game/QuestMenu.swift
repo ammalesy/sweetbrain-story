@@ -6,6 +6,8 @@ enum QuestAction:Equatable {
 struct QuestView {
     enum Page:Equatable {case list,contact,story,result}
     var selected:Int?
+    // Capture the speaker when the player initiates a valid conversation. Both can move after that.
+    var contactNPC:QuestNPC?
     var history=false
     var page=Page.list
     var resultAt=0.0
@@ -37,7 +39,7 @@ extension Game {
         if case .meet(let id)=action {
             guard b.screen == .field,let npc=b.nearbyQuestNPC,p.contact(npc,preferred:b.focusedHandIn)?.id==id else {return}
             b.stopRoute()
-            questView=QuestView(selected:id,page:.contact)
+            questView=QuestView(selected:id,contactNPC:npc,page:.contact)
             last = .field;b.screen = .quests;b.camp?.speaking=nil
             clear();b.play(.tap);return
         }
@@ -54,7 +56,7 @@ extension Game {
             b.screen = .field;last = .field
         case .commit(let id):
             guard questView.page == .contact,questView.selected==id,let q=Quest.byID[id],
-                  let npc=b.nearbyQuestNPC else {return}
+                  let npc=questView.contactNPC else {return}
             let sending=p.journal.ready(q),before=p
             guard b.p.transact(q,at:npc) else {return}
             saves.write(p)

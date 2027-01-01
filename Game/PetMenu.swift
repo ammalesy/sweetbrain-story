@@ -221,7 +221,8 @@ extension Game {
             }
         }
         let boxes=pets.boxes
-        let actionX=mid+(petView.notice==nil ? 29:306)
+        // Align the button with the right edge of the last pet, even without a notice.
+        let actionX=mid+315.5
         send(.art("petChest"),actionX-162,72,52,52)
         if let notice=petView.notice {
             label(notice,mid-160,72,17,gold,false,510)

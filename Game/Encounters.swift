@@ -53,7 +53,7 @@ extension Battle {
         let before=p.bag.count
         for i in piles.indices where abs(y-piles[i].y)<1 && abs(x-piles[i].x)<=40 {
             let origin=Joint(piles[i].x,piles[i].y+27)
-            while let item=piles[i].items.last,p.keep(item) {
+            while let item=piles[i].items.last,p.keep(item,append:screen != .field) {
                 piles[i].items.removeLast()
                 announceGear(item)
                 pickups.append(GearPickup(gear:item,origin:origin,start:age))
@@ -78,7 +78,7 @@ extension Battle {
         return hidden
     }
     func warp() {
-        guard screen == .field,let gate=nearGate else {return}
+        guard fieldActionsAllowed,let gate=nearGate else {return}
         // Preserve the one-time potion on the first crossing to a new area.
         if gate.to>p.highest {p.supplies.add(0)}
         if gate.passage == .entrance {
@@ -194,7 +194,7 @@ extension Battle {
         id==Skill.seeker ? (p.cardBook?.seekerWait ?? 0):id==Skill.teleport ? (p.cardBook?.teleportWait ?? 0):cooldowns[id]
     }
     func teleport() {
-        guard screen == .field,hp>0,p.teleportRank>0,remaining(Skill.teleport)<=0 else {return}
+        guard fieldActionsAllowed,hp>0,p.teleportRank>0,remaining(Skill.teleport)<=0 else {return}
         let destination=(x+face*viewWidth*Skill.travelFraction).clamped(38,movementLimit)
         guard abs(destination-x)>0.001 else {return}
         let start=x,skill=p.skill(Skill.teleport)

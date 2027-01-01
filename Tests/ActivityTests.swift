@@ -397,7 +397,7 @@ import ImageIO
         precondition(game.itemPage==0 && game.bagLastPage==0)
         b.p=starter;tap(.resume)
         tap(.menu(.more));tap(.menu(.events));b.tick(0.6)
-        precondition(b.screen == .events && b.age==age)
+        precondition(b.screen == .events && b.age>age)
         snapshot(game,"WalkConnect")
         tap(.activity(.select(.box)));game.render()
         precondition(!game.buttons.contains{$0.action == .activity(.confirm(.box))})

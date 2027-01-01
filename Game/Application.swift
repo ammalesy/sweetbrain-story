@@ -151,6 +151,8 @@ final class StoryScene:SKScene {
     }
     override func update(_ currentTime:TimeInterval) {
         guard let sk=view,size.width>0,size.height>0 else{return}
+        guard sk.window?.windowScene?.activationState == .foregroundActive,
+              sk.window?.isKeyWindow==true else {previous=0;bank=0;return}
         let edge=sk.safeAreaInsets,traits=sk.traitCollection
         let next=GameViewport(size:size,side:max(edge.left,edge.right),top:edge.top,
                               bottom:edge.bottom,tablet:traits.userInterfaceIdiom == .pad,

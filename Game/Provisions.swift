@@ -82,7 +82,7 @@ extension Profile {
 
 extension Battle {
     @discardableResult func drink(_ row:Int)->Bool {
-        guard screen == .field,p.supplies.shortcuts.indices.contains(row),hp>0 else {return false}
+        guard fieldActionsAllowed,p.supplies.shortcuts.indices.contains(row),hp>0 else {return false}
         let id=p.supplies.available(row)
         if id>=Supply.attack {
             guard p.elixirTime(id)<=0 else {toast(Supply.name(id)+"  •  "+Supply.time(p.elixirTime(id)));return false}
@@ -183,6 +183,7 @@ extension Game {
     }
     private func shopPrice(_ id:Int)->Int {EngineerPass.price(Supply.cost(id),active:b.warpAllowed())}
     func shopMenu() {
+        if gemMenu.order == .starter {starterPanel();return}
         shopHeader()
         if gemMenu.page != .potions {diamondMenu();return}
         for id in p.supplies.counts.indices {

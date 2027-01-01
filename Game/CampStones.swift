@@ -98,9 +98,8 @@ final class CampStoneRain {
 extension Battle {
     func updateCampStones(_ city:CityCamp) {
         guard let log=p.quests else {return}
-        // A result dialog freezes field time. A delivery on another map
-        // reaches this same code on the next visit to its originating camp.
-        if city.checkedQuestCount != log.finished.count {
+        // Let the player see the start of a milestone shower after turning in a quest.
+        if screen != .quests,city.checkedQuestCount != log.finished.count {
             city.checkedQuestCount=log.finished.count
             let earned=log.campCount(city.zone)/CampStoneStock.interval
             if let rain=city.stoneRain {rain.earned=earned}

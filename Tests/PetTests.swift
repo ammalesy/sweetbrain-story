@@ -866,6 +866,8 @@ import ImageIO
                     g.render();g.draw=nil
                 }
                 if ["empty","team","away","ready","english"].contains(name) {
+                    let chest=g.buttons.first{$0.action == .pet(.shop) || $0.action == .pet(.bag)}!.bounds
+                    precondition(abs(chest.maxX-g.mid-443.5)<0.1)
                     precondition(cardBonuses.count==1)
                     let bonusRect=cardBonuses[0]
                     let eye=g.buttons.first{$0.action == .pet(.preview(.wagyu))}!.bounds

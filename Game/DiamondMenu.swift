@@ -1,19 +1,50 @@
 import Foundation
 
 enum DiamondPage {case potions,items,packs}
-enum DiamondOrder:Equatable {case item(DiamondItem),pack(Int)}
+enum DiamondOrder:Equatable {case item(DiamondItem),pack(Int),starter}
 enum DiamondAction:Equatable {
+    case previewGear(Int),reviewStarter
     case rollPage(Int),offerWarp,page(DiamondPage),select(DiamondOrder),quantity(DiamondItem,Int),cancel,confirm(DiamondOrder),acknowledge
 }
 struct DiamondMenu {
     var page=DiamondPage.potions
-    var order:DiamondOrder? {didSet {quantity=1}}
+    var order:DiamondOrder? {didSet {quantity=1;gearIndex=nil;starterReview=nil}}
+    var starterReview:(job:Int,price:String)?
+    var gearIndex:Int?
     var quantity=1
 }
 
 extension Game {
     func diamondAction(_ action:DiamondAction) {
+        if b.screen == .shop,gemMenu.order == .starter {
+            guard !gemStore.awaitingApple else {return}
+            switch action {
+            case .reviewStarter:
+                guard gemMenu.gearIndex==nil,gemMenu.starterReview==nil,!gemStore.busy,
+                      p.starterSpace,saves.firstPurchase(.starter,job:p.job),
+                      let price=gemStore.price(.starter) else {return}
+                gemMenu.starterReview=(p.job,price)
+                shopNotice="";clear();b.play(.tap);return
+            case .previewGear(let index):
+                guard gemMenu.starterReview==nil,StarterOffer.preview.indices.contains(index) else {return}
+                gemMenu.gearIndex=index;clear();b.play(.tap);return
+            case .cancel:
+                if gemMenu.starterReview != nil {gemMenu.starterReview=nil}
+                else if gemMenu.gearIndex != nil {gemMenu.gearIndex=nil}
+                else {closeStarter()}
+                clear();b.play(.event(.closePage));return
+            case .confirm(.starter):
+                guard gemMenu.starterReview != nil,gemMenu.gearIndex==nil else {return}
+            default:return
+            }
+        }
         guard !warpBuying,!gemStore.busy else {return}
+        if action == .select(.starter) {
+            guard b.screen == .field,b.raid==nil,saves.firstPurchase(.starter,job:p.job) else {return}
+            shopReturn = .field;shopFromBag=false;ordering=nil;shopNotice=""
+            gemMenu=DiamondMenu(page:.packs,order:.starter)
+            b.screen = .shop;clear();b.play(.tap);gemStore.refresh(for:.starter);return
+        }
         if action == .offerWarp {
             guard b.screen == .atlas || b.screen == .quests else {return}
             shopReturn=b.screen;shopFromBag=false;ordering=nil;shopNotice=""
@@ -22,17 +53,18 @@ extension Game {
         }
         guard b.screen == .shop,ordering==nil else {return}
         switch action {
-        case .offerWarp,.rollPage:return
+        case .offerWarp,.rollPage,.previewGear,.reviewStarter:return
         case .page(let page):
             if let order=gemMenu.order {
                 guard case .item(let item)=order,page == .packs,p.walkBag.diamonds<item.price else {return}
                 gemMenu.order=nil
             }
             gemMenu.page=page;shopNotice=""
-            if page == .packs {gemStore.refresh()}
+            if page == .packs {gemStore.refresh(for:DiamondPack.all[0])}
         case .select(let order):
             guard gemMenu.order==nil else {return}
             switch order {
+            case .starter:return
             case .item(let item):
                 guard gemMenu.page == .items,item != .pass || !p.hasSecretPass else {return}
             case .pack(let i):
@@ -49,8 +81,9 @@ extension Game {
         case .confirm(let order):
             guard gemMenu.order==order else {return}
             let count=gemMenu.quantity
-            gemMenu.order=nil
+            if order != .starter {gemMenu.order=nil}
             switch order {
+            case .starter:gemStore.purchase(.starter)
             case .pack(let i):
                 guard gemMenu.page == .packs,DiamondPack.all.indices.contains(i) else {return}
                 gemStore.purchase(DiamondPack.all[i])
@@ -155,8 +188,11 @@ extension Game {
                 box(x,y,170,171,17,i>=5 ? 0x513777:0x274f78,0x0d1636,tint)
                 light("haze",0x40aafa,x,y+14,121,0.40)
                 packSymbol(i,x,y+13,57)
-                label(pack.amount.formatted(),x,y+59,24,white,true,146)
-                label(pack.bonus>0 ? tr("gems.extra",pack.bonus.formatted()):tr("gems.base"),x,y-20,15,tint,false,151)
+                let first=saves.firstPurchase(pack,job:p.job)
+                label(pack.payout(first:first).formatted(),x,y+59,24,white,true,146)
+                let usual=pack.bonus>0 ? tr("gems.extra",pack.bonus.formatted()):tr("gems.base")
+                if first {box(x,y-20,144,25,10,0xa12f60,0x78234a,0xffc678)}
+                label(first ? tr("gems.first"):usual,x,y-20,15,first ? gold:tint,false,136)
                 box(x,y-55,145,37,13,price==nil ? 0x344458:0xffe693,price==nil ? 0x192441:0xffa947)
                 label(price ?? tr("gems.offline"),x,y-55,20,price==nil ? pale:navy,false,137)
                 if price != nil && !gemStore.busy {button(.diamonds(.select(.pack(i))),x,y,170,171)}
@@ -209,12 +245,14 @@ extension Game {
         let title:String,detail:String,sub:String,price:String,confirm:String
         var action=DiamondAction.confirm(order)
         switch order {
+        case .starter:return
         case .pack(let i):
             let pack=DiamondPack.all[i]
             guard let display=gemStore.price(pack) else {gemMenu.order=nil;return}
-            title=tr("gems.amount",pack.amount.formatted())
+            let first=saves.firstPurchase(pack,job:p.job)
+            title=tr("gems.amount",pack.payout(first:first).formatted())
             packSymbol(i,mid,370,92)
-            detail=pack.bonus==0 ? tr("gems.base"):tr("gems.breakdown",pack.base.formatted(),pack.bonus.formatted())
+            detail=first ? tr("gems.firstDetail",pack.base.formatted()):pack.bonus==0 ? tr("gems.base"):tr("gems.breakdown",pack.base.formatted(),pack.bonus.formatted())
             sub=tr("gems.recipient",p.displayName)
             price=display
             #if DEBUG
@@ -327,6 +365,7 @@ extension Game {
 // Pending amounts are local to the recipient's save, including practice mode.
 struct DiamondResult {
     let amount:Int
+    var starter=false
     var started:Double?
 }
 
@@ -336,14 +375,20 @@ extension Game {
         return scope+"shop.receipt.\(job)"
     }
 
-    func receivedDiamonds(_ amount:Int,job:Int) {
+    private func starterKey(_ job:Int)->String {
+        (saves.isPractice(job) ? "admin.":"")+"shop.starter.\(job)"
+    }
+
+    func receivedDiamonds(_ amount:Int,job:Int,starter:Bool=false) {
         guard amount>0,let saved=saves.load(job),saved.walkBag.diamonds>=amount else {return}
         let key=receiptKey(job)
         let pending=saves.defaults.integer(forKey:key)
         let total=(0...saved.walkBag.diamonds-amount).contains(pending) ? pending+amount:amount
         saves.defaults.set(total,forKey:key)
+        if starter {saves.defaults.set(true,forKey:starterKey(job))}
+        if starter,b.screen == .shop,gemMenu.order == .starter {closeStarter()}
         if b.screen != .select,p.job==job {
-            gemResult=DiamondResult(amount:total)
+            gemResult=DiamondResult(amount:total,starter:saves.defaults.bool(forKey:starterKey(job)))
             if showingDiamondResult {clear()}
         }
     }
@@ -352,8 +397,10 @@ extension Game {
         let key=receiptKey(p.job),amount=saves.defaults.integer(forKey:key)
         gemResult=nil
         guard amount>0 else {return}
-        guard amount<=p.walkBag.diamonds else {saves.defaults.removeObject(forKey:key);return}
-        gemResult=DiamondResult(amount:amount)
+        guard amount<=p.walkBag.diamonds else {
+            saves.defaults.removeObject(forKey:key);saves.defaults.removeObject(forKey:starterKey(p.job));return
+        }
+        gemResult=DiamondResult(amount:amount,starter:saves.defaults.bool(forKey:starterKey(p.job)))
     }
 
     var showingReceipt:Bool {purchaseResult != nil || showingDiamondResult}
@@ -366,6 +413,7 @@ extension Game {
     func dismissDiamondResult() {
         guard showingDiamondResult else {return}
         saves.defaults.removeObject(forKey:receiptKey(p.job))
+        saves.defaults.removeObject(forKey:starterKey(p.job))
         gemResult=nil
         clear();b.play(.event(.closePage))
     }
@@ -389,7 +437,7 @@ extension Game {
             fill(mid+sign*203,475,88,2,gold,0.64)
             send(.panel(14,14,3,0xffffd6,0xf8b64a,-1),mid+sign*248,475,11,11,1,.pi/4)
         }
-        label(tr("gems.result"),mid,476,35,0xffe5a5,true,305)
+        label(tr(result.starter ? "starter.title":"gems.result"),mid,476,35,0xffe5a5,true,305)
         let cy=366+sin(t*2.6)*3
         light("haze",0x3cd5ff,mid,cy,298,0.48)
         light("sigil",0x6fddff,mid,cy,145+open*39,0.39,t*0.26)
@@ -402,9 +450,12 @@ extension Game {
             light("star",i%3==0 ? gold:aqua,x,y,13+7*sin(phase),0.70+0.26*cos(phase),phase*0.4)
         }
         let size=127*(0.65+0.35*open+0.09*sin(open * .pi))
-        send(.walkIcon(5),mid,cy,size,size)
+        send(result.starter ? .art("firstTopUp"):.walkIcon(5),mid,cy,size,size)
         light("star",0xffffff,mid+33,cy+31,31+7*cos(t*3),0.86,t*0.5)
-        label("+\(result.amount.formatted())",mid,271,46,aqua,true,476)
+        if result.starter {
+            label(tr("gems.amount",result.amount.formatted()),mid,287,30,aqua,true,476)
+            label(tr("starter.gear"),mid,249,18,gold,true,520)
+        } else {label("+\(result.amount.formatted())",mid,271,46,aqua,true,476)}
         box(mid,204,408,48,21,0x101e3c,0x192949,0x385783)
         label(tr("gems.balance"),mid-92,204,19,pale,false,177)
         send(.walkIcon(5),mid+20,204,32,32)
@@ -422,6 +473,7 @@ extension Game {
         return tr("warp.minutes",minutes)
     }
     var warpStatus:String {
+        guard saves.warpEnd(p.job)>0 else {return tr("warp.none")}
         let remaining=saves.warpRemaining(p.job)
         return remaining>0 ? tr("warp.left",warpDuration(remaining)):tr("warp.expired")
     }
@@ -691,5 +743,138 @@ extension Game {
             light("star",0x78ecff,mid+35*cos(a),328+35*sin(a),12,opacity)
         }
         label(language == .th ? "กำลังติดต่อ App Store…":"Contacting the App Store…",mid,256,22,white,false,352)
+    }
+}
+
+extension Game {
+    private func closeStarter() {
+        b.screen = .field;shopReturn=nil;gemMenu=DiamondMenu();shopNotice=""
+    }
+
+    private func starterArt(_ x:Double,_ y:Double,_ size:Double,rayHeight:Double=1) {
+        let t=p.reduced ? 0:b.clock,pulse=sin(t*2.55)
+        let cy=y+size*0.033*pulse
+        light("haze",0xffae38,x,cy,size*1.44,0.65+0.08*pulse,0,rayHeight,false,false)
+        light("giftRays",0xffdf76,x,cy,size*(1.45+0.04*pulse),0.84+0.10*pulse,0,rayHeight)
+        send(.art("firstTopUp"),x,cy,size,size)
+        for i in 0..<4 {
+            let phase=Double(i)*1.56+t*3.3
+            let px=x+size*[-0.43,0.35,0.46,-0.13][i]
+            let py=cy+size*[0.19,-0.30,0.41,-0.04][i]
+            light("star",i==3 ? 0x97ffff:0xffefad,px,py,size*(0.22+0.11*cos(phase)),0.64+0.35*cos(phase),phase*0.25)
+        }
+    }
+
+    func starterShortcut(_ x:Double,_ y:Double) {
+        let action=Action.diamonds(.select(.starter))
+        starterArt(x,y+3,pressed.values.contains(action) ? 43:51)
+        box(x,y-22,56,19,8,0xa73050,0x66112f,0xffcf72)
+        label(tr("starter.short"),x,y-22,12,0xfff6cc,true,50)
+        button(action,x,y-3,56,60)
+    }
+
+    func starterPanel() {
+        if let index=gemMenu.gearIndex {starterGearPanel(index);return}
+        let left=mid-298,right=mid+147
+        let price=gemStore.price(.starter)
+        let ready=price != nil && !gemStore.busy && p.starterSpace && saves.firstPurchase(.starter,job:p.job)
+        box(mid,298,948,510,30,0x1a1230,0x0a0a22,0xba8545)
+        box(mid,302,948,510,30,0x394f81,0x101835,0xffd784)
+        box(mid,302,934,496,25,0x233e6c,0x131735,0x6486ac)
+        label(tr("starter.title"),mid,521,31,0xffe9ac,true,408)
+        label(tr("starter.inspect"),mid,483,17,0xadf5ef,false,690)
+        for sign in [-1.0,1] {
+            fill(mid+sign*282,519,138,1,0xffd582,0.67)
+            send(.panel(14,14,3,0xfff9db,0xe6a439,-1),mid+sign*210,519,11,11,1,.pi/4)
+        }
+        orb(.diamonds(.cancel),"xmark",mid+418,507,46)
+        box(left,330,268,273,22,0x652755,0x241735,0xf4bf71)
+        starterArt(left,338,144,rayHeight:0.79)
+        box(left,439,203,33,14,0x9f3151,0x712041,0xffbd76)
+        label(tr("starter.once"),left,439,18,0xffefbb,true,182)
+        send(.walkIcon(5),left-62,231,42,42)
+        label(tr("gems.amount","35"),left+25,231,28,0x99f7ff,true,144)
+        for (row,level) in StarterOffer.levels.enumerated() {
+            let y=381.0-141*Double(row)
+            label(tr("starter.set",level),right,y+70,19,gold,true,539)
+            for slot in Gear.slots.indices {
+                let i=row*Gear.slots.count+slot,x=right+(Double(slot)-2.5)*96
+                gearCell(StarterOffer.preview[i],x,y,87,93)
+                button(.diamonds(.previewGear(i)),x,y,90,97)
+            }
+        }
+        fill(mid,175,861,1,0x677fb0)
+        let trial=gemStore.simulates(.starter)
+        let detail=tr(trial ? "starter.trial":"starter.gear")
+        let confirm=tr(trial ? "starter.try":"starter.buy")
+        let hint=gemStore.busy ? tr("gems.busy"):price==nil ? tr("gems.unavailable"):!p.starterSpace ? tr("starter.room"):detail
+        label(tr("starter.to",p.displayName),mid-171,140,21,white,true,499)
+        label(shopNotice.isEmpty ? hint:shopNotice,mid-171,101,17,ready && shopNotice.isEmpty ? pale:gold,false,509)
+        let caption=price.map{confirm+"   ·   "+$0} ?? tr("gems.offline")
+        pill(.diamonds(.reviewStarter),caption,mid+269,119,310,true,ready,62)
+        if let review=gemMenu.starterReview {
+            starterConfirmation(review.price,ready:ready && review.job==p.job && review.price==price)
+        }
+    }
+
+    private func starterConfirmation(_ price:String,ready:Bool) {
+        buttons.removeAll(keepingCapacity:true)
+        cover(0x04091d,0.81)
+        box(mid,314,660,388,26,0x354e7e,0x101630,0xffdb8b)
+        box(mid,314,646,374,21,0x233b64,0x101932,0x5b779d)
+        label(tr("starter.confirmTitle"),mid,464,28,gold,true,585)
+        box(mid,373,574,112,17,0x364675,0x172443,0x6a81a5)
+        send(.art("firstTopUp"),mid-222,373,87,87)
+        send(.walkIcon(5),mid-22,397,33,33)
+        label(tr("gems.amount",DiamondPack.starter.base.formatted()),mid+68,397,23,0x99f7ff,true,137)
+        label(tr("starter.gear"),mid+54,349,18,white,false,443)
+        label(tr("starter.to",p.displayName),mid,285,20,white,true,552)
+        let trial=gemStore.simulates(.starter)
+        let note=tr("starter.once")+(trial ? "  •  "+tr("starter.trial"):"")
+        let confirm=tr(trial ? "starter.confirmTrial":"gems.buy")
+        label(ready ? note:tr("gems.failed"),mid,244,17,ready ? pale:gold,false,555)
+        pill(.diamonds(.cancel),tr("walk.cancel"),mid-148,189,261,false,true,55)
+        pill(.diamonds(.confirm(.starter)),confirm+"   ·   "+price,mid+133,189,291,true,ready,55)
+    }
+
+    private func starterGearPanel(_ index:Int) {
+        let item=StarterOffer.preview[index],artX=mid-289,statsX=mid+130
+        let slotKey=item.slot==0 ? EquipmentBook.weapons[p.job]:GearPreview.slotNames[item.slot]
+        box(mid,300,948,510,30,0x394f81,0x101835,0xffd784)
+        box(mid,300,934,496,25,0x233e6c,0x131735,0x6486ac)
+        label(item.name(for:p.job)+item.rankSuffix,mid,506,30,gold,true,650)
+        orb(.diamonds(.cancel),"xmark",mid+418,506,47)
+        fill(mid,470,860,1,0x6784ac)
+        box(artX,345,256,211,19,0x583a75,0x171a36,item.frameColor)
+        light("sigil",gold,artX,356,151,0.42,p.reduced ? 0:b.clock*0.13)
+        picture(item,artX,357,122)
+        symbol("star.fill",artX+102,424,24,gold)
+        label(tr(slotKey)+"   •   Lv. \(item.level)",artX,265,20,white,true,226)
+        let rows=item.detailRows
+        let headers=["starter.stat","starter.base","starter.upgrade","starter.total"]
+        let centers=[statsX-210,statsX-66,statsX+81,statsX+216]
+        for (i,key) in headers.enumerated() {
+            label(tr(key),centers[i],434,18,i==1 ? gold:pale,false,137)
+        }
+        for (i,row) in rows.enumerated() {
+            let y=338+Double(rows.count-1)*25-Double(i)*50
+            box(statsX,y,566,43,12,0x2a456b,0x1a2a49)
+            label(row.name,centers[0],y,20,pale)
+            label(statText(row.base),centers[1],y,22,gold,true)
+            label(row.bonus>0 ? "+\(row.bonus)":"—",centers[2],y,21,row.bonus>0 ? 0x88ffcf:pale)
+            label(statText(row.total),centers[3],y,24,white,true)
+        }
+        label(tr("equipment.set")+" "+item.setName+"   •   "+tr("forge.rating",item.score),statsX,244,18,blue,false,530)
+        fill(mid,222,860,1,0x6583aa)
+        // Both sets stay selectable while checkout is hidden.
+        for (i,gear) in StarterOffer.preview.enumerated() {
+            let x=mid+(Double(i)-5.5)*70+(gear.level==StarterOffer.levels[0] ? -10:10)
+            let selected=i==index
+            box(x,162,64,85,11,selected ? 0x885836:0x314b70,selected ? 0x50324d:0x121937,selected ? gold:0x57719c)
+            picture(gear,x,171,41)
+            label("Lv.\(gear.level)",x,134,14,selected ? gold:pale,false,60)
+            button(.diamonds(.previewGear(i)),x,162,68,88)
+        }
+        pill(.diamonds(.cancel),tr("starter.back"),mid,85,266,false,true,45)
     }
 }

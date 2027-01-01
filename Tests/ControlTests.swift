@@ -1,7 +1,63 @@
 import Foundation
 
 @main struct ControlTests {
+    static func liveMenus() {
+        let key="LiveMenus."+UUID().uuidString,d=UserDefaults(suiteName:key)!
+        defer {d.removePersistentDomain(forName:key)}
+        let saves=Saves(d),dt=1.0/120
+        var hero=Profile(job:0)
+        hero.level=100;hero.unlockedClass=3;hero.recommend();hero.highest=50
+        hero.lessons=LessonRecord(muted:true);hero.supplies=Supplies()
+        hero.mastery.level=30;hero.mastery.learn(6,base:70);hero.mastery.assign(6,slot:0)
+        saves.write(hero)
+        let g=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
+        g.play(0)
+        let b=g.b
+        b.load(1);b.enemies=[];b.seed=123
+        for menu:Screen in [.more,.pets,.patches,.events,.bag,.shop,.album,.bestiary,.equipmentBook,
+                            .stats,.atlas,.pause,.skills,.studio,.quests,.daily,.ranking,.friends,.visitor] {
+            b.screen=menu
+            let age=b.age
+            g.simulate(dt)
+            precondition(b.age>age && b.screen==menu,"Frozen menu: \(menu)")
+        }
+        b.screen = .field
+        let target=Foe(0,1,b.x+60,0,0)
+        target.hp=1;target.stun=30;b.enemies=[target];b.hp=b.p.maxHP*0.1
+        b.p.keep(Gear(slot:0,level:1,rarity:0))
+        let selected=b.p.bag[0].id
+        b.toggleHunt();g.act(.menu(.bag));g.act(.gear(0))
+        g.act(.jump);g.act(.toggleHunt)
+        precondition(b.vy==0 && b.hunter.enabled)
+        for _ in 0..<120 {g.simulate(dt)}
+        precondition(b.killed==1 && b.gold>0 && b.screen == .bag && b.hunter.enabled)
+        // The target can drop a replacement potion on the same frame.
+        precondition(b.drinkWait[0]>0 && b.cooldowns[6]>0)
+        b.stopHunt()
+        let added=Gear(slot:1,level:1,rarity:0)
+        b.leaveGear(added,at:Foe(0,1,b.x,0,0));b.collectGear()
+        precondition(g.detailOpen && b.p.bag[g.index].id==selected && b.p.bag.last?.id==added.id)
+        b.cardDrops=CardDrops();b.cardDrops.enqueue(28,true)
+        let prior=b.age
+        g.simulate(dt)
+        precondition(b.age>prior && b.cardDrops.age==0)
+        g.act(.resume)
+        let shown=b.age
+        g.simulate(dt)
+        precondition(b.screen == .field && b.cardDrops.requiresClose && b.age==shown)
+        g.act(.skipDrop);g.suspend();g.simulate(dt)
+        precondition(!b.runsWorld && b.age==shown)
+        g.act(.resume);g.simulate(dt)
+        precondition(b.age>shown)
+        b.load(1);b.hp=1;b.inv=0;b.enemies=[Foe(0,1,b.x,0,0)]
+        g.act(.menu(.bag));g.act(.gear(0));g.simulate(dt)
+        precondition(b.screen == .defeat && !g.detailOpen)
+        g.act(.again)
+        precondition(b.screen == .field && b.hp>0)
+        print("PASS live menus, AUTO, loot selection, delayed boss card, interruption, defeat and retry")
+    }
     static func main() throws {
+        liveMenus()
         var rules=LiveRules()
         precondition(rules.valid && !rules.requiresUpdate("1.0.1"))
         rules.minimum="1.10.0"

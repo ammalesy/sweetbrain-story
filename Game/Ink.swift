@@ -573,6 +573,24 @@ let icon=image.flatMap { src in
                         g.rotate(by:pi/4)
                     }
                     g.setFillColor(rgb(0xffffff));g.fillEllipse(in:rect(0,0,14,14))
+                } else if type=="giftRays" {
+                    // Bake the whole fan once. Its direction stays fixed as the light brightens.
+                    let beam=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),
+                        colors:[rgb(0xfffbe1,0.98),rgb(c,0.82),rgb(0xffb239,0)] as CFArray,
+                        locations:[0,0.46,1])!
+                    g.translateBy(x:128,y:128)
+                    for i in 0..<24 {
+                        let length=Double([125,101,114,94,120,99][i%6])
+                        let width=i.isMultiple(of:2) ? 12.0:3.8
+                        g.saveGState()
+                        g.rotate(by:(Double(i)+0.45)*pi/12)
+                        g.move(to:.zero)
+                        g.addLine(to:CGPoint(x:-width,y:length))
+                        g.addLine(to:CGPoint(x:width,y:length))
+                        g.closePath();g.clip()
+                        g.drawLinearGradient(beam,start:.zero,end:CGPoint(x:0,y:length),options:[])
+                        g.restoreGState()
+                    }
                 } else if type=="haze" {
                     g.drawRadialGradient(gradient(rgb(c,0.98),rgb(c,0)),startCenter:mid,startRadius:0,endCenter:mid,endRadius:128,options:[])
                 } else if type=="ring" || type=="sigil" {

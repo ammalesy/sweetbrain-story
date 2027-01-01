@@ -118,7 +118,9 @@ extension Battle {
             if grounded,let nearGate,nearGate.foot==gate.foot {
                 // Use normal map entry, spawn and save behavior. Only an
                 // automatic gate crossing carries the guide into a new map.
+                let overlay=screen
                 warp()
+                screen=overlay
                 path.landing=nil;path.prey=nil;route=path
             } else {walkRoute(path,to:gate.foot)}
             return

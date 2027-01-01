@@ -316,7 +316,22 @@ final class Battle {
     var defeats=[DefeatMotion]()
     var ledges:[Ledge]=[], enemies:[Foe]=[], bullets:[Bullet]=[], effects:[Effect]=[], queue:[Strike]=[]
     var lessonPaused=false
-    var screen:Screen = .field
+    // A menu replaces the controls, not the world. A system interruption
+    // opens the same settings page but waits for an explicit resume.
+    private var interrupted=false
+    var screen:Screen = .field {
+        didSet {if screen != .pause {interrupted=false}}
+    }
+    func pauseForInterruption() {screen = .pause;interrupted=true}
+    var runsWorld:Bool {
+        switch screen {
+        case .select,.defeat,.clear:return false
+        default:return !interrupted && !lessonPaused
+        }
+    }
+    // Only the simulation may issue field commands through a menu.
+    private var stepping=false
+    var fieldActionsAllowed:Bool {screen == .field || stepping}
     var camY=0.0,gates=[Gate]()
     var viewHeight=GameViewport.menuHeight
     var x=195.0,y=0.0,vx=0.0,vy=0.0,face=1.0,cam=0.0,viewWidth=1230.0
@@ -355,7 +370,7 @@ final class Battle {
     var contacts=0,chain=0,combo=0,window=0.0
     var waiting=[Respawn](),regularKills=0,bossSlain=false,jobExp=0
     private var platformMotion=PlatformMotion()
-    var canDescend:Bool {screen == .field && grounded && y>0 && hp>0 && cleared<=0}
+    var canDescend:Bool {fieldActionsAllowed && grounded && y>0 && hp>0 && cleared<=0}
     var grounded:Bool {get {platformMotion.grounded} set {platformMotion.grounded=newValue}}
     var grace:Double {get {platformMotion.grace} set {platformMotion.grace=newValue}}
     var buffer:Double {get {platformMotion.buffer} set {platformMotion.buffer=newValue}}
@@ -449,7 +464,7 @@ final class Battle {
         fx(.smoke,x,y+4,0xc1edff,68,0.17)
     }
     func cancelDescent() {platformMotion.descentFrom=nil}
-    func jump() { if screen == .field {platformMotion.jump()} }
+    func jump() { if fieldActionsAllowed {platformMotion.jump()} }
     func evade() {
         stopRoute()
         guard dodge<=0 else{return}
@@ -499,7 +514,7 @@ final class Battle {
     func use(_ key:Int) {activate(key+1)}
     func cast(_ code:Int) {
         if code==Skill.seeker {
-            guard screen == .field,hp>0,p.seekerRank>0,remaining(code)<=0 else {return}
+            guard fieldActionsAllowed,hp>0,p.seekerRank>0,remaining(code)<=0 else {return}
             let skill=p.skill(code)
             if camp != nil {campAction=code}
             p.cardBook?.seekerWait=skill.cooldown
@@ -510,7 +525,7 @@ final class Battle {
             return
         }
         if code==Skill.teleport {teleport();return}
-        guard screen == .field,(0..<12).contains(code),code/3<=p.classIndex,p.mastery.ranks[code]>0,
+        guard fieldActionsAllowed,(0..<12).contains(code),code/3<=p.classIndex,p.mastery.ranks[code]>0,
               Skill.active(code),cooldowns[code]<=0 else {return}
         let skill=p.skill(code),j=p.job,basic=code==0
         if !skill.buff && swing>0 && swingProgress<=0.73 {return}
@@ -757,7 +772,7 @@ final class Battle {
                 play(.event(.gold))
                 continue
             }
-            if p.keep(g) {
+            if p.keep(g,append:screen != .field) {
                 announceGear(g)
                 fx(.seal,f.x,f.mid,g.color,147,0.5)
             } else {
@@ -820,13 +835,21 @@ final class Battle {
             stopRoute();screen = .defeat;release();save?(p)
         } else {beginHealingIfNeeded()}
     }
-    func tick(_ dt:Double) {
+    func tick(_ dt:Double,covered:Bool=false) {
         clock+=dt
-        guard !lessonPaused,screen == .field,!cardDrops.held else{return}
-        let previousCard=cardDrops.current?.id
-        cardDrops.advance(dt)
-        if let card=cardDrops.current,card.id != previousCard {play(.event(.card))}
-        if cardDrops.requiresClose {return}
+        guard runsWorld else {return}
+        // Drops are already credited. Do not expire an unseen notice or
+        // wait for an invisible close button while a menu covers the HUD.
+        let showDrops=screen == .field && !covered
+        if showDrops {
+            guard !cardDrops.held else {return}
+            let previousCard=cardDrops.current?.id
+            cardDrops.advance(dt)
+            if let card=cardDrops.current,card.id != previousCard {play(.event(.card))}
+            if cardDrops.requiresClose {return}
+        }
+        stepping=true
+        defer {stepping=false}
         attack-=dt
         if freeze>0 {freeze-=dt;return}
         age+=dt
@@ -880,9 +903,9 @@ final class Battle {
         }
         // A boss card may have appeared during this very hit. Do not let
         // incoming damage or AUTO interrupt the reveal.
-        if cardDrops.requiresClose {return}
+        if showDrops && cardDrops.requiresClose {return}
         if raid==nil {ally?.tick(self,dt)}
-        if cardDrops.requiresClose {return}
+        if showDrops && cardDrops.requiresClose {return}
         if held && !enemies.isEmpty {cast(0)}
         else if hunter.fire {autoAttack()}
         if let raid {raid.advance(self,dt);return}

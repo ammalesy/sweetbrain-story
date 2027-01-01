@@ -50,6 +50,12 @@ struct CloudSave:Codable {
                 }
             }
             #if DEBUG
+            if let ids=p.eventItems?.trialGear {
+                p.bag.removeAll{ids.contains($0.id)}
+                p.worn.removeAll{ids.contains($0.id)}
+            }
+            p.eventItems?.trialGear=nil
+            p.eventItems?.trialPacks=nil
             p.eventItems?.trialDiamonds=nil
             p.testSecretPass=nil;p.debugRates=nil;p.trialForge=nil;p.deferredEquipment=nil
             #endif
@@ -70,7 +76,8 @@ struct CloudSave:Codable {
             if format==1 && (p.pets != nil || p.eventItems != nil || p.secretPass != nil || p.secretVisit != nil || p.secretBossFields != nil) {return false}
             if p.secretVisit != nil && p.secretPass != true {return false}
             #if DEBUG
-            guard p.eventItems?.trialDiamonds==nil,p.debugRates==nil,p.testSecretPass==nil,p.trialForge==nil,p.deferredEquipment==nil else {return false}
+            guard p.eventItems?.trialDiamonds==nil,p.eventItems?.trialPacks==nil,
+                  p.eventItems?.trialGear==nil,p.debugRates==nil,p.testSecretPass==nil,p.trialForge==nil,p.deferredEquipment==nil else {return false}
             #endif
         }
         return true
@@ -139,7 +146,15 @@ struct CloudSave:Codable {
                 }
                 #if DEBUG
                 if let trial=local.eventItems?.trialDiamonds {
-                    var bag=p.walkBag;bag.trialDiamonds=trial;p.eventItems=bag
+                    var bag=p.walkBag;bag.trialDiamonds=trial
+                    bag.trialPacks=local.walkBag.trialPacks
+                    if let ids=local.walkBag.trialGear {
+                        let items=(local.bag+local.worn).filter{ids.contains($0.id)}
+                        let space=Profile.bagLimit-p.bag.count
+                        p.bag.append(contentsOf:items.prefix(max(0,space)))
+                        bag.trialGear=ids
+                    }
+                    p.eventItems=bag
                 }
                 #endif
             }

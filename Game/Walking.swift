@@ -151,6 +151,8 @@ struct WalkBag:Codable,Equatable {
     #if DEBUG
     // Trial grants are counted in single gems, independently of ten-gem exchanges.
     var trialDiamonds:Int?
+    var trialPacks:Set<String>?
+    var trialGear:Set<UUID>?
     #endif
     init() {}
     init(from decoder:Decoder) throws {
@@ -164,6 +166,8 @@ struct WalkBag:Codable,Equatable {
             used += [0,0,0] // Gold and diamonds are credited directly.
         }
         #if DEBUG
+        trialPacks=try c.decodeIfPresent(Set<String>.self,forKey:.trialPacks)
+        trialGear=try c.decodeIfPresent(Set<UUID>.self,forKey:.trialGear)
         trialDiamonds=try c.decodeIfPresent(Int.self,forKey:.trialDiamonds)
         #endif
     }

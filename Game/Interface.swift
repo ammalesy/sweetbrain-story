@@ -354,6 +354,7 @@ extension Game {
             send(tile,x+dx*r,y+dy*r,r*0.213,r*0.213,1,i==1 ? .pi/4:0)
         }
         button(.menu(.more),x,y,cell,cell)
+        if saves.firstPurchase(.starter,job:p.job) {starterShortcut(x,y-65)}
         if friends.hasAlerts || checkInDue || petsDue {alertDot(x+16,y+16)}
     }
 

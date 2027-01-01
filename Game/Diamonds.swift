@@ -2,13 +2,37 @@ import Foundation
 
 struct DiamondPack:Equatable {
     let dollars:Int
+    let isStarter:Bool
+    init(dollars:Int,isStarter:Bool=false) {self.dollars=dollars;self.isStarter=isStarter}
+    static let starter=Self(dollars:1,isStarter:true)
     static let all=[1,2,3,5,10,15,20,30,50,100].map{Self(dollars:$0)}
+    static let products=all+[starter]
     var base:Int {35*dollars}
     var bonus:Int {dollars==1 ? 0:(base+9)/10}
     var amount:Int {base+bonus}
     var cents:Int {dollars*100-1}
     var usd:String {"$\(dollars-1).99"}
-    var productID:String {"com.nuizoro.sweetbrainstory.diamonds.\(cents)"}
+    var productID:String {isStarter ? "com.nuizoro.sweetbrainstory.firsttopup":"com.nuizoro.sweetbrainstory.diamonds.\(cents)"}
+    func payout(first:Bool,quantity:Int=1)->Int {
+        // One unit gets double the base instead of the normal bonus.
+        amount*quantity+(first && !isStarter ? base*2-amount:0)
+    }
+}
+
+enum StarterOffer {
+    static let levels=[10,20]
+    static let count=levels.count*Gear.slots.count
+    static let preview=equipment()
+    static func equipment()->[Gear] {
+        // Take the upper endpoint of every independent roll before applying +5.
+        levels.flatMap { level in
+            Gear.slots.indices.map { slot in
+                var gear=Gear.loot(level:level,slot:slot,starred:true,bossID:nil){$0-1}
+                gear.upgrade=Upgrade(rank:5)
+                return gear
+            }
+        }
+    }
 }
 
 // Account time is still backed by warp_until so existing days and renewals survive the upgrade.
@@ -57,9 +81,19 @@ enum DiamondItem:Int,CaseIterable {
 struct DiamondWallet:Codable,Equatable {
     var purchased=0,spent=0,cardBoxes=0,gearBoxes=0
     var transactions=Set<UInt64>()
+    // Only purchases made under this promotion count. Keep StoreKit IDs
+    // as decimal strings in the index so the API never rounds them.
+    var firstPurchases:[String:String]?
     var duo:Int? // Cumulative, server-issued credits for this character.
     var valid:Bool {
-        [purchased,spent,cardBoxes,gearBoxes,duo ?? 0].allSatisfy{(0...WalkLedger.upperBound).contains($0)}
+        if let firstPurchases {
+            guard Set(firstPurchases.values).count==firstPurchases.count,
+                  firstPurchases.allSatisfy({ key,id in
+                      DiamondPack.products.contains{$0.productID==key} &&
+                          UInt64(id).map{String($0)==id && transactions.contains($0)}==true
+                  }) else {return false}
+        }
+        return [purchased,spent,cardBoxes,gearBoxes,duo ?? 0].allSatisfy{(0...WalkLedger.upperBound).contains($0)}
     }
     func boxes(_ item:WalkPrize)->Int {
         item == .box ? cardBoxes:item == .gearBox ? gearBoxes:0
@@ -153,12 +187,48 @@ extension Profile {
     }
 
     #if DEBUG
-    mutating func simulatePack(_ pack:DiamondPack)->Bool {
-        guard DiamondPack.all.contains(pack) else {return false}
-        var bag=walkBag
-        let amount=(bag.trialDiamonds ?? 0)+pack.amount
+    // Early previews used mid-range rolls. Only update the tagged trial pieces,
+    // preserving their IDs, sockets, lock state and subsequent enhancements.
+    mutating func refreshStarterTrial() {
+        guard let ids=eventItems?.trialGear,!ids.isEmpty else {return}
+        func update(_ items:inout [Gear]) {
+            for i in items.indices where ids.contains(items[i].id) {
+                let old=items[i]
+                guard old.starred,!old.royal,
+                      var gear=StarterOffer.preview.first(where:{$0.level==old.level && $0.slot==old.slot}) else {continue}
+                gear.id=old.id;gear.upgrade=old.upgrade;gear.protected=old.protected
+                items[i]=gear
+            }
+        }
+        update(&bag);update(&worn)
+    }
+    #endif
+
+    var starterSpace:Bool {bag.count<=Self.bagLimit-StarterOffer.count}
+    func claimedProducts(practice:Bool)->Set<String> {
+        var ids=Set((walkBag.wallet.firstPurchases ?? [:]).keys)
+        #if DEBUG
+        // An earlier simulated order must never consume a StoreKit entitlement.
+        for pack in DiamondPack.products where DiamondStore.simulates(pack,practice:practice) {
+            if walkBag.trialPacks?.contains(pack.productID)==true {ids.insert(pack.productID)}
+        }
+        #endif
+        return ids
+    }
+
+    #if DEBUG
+    mutating func simulatePack(_ pack:DiamondPack,first:Bool)->Bool {
+        guard DiamondPack.products.contains(pack),!pack.isStarter || (first && starterSpace) else {return false}
+        var wallet=walkBag
+        let amount=(wallet.trialDiamonds ?? 0)+pack.payout(first:first)
         guard amount<=WalkLedger.upperBound else {return false}
-        bag.trialDiamonds=amount;eventItems=bag
+        if pack.isStarter {
+            let gear=StarterOffer.equipment()
+            wallet.trialGear=Set(gear.map(\.id))
+            bag.insert(contentsOf:gear,at:0)
+        }
+        wallet.trialPacks=(wallet.trialPacks ?? []).union([pack.productID])
+        wallet.trialDiamonds=amount;eventItems=wallet
         return true
     }
     #endif
@@ -197,21 +267,33 @@ extension Game {
     // Called only with verified StoreKit deliveries. Approval may arrive
     // after a relaunch or after the player has switched characters.
     func creditPack(_ productID:String,transaction:UInt64,token:UUID,quantity:Int)->Bool {
-        guard let pack=DiamondPack.all.first(where:{$0.productID==productID}),
+        guard let pack=DiamondPack.products.first(where:{$0.productID==productID}),
               (1...10).contains(quantity),let job=saves.recipient(token),!saves.isPractice(job),
               let saved=saves.load(job) else {return false}
         let active=p.job==job && b.screen != .select
         var hero=active ? p:saved
         var bag=hero.walkBag
         if saved.walkBag.wallet.transactions.contains(transaction) {return true}
-        guard bag.wallet.transactions.insert(transaction).inserted else {return false}
-        let gems=pack.amount*quantity
+        let first=saves.firstPurchase(pack,job:job,includeTrials:false)
+        guard !pack.isStarter || (first && quantity==1 && hero.starterSpace),
+              bag.wallet.transactions.insert(transaction).inserted else {return false}
+        if first {
+            var receipts=bag.wallet.firstPurchases ?? [:]
+            receipts[productID]=String(transaction)
+            bag.wallet.firstPurchases=receipts
+        }
+        if pack.isStarter {
+            let equipment=StarterOffer.equipment()
+            if active && b.screen == .bag {hero.bag.append(contentsOf:equipment)}
+            else {hero.bag.insert(contentsOf:equipment,at:0)}
+        }
+        let gems=pack.payout(first:first,quantity:quantity)
         bag.wallet.purchased+=gems;hero.eventItems=bag
         guard hero.valid else {return false}
         saves.write(hero,selectHero:false)
         guard saves.load(job)?.walkBag.wallet.transactions.contains(transaction)==true else {return false}
         if active {b.p=hero;shopNotice=""}
-        receivedDiamonds(gems,job:job)
+        receivedDiamonds(gems,job:job,starter:pack.isStarter)
         if profiles.indices.contains(job) {profiles[job]=hero}
         return true
     }
@@ -223,10 +305,6 @@ extension Saves {
     // Guest progress is local to this installation, like the guest wallet.
     var warpNow:TimeInterval? {
         bossClock.estimate ?? (accountID==nil ? Date().timeIntervalSince1970:nil)
-    }
-    func startGuestPass() {
-        guard accountID==nil,defaults.object(forKey:"shop.warp.guest")==nil,let now=warpNow else {return}
-        defaults.set(now+Self.warpPeriod,forKey:"shop.warp.guest")
     }
     func warpEnd(_ job:Int)->TimeInterval {
         let live=accountID==nil ? defaults.double(forKey:"shop.warp.guest"):(accountWarpUntil ?? 0)

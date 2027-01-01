@@ -426,7 +426,7 @@ import ImageIO
             precondition(b.p.book.healing==nil)
             b.hp=cap*0.5+1;b.inv=0;b.hurt(1,0,contact:true)
             precondition(b.hp==cap*0.5 && b.p.book.healing?.wait==15)
-            b.screen = .pause;b.tick(2.75)
+            b.pauseForInterruption();b.tick(2.75)
             precondition(b.p.book.healing?.wait==15)
             b.screen = .field
             b.timers(0.99);precondition(b.hp==cap*0.5)
@@ -498,8 +498,8 @@ import ImageIO
             precondition(game.cardGesture.displacement(b.clock)==Joint(-36,-10))
             game.touch(12,CGPoint(x:game.mid+200,y:375))
             precondition(game.cardGesture.displacement(b.clock)==Joint(36,10))
-            b.tick(5)
-            precondition(b.cardDrops.age==before && b.age==world)
+            b.tick(isDrop ? 5:1.0/60)
+            precondition(b.cardDrops.age==before && (isDrop ? b.age==world:b.age>world))
             snapshot(game,isDrop ? "TiltDrop":"CardTilt")
             game.touch(12,nil)
             precondition(game.cardGesture.finger==nil && !b.cardDrops.held)
@@ -589,6 +589,10 @@ import ImageIO
         tap(.viewCard(0));snapshot(game,"CardMonster");tap(.closeCard)
         precondition(game.albumTab==2 && game.enlargedCard==nil)
         print("Card drops, queue, duplicate grouping, full artwork and return to 3 album tabs passed")
+        // A live album advances the equipped boss card even while inspecting artwork.
+        precondition(saves.load(0)!.book==savedBook)
+        precondition(b.p.book.veilWait>0 && b.p.book.veilTime>0)
+        saves.write(b.p)
         precondition(saves.load(0)!.book==b.p.book)
         tap(.toggleCard(2));tap(.pickCard(26));precondition(game.albumTab==1 && game.cardPick==26)
         // Spend copies through the real UI, with the normal card inactive.
@@ -614,8 +618,8 @@ import ImageIO
         b.hp=b.p.maxHP
         tap(.menu(.shop))
         let coins=b.p.coins
-        // A new guest may have a free Engineer Pass. The discount rounds down per bottle.
-        let total=b.warpAllowed() ? 2*5_600:2*8_000
+        precondition(!b.warpAllowed())
+        let total=2*8_000
         tap(.openOrder(2));tap(.quantity(11))
         precondition(game.quantity==11 && b.p.coins==coins)
         snapshot(game,"Order");tap(.cancelOrder)

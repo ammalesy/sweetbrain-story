@@ -33,7 +33,7 @@ import ImageIO
             precondition(f.flight != nil && f.cast==0 && f.duration==0 && b.hp==b.p.maxHP)
             let landing=f.flight!.destination
             precondition(abs(landing-first)>1200 && (310...b.stage.width-310).contains(landing))
-            b.screen = .pause
+            b.pauseForInterruption()
             b.tick(0.8);precondition(f.fleeWait==30 && f.flight!.elapsed==dt && f.recoveryClock==dt)
             b.screen = .field
             for t in 1...3599 {

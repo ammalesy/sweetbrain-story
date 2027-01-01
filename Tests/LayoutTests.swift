@@ -123,7 +123,7 @@ import ImageIO
                 render("mapIcon");tap(.resume);render("returnToField")
                 let age=b.age
                 tap(.menu(.more));render("more")
-                b.tick(0.5);precondition(b.screen == .more && b.age==age)
+                b.tick(0.5);precondition(b.screen == .more && b.age>age)
                 let items=g.buttons.filter{$0.action != .resume}
                 precondition(items.map(\.action)==[.menu(.stats),.menu(.skills),.menu(.album),.menu(.events),
                                                  .menu(.friends),.menu(.ranking),.duel(.open),.menu(.bestiary),

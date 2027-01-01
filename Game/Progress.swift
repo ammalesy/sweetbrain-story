@@ -552,9 +552,10 @@ struct Profile: Codable {
             if let i=bag.indices.filter({bag[$0].slot==slot && bag[$0].level<=level}).max(by:{ bag[$0].score<bag[$1].score }), bag[i].score>old {equip(i)}
         }
     }
-    @discardableResult mutating func keep(_ g:Gear) -> Bool {
+    // Incoming field loot must never shift a visible bag cell or forge selection.
+    @discardableResult mutating func keep(_ g:Gear,append:Bool=false) -> Bool {
         guard bag.count<Self.bagLimit else {return false}
-        bag.insert(g,at:0)
+        if append {bag.append(g)} else {bag.insert(g,at:0)}
         return true
     }
     private var validEquipment:Bool {
@@ -635,7 +636,7 @@ final class Saves {
                 }
                 keys.append(key)
             }
-            for prefix in ["admin.enabled.","shop.receipt.","admin.shop.receipt.","shop.recipient."] {
+            for prefix in ["admin.enabled.","shop.receipt.","admin.shop.receipt.","shop.starter.","admin.shop.starter.","shop.recipient."] {
                 keys.append(prefix+String(job))
             }
         }
@@ -728,6 +729,9 @@ final class Saves {
                 if p.unlockedClass==nil {p.unlockedClass=p.classIndex}
                 let migrated=p.supplies;p.supplies=migrated
                 p.style=p.style?.forJob(p.job)
+                #if DEBUG
+                p.refreshStarterTrial()
+                #endif
                 return p
             }
         }
@@ -762,6 +766,20 @@ final class Saves {
     func checkIns(for job:Int)->CheckIn? {
         let scope=namespace(job)
         return CheckIn.shared((0...3).compactMap{readSlot($0,scope:scope)?.checkIn})
+    }
+    // Cached by save domain, never by the currently selected character.
+    private var claimedPacks=[String:Set<String>]()
+    func firstPurchase(_ pack:DiamondPack,job:Int,includeTrials:Bool=true)->Bool {
+        let scope=namespace(job)
+        if !includeTrials {
+            return !(0...3).contains{readSlot($0,scope:scope)?.walkBag.wallet.firstPurchases?[pack.productID] != nil}
+        }
+        if claimedPacks[scope]==nil {
+            claimedPacks[scope]=(0...3).reduce(into:Set<String>()) { ids,slot in
+                if let hero=readSlot(slot,scope:scope) {ids.formUnion(hero.claimedProducts(practice:!scope.isEmpty))}
+            }
+        }
+        return claimedPacks[scope]?.contains(pack.productID) != true
     }
     private var watchDays=[String:(day:Int,count:Int)]()
     func watchPurchases(for job:Int)->(day:Int,count:Int) {
@@ -826,6 +844,7 @@ final class Saves {
             defaults.set(old,forKey:scope+"backup.\(p.job)")
         }
         defaults.set(data,forKey:key)
+        claimedPacks[scope]?.formUnion(p.claimedProducts(practice:!scope.isEmpty))
         if p.watch != nil {watchDays[scope]=nil}
         #if DEBUG
         if p.testSecretPass==true {defaults.set(true,forKey:"shop.secret.debug.v1")}

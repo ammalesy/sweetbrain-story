@@ -571,6 +571,10 @@ import ImageIO
         precondition(links==2 && exits==1)
         b.screen=old;game.accountPanel=nil;game.requestGuestExit=nil
         checkSprites(game)
+        precondition(!b.warpAllowed())
+        // Atlas travel requires a purchased pass. Walking through a gate remains free.
+        db.set(saves.warpNow!+Saves.warpPeriod,forKey:"shop.warp.guest")
+        precondition(b.warpAllowed())
         checkRoutes(game)
         for z in 0..<5 {
             let target=z*10+1

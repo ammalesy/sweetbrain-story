@@ -218,15 +218,16 @@ import ImageIO
         b.load(4);b.load(1,visit:CampVisit(origin:1,viaGate:true))
         precondition(!b.p.hasVisited(1) && b.questWarpDestination(q) == .monster(q.target!,map:4))
         game.act(.menu(.quests))
+        precondition(!b.warpAllowed())
         let prior=b.warpAllowed
-        b.warpAllowed={false}
         capture(game,"QuestWarpLocked")
         precondition(game.buttons.contains{$0.action == .quest(.guide(q.id))})
         precondition(!game.buttons.contains{$0.action==warp} && !b.warpToQuest(q))
         game.act(warp);precondition(b.screen == .quests && b.camp != nil)
         game.act(.diamonds(.offerWarp));game.act(.diamonds(.cancel));game.act(.resume)
         precondition(b.screen == .quests && game.questView.selected==q.id)
-        b.warpAllowed=prior
+        db.set(saves.warpNow!+Saves.warpPeriod,forKey:"shop.warp.guest")
+        precondition(b.warpAllowed())
         for language in Language.allCases {
             game.words=language.resources(game.paint.root)
             game.w=1067;game.inset=20
@@ -351,7 +352,7 @@ import ImageIO
             checkButtons()
             let before=b.p.journal
             tap(.quest(.meet(q.id)))
-            let age=b.age;b.tick(2);precondition(b.age==age && b.screen == .quests)
+            let age=b.age;b.tick(1.0/60);precondition(b.age>age && b.screen == .quests)
             tap(.resume)
             precondition(b.p.journal==before)
             tap(.quest(.meet(q.id)));tap(.quest(.commit(q.id)))

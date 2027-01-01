@@ -75,7 +75,7 @@ struct GameViewport:Equatable {
 }
 
 final class Game {
-    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 215
+    static let clientBuild=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 216
     static let gameTitle=Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "Astra World"
     var accountPanel:(()->Void)?
     var requestGuestExit:(()->Void)?
@@ -203,7 +203,6 @@ final class Game {
         purchaseResult=nil;disbandPrompt=nil;dailyView=DailyView()
         bagRun=nil;bagQuantity=1
         watchPrompt=nil;entry=nil;lesson=nil;lessonList=false;nextLessonAt=0;lessonWaitingSince=nil;keyboardEdge=0
-        saves.startGuestPass()
         checkInView=CheckInView()
         var profile=saves.loadOrCreate(hero)
         profile.checkIn=saves.checkIns(for:hero)
@@ -256,8 +255,23 @@ final class Game {
         warmArt?(keys)
     }
     func clear(){stick=nil;resetCardGesture();skillPress.removeAll();inspectID=nil;pressed.removeAll();buttons.removeAll();b.release()}
+    // A defeat or stage clear can now interrupt a modal interaction. Discard
+    // its controls and drafts so no pending menu action consumes a retry tap.
+    private func leaveFieldMenus() {
+        workshop=nil;sale=nil;detailOpen=false;chosenSlot=nil;dressing=false
+        bagRun=nil;bagQuantity=1;watchPrompt=nil;walking.resetPanel()
+        dailyView=DailyView();questView=QuestView();petView=PetMenu()
+        autoDraft=nil;lessonList=false;entry=nil;keyboardEdge=0
+        #if DEBUG
+        adminDraft=nil
+        #endif
+        showingTitles=false;formulaPage=nil;previewStart=nil;enlargedCard=nil
+        disbandPrompt=nil;shopFromBag=false;shopReturn=nil;ordering=nil
+        gemMenu=DiamondMenu();raidMenu.confirmingSweep=false
+        last = .field;clear()
+    }
     func simulate(_ dt:Double) {
-        if b.screen == .field && duel==nil {petTrail.advance(b,dt,sound:b.play)}
+        if b.runsWorld && duel==nil {petTrail.advance(b,dt,sound:b.play)}
         if b.screen == .pets {petView.tickFlight(dt,sound:b.play)}
         if b.screen != .select,p.checkIn==nil,b.dailyDay != nil {beginCheckIn()}
         if b.raid != nil {simulateRaid(dt);return}
@@ -268,10 +282,18 @@ final class Game {
         if campDuel != nil || !town.mail.isEmpty {updateCampDuel()}
         if campDuel != nil {b.clock+=dt;return}
         if let pending=disbandPrompt,pending != activeParty {disbandPrompt=nil;clear()}
-        if showingReceipt || disbandPrompt != nil {b.clock+=dt;return}
-        if bagRun != nil {advanceBagRun();b.clock+=dt;return}
+        if bagRun?.finished==false {advanceBagRun()}
         if let duel {duel.tick(dt,width:w)} else {
-            b.tick(dt)
+            // A system sheet owns input until it returns. Ordinary game panels
+            // leave the simulation running, including AUTO, buffs and respawns.
+            if gemStore.awaitingApple || warpBuying || raidMenu.starting || entry?.checking==true {
+                b.clock+=dt;return
+            }
+            let wasPlaying=b.runsWorld
+            b.tick(dt,covered:showingReceipt || disbandPrompt != nil)
+            if wasPlaying && (b.screen == .defeat || b.screen == .clear) {
+                leaveFieldMenus();return
+            }
             // An attack held while approaching a resident must not turn into
             // a conversation or fire on release after the button changes.
             if b.camp != nil,!skillPress.isEmpty,b.nearQA || b.camp?.nearby(b.x,b.y) != nil {
@@ -295,7 +317,7 @@ final class Game {
             duel.control(.controls(0,false));clear();return
         }
         if b.raid != nil {sendRaid("sync");saves.write(p);clear();return}
-        if !showingReceipt && disbandPrompt==nil && lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.screen = .pause;last = .field}
+        if !showingReceipt && disbandPrompt==nil && lesson==nil && b.screen == .field && b.cleared<=0 && !b.cardDrops.requiresClose {b.pauseForInterruption();last = .field}
         if b.screen != .select {saves.write(p)}
         clear()
     }
@@ -415,7 +437,18 @@ final class Game {
             }
             return
         }
+        if b.screen == .shop,gemMenu.gearIndex != nil || gemMenu.starterReview != nil {
+            if a == .resume {diamondAction(.cancel)}
+            else if case .diamonds(let action)=a {diamondAction(action)}
+            return
+        }
         if b.screen == .field && a != .skipDrop && (b.cleared>0 || b.cardDrops.requiresClose) {return}
+        if b.screen != .field {
+            switch a {
+            case .hit,.jump,.evade,.joystick,.skill,.drink,.warp,.toggleHunt:return
+            default:break
+            }
+        }
         // Dispatch the selected shortcut exactly like a field tap, including
         // the field-only checks for friends, the equipment book and PvP.
         if b.screen == .more,case .tutorial(let command)=a,lesson != nil {

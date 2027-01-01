@@ -212,7 +212,7 @@ import ImageIO
         let before=try! encoder.encode(battle.p)
         tap(.menu(.more));tap(.menu(.equipmentBook))
         precondition(battle.screen == .equipmentBook && game.equipmentBook.job==2)
-        let paused=battle.age;battle.tick(5);precondition(battle.age==paused)
+        let startAge=battle.age;battle.tick(1.0/60);precondition(battle.age>startAge)
         precondition(EquipmentBook.regular.map(\.level)==[1,10,20,30,40,50,60,70,80,90,100])
         precondition(EquipmentBook.bosses.compactMap(\.boss)==Array(Species.bosses))
         var pieces=0,habitats=0
@@ -298,8 +298,8 @@ import ImageIO
             tap(.resume)
             tap(.menu(.more));tap(.menu(.bestiary))
             precondition(battle.screen == .bestiary && game.guide.foe.species==0)
-            let age=battle.age;battle.tick(5)
-            precondition(age==battle.age)
+            let age=battle.age;battle.tick(1.0/60)
+            precondition(battle.age>age)
             game.render()
             for b in game.buttons {
                 precondition(b.bounds.minX>=inset && b.bounds.maxX<=w-inset && b.bounds.minY>=0 && b.bounds.maxY<=600)
@@ -386,7 +386,7 @@ import ImageIO
         capture(game,"BestiaryPrize")
         precondition(battle.cardDrops.requiresClose);tap(.skipDrop)
         #endif
-        print("105 map/level entries, all 6 pages and both tabs, pause, safe bounds, atlas, TH/EN, custom rates and boss card close passed")
+        print("105 map/level entries, all 6 pages and both tabs, live menus, safe bounds, atlas, TH/EN, custom rates and boss card close passed")
     }
     static func main() {
         setbuf(stdout,nil)

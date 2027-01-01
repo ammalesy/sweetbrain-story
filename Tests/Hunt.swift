@@ -75,7 +75,7 @@ import ImageIO
             precondition(b.shieldTime==duration && p.skill(10).text.contains("อมตะ \(Int(duration)) วิ"))
             b.hurt(99,0,contact:true)
             precondition(b.hp==p.maxHP*0.25 && b.inv==0)
-            b.screen = .pause;b.tick(1);b.screen = .field
+            b.pauseForInterruption();b.tick(1);b.screen = .field
             b.timers(duration-0.01);b.cast(10)
             let prior=b.hp
             b.hurt(99,0,spell:true)
@@ -123,7 +123,7 @@ import ImageIO
                     let b=Battle(p,seed:42)
                     b.cast(id)
                     precondition(b.buffs[id]==skill.duration && b.remaining(id)==delay)
-                    b.screen = .pause;b.tick(2);b.screen = .field
+                    b.pauseForInterruption();b.tick(2);b.screen = .field
                     precondition(b.buffs[id]==skill.duration && b.remaining(id)==delay)
                     b.timers(skill.duration-0.01)
                     precondition(b.buffs[id]>0 && b.concealed==vanish)
@@ -188,7 +188,7 @@ import ImageIO
         reload.play(0)
         let field=reload.b
         precondition(field.p.attackTime==473.5 && field.p.armorTime==514.5)
-        field.screen = .pause;field.tick(8000)
+        field.pauseForInterruption();field.tick(8000)
         precondition(field.p.attackTime==473.5 && field.p.atk==base.atk+300)
         field.screen = .field;field.timers(473.5)
         precondition(field.p.attackTime==nil && field.p.atk==base.atk && field.p.armorTime==41)
@@ -268,8 +268,8 @@ import ImageIO
         precondition(b.p.watch?.count==2 && b.p.expMultiplier==1)
         tap(.watch(.inspect));tap(.watch(.use));game.act(.watch(.use))
         precondition(b.p.expMultiplier==2 && b.p.watch?.time=="0:40:00" && b.p.watch?.count==1)
-        b.tick(60);precondition(b.p.watch?.remaining==2400)
-        tap(.resume);b.timers(600);precondition(b.p.watch?.time=="0:30:00")
+        b.tick(1);precondition(b.p.watch?.remaining==2399)
+        tap(.resume);b.timers(599);precondition(b.p.watch?.time=="0:30:00")
         game.suspend()
         let reopened=try CloudSave.open(suite)
         precondition(reopened.load(2)?.watch==b.p.watch)

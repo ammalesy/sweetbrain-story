@@ -326,6 +326,8 @@ import ImageIO
         hero.worn=[full];hero.coins=5_000_000;hero.stones=StonePouch()
         let rare=Gear(slot:0,level:10,rarity:0,star:true),plain=Gear(slot:0,level:10,rarity:0,star:false)
         hero.bag=[rare,plain];saves.write(hero)
+        // Exercise the 30% shop discount with an active pass.
+        defaults.set(saves.warpNow!+Saves.warpPeriod,forKey:"shop.warp.guest")
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),saves)
         game.play(0);game.w=1067
         func tap(_ action:Action) {
