@@ -4,7 +4,7 @@ struct Hunter {
     var enabled=false,fire=false
     var axis=0.0,thinkIn=0.0,skillWait=0.0
     var target:Foe?
-    var landing:Double?
+    var landing:ClimbStep?
     var dropFrom:Double?
     var jumps=0
 }
@@ -31,23 +31,28 @@ extension Battle {
     }
     // Ascend by the overlap between successive ledges. Work backwards from
     // the target column so the player doesn't climb a shorter, adjacent tower.
-    func climb(to foe:Foe)->(x:Double,height:Double)? {
+    func climb(to foe:Foe)->ClimbStep? {
         guard let goal=ledges.first(where:{$0.y==foe.base && $0.supports(foe.home)}) else {return nil}
         return climb(to:goal,from:y)
     }
-    func climb(to goal:Ledge,from y:Double)->(x:Double,height:Double)? {
+    func climb(to goal:Ledge,from y:Double,at startX:Double?=nil)->ClimbStep? {
+        let riverside=stage.street != nil && camp==nil
+        let limit=riverside ? PlatformMotion.doubleRise:PlatformMotion.singleRise
         var upper=goal
         while upper.y>y+1 {
-            let next=ledges.filter{$0.y<upper.y && upper.y-$0.y<182 &&
-                abs($0.x-upper.x)<($0.w+upper.w)*0.5-24}.min{abs($0.x-upper.x)<abs($1.x-upper.x)}
-            if let lower=next {
-                if lower.y>y+1 {upper=lower;continue}
-                guard abs(lower.y-y)<1 else {return nil}
-                let west=max(lower.x-lower.w/2,upper.x-upper.w/2)
-                let east=min(lower.x+lower.w/2,upper.x+upper.w/2)
-                return ((west+east)*0.5,upper.y)
+            let below=ledges.filter{$0.y<upper.y && upper.y-$0.y<=limit &&
+                abs($0.x-upper.x)<($0.w+upper.w)*0.5-24}
+            // Each riverfront building is separate. Plan the next real
+            // balcony first, even when the roof is within two jumps.
+            let next=riverside ? below.max{$0.y<$1.y}:below.min{abs($0.x-upper.x)<abs($1.x-upper.x)}
+            guard let lower=next else {
+                return upper.y<=limit && y<1 ? ClimbStep(upper.x,upper.y,from:y):nil
             }
-            return upper.y<182 && y<1 ? (upper.x,upper.y):nil
+            if lower.y>y+1 {upper=lower;continue}
+            guard abs(lower.y-y)<1,!riverside || lower.supports(startX ?? x) else {return nil}
+            let west=max(lower.x-lower.w/2,upper.x-upper.w/2)
+            let east=min(lower.x+lower.w/2,upper.x+upper.w/2)
+            return ClimbStep((west+east)*0.5,upper.y,from:y)
         }
         return nil
     }
@@ -76,7 +81,7 @@ extension Battle {
         guard let foe=hunter.target else {return}
         if let landing=hunter.landing,!grounded {
             // Brake gradually over the landing strip while airborne.
-            steer(landing,7)
+            steer(landing.x,7)
             return
         }
         let dx=foe.x-x
@@ -97,7 +102,7 @@ extension Battle {
         if foe.base>y+1,let step=climb(to:foe) {
             steer(step.x,9)
             if grounded && abs(x-step.x)<=13 && abs(vx)<72 {
-                hunter.landing=step.x;hunter.jumps+=1;jump()
+                hunter.landing=step;hunter.jumps+=1;jump()
             }
         } else if grounded && y>1 && (foe.base<y-1 || abs(dx)>reach) {
             // Drop through the current one-way platform only. Normal collision

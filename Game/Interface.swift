@@ -96,7 +96,9 @@ extension Game {
             let height=expanded ? 111.0:87.0
             frame=rect(center,586+rise-height/2,Self.panelWidth,height)
             worldWidth=battle.worldWidth
-            ceiling=battle.camp==nil ? Stage.ceiling:CityCamp.top
+            if battle.camp != nil {ceiling=CityCamp.top}
+            else if let street=battle.stage.street,battle.raid==nil {ceiling=street.summit+145}
+            else {ceiling=Stage.ceiling}
         }
         var ground:Double {frame.minY+9}
         var width:Double {250}

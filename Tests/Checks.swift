@@ -19,7 +19,12 @@ import CoreGraphics
             if s%2==0 {precondition(stage.pair==Stage(s-1).pair)}
             precondition(Set(stage.pair).count==2)
             precondition(stage.width==stage.originalWidth*3 && stage.platforms.map(\.y).max()==stage.summit)
-            precondition(stage.platforms.count>=30)
+            if s<=3 {precondition(stage.platforms.count==[14,18,11][s-1])}
+            else if s<=10 {
+                let street=stage.street!
+                precondition(stage.platforms.count==street.buildings.reduce(0){$0+$1.surfaces.count})
+                precondition(street.patrols.count==stage.count-22)
+            } else {precondition(stage.platforms.count>=30)}
             precondition(stage.platforms.allSatisfy{$0.y>0 && $0.y<Stage.ceiling && $0.x-$0.w/2>0 && $0.x+$0.w/2<stage.width})
             for j in 0..<4 {
                 var p=Profile(job:j)
@@ -377,7 +382,7 @@ import CoreGraphics
         for _ in 0..<46 {game.b.tick(1.0/120)}
         snapshot("TryStrike")
         precondition(game.fitting.motion(game.b.clock,model:game.p).attack != nil)
-        precondition(game.b.age==beforePreview && game.p.looks.wearing==[0,1,2])
+        precondition(game.b.age>beforePreview && game.p.looks.wearing==[0,1,2])
         precondition(store.load(0)?.looks.owned.contains(11)==false)
         tap(.clearPreview)
         precondition(game.fitting.display(game.p).looks==game.p.looks)

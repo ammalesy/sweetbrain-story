@@ -378,15 +378,20 @@ import Foundation
             precondition(b.enemies.contains{group[$0.spawnID].home != $0.home})
             now+=600;b.advanceSpawns(600)
             precondition(b.enemies.count==group.count)
-            // Every landing can be reached with a single jump from the floor
-            // or an overlapping section of the platform immediately below.
+            // Real riverside roofs may need the player's midair jump.
+            // Every other map still has a single-jump path to each landing.
             for ledge in b.ledges {
                 let lower=b.ledges.filter{$0.y<ledge.y && abs($0.x-ledge.x)<($0.w+ledge.w)*0.5}.max{$0.y<$1.y}
                 b.x=lower.map{($0.x+ledge.x)/2} ?? ledge.x
                 b.y=lower?.y ?? 0;b.grounded=true;b.vx=0;b.vy=0
+                let high=stage.street != nil && ledge.y-b.y>PlatformMotion.singleRise
                 b.jump()
-                for _ in 0..<129 {b.move(1.0/120);if b.grounded {break}}
-                precondition(abs(b.y-ledge.y)<0.01 && b.grounded && b.y-b.camY<185)
+                for frame in 0..<(high ? 210:129) {
+                    if high && frame==24 {b.jump()}
+                    b.move(1.0/120)
+                    if b.grounded {break}
+                }
+                precondition(abs(b.y-ledge.y)<0.01 && b.grounded && b.y-b.camY<185,"Stage \(n), expected \(ledge), landed \(b.y)")
                 jumps+=1
             }
             for gate in b.gates {

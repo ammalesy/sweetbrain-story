@@ -22,7 +22,11 @@ struct TownSprite:Hashable {
     static let animalHeight=122.0
     static let engineerRole=8 // Role 7 belongs to field travellers.
     var engineer:Bool {role==Self.engineerRole}
-    var asset:String {engineer ? "engineer":"resident\(zone)_\(role)"}
+    static let tourists=[TownSprite(zone:0,role:9),TownSprite(zone:0,role:10)]
+    var asset:String {
+        if zone==0 && (9...10).contains(role) {return "riverTourist\(role-9)"}
+        return engineer ? "engineer":"resident\(zone)_\(role)"
+    }
     var nameKey:String {engineer ? "advance.name":"camp.local.\(zone).\(role)"}
     var animal:Bool {role==5 || role==((zone==2 || zone==4) ? 1:2)}
     var large:Bool {animal && (zone==0 || (zone==1 && role==2))}
@@ -67,24 +71,28 @@ struct CampStreet {
         let edges:[(left:Double,right:Double,row:Double)]
     }
     struct Building {
-        let facade:Facade,x,height:Double
+        let facade:Facade,x,height,bottom:Double
         let mirrored:Bool
         let surfaces:[Ledge]
         var scale:Double {height/facade.size.y}
-        var width:Double {facade.size.x*scale}
+        let width:Double
 
-        init(_ facade:Facade,_ x:Double,_ height:Double,_ mirrored:Bool=false) {
+        init(_ facade:Facade,_ x:Double,_ height:Double,_ mirrored:Bool=false,bottom:Double=0,span:Double?=nil) {
             self.facade=facade;self.x=x;self.height=height;self.mirrored=mirrored
+            self.bottom=bottom
             let scale=height/facade.size.y
+            // Only the retaining walls and supported decks vary in length.
+            width=span ?? facade.size.x*scale
+            let scaleX=span.map{$0/facade.size.x} ?? scale
             // Mirroring also moves off-centre balconies and station roofs.
             surfaces=facade.edges.map {edge in
-                let offset=(edge.left+edge.right-facade.size.x)*scale/2
-                return Ledge(x:x+(mirrored ? -offset:offset),y:height-edge.row*scale,
-                             w:(edge.right-edge.left)*scale)
+                let offset=(edge.left+edge.right-facade.size.x)*scaleX/2
+                return Ledge(x:x+(mirrored ? -offset:offset),y:bottom+height-edge.row*scale,
+                             w:(edge.right-edge.left)*scaleX)
             }
         }
         func hook(_ side:Double)->Joint {
-            Joint(x+side*(facade.size.x/2-facade.hook.x)*scale,height-facade.hook.y*scale)
+            Joint(x+side*(width/2-facade.hook.x*scale),bottom+height-facade.hook.y*scale)
         }
         func perch(_ level:Int)->Joint {
             let floor=surfaces[level]
@@ -102,14 +110,16 @@ struct CampStreet {
         }
         switch zone {
         case 0:
-            let stall=facade(0,516,419,Joint(108,81),[(76,440,225),(118,398,82)])
-            let house=facade(1,849,695,Joint(115,148),[(62,787,452),(76,773,261),(255,594,84)])
-            let pavilion=facade(2,561,565,Joint(160,179),[(31,530,318),(174,387,184)])
-            let pier=Building(house,281,434),hall=Building(house,2180,494,true)
-            houses=[pier,Building(stall,746,332),Building(pavilion,1190,364),
-                    Building(stall,1630,312,true),hall,Building(pavilion,2747,388,true)]
-            posts=[52,535,971,1423,1858,2533,3010]
-            goods=[453,868,1350,1512,1940,2579,3055]
+            let store=facade(0,614,500,Joint(54,24),[(39,550,207),(42,556,22)])
+            let center=facade(1,625,564,Joint(58,63),[(40,560,347),(40,560,207),(41,561,67)])
+            let kiosk=facade(2,618,536,Joint(63,24),[(37,556,175),(43,552,20)])
+            // Match the height of the riverside houses, keeping the two
+            // real balcony lips reachable separately and the alleys clear.
+            let pier=Building(center,268,438),hall=Building(center,2240,444)
+            houses=[pier,Building(store,786,306),Building(kiosk,1254,336),
+                    Building(store,1710,300,true),hall,Building(kiosk,2801,330)]
+            posts=[552,1017,1487,1945,2547,3094]
+            goods=[]
             spots=[(Joint(682,0),56),(pier.perch(0),48),(Joint(1160,0),28),
                    (Joint(1644,0),52),(hall.perch(0),32),(Joint(2244,0),28),(Joint(1980,0),54)]
         case 1:

@@ -88,6 +88,16 @@ enum FieldCamera {
         current+(target-current)*(1-expDecay(8*dt))
     }
 }
+// A guide can press jump again in midair, but only on a high step. Trigger
+// before the apex to avoid overshooting a balcony and hitting the next roof.
+struct ClimbStep {
+    let x:Double
+    let secondJumpAt:Double?
+    init(_ x:Double,_ height:Double,from floor:Double) {
+        self.x=x
+        secondJumpAt=height-floor>PlatformMotion.singleRise ? max(floor+112,height-148):nil
+    }
+}
 // One-way platforms use the same jump, midair jump and drop rules in both modes.
 struct PlatformMotion:Codable {
     static let impulse=835.0,riseGravity=1780.0,fallGravity=2280.0
@@ -99,7 +109,13 @@ struct PlatformMotion:Codable {
     var grounded=true,grace=0.0,buffer=0.0,jumps=1
     var descentFrom:Double?
 
+    // Conservative rise limits at 30 FPS.
+    static let singleRise=182.0, doubleRise=320.0
     mutating func jump() {buffer=0.14}
+    mutating func continueClimb(_ step:ClimbStep?,y:Double,vy:Double) {
+        guard let trigger=step?.secondJumpAt,!grounded,jumps>0,vy>0,y>=trigger else {return}
+        jump()
+    }
     mutating func drop(from height:Double,vy:inout Double) {
         descentFrom=height
         vy = -115;grounded=false;grace=0;buffer=0
@@ -130,6 +146,253 @@ struct PlatformMotion:Codable {
         return (jumped,false)
     }
 }
+// Each silhouette contributes only its painted roof, balcony or pier deck.
+// The renderer, navigation and spawn points share those same surfaces.
+struct Riverside {
+    typealias Building=CampStreet.Building
+    typealias Facade=CampStreet.Facade
+    static let buildingScale=0.75
+    enum Vendor:Int {
+        case grill,chef,barista,noodles
+        var asset:String {"riverVendor\(rawValue)"}
+    }
+    struct Seller {
+        let vendor:Vendor,x:Double,facing:Double
+        init(_ vendor:Vendor,_ shop:Building,side:Double) {
+            self.vendor=vendor
+            x=shop.x+side*shop.width*0.32
+            facing = -side
+        }
+    }
+    let buildings:[Building],ledges:[Ledge],patrols:[Ledge],sellers:[Seller]
+    let summit:Double
+    let banks:[ClosedRange<Double>]
+
+    // The heavy waterfront structures share land. Measure their actual
+    // footprints, including the full deck under raised cafes. Adjacent
+    // properties form a block rather than a string of tiny canals.
+    private static func marketBanks(_ blocks:[Building],stalls:Set<Double>,width:Double)->[ClosedRange<Double>] {
+        let apron=52.0,minCrossing=160.0
+        var banks=[ClosedRange<Double>]()
+        for block in blocks.sorted(by:{$0.x<$1.x}) where block.bottom==0 && !stalls.contains(block.x) {
+            let half=block.width/2+apron
+            var lo=block.x-half,hi=block.x+half
+            if lo<minCrossing {lo=0}
+            if hi>width-minCrossing {hi=width}
+            if let previous=banks.last,lo-previous.upperBound<minCrossing {
+                banks.removeLast()
+                lo=previous.lowerBound
+                hi=max(previous.upperBound,hi)
+            }
+            banks.append(lo...hi)
+        }
+        return banks
+    }
+    static let streets=(1...10).map{Riverside($0)}
+
+    private init(_ id:Int) {
+        var blocks=[Building](),vendors=[Seller]()
+        func face(_ name:String,_ w:Double,_ h:Double,_ edges:[(Double,Double,Double)])->Facade {
+            Facade(asset:"river"+name,size:Joint(w,h),hook:Joint(0,0),edges:edges)
+        }
+        @discardableResult
+        func add(_ facade:Facade,_ x:Double,_ height:Double,_ flip:Bool=false,bottom:Double=0)->Building {
+            let block=Building(facade,x,height*Self.buildingScale,flip,bottom:bottom)
+            blocks.append(block)
+            return block
+        }
+        // The side returns recede behind the playable front edge. Only the
+        // horizontal part of each balcony or roof is a landing surface.
+        let duck=face("Duck",605,565,[(38,534,265),(38,534,6)])
+        let mango=face("Mango",619,566,[(39,546,268),(39,546,6)])
+        let palm=face("Palm",602,578,[(38,531,304),(38,531,20)])
+        let loft=face("Loft",608,577,[(38,536,305),(38,536,21)])
+        let breeze=face("Breeze",611,584,[(38,539,287),(38,539,21)])
+        let brick=face("Brick",603,587,[(38,532,295),(38,532,20)])
+        let fern=face("Fern",610,575,[(38,538,322),(38,538,87)])
+        let solar=face("Solar",597,579,[(38,527,324),(38,527,78)])
+        let landing=face("Landing",742,211,[(19,723,5)])
+        var stallCenters=Set<Double>()
+        func stall(_ name:String,_ w:Double,_ h:Double,_ x:Double,_ height:Double,_ vendor:Vendor,_ flip:Bool=false) {
+            let roof=face(name,w,h,[(28,w-28,10)])
+            stallCenters.insert(x)
+            let shop=add(roof,x,height,flip)
+            vendors.append(Seller(vendor,shop,side:flip ? 1:-1))
+        }
+        func pier(_ x:Double,_ ticketed:Bool=false) {
+            let base=ticketed ? landing:face("Jetty",736,251,[(18,718,6)])
+            let roof=ticketed ? face("Terminal",749,351,[(24,725,6)])
+                              : face("Shelter",748,393,[(24,724,7)])
+            let deck=add(base,x,ticketed ? 224:308)
+            add(roof,x,ticketed ? 350:376,bottom:deck.surfaces[0].y-18*Self.buildingScale)
+        }
+        // Footprints below use the final world scale of the original streets.
+        // The walkable rows are the top faces of awnings, balconies and eaves.
+        let craft=face("Craft",590,581,[(37,520,346),(37,520,181),(37,520,17)])
+        let bazaar=face("Bazaar",608,562,[(38,536,248),(38,536,20)])
+        let silk=face("Silk",592,582,[(37,522,346),(37,522,183),(37,522,17)])
+        let bloom=face("Bloom",625,547,[(39,551,337),(39,551,180),(39,551,16)])
+        let roast=face("Roast",597,563,[(38,527,235),(38,527,20)])
+        let cafe=face("Cafe",732,444,[(46,651,21)])
+        let cabin=face("Cabin",743,385,[(47,654,23)])
+        let villa=face("Villa",682,476,[(43,602,254),(43,602,73)])
+        let garden=face("Garden",735,481,[(46,632,231),(46,632,25)])
+        let lookout=face("View",603,378,[(25,578,121)])
+        let hotel=face("Hotel",729,997,[(46,656,733),(46,656,578),(46,656,414),(46,656,247),(46,656,55)])
+        let lodge=face("Lodge",724,1017,[(46,652,754),(46,652,598),(46,652,434),(46,652,270),(46,652,77)])
+        let quay=face("Walkway",1016,372,[(21,995,5)])
+        let stone=face("Granite",1016,307,[(18,998,5)])
+        let cliff=face("Rock",1017,307,[(18,999,5)])
+        func place(_ facade:Facade,_ x:Double,_ height:Double,_ flip:Bool=false,
+                   on base:Facade?=nil,span:Double=650,steps:Int=1) {
+            var ground=0.0
+            if let base {
+                for level in 0..<steps {
+                    let wall=level==0 ? base:stone
+                    let deck=Building(wall,x,level==0 ? 171:153,flip,bottom:ground,
+                                      span:span-Double(level)*176)
+                    blocks.append(deck)
+                    ground=deck.surfaces[0].y-3
+                }
+            }
+            blocks.append(Building(facade,x,height,flip,bottom:ground))
+        }
+        switch id {
+        case 1:
+            // Riverside food lane, central ferry, then the residential block.
+            stall("Satay",732,392,320,278,.grill)
+            stall("Soup",744,410,765,308,.noodles,true)
+            stall("PadThai",730,410,1220,286,.chef,true)
+            stall("Tea",732,395,1660,282,.barista)
+            vendors.append(Seller(.chef,add(duck,2130,606),side:1))
+            vendors.append(Seller(.barista,add(mango,2640,602),side:-1))
+            pier(3350)
+            add(palm,4490,600,true)
+            add(loft,5110,620,true)
+        case 2:
+            // Keep the residential lane together with the gate on its central roof.
+            add(breeze,520,498)
+            add(palm,1060,550)
+            add(brick,1610,535)
+            add(fern,2545,621)
+            add(loft,3129,638)
+            add(solar,3710,625)
+            add(palm,4630,576,true)
+            add(breeze,5150,526,true)
+            add(fern,5680,558,true)
+        case 3:
+            // Passenger and loading docks give way to a continuous food market.
+            pier(545,true)
+            add(landing,1300,202,true)
+            pier(2075)
+            stall("Grill",728,395,3000,274,.grill)
+            stall("Curry",736,397,3500,277,.chef,true)
+            stall("PadThai",730,410,3990,271,.noodles,true)
+            stall("Coffee",734,400,5015,289,.barista)
+            stall("Dessert",729,395,5510,252,.barista)
+            stall("Tea",732,395,6000,262,.barista,true)
+        case 4:
+            // Hawkers and a coffee terrace, then a ferry and the gift arcade.
+            stall("Satay",732,392,375,282,.grill)
+            stall("Grill",728,395,832,286,.grill,true)
+            stall("PadThai",730,410,1290,290,.chef,true)
+            stall("Soup",744,410,1755,297,.noodles,true)
+            stall("Curry",736,397,2225,282,.chef)
+            stall("Tea",732,395,2680,270,.barista)
+            place(cafe,3340,224,on:quay,span:680)
+            pier(4430,true)
+            place(craft,5530,550)
+            place(bazaar,6100,403)
+        case 5:
+            place(bazaar,480,406)
+            place(bloom,1030,557)
+            place(silk,1650,551)
+            add(landing,2630,216,true)
+            pier(3360)
+            place(roast,4290,409,on:quay,span:730)
+            place(cafe,4910,223)
+            stall("Dessert",729,395,5390,278,.barista)
+            stall("PadThai",730,410,6040,282,.chef)
+            stall("Grill",728,395,6520,282,.grill,true)
+        case 6:
+            pier(475,true)
+            pier(1250)
+            stall("Curry",736,397,2180,285,.chef,true)
+            place(cafe,2835,227,on:quay,span:660)
+            place(silk,3735,544)
+            place(bazaar,4290,405)
+            place(craft,4810,563)
+            place(bloom,5410,540)
+        case 7:
+            place(cabin,480,221,on:stone)
+            place(villa,1190,422)
+            place(lookout,1920,242,on:cliff,span:795,steps:2)
+            place(cabin,2700,216,true,on:stone)
+            place(cafe,3420,230,on:stone,span:720)
+            place(garden,4170,451)
+            place(lodge,4890,839)
+            place(lookout,5600,250)
+        case 8:
+            place(lookout,445,243,on:stone)
+            place(roast,1170,413)
+            place(hotel,1900,882)
+            place(cabin,2710,222,on:cliff,span:800,steps:2)
+            place(villa,3490,431,true,on:stone,span:696)
+            place(lookout,4210,252)
+            place(lodge,4920,837,on:stone,span:820)
+            place(cafe,5750,230,on:stone)
+        case 9:
+            place(garden,435,451)
+            place(lodge,1250,845,on:stone,span:810)
+            place(hotel,2110,879)
+            place(cabin,2940,218,on:cliff,span:790,steps:2)
+            place(villa,3710,436,on:stone,span:682)
+            place(hotel,4530,894,true,on:stone,span:820)
+            place(lodge,5360,832,true)
+            place(cabin,6080,222,true,on:stone)
+        default:
+            // Keep a low, open middle section for Phaya Sawet.
+            place(cafe,510,228,on:stone)
+            place(lookout,1250,251)
+            place(roast,1995,411)
+            place(lookout,3060,238,true)
+            place(cafe,3970,224,true)
+            place(lookout,4760,252,on:cliff,span:738)
+        }
+        buildings=blocks
+        banks=(4...6).contains(id) ? Self.marketBanks(blocks,stalls:stallCenters,width:Stage(id).width):[]
+        sellers=vendors
+        let floors=blocks.flatMap(\.surfaces)
+        ledges=floors
+        summit=floors.map(\.y).max()!
+        // Keep 22 ground monsters and reserve the boss slot on the summit map.
+        // On tall streets keep each roof staffed, then distribute the remaining
+        // patrols among the lower balconies. Split long ranges on low streets.
+        let target=Stage(id).count-22
+        if floors.count>target {
+            let columns=Dictionary(grouping:floors.indices,by:{floors[$0].x})
+            var chosen=Set(columns.values.compactMap{column in
+                column.max{floors[$0].y<floors[$1].y}
+            })
+            precondition(chosen.count<=target)
+            let others=floors.indices.filter{!chosen.contains($0)}
+            let slots=target-chosen.count
+            for i in 0..<slots {chosen.insert(others[(2*i+1)*others.count/(2*slots)])}
+            patrols=floors.indices.filter{chosen.contains($0)}.map{floors[$0]}
+        } else {
+            var ranges=floors
+            while ranges.count<target {
+                let i=ranges.indices.max{ranges[$0].w<ranges[$1].w}!
+                let floor=ranges[i]
+                ranges.replaceSubrange(i...i,with:[-0.25,0.25].map{
+                    Ledge(x:floor.x+floor.w*$0,y:floor.y,w:floor.w/2)
+                })
+            }
+            patrols=ranges
+        }
+    }
+}
+
 struct Stage {
     let id:Int
     init(_ n:Int) { precondition((1...50).contains(n));id=n }
@@ -138,8 +401,18 @@ struct Stage {
     var district:Int {min(2,((id-1)%10)/3)}
     var theme:Int {3*zone+district}
     var variant:Int {(id-1)%10-district*3}
-    var backdrop:String {"vista\(theme)"}
-    var path:String {"path\(theme)"}
+    var street:Riverside? {zone==0 ? Riverside.streets[id-1]:nil}
+    // Bangkok's camp uses the same skyline as the first field of its zone.
+    var riverBackdrop:Bool {(1...3).contains(id)}
+    var backdrop:String {riverBackdrop ? "vistaRiver":"vista\(theme)"}
+    var path:String {Self.terrainAsset(theme)}
+    static func terrainAsset(_ theme:Int)->String {
+        switch theme {
+        case 1:return "pathBridge"
+        case 2:return "pathEarth"
+        default:return "path\(theme)"
+        }
+    }
     var area:String {Self.areas[theme]}
     var bgm:String {Self.music[theme]}
     private static let music=["bkk_new","market","mountain",
@@ -165,6 +438,7 @@ struct Stage {
     var width:Double {3*originalWidth}
     static let ceiling=4.0*374
     var summit:Double {
+        if let street {return street.summit}
         let route=Self.routes[(id-1)%10]
         let original=route.enumerated().map { i,h in h+(zone*17+i*id)%21-10 }
         return Double(original.max()!)*4
@@ -178,6 +452,7 @@ struct Stage {
     // Staggered climbing routes have an overlapping landing strip at every
     // transition. No speed buff or double jump is needed to reach a summit.
     var platforms:[Ledge] {
+        if let street {return street.ledges}
         let route=Self.routes[(id-1)%10]
         let count=Int(width/550),peak=(id*7+3)%count
         let high=summit,steps=Int(ceil(high/158))

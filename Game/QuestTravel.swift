@@ -23,7 +23,7 @@ final class QuestRoute {
     let id:Int,destination:QuestDestination
     var axis=0.0
     var prey:Foe?
-    var landing:Double?
+    var landing:ClimbStep?
     init(_ id:Int,_ destination:QuestDestination) {self.id=id;self.destination=destination}
 }
 
@@ -163,7 +163,7 @@ extension Battle {
             path.axis=((aim-stop)/max(18,p.walkSpeed*0.085)).clamped(-1,1)
         }
         if !grounded {
-            if let landing=path.landing {steer(landing)}
+            if let landing=path.landing {steer(landing.x)}
             return
         }
         path.landing=nil
@@ -171,8 +171,8 @@ extension Battle {
             steer(goal.x);return
         }
         if goal.y>y,let step=routeStep(goal) {
-            steer(step)
-            if abs(x-step)<7 && abs(vx)<52 {
+            steer(step.x)
+            if abs(x-step.x)<7 && abs(vx)<52 {
                 path.landing=step;jump()
             }
         } else if y>0 {
@@ -185,16 +185,17 @@ extension Battle {
 
     // Work backwards through the overlapping roofs/ledges. A different
     // tower at the same altitude must be descended before climbing again.
-    private func routeStep(_ goal:Joint)->Double? {
+    private func routeStep(_ goal:Joint)->ClimbStep? {
         guard var upper=ledges.first(where:{$0.y==goal.y && $0.supports(goal.x)}) else {return nil}
+        if stage.street != nil,camp==nil {return climb(to:upper,from:y)}
         while upper.y>y {
             let lower=ledges.filter{$0.y<upper.y && upper.y-$0.y<182 &&
                 abs($0.x-upper.x)<($0.w+upper.w)*0.5-16}.max{$0.y<$1.y}
-            guard let lower else {return y==0 && upper.y<182 ? upper.x:nil}
+            guard let lower else {return y==0 && upper.y<182 ? ClimbStep(upper.x,upper.y,from:y):nil}
             if lower.y==y && lower.supports(x) {
                 let west=max(lower.x-lower.w/2,upper.x-upper.w/2)
                 let east=min(lower.x+lower.w/2,upper.x+upper.w/2)
-                return (west+east)*0.5
+                return ClimbStep((west+east)*0.5,upper.y,from:y)
             }
             upper=lower
         }

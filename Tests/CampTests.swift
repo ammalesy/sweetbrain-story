@@ -174,6 +174,18 @@ import ImageIO
 
     static func checkStreet(_ game:Game,_ city:CityCamp) {
         let houses=city.street.houses,prefix="camp\(city.zone)"
+        if city.zone==0 {
+            let homes=Stage(2).street!.buildings.map(\.height)
+            let range=homes.min()!...homes.max()!
+            for house in houses {
+                precondition(house.x>=house.width/2 && house.x+house.width/2<=CityCamp.width)
+                if house.facade.asset=="camp0House1" {precondition(range.contains(house.height))}
+                else {precondition(house.height>=300)}
+            }
+            for (a,b) in zip(houses,houses.dropFirst()) {
+                precondition(b.x-a.x>(a.width+b.width)/2+30)
+            }
+        }
         precondition(houses.count==6 && city.ledges.count==[14,14,14,20,16][city.zone])
         for (a,b) in zip(houses,houses.dropFirst()) {
             precondition(a.hook(1).x < b.hook(-1).x)
@@ -273,14 +285,22 @@ import ImageIO
         for l in city.ledges {
             let lower=city.ledges.filter{$0.y<l.y && abs($0.x-l.x)<(l.w+$0.w)*0.5}.max{$0.y<$1.y}
             let y=lower?.y ?? 0
-            precondition((68...181).contains(l.y-y),"No approach to \(z) at \(l.x)")
+            let tallAwning=z==0 && y==0 && city.street.houses.contains {
+                $0.facade.asset=="camp0House2" && $0.surfaces.first?.x==l.x
+            }
+            let maxRise=tallAwning ? PlatformMotion.doubleRise:PlatformMotion.singleRise
+            precondition((68...maxRise).contains(l.y-y),"No approach to \(z) at \(l.x)")
             if let start=lower {
                 b.x=(max(start.x-start.w/2,l.x-l.w/2)+min(start.x+start.w/2,l.x+l.w/2))/2
             } else {b.x=l.x}
             for fps in [30,60,120] {
                 let dt=1.0/Double(fps)
                 b.y=y;b.vx=0;b.vy=0;b.grounded=true;b.jump()
-                for _ in 0...fps {b.tick(dt);if b.grounded {break}}
+                var secondJump=tallAwning
+                for _ in 0...fps*2 {
+                    if secondJump && b.y>=112 && b.vy>0 {b.jump();secondJump=false}
+                    b.tick(dt);if b.grounded {break}
+                }
                 precondition(b.grounded && b.y==l.y && b.y-b.camY<180,
                              "Zone \(z) at \(l.x), \(fps) FPS: expected \(l.y), landed at \(b.y)")
                 b.descend()
@@ -622,8 +642,11 @@ import ImageIO
                 if case .art(let name)=ink,name.hasPrefix("camp") {return name}
                 return nil
             }
-            precondition(townAssets.contains("campQualityAssurance"))
-            precondition(townAssets.filter{$0 != "campQualityAssurance"}.count==6)
+            // The modern riverfront has street lights but no hanging lanterns or curbside props.
+            let fixtures = z == 0 ? ["Post"] : ["Post","Goods","Lamp"]
+            let names = ["House0","House1","House2"] + fixtures
+            let expected = Set(names.map{"camp\(z)"+$0} + ["campQualityAssurance"])
+            precondition(Set(townAssets)==expected, "Unexpected camp assets for zone \(z): \(townAssets)")
         }
         b.x=b.gates[0].foot.x;b.y=0;game.act(.warp);game.render()
         precondition(!game.paint.cache.keys.contains{if case .art(let name)=$0 {return name.hasPrefix("camp")};return false})

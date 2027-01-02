@@ -583,6 +583,11 @@ import ImageIO
         let loot=Battle(Profile(job:0),seed:181)
         for _ in 0..<200 {loot.reward(Foe(0,1,300,0,2))}
         for n in 0..<2 {precondition(loot.p.supplies.counts[(n*3)..<(n*3+3)].reduce(0,+)>100)}
+        // On arrival the warp prompt takes priority over AUTO. Walk clear first.
+        game.b.right=true
+        for _ in 0..<72 {game.b.move(1.0/120)}
+        game.b.right=false
+        precondition(game.b.nearGate==nil && game.b.stage.id==1)
         tap(.toggleHunt);precondition(game.b.hunter.enabled)
         game.render()
         game.touch(1,game.stickCenter,true)

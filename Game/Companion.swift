@@ -43,6 +43,7 @@ final class Companion {
     var x=0.0,y=0.0,face=1.0,gait=Gait()
     var summon=true,portal=0.0
     var target:Foe?
+    private var climbStep:ClimbStep?
     private var platform=PlatformMotion(),air=0.0,wait=0.0
     private(set) var vy=0.0
     private(set) var petTrail=PetTrail()
@@ -93,7 +94,7 @@ final class Companion {
     }
     func enter() {
         summon=true;target=nil;pulses.removeAll();wait=0;swing=0;hit=false;gait=Gait();age=0;chooseIn=0
-        platform=PlatformMotion();vy=0;air=0;projectile=nil;travel=0;hurt=0;contactWait=0;misses=0;turn=0
+        climbStep=nil;platform=PlatformMotion();vy=0;air=0;projectile=nil;travel=0;hurt=0;contactWait=0;misses=0;turn=0
     }
     // Recall moves the existing companion. Keep health, mana, cooldowns,
     // attack delay and any hits that have already been launched.
@@ -101,7 +102,7 @@ final class Companion {
         guard hp>0,b.camp==nil,b.ally===self else {return}
         if !summon && !b.p.reduced {b.fx(.smoke,x,y+52,0x8bd7ff,116,0.26)}
         summon=false;x=b.x;y=b.y;face=b.face
-        platform=PlatformMotion();platform.grounded=b.grounded
+        climbStep=nil;platform=PlatformMotion();platform.grounded=b.grounded
         vy=0;air=b.grounded ? 0:1;gait=Gait()
         target=nil;chooseIn=0;turn=0;swing=0;hit=false;aim=0
         portal=b.p.reduced ? 0.17:0.45
@@ -118,12 +119,13 @@ final class Companion {
     private func move(_ b:Battle,_ dt:Double,to goal:Double,height:Double,home:Double,stop:Double) {
         let before=x,grounded=platform.grounded
         if grounded {
+            climbStep=nil
             let floor=y>0 ? b.ledges.first{$0.y==y && $0.supports(x)}:nil
             var dest=goal,margin=stop
             if height>y,let top=b.ledges.first(where:{$0.y==height && $0.supports(home)}),
-               let step=b.climb(to:top,from:y),y==0 || floor?.supports(step.x)==true {
+               let step=b.climb(to:top,from:y,at:x),y==0 || floor?.supports(step.x)==true {
                 dest=step.x;margin=0
-                if abs(x-dest)<4 {platform.jump()}
+                if abs(x-dest)<4 {climbStep=step;platform.jump()}
             } else if y>0 && (y != height || floor?.supports(home) != true) {
                 platform.drop(from:y,vy:&vy)
             }
@@ -138,6 +140,7 @@ final class Companion {
                 }
             }
         }
+        platform.continueClimb(climbStep,y:y,vy:vy)
         _=platform.step(dt,x:x,y:&y,vy:&vy,ledges:b.ledges)
         gait.advanceHero(grounded && platform.grounded ? (x-before)*face:0,dt)
     }

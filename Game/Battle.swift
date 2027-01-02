@@ -414,6 +414,14 @@ final class Battle {
         p.secretVisit=p.hasSecretPass && camp==nil && stage.boss != nil && secret?.map==stage.id ? secret:nil
         if inSecret || p.knowsSecret(stage.id) {p.discoverSecret(stage.id)}
         ledges=inSecret ? []:camp?.ledges ?? stage.platforms
+        if stage.street != nil,camp==nil,!inSecret,!p.piles.isEmpty {
+            // Keep equipment left on the former floating platforms collectible.
+            p.piles=p.piles.map { pile in
+                guard pile.y>0 else {return pile}
+                let floor=ledges.filter{$0.supports(pile.x) && $0.y<=pile.y}.map(\.y).max() ?? 0
+                return GearPile(x:pile.x,y:floor,items:pile.items)
+            }
+        }
         gates=inSecret ? [Gate(to:stage.id,foot:Joint(380,0),passage:.exit)]:camp?.gates ?? stage.gates(on:ledges)
         camY=stage.boss==Species.axiom && !inSecret && camp==nil ? 28:0
         x=195;y=0;vx=0;vy=0;cam=0;face=1;inv=1;hp=p.maxHP;mp=p.maxMP
@@ -486,6 +494,8 @@ final class Battle {
             x=(x+vx*dt).clamped(38,movementLimit)
         }
         let old=y
+        let step=route?.landing ?? (autoWalk ? hunter.landing:nil)
+        platformMotion.continueClimb(step,y:y,vy:vy)
         let motion=platformMotion.step(dt,x:x,y:&y,vy:&vy,ledges:ledges,skip:hunter.dropFrom)
         if motion.jumped {play(.jump);fx(.smoke,x,old+4,0xf7fffc,108,0.25)}
         if motion.landedHard {fx(.smoke,x,y+5,0xffefce,125,0.22)}

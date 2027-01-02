@@ -1,6 +1,55 @@
 import Foundation
 import CoreGraphics
 
+// The perspective skirting slopes up at the back, while the street and
+// elevated terraces are flat. Bake a recessed footing into the cached art
+// before mirroring it. Piers, open stalls and lookouts keep their open legs.
+enum StreetFoundation {
+    static let facades:Set<String>=[
+        "camp0House0","camp0House1","camp0House2",
+        "riverPalm","riverLoft","riverBrick","riverBreeze","riverFern","riverSolar",
+        "riverDuck","riverMango","riverCraft","riverSilk","riverBloom","riverBazaar",
+        "riverCafe","riverRoast","riverHotel","riverLodge","riverCabin","riverGarden","riverVilla"
+    ]
+
+    static func render(_ art:CGImage)->CGImage {
+        let w=art.width,h=art.height
+        return canvas(Double(w),Double(h),1) {g,bounds in
+            g.draw(art,in:bounds)
+            guard let pixels=g.data?.assumingMemoryBound(to:UInt8.self) else {return}
+            // Only trace the plinth. Windows and overhanging eaves are higher
+            // than this band. Bitmap rows run from the top, drawing from below.
+            let band=min(w/10,h/5),stride=g.bytesPerRow
+            var foot=[CGRect]()
+            for x in 0..<w {
+                if let y=(0..<band).first(where:{pixels[(h-1-$0)*stride+4*x+3]>=160}) {
+                    foot.append(CGRect(x:x,y:0,width:1,height:y+1))
+                }
+            }
+            guard let left=foot.first?.minX,let right=foot.last?.maxX else {return}
+            // Sample the solid face of the side trim, clear of its ink outline.
+            // Wood, stone and painted walls each cast a different coloured shadow.
+            let inset=max(1,w/42)
+            guard let rim=foot.last(where:{$0.minX<=right-CGFloat(inset)}) else {return}
+            let row=max(0,h-Int(rim.maxY)-inset/2)
+            let sample=pixels.advanced(by:row*stride+Int(rim.minX)*4)
+            func shade(_ light:Double)->CGColor {
+                CGColor(red:Double(sample[0])*light/255,green:Double(sample[1])*light/255,
+                        blue:Double(sample[2])*light/255,alpha:1)
+            }
+            let stone=gradient(shade(1.08),shade(0.55))
+            g.setBlendMode(.destinationOver)
+            g.clip(to:foot)
+            g.setFillColor(rgb(0x211927))
+            g.fill(CGRect(x:left,y:0,width:right-left,height:3))
+            for edge in [left,right-2] {g.fill(CGRect(x:edge,y:0,width:2,height:CGFloat(band)))}
+            // Fade from the lit outside corner towards the underside of the trim.
+            g.drawLinearGradient(stone,start:CGPoint(x:right,y:0),end:CGPoint(x:rim.minX,y:rim.maxY),
+                                 options:[.drawsAfterEndLocation])
+        }
+    }
+}
+
 // Keep the original texture resolution for small Thai marks.
 enum WorldPlate {
     static let scale=0.70,opacity=0.60
@@ -54,9 +103,16 @@ extension Game {
         let altitude=title ? 0:b.camY/Stage.ceiling
         let zoom=[1.0,1.08,1.14,1.04][variant]
         let sw=max(1590,w+132,(h+48)*1120/457)*zoom,sh=sw*457/1120
-        let pan=[0.88,0.60,0.37,0.71][variant]-0.36*offset.clamped(0,1)
-        let cx=mid+(sw-w)*(pan-0.5),cy=midY(sh,altitude)
+        let pan=theme==1 ? 0.78-0.56*offset.clamped(0,1)
+                         : [0.88,0.60,0.37,0.71][variant]-0.36*offset.clamped(0,1)
+        // Raise the river view at street level in the camp. Keep the image
+        // extending below the road even as the camera climbs the buildings.
+        let lift=stage.riverBackdrop && b.camp != nil ? max(0,125-b.camY):0
+        let cx=mid+(sw-w)*(pan-0.5),cy=midY(sh,altitude)+lift
         send(.art(stage.backdrop),cx,cy,sw,sh)
+        if stage.riverBackdrop && !title {riverTraffic(shore:cy-sh*0.076,time:time)}
+        if theme==1 && !title {riverTraffic(shore:cy-sh*0.094,time:time,market:true)}
+        if theme==2 && !title {mountainSky(time,offset,altitude)}
         let cast=[0x162651,0xff9d56,0x322572,0x911449][variant]
         cover(cast,[0.09,0.12,0.18,0.11][variant])
         send(.panel(4,140,0,0x2d457a,0x142347,-1),mid,canvasCenter,w,h,0.09+0.09*altitude)
@@ -64,7 +120,7 @@ extension Game {
         // Second plane. Small moving details drift at a different speed from the skyline.
         let t=Double(stage.id)*0.77
         let speed=[13.0,4,6,52,6,5,9,4,17,86,23,34,16,5,12][theme]
-        let amount=[1,2,3,1][variant]
+        let amount=(theme==1 || theme==2) ? 0:[1,2,3,1][variant]
         for i in 0..<amount {
             let n=Double(i),distance=w+360
             let travel=(distance*(0.27+n/Double(amount))+time*speed-b.cam*0.17+t*112+distance*3).truncatingRemainder(dividingBy:distance)
@@ -100,6 +156,133 @@ extension Game {
             }
         }
     }
+    // Two drifting cloud banks frame the valley. The small distant birds
+    // reuse the articulated flight rig without entering the battle or pet list.
+    private func mountainSky(_ time:Double,_ offset:Double,_ altitude:Double) {
+        let valley=canvasCenter-altitude*85
+        let shift=0.5-offset.clamped(0,1)
+        send(.art("riverMist"),mid+shift*146+sin(time*0.055)*70,valley-46,
+             w*1.46,h*0.37,0.68)
+        send(.art("riverMist"),mid+shift*230+cos(time*0.093)*94,valley-173,
+             w*1.57,h*0.48,0.90,0,true)
+        func flock(_ count:Int,_ speed:Double,_ phase:Double,_ rise:Double,_ size:Double) {
+            let span=w+580,dir=speed>0 ? 1.0 : -1.0
+            let travel=span*phase+time*speed-b.cam*0.13
+            let lead=travel-floor(travel/span)*span-290
+            for i in 0..<count {
+                let rank=Double((i+1)/2),side=i%2==0 ? 1.0 : -1.0
+                let x=lead-dir*(rank*74+side*rank*13)
+                guard x > -65,x<w+65 else {continue}
+                let t=time+Double(i)*0.31
+                let y=valley+rise+rank*side*29+sin(t*0.89+rank)*14+cos(t*0.43)*9
+                drawPet(.hawk,x,y,size-rank*3,dir,t*0.82,opacity:0.82)
+            }
+        }
+        flock(4,69,0.42,118,41)
+        flock(2,-46,0.73,202,28)
+    }
+
+    // Both lanes move against the distant bank, independent of the foreground
+    // camera shake and the combat clock's random stream. Wrap only off screen.
+    private func riverTraffic(shore:Double,time:Double,market:Bool=false) {
+        let span=w+640
+        func boat(_ asset:String,_ width:Double,_ height:Double,_ speed:Double,_ phase:Double,_ depth:Double) {
+            let distance=phase*span+time*speed-b.cam*0.19
+            let x=distance-floor(distance/span)*span-320
+            guard x > -width,x < w+width else {return}
+            let sign=speed>0 ? 1.0 : -1.0
+            let wave=time*2.6+phase*10
+            let water=shore-depth+sin(wave)*1.5
+            light("haze",0x173560,x,water-2,width*1.2,0.65,0,0.09,false,false)
+            // Split the wake behind the stern into short sunlit crests.
+            for i in 0..<6 {
+                let n=Double(i),t=(time*0.62+n/6).truncatingRemainder(dividingBy:1)
+                let px=x-sign*width*(0.28+0.48*t)
+                light("haze",0xb5faff,px,water-1-t*7+sin(n*4+wave)*2,width*(0.39-0.2*t),
+                      0.89*(1-t),sign*0.07,0.072)
+            }
+            send(.art(asset),x,water+height*0.48,width,height,0.97,sin(wave*0.72)*0.014,market && speed<0)
+            light("haze",0xfff8ca,x+sign*width*0.37,water+1,49,0.84,sign*0.06,0.11)
+        }
+        if market {
+            boat("riverFlowerBoat",248,47,-34,0.67,4)
+            boat("riverFruitBoat",284,54,47,0.38,51)
+            return
+        }
+        boat("riverFerry",181,59,-38,0.74,32)
+        boat("riverLongtail",232,72,63,0.38,84)
+    }
+
+    private func riverStreet(_ street:Riverside,_ scroll:Double,_ base:Double) {
+        let time=p.reduced ? 0:b.clock
+        for building in street.buildings {
+            let x=building.x-scroll,y=base+building.bottom
+            let width=building.width,height=building.height
+            guard x+width/2>0,x-width/2<w,y+height>0,y<h else {continue}
+            let asset=building.facade.asset
+            light("haze",0x201430,x,y+4,width,0.72,0,0.12,false,false)
+            send(.art(asset),x,y+height/2,width,height,1,0,building.mirrored)
+            if asset=="riverShelter" || asset=="riverTerminal" {
+                for offset in [-0.34,0,0.34] {
+                    light("haze",0xffdc89,x+width*offset,y+height*0.85,103,0.46,0,0.6)
+                }
+            } else if !p.reduced && ["riverPadThai","riverSoup","riverSatay","riverGrill","riverCurry"].contains(asset) {
+                let stove=asset=="riverSoup" || asset=="riverCurry" ? -0.22 : 0.08
+                let px=x+width*stove*(building.mirrored ? -1:1)
+                for i in 0..<3 {
+                    let t=(time*0.48+Double(i)/3+building.x).truncatingRemainder(dividingBy:1)
+                    light("haze",0xfff6e3,px+sin(time*2+t*6)*12,y+height*(0.50+t*0.37),
+                          26+40*t,0.24*sin(t * .pi),0.28,1.7)
+                }
+            }
+        }
+        // Push these detailed facades behind the player and the monsters.
+        cover(0x201c3c,0.12)
+    }
+
+    // A vendor belongs to the shop, not to the randomized quest/monster pools.
+    // Keep feet fixed while the vendor breathes or looks towards the customer.
+    private func streetVendors(_ street:Riverside,_ scroll:Double,_ base:Double) {
+        let height=TownSprite.humanHeight
+        guard base > -height-3,base<h else {return}
+        if b.stage.theme==1 {
+            // The sightseers stroll at street level independently of quest NPCs.
+            let time=p.reduced ? 0:b.clock
+            for (i,sprite) in TownSprite.tourists.enumerated() {
+                let phase=time*(i==0 ? 0.085:0.072)+(i==0 ? -0.6:2.65)
+                let home=i==0 ? 865.0:b.worldWidth*0.53
+                let px=home+sin(phase)*516,x=px-scroll
+                guard x > -75,x<w+75 else {continue}
+                let direction=cos(phase)<0 ? -1.0:1.0
+                var gait=Gait()
+                gait.phase=(direction*(px-home)/sprite.stride).truncatingRemainder(dividingBy:1)
+                gait.weight=min(1,abs(cos(phase))*1.5)
+                light("haze",0x170d20,x,base,74,0.75,0,0.18,false,false)
+                residentArt(sprite,x,base,direction,time,gait)
+            }
+        }
+        for seller in street.sellers {
+            let x=seller.x-scroll
+            guard x > -60,x<w+60 else {continue}
+            let facing=abs(b.x-seller.x)<180 ? (b.x>seller.x ? 1.0:-1.0):seller.facing
+            let phase=p.reduced ? 0:sin(b.age*2.1+seller.x)
+            let size=height+phase*0.8
+            light("haze",0x170d20,x,base,88,0.91,0,0.18,false,false)
+            art(seller.vendor.asset,x,base+size/2,size,1,phase*0.009,facing<0)
+        }
+    }
+
+    // One pair near the entrance. The camp is entered from the right
+    // and its chat bar leaves less room below the kerb.
+    func concreteTags(_ scroll:Double,_ base:Double) {
+        let camp=b.camp != nil
+        let x=(camp ? CityCamp.width-620:585)-scroll
+        guard base>20,x > -110,x<w+110 else {return}
+        let size=camp ? 26.0:34.0
+        art("bkkTagBKK1",x-size,base-(camp ? 35:42),size,0.85,0.12)
+        art("bkkTagGang",x+size,base-(camp ? 47:61),size,0.84,-0.08)
+    }
+
     private func midY(_ height:Double,_ altitude:Double)->Double {
         canvasCenter+min(44,(height-h)/2-1)*(0.66-altitude*1.63)
     }
@@ -144,17 +327,68 @@ extension Game {
         }
     }
 
-    func drawTerrain(_ theme:Int,_ scroll:Double,_ base:Double) {
-        let ground=Ink.art("path\(theme)")
-        let trim=[0.15,0.13,0.11,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][theme]
-        let step=878.0
-        if base>0 {
-            fill(mid,(base-10)/2,w,base-10,0x171226)
-            let tile=Int(floor(scroll/step))
-            for i in tile...(tile+Int(ceil(w/step))) {
-                send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+44,188)
+    // Consecutive shore and bridge sections share the same walking height.
+    // Place joins in world space so a camera pan cannot move them under a shop.
+    private func marketGround(_ banks:[ClosedRange<Double>],_ scroll:Double,_ base:Double) {
+        let top=base+19
+        guard top>0 else {return}
+        let width=b.stage.width
+        // Continue the end material past both map limits during camera shake.
+        let bleed=20.0
+        func strip(_ ink:Ink,_ left:Double,_ right:Double,_ pitch:Double) {
+            guard right>left else {return}
+            let left=left==0 ? -bleed:left,right=right==width ? width+bleed:right
+            guard right>=scroll,left<=scroll+w else {return}
+            let count=max(1,Int(((right-left)/pitch).rounded()))
+            let step=(right-left)/Double(count)
+            for i in 0..<count {
+                let x=left+(Double(i)+0.5)*step-scroll
+                guard x+step/2 >= -1,x-step/2<=w+1 else {continue}
+                send(ink,x,top-94,step+1.5,188)
             }
         }
+        var cursor=0.0
+        for bank in banks {
+            strip(.bridgeBay,cursor,bank.lowerBound,333)
+            strip(.art("riverBank"),bank.lowerBound,bank.upperBound,650)
+            cursor=bank.upperBound
+        }
+        strip(.bridgeBay,cursor,width,333)
+        // A stone abutment with a mooring ring closes each exposed shore.
+        for bank in banks {
+            for edge in [bank.lowerBound,bank.upperBound] where edge>0 && edge<width {
+                let x=edge-scroll
+                guard x >= -38,x<=w+38 else {continue}
+                send(.art("riverAbutment"),x,top-91,72,197)
+            }
+        }
+    }
+
+    func drawTerrain(_ theme:Int,_ scroll:Double,_ base:Double,street:Riverside?=nil) {
+        if let street {
+            riverStreet(street,scroll,base)
+            if !street.banks.isEmpty {
+                marketGround(street.banks,scroll,base)
+                streetVendors(street,scroll,base)
+                return
+            }
+        }
+        let ground=Ink.art(Stage.terrainAsset(theme))
+        let trim=[0.15,0.10,0.08,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][theme]
+        // Anchor the top walkable strip to the physics floor. The open bays
+        // between the bridge piles must show the same moving canal as above.
+        let bridge=theme==1
+        let step=bridge ? 1350.0 : theme==2 ? 1390.0 : 878.0
+        let overlap=bridge ? 36.0 : theme==2 ? 2.0 : 44.0
+        // Keep the top strip until it has scrolled entirely below the screen.
+        if base+trim*188>0 {
+            if !bridge && base>10 {fill(mid,(base-10)/2,w,base-10,0x171226)}
+            for i in Int(floor(scroll/step))...Int(floor((scroll+w)/step)) {
+                send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+overlap,188)
+            }
+        }
+        if theme==0 {concreteTags(scroll,base)}
+        if let street {streetVendors(street,scroll,base);return}
         for l in b.ledges where base+l.y > -25 && base+l.y<h+82 && abs(l.x-scroll-mid)<mid+l.w {
             send(ground,l.x-scroll,base+l.y-24+trim*48,l.w+4,48)
         }
@@ -164,13 +398,14 @@ extension Game {
         let st=b.stage, c=p.hero.hue, now=b.age
         let shake = p.reduced ? 0:b.shake
         let scroll=b.cam+sin(now*120)*shake,base=145-b.camY+cos(now*85)*shake*0.66
-        paint.showTown(b.camp?.zone)
+        let street=b.inSecret || b.camp != nil || b.raid != nil ? nil:st.street
+        paint.showTown(b.camp?.zone,street:street==nil ? nil:st.id)
         if b.raid != nil {ruinScene(scroll,base)}
         else if let city=b.camp {campTown(city,scroll,base)}
         else {
             sky(st,b.cam/max(1,st.width-w))
             if b.burst>0 {cover(0x100b39,(p.reduced ? 0.22:0.66)*sin(b.burst/0.68*Double.pi))}
-            drawTerrain(st.theme,scroll,base)
+            drawTerrain(st.theme,scroll,base,street:street)
         }
         func drawGate(_ gate:Gate) {
             let tx=gate.foot.x-scroll,ty=base+gate.foot.y+62

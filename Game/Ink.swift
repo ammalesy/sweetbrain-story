@@ -16,6 +16,7 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
+    case bridgeBay
     case breath(BreathArt)
     case water(WaterArt)
     case pet(PetKind,PetPart)
@@ -65,12 +66,13 @@ final class Paint {
     private var scenery=[Ink]()
     private var town=[Ink]()
     private var townZone:Int?
-    // Only the current camp needs its building and decoration textures.
-    func showTown(_ zone:Int?) {
-        guard townZone != zone else {return}
+    // Release architecture textures on leaving the town or riverside.
+    private var streetID:Int?
+    func showTown(_ zone:Int?,street:Int?=nil) {
+        guard townZone != zone || streetID != street else {return}
         for key in town {cache[key]=nil;evicted?(key)}
         town.removeAll(keepingCapacity:true)
-        townZone=zone
+        townZone=zone;streetID=street
     }
     var evicted:((Ink)->Void)?
     func purge() {town.removeAll();weaponEdges.removeAll();cache.removeAll();labels.removeAll();labelSizes.removeAll();scenery.removeAll();cursor=0}
@@ -89,8 +91,8 @@ final class Paint {
         }
         if let i=cache[ink] {return i}
         switch ink {
-        case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident"):town.append(ink)
-        case .resident,.qa:town.append(ink)
+        case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident") || name.hasPrefix("river"):town.append(ink)
+        case .resident,.qa,.bridgeBay:town.append(ink)
         default:break
         }
         let i=build(ink)
@@ -141,6 +143,12 @@ final class Paint {
     }
     private func build(_ ink:Ink)->CGImage {
         switch ink {
+        case .bridgeBay:
+            // One complete span, cut through the centres of two piles. This
+            // lets the deck end at stone abutments without cutting a brace.
+            let bridge=fetch(.art("pathBridge"))
+            let bay=bridge.width/4
+            return bridge.cropping(to:CGRect(x:bay,y:0,width:bay+2,height:bridge.height))!
         case .swordDome:return swordDomeTexture()
         case .qa(let part):
             return fetch(.art("campQualityAssurance")).cropping(to:part.bounds)!
@@ -337,6 +345,7 @@ final class Paint {
             guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {
                 fatalError("Missing game texture \(name)")
             }
+            if StreetFoundation.facades.contains(name) {return StreetFoundation.render(im)}
             if let staff=WeaponMount.Staff.design(name) {return staff.elongated(im)}
             return im
         case .bow(let asset):

@@ -105,7 +105,10 @@ extension Battle {
         play(.event(.warp))
     }
     private var regularCount:Int {inSecret ? 10:stage.count}
-    private var groundCount:Int {min(regularCount,max(22,regularCount-ledges.count))}
+    private var groundCount:Int {
+        if let street=stage.street,!inSecret {return regularCount-street.patrols.count}
+        return min(regularCount,max(22,regularCount-ledges.count))
+    }
     private var groundSpan:ClosedRange<Double> {
         let start=inSecret ? 610.0:395.0
         return start...(stage.width-(stage.boss==nil || inSecret ? 205:635))
@@ -116,13 +119,17 @@ extension Battle {
         // Spatial randomness must not advance the combat/loot generator.
         let span=groundSpan,step=(span.upperBound-span.lowerBound)/Double(groundCount)
         let ground=(0..<groundCount).map { i in
-            span.lowerBound+(Double(i)+Double.random(in:0.12...0.88))*step
+            let start=span.lowerBound+Double(i)*step
+            let sample=start+Double.random(in:0.12...0.88)*step
+            guard let sellers=stage.street?.sellers,let seller=sellers.first(where:{abs($0.x-sample)<98}) else {return sample}
+            let left=start+0.04*step,right=start+0.96*step
+            return seller.x-left>right-seller.x ? left:right
         }.shuffled()
         for slot in 0..<regularCount {spawn(slot,groundX:slot<ground.count ? ground[slot]:nil)}
     }
 
     private func respawnX()->Double {
-        let occupied=enemies.filter{$0.base==0}.map(\.home)
+        let occupied=enemies.filter{$0.base==0}.map(\.home)+(stage.street?.sellers.map(\.x) ?? [])
         let span=groundSpan
         // A returning monster can appear anywhere. Prefer room to patrol.
         let spacing=(span.upperBound-span.lowerBound)/Double(groundCount)*0.50
@@ -141,6 +148,9 @@ extension Battle {
               !enemies.contains(where:{$0.spawnID==slot}) else {return}
         let ledge:Ledge?
         if slot<groundCount {ledge=nil}
+        else if let street=stage.street {
+            ledge=street.patrols[slot-groundCount]
+        }
         else if slot==groundCount {ledge=ledges.max{$0.y<$1.y}}
         else {
             let summit=stage.summit

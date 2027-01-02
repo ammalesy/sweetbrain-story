@@ -58,13 +58,14 @@ extension TownSprite {
     }
     private static let limbs:[[[ResidentLeg]]] = [
         [
-            pair(40,61.5,87,90,90),pair(31,53,81,87,88),
+            [.init(.rear,43,61,79,33,62,inner:Joint(42,85)),.init(.front,61,81,79,62,90)],
+            pair(17,49,86,84,84),
             [.init(.farRear,26,38,81,27,38,inner:Joint(25,89)),.init(.farFront,53,73,75,57,73,inner:Joint(54,90)),
              .init(.rear,8,26,74,8,27,outer:Joint(25,89)),.init(.front,37,53,73,38,58,outer:Joint(54,90))],
-            pair(30,51.5,76,90,90),pair(41,63,87,92,92),
+            pair(32,58,89,76,76),pair(37,64,91,86,86),
             [.init(.farRear,26,40,76,26,40,inner:Joint(24,87)),.init(.farFront,53,70,74,57,70,inner:Joint(53,90)),
              .init(.rear,11,26,72,11,26,outer:Joint(24,87)),.init(.front,38,53,72,40,58,outer:Joint(53,90))],
-            pair(30,57,85,86,86),pair(40,62,83,91,91)
+            pair(25,57,95,86,86),pair(33,60,89,76,76)
         ],
         [
             pair(33,55,80,91,92),pair(28,55,93,84,85),
@@ -100,9 +101,14 @@ extension TownSprite {
             pair(34,59,86,89,88),pair(41,62,92,85,85),pair(40,60,88,88,86)
         ]
     ]
-    var legs:[ResidentLeg] {engineer ? Self.pair(15,51,88,79,79):Self.limbs[zone][role]}
+    var legs:[ResidentLeg] {
+        if engineer {return Self.pair(15,51,88,79,79)}
+        if role==9 {return Self.pair(17,53,96,78,78)}
+        if role==10 {return Self.pair(25,53,86,73,73)}
+        return Self.limbs[zone][role]
+    }
     private static let collars=[
-        [(62,44),(54,43),(46,46),(54,43),(57,50),(51,39),(56,46),(59,44)],
+        [(63,46),(54,42),(46,46),(56,42),(66,41),(51,39),(55,40),(59,41)],
         [(58,45),(54,42),(50,46),(56,45),(55,48),(60,52),(56,48),(57,43)],
         [(61,45),(50,54),(51,46),(58,46),(55,46),(49,46),(58,46),(58,44)],
         [(55,47),(57,45),(64,60),(55,45),(54,49),(64,57),(57,46),(54,46)],
@@ -110,6 +116,8 @@ extension TownSprite {
     ]
     var collar:Joint {
         if engineer {return Joint(0.51,0.39)}
+        if role==9 {return Joint(0.58,0.38)}
+        if role==10 {return Joint(0.54,0.41)}
         let (x,y)=Self.collars[zone][role]
         return Joint(Double(x)/100,Double(y)/100)
     }
@@ -118,11 +126,16 @@ extension TownSprite {
     private var neckline:[(Int,Int)] {
         if engineer {return [(0,36),(28,35),(48,38),(63,41),(77,40),(88,36),(100,36)]}
         switch (zone,role) {
+        case (0,9):return [(0,37),(39,36),(54,38),(72,40),(100,40)]
+        case (0,10):return [(0,42),(32,46),(50,41),(68,42),(100,41)]
+        case (0,0):return [(0,44),(40,43),(55,45),(65,46),(79,46),(100,45)]
+        case (0,1):return [(0,40),(34,40),(51,42),(70,43),(100,44)]
         case (0,2):return [(0,0),(15,0),(15,39),(23,43),(32,53),(44,58),(48,57),(49,50),(57,54),(68,56),(78,58),(100,59)]
-        case (0,3):return [(0,38),(31,40),(46,44),(50,41),(70,44),(100,44)]
-        case (0,4):return [(0,55),(40,54),(54,50),(74,52),(100,52)]
+        case (0,3):return [(0,44),(35,43),(48,41),(62,42),(73,42),(85,40),(100,39)]
+        case (0,4):return [(0,59),(30,59),(31,44),(52,40),(66,41),(86,42),(100,42)]
         case (0,5):return [(0,0),(22,0),(22,31),(29,32),(25,38),(41,43),(49,39),(56,46),(67,49),(100,49)]
-        case (0,6):return [(0,57),(28,53),(51,45),(68,47),(84,51),(100,55)]
+        case (0,6):return [(0,38),(38,37),(53,39),(73,41),(100,41)]
+        case (0,7):return [(0,47),(24,46),(43,41),(60,40),(80,41),(100,42)]
         case (1,0):return [(0,52),(41,50),(53,45),(75,47),(100,47)]
         case (1,1):return [(0,41),(44,42),(60,44),(75,45),(100,42)]
         case (1,2):return [(0,0),(9,0),(10,36),(19,50),(40,62),(49,52),(57,56),(75,58),(100,58)]
@@ -260,7 +273,7 @@ extension Game {
     }
 
     func campTown(_ city:CityCamp,_ scroll:Double,_ base:Double) {
-        let z=city.zone,theme=city.skyline.theme
+        let z=city.zone
         let prefix="camp\(z)",time=p.reduced ? 0:b.age
         sky(city.skyline,scroll/max(1,CityCamp.width-w))
         streetFronts(city,scroll,base,time)
@@ -268,7 +281,7 @@ extension Game {
         for x in city.street.posts {
             let px=x-scroll
             art(prefix+"Post",px,base+75,155)
-            light("haze",city.tint,px,base+113,110,0.51+0.14*sin(time*2+x))
+            light("haze",city.tint,px,base+(z==0 ? 146:113),110,0.51+0.14*sin(time*2+x))
         }
         for x in city.street.goods {
             art(prefix+"Goods",x-scroll,base+30,68,1,0,x>1300)
@@ -276,13 +289,13 @@ extension Game {
         let tile=CityCamp.width/4,trim=[0.15,0.12,0.16,0.12,0.12][z]
         if base>0 {fill(mid,base/2-15,w,base,0x1c1834)}
         for i in 0..<4 {
-            send(.art("path\(theme)"),(Double(i)+0.5)*tile-scroll,base-90+trim*180,tile+47,180)
+            send(.art(city.skyline.path),(Double(i)+0.5)*tile-scroll,base-90+trim*180,tile+47,180)
         }
+        if z==0 {concreteTags(scroll,base)}
     }
 
     private func streetFronts(_ city:CityCamp,_ scroll:Double,_ base:Double,_ time:Double) {
         let z=city.zone,tint=city.tint,neon=(z==1 || z==3)
-        let wire=neon ? 0x80c3f8:z==4 ? 0xc19b52:z==0 ? 0x603038:0x573742
         let houses=city.street.houses
         // The skyline scrolls behind the street. Buildings and their
         // walkable surfaces share the same world coordinates.
@@ -295,6 +308,9 @@ extension Game {
             let pulse=0.21+0.08*sin(time*1.7+house.x)
             light("haze",tint,x,base+house.height*0.27,house.height*0.55,pulse)
         }
+        // Leave the river visible between the modern glass buildings.
+        guard z != 0 else {return}
+        let wire=neon ? 0x80c3f8:z==4 ? 0xc19b52:0x573742
         // Pin each cord to two roof finials. Interpolate their different
         // heights and let the lanterns swing around their suspension points.
         for (a,b) in zip(houses,houses.dropFirst()) {
