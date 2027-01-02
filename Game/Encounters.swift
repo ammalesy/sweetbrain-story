@@ -114,22 +114,27 @@ extension Battle {
         return start...(stage.width-(stage.boss==nil || inSecret ? 205:635))
     }
 
+    private var groundSellers:[Double] {
+        guard !inSecret,let street=stage.street else {return []}
+        return street.sellers.filter{$0.y==0}.map(\.x)
+    }
     func spawnMonsters() {
         // Jitter one point per strip, then shuffle the two species across the map.
         // Spatial randomness must not advance the combat/loot generator.
         let span=groundSpan,step=(span.upperBound-span.lowerBound)/Double(groundCount)
+        let sellers=groundSellers
         let ground=(0..<groundCount).map { i in
             let start=span.lowerBound+Double(i)*step
             let sample=start+Double.random(in:0.12...0.88)*step
-            guard let sellers=stage.street?.sellers,let seller=sellers.first(where:{abs($0.x-sample)<98}) else {return sample}
+            guard let seller=sellers.first(where:{abs($0-sample)<98}) else {return sample}
             let left=start+0.04*step,right=start+0.96*step
-            return seller.x-left>right-seller.x ? left:right
+            return seller-left>right-seller ? left:right
         }.shuffled()
         for slot in 0..<regularCount {spawn(slot,groundX:slot<ground.count ? ground[slot]:nil)}
     }
 
     private func respawnX()->Double {
-        let occupied=enemies.filter{$0.base==0}.map(\.home)+(stage.street?.sellers.map(\.x) ?? [])
+        let occupied=enemies.filter{$0.base==0}.map(\.home)+groundSellers
         let span=groundSpan
         // A returning monster can appear anywhere. Prefer room to patrol.
         let spacing=(span.upperBound-span.lowerBound)/Double(groundCount)*0.50

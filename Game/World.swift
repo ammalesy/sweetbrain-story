@@ -146,6 +146,40 @@ struct PlatformMotion:Codable {
         return (jumped,false)
     }
 }
+// Coordinates are measured on the finished cutouts. Share both the scale
+// and collision edges with the camp. Only the open pier and observation
+// arch allow the sky to show through below their decks.
+enum Siam2126 {
+    typealias Facade=CampStreet.Facade
+    private static func face(_ name:String,_ w:Double,_ h:Double,_ rows:[Double],
+                             inset:Double=0.07,right:Double=0.90)->Facade {
+        Facade(asset:"neon"+name,size:Joint(w,h),hook:Joint(w*inset,rows.last!+10),
+               edges:rows.map{(w*inset,w*right,$0)})
+    }
+    static let home=face("Home",493,413,[214,8])
+    static let flat=face("Flat",494,413,[213,8])
+    static let metro=face("Metro",494,413,[209,9])
+    static let craft=face("Craft",494,422,[213,8])
+    static let villa=face("Villa",493,421,[212,7])
+    static let arcade=face("Arcade",496,422,[212,7])
+    static let condo=face("Condo",399,550,[354,185,2])
+    static let station=face("Station",397,550,[354,186,2])
+    static let silk=face("Silk",401,550,[354,185,2])
+    static let hotel=face("Hotel",399,551,[356,187,2])
+    static let lodge=face("Lodge",399,551,[356,187,2])
+    static let garuda=face("Garuda",399,551,[356,187,2])
+    static let noodle=face("Noodle",574,301,[19])
+    static let grill=face("Grill",575,297,[14])
+    static let fruit=face("Fruit",573,297,[15])
+    static let cafe=face("Cafe",571,297,[16])
+    static let pier=face("Pier",588,289,[4],inset:0.10)
+    static let view=face("View",576,289,[49],inset:0.04,right:0.96)
+    static let steps=face("Steps",1243,250,[3],inset:0.03,right:0.97)
+    static let rock=face("Rock",1243,207,[3],inset:0.03,right:0.97)
+    static let solid=Set([home,flat,metro,craft,villa,arcade,condo,station,silk,hotel,lodge,
+                          garuda,noodle,grill,fruit,cafe].map(\.asset))
+}
+
 // Each silhouette contributes only its painted roof, balcony or pier deck.
 // The renderer, navigation and spawn points share those same surfaces.
 struct Riverside {
@@ -154,14 +188,26 @@ struct Riverside {
     static let buildingScale=0.75
     enum Vendor:Int {
         case grill,chef,barista,noodles
-        var asset:String {"riverVendor\(rawValue)"}
+        case skewers,soup,coffee,juice,rail,gifts
+        var isCart:Bool {self == .skewers || self == .soup || self == .juice}
+        var asset:String {
+            switch self {
+            case .skewers:return "neonGriller"
+            case .soup:return "neonChef"
+            case .coffee:return "neonBarista"
+            case .juice:return "neonJuicer"
+            case .rail:return "neonConductor"
+            case .gifts:return "neonMerchant"
+            default:return "riverVendor\(rawValue)"
+            }
+        }
     }
     struct Seller {
-        let vendor:Vendor,x:Double,facing:Double
+        let vendor:Vendor,x:Double,y:Double,facing:Double
         init(_ vendor:Vendor,_ shop:Building,side:Double) {
             self.vendor=vendor
             x=shop.x+side*shop.width*0.32
-            facing = -side
+            y=shop.bottom;facing = -side
         }
     }
     let buildings:[Building],ledges:[Ledge],patrols:[Ledge],sellers:[Seller]
@@ -188,7 +234,7 @@ struct Riverside {
         }
         return banks
     }
-    static let streets=(1...10).map{Riverside($0)}
+    static let streets=(1...20).map{Riverside($0)}
 
     private init(_ id:Int) {
         var blocks=[Building](),vendors=[Seller]()
@@ -243,19 +289,22 @@ struct Riverside {
         let quay=face("Walkway",1016,372,[(21,995,5)])
         let stone=face("Granite",1016,307,[(18,998,5)])
         let cliff=face("Rock",1017,307,[(18,999,5)])
+        @discardableResult
         func place(_ facade:Facade,_ x:Double,_ height:Double,_ flip:Bool=false,
-                   on base:Facade?=nil,span:Double=650,steps:Int=1) {
+                   on base:Facade?=nil,span:Double=650,steps:Int=1)->Building {
             var ground=0.0
             if let base {
                 for level in 0..<steps {
-                    let wall=level==0 ? base:stone
+                    let wall=level==0 || base.asset==Siam2126.rock.asset ? base:stone
                     let deck=Building(wall,x,level==0 ? 171:153,flip,bottom:ground,
                                       span:span-Double(level)*176)
                     blocks.append(deck)
                     ground=deck.surfaces[0].y-3
                 }
             }
-            blocks.append(Building(facade,x,height,flip,bottom:ground))
+            let building=Building(facade,x,height,flip,bottom:ground)
+            blocks.append(building)
+            return building
         }
         switch id {
         case 1:
@@ -350,7 +399,7 @@ struct Riverside {
             place(hotel,4530,894,true,on:stone,span:820)
             place(lodge,5360,832,true)
             place(cabin,6080,222,true,on:stone)
-        default:
+        case 10:
             // Keep a low, open middle section for Phaya Sawet.
             place(cafe,510,228,on:stone)
             place(lookout,1250,251)
@@ -358,9 +407,125 @@ struct Riverside {
             place(lookout,3060,238,true)
             place(cafe,3970,224,true)
             place(lookout,4760,252,on:cliff,span:738)
+        default:
+            typealias S=Siam2126
+            // Place the tenant and its attendant together. Only light street
+            // carts can stand on an open span. Upper shops rest on real decks.
+            func shop(_ facade:Facade,_ x:Double,_ h:Double,_ vendor:Vendor,
+                      _ flip:Bool=false,on base:Facade?=nil) {
+                let block=place(facade,x,h,flip,on:base,span:628)
+                vendors.append(Seller(vendor,block,side:flip ? 1:-1))
+                if vendor.isCart {stallCenters.insert(x)}
+            }
+            func ferry(_ x:Double,_ flip:Bool=false) {
+                place(S.pier,x,255,flip,on:S.steps,span:678)
+            }
+            func terrace(_ facade:Facade,_ x:Double,_ h:Double,_ flip:Bool=false,_ levels:Int=1) {
+                place(facade,x,h,flip,on:S.rock,span:608+Double(levels-1)*176,steps:levels)
+            }
+            switch id {
+            case 11: // Chao Phraya night kitchens → river transit → homes
+                shop(S.noodle,340,214,.soup)
+                shop(S.grill,825,224,.skewers,true)
+                shop(S.fruit,1290,207,.juice)
+                shop(S.cafe,1775,223,.coffee,true)
+                ferry(2740)
+                shop(S.metro,3600,353,.rail)
+                place(S.arcade,4110,359,true)
+                place(S.flat,5070,348)
+                place(S.condo,5540,508,true)
+                place(S.home,6010,360)
+                place(S.flat,6500,348,true)
+            case 12: // Apartment blocks flanking the approach to the interchange
+                place(S.home,326,348)
+                place(S.flat,811,356,true)
+                place(S.condo,1280,505)
+                place(S.home,1770,366,true)
+                place(S.condo,2250,490)
+                place(S.flat,2710,348,true)
+                place(S.arcade,3590,367)
+                shop(S.metro,4120,358,.rail,true)
+                shop(S.station,4620,512,.rail)
+                shop(S.metro,5125,350,.rail,true)
+            case 13: // Ferry terminal → piers → food promenade
+                shop(S.station,335,510,.rail)
+                shop(S.metro,815,355,.rail,true)
+                ferry(1620)
+                place(S.pier,2315,260,true)
+                ferry(3020,true)
+                shop(S.grill,4010,221,.skewers)
+                shop(S.noodle,4490,218,.soup,true)
+                shop(S.fruit,4955,211,.juice)
+                shop(S.cafe,5495,230,.coffee,true)
+            case 14: // Hologram market, long hawker lane on the bridge
+                shop(S.grill,330,215,.skewers)
+                shop(S.noodle,802,222,.soup,true)
+                shop(S.fruit,1270,210,.juice)
+                shop(S.noodle,1850,212,.soup)
+                shop(S.grill,2320,219,.skewers,true)
+                shop(S.cafe,3020,229,.coffee,on:S.steps)
+                ferry(4120,true)
+                shop(S.craft,5210,368,.gifts)
+                shop(S.silk,5700,517,.gifts,true)
+            case 15: // Lotus pier, craft arcade and canal-side coffee
+                shop(S.craft,365,350,.gifts)
+                shop(S.silk,850,505,.gifts,true)
+                place(S.arcade,1350,365)
+                ferry(2340)
+                place(S.pier,3060,262,true)
+                shop(S.cafe,4060,231,.coffee,true,on:S.steps)
+                shop(S.fruit,4860,207,.juice)
+                shop(S.grill,5330,223,.skewers,true)
+                shop(S.noodle,5810,216,.soup)
+            case 16: // Working docks, then a whole block of souvenir halls
+                ferry(495)
+                place(S.pier,1190,260,true)
+                ferry(1910,true)
+                shop(S.noodle,2830,217,.soup)
+                shop(S.cafe,3530,227,.coffee,true,on:S.steps)
+                shop(S.silk,4560,514,.gifts)
+                shop(S.craft,5060,362,.gifts,true)
+                shop(S.silk,5550,502,.gifts)
+                place(S.arcade,6050,351,true)
+            case 17: // Stepped hillside villas → café terrace → ring overlooks
+                place(S.villa,375,354)
+                terrace(S.home,1030,355,true)
+                terrace(S.villa,1825,368,false,2)
+                terrace(S.flat,2650,351,true)
+                place(S.hotel,3260,517)
+                shop(S.cafe,4100,222,.coffee,on:S.steps)
+                shop(S.fruit,4770,206,.juice,true)
+                terrace(S.view,5620,252,false,2)
+                place(S.view,6560,248,true)
+            case 18: // Power curtain viewpoint → café → upper resort
+                terrace(S.view,510,257)
+                place(S.view,1240,244,true)
+                shop(S.cafe,2170,227,.coffee,true,on:S.steps)
+                terrace(S.villa,3100,368,false,2)
+                place(S.home,3780,355,true)
+                terrace(S.lodge,4480,512)
+                terrace(S.hotel,5310,505,true,2)
+            case 19: // Suites climbing up to the pagoda overlook
+                place(S.flat,385,352)
+                terrace(S.villa,1020,364,true)
+                terrace(S.home,1820,346,false,2)
+                terrace(S.hotel,2790,505)
+                terrace(S.lodge,3560,518,false,2)
+                terrace(S.hotel,4360,515,true)
+                place(S.lodge,4960,503,true)
+                terrace(S.view,5660,251)
+            case 20: // Leave the central arena open for Garuda X
+                shop(S.cafe,419,228,.coffee,on:S.steps)
+                place(S.view,1200,252)
+                place(S.view,2040,240,true)
+                place(S.view,3350,252)
+                terrace(S.view,4150,243,true)
+                place(S.garuda,4890,504)
+            default:preconditionFailure("Missing city plan")
+            }
         }
         buildings=blocks
-        banks=(4...6).contains(id) ? Self.marketBanks(blocks,stalls:stallCenters,width:Stage(id).width):[]
+        banks=[1,4].contains(Stage(id).theme) ? Self.marketBanks(blocks,stalls:stallCenters,width:Stage(id).width):[]
         sellers=vendors
         let floors=blocks.flatMap(\.surfaces)
         ledges=floors
@@ -401,15 +566,16 @@ struct Stage {
     var district:Int {min(2,((id-1)%10)/3)}
     var theme:Int {3*zone+district}
     var variant:Int {(id-1)%10-district*3}
-    var street:Riverside? {zone==0 ? Riverside.streets[id-1]:nil}
+    var street:Riverside? {id<=Riverside.streets.count ? Riverside.streets[id-1]:nil}
     // Bangkok's camp uses the same skyline as the first field of its zone.
-    var riverBackdrop:Bool {(1...3).contains(id)}
-    var backdrop:String {riverBackdrop ? "vistaRiver":"vista\(theme)"}
+    var riverBackdrop:Bool {theme==0 || theme==3}
+    var backdrop:String {theme==0 ? "vistaRiver":"vista\(theme)"}
     var path:String {Self.terrainAsset(theme)}
     static func terrainAsset(_ theme:Int)->String {
         switch theme {
         case 1:return "pathBridge"
         case 2:return "pathEarth"
+        case 5:return "neonRock"
         default:return "path\(theme)"
         }
     }

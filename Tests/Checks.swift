@@ -20,7 +20,7 @@ import CoreGraphics
             precondition(Set(stage.pair).count==2)
             precondition(stage.width==stage.originalWidth*3 && stage.platforms.map(\.y).max()==stage.summit)
             if s<=3 {precondition(stage.platforms.count==[14,18,11][s-1])}
-            else if s<=10 {
+            else if s<=20 {
                 let street=stage.street!
                 precondition(stage.platforms.count==street.buildings.reduce(0){$0+$1.surfaces.count})
                 precondition(street.patrols.count==stage.count-22)

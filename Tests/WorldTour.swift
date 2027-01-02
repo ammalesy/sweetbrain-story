@@ -28,8 +28,9 @@ import ImageIO
         let furnished:Set<String>=["Palm","Loft","Brick","Breeze","Fern","Solar","Duck","Mango",
                                "Craft","Silk","Bloom","Bazaar","Cafe","Roast",
                                "Hotel","Lodge","Cabin","Garden","Villa"]
-        for i in 0...2 {
-            let name="camp0House\(i)"
+        let terminals=[Siam2126.station.asset,Siam2126.metro.asset]
+        precondition(CampStreet(1).houses.suffix(2).map{$0.facade.asset}==terminals)
+        for name in (0...2).map({"camp0House\($0)"}) {
             let art=game.paint.fetch(.art(name))
             let ctx=CGContext(data:nil,width:art.width,height:art.height,bitsPerComponent:8,bytesPerRow:art.width*4,
                               space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -37,14 +38,14 @@ import ImageIO
             verifyInterior(ctx.data!.assumingMemoryBound(to:UInt8.self),art.width,art.height,name)
         }
         var inspected=Set<String>()
-        for id in 1...10 {
+        for id in 1...20 {
             var old=Profile(job:0)
             let item=Gear(slot:0,level:1,rarity:1)
             old.highest=id;old.stage=id
             let street=Stage(id).street!
-            if (4...6).contains(id) {
+            if [1,4].contains(Stage(id).theme) {
                 let stalls:Set<String>=["riverGrill","riverSatay","riverPadThai","riverSoup",
-                                        "riverCurry","riverTea","riverDessert"]
+                                        "riverCurry","riverTea","riverDessert","neonGrill","neonNoodle","neonFruit"]
                 precondition(street.banks.count>=2)
                 for block in street.buildings where block.bottom==0 {
                     let left=block.x-block.width/2,right=block.x+block.width/2
@@ -73,7 +74,7 @@ import ImageIO
                 let a=pillars[left]!.map(\.width).max()!,b=pillars[right]!.map(\.width).max()!
                 precondition(left+a/2<right-b/2,"Overlap in stage \(id) at \(left) and \(right)")
             }
-            if id<=6 {
+            if id<=6 || id>=11 {
                 // Each district occupies a continuous stretch, with a raised cafe
                 // classified by its tenant rather than its supporting deck.
                 var runs=[String]()
@@ -81,6 +82,13 @@ import ImageIO
                     let name=pillars[x]!.last!.facade.asset
                     let category:String
                     switch name {
+                    case "neonHome","neonFlat","neonCondo","neonVilla":category="home"
+                    case "neonStation","neonMetro":category="rail"
+                    case "neonPier":category="pier"
+                    case "neonView":category="view"
+                    case "neonLodge","neonHotel":category="hotel"
+                    case "neonArcade","neonCraft","neonSilk":category="shops"
+                    case "neonGaruda":category="core"
                     case "riverShelter","riverTerminal","riverLanding":category="pier"
                     case "riverCraft","riverBazaar","riverSilk","riverBloom":category="gift"
                     case "riverPalm","riverLoft","riverBreeze","riverFern","riverBrick","riverSolar":category="home"
@@ -103,7 +111,7 @@ import ImageIO
                     precondition(sellers.count==(expected ? 1:0))
                     if let seller=sellers.first {precondition(game.paint.fetch(.art(seller.vendor.asset)).height>300)}
                 }
-            } else {
+            } else if id<=10 {
                 let names=street.buildings.map{$0.facade.asset}
                 if id<=6 {
                     precondition(street.sellers.count==[6,3,1][id-4])
@@ -115,16 +123,37 @@ import ImageIO
                     precondition(names.contains("riverView") || id==9)
                 }
             }
+            if id>=11 {
+                let rail=street.buildings.map{$0.facade.asset}.filter{terminals.contains($0)}
+                precondition(rail.count==(id<=13 ? [1,3,2][id-11]:0))
+                let counters:Set<String>=["neonStation","neonMetro","neonNoodle","neonGrill","neonFruit","neonCafe","neonCraft","neonSilk"]
+                precondition(field.traveler.line==id+2)
+                for language in Language.allCases {
+                    let key="talk.\(id+2)"
+                    let line=NSLocalizedString(key,bundle:language.resources(game.paint.root),comment:"")
+                    precondition(!line.isEmpty && line != key)
+                }
+                for shop in street.buildings {
+                    precondition(shop.facade.asset.hasPrefix("neon"))
+                    guard counters.contains(shop.facade.asset) else {continue}
+                    let staff=street.sellers.filter{abs($0.x-shop.x)<shop.width/2 && $0.y==shop.bottom}
+                    precondition(staff.count==1 && staff[0].vendor.asset.hasPrefix("neon"))
+                }
+                if (14...16).contains(id) {
+                    precondition(street.sellers.contains{$0.y>0 && $0.vendor == .coffee})
+                    precondition(street.buildings.contains{$0.facade.asset=="neonPier"})
+                }
+            }
             for block in street.buildings {
                 let art=game.paint.fetch(.art(block.facade.asset))
                 precondition(block.facade.size==Joint(Double(art.width),Double(art.height)))
-                let name=String(block.facade.asset.dropFirst("river".count))
+                let name=id>10 ? block.facade.asset:String(block.facade.asset.dropFirst("river".count))
                 if id>3 || furnished.contains(name) {
                     let ctx=CGContext(data:nil,width:art.width,height:art.height,bitsPerComponent:8,bytesPerRow:art.width*4,
                                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
                     ctx.draw(art,in:CGRect(x:0,y:0,width:art.width,height:art.height))
                     let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
-                    if furnished.contains(name) && inspected.insert(name).inserted {
+                    if (furnished.contains(name) || Siam2126.solid.contains(name)) && inspected.insert(name).inserted {
                         verifyInterior(bytes,art.width,art.height,name)
                     }
                     for edge in block.facade.edges {
@@ -182,8 +211,12 @@ import ImageIO
             var boats=[String:Double](),river=false,market=false
             game.draw={ink,_,rect,_,_,_,_ in
                 if ink == .art("vistaRiver") {river=true}
-                if case .art(let name)=ink,name.hasPrefix("river"),name != "riverLongtail",name != "riverFerry" {market=true}
+                if case .art(let name)=ink,name.hasPrefix("river"),name != "riverLongtail",name != "riverFerry",name != "riverMist",name != "riverAbutment" {market=true}
                 if case .art(let name)=ink,name=="riverLongtail" || name=="riverFerry" {
+                    boats[name]=rect.midX
+                }
+                if case .art(let name)=ink,name=="neonLongtail" || name=="neonFerry" {
+                    precondition(b.stage.theme==3)
                     boats[name]=rect.midX
                 }
                 if b.stage.id<=3,b.camp==nil,ink == .art("path0") {precondition(rect.height==188)}
@@ -195,22 +228,55 @@ import ImageIO
         }
         func checkTraffic(_ expected:Bool) {
             b.cam=0;b.camY=0;b.p.reduced=false
+            func rail(_ time:Double)->CGRect? {
+                b.clock=time
+                var track=[CGRect](),train:CGRect?
+                game.draw={ink,_,r,_,_,_,_ in
+                    if ink == .skytrainBay {track.append(r)}
+                    if ink == .art("neonExpress") {train=r}
+                }
+                game.sky(b.stage,0);game.draw=nil
+                if b.stage.theme != 3 {
+                    precondition(track.isEmpty && train==nil)
+                    return nil
+                }
+                precondition(track.first!.minX<=0 && track.last!.maxX>=game.w)
+                for (l,r) in zip(track,track.dropFirst()) {
+                    precondition(l.maxX>=r.minX && l.maxY==r.maxY)
+                }
+                if let train {precondition(abs(train.minY-track[0].maxY)<1)}
+                return train
+            }
+            let parked=rail(0)
+            if b.stage.theme==3 {
+                let moving=rail(0.25)!
+                precondition(moving.midX>parked!.midX)
+                for second in 15...45 {precondition(rail(Double(second))==nil)}
+                for minute in [60.0,120.0] {
+                    precondition(rail(minute-0.25)!.midX<parked!.midX)
+                    precondition(rail(minute)==parked && rail(minute+0.25)==moving)
+                }
+                b.p.reduced=true
+                precondition(rail(2)==parked && rail(30)==parked && rail(60.25)==parked)
+                b.p.reduced=false
+            }
             let start=traffic(0),end=traffic(1)
             if !expected {precondition(start.isEmpty && end.isEmpty);return}
             precondition(start.count==2 && end.count==2)
-            precondition(end["riverLongtail"]!>start["riverLongtail"]! && end["riverFerry"]!<start["riverFerry"]!)
+            let prefix=b.stage.theme==3 ? "neon":"river"
+            precondition(end[prefix+"Longtail"]!>start[prefix+"Longtail"]! && end[prefix+"Ferry"]!<start[prefix+"Ferry"]!)
             b.p.reduced=true
             precondition(traffic(2)==start)
         }
         func checkDistrictMotion() {
-            let market=b.stage.theme==1
+            let market=b.stage.district==1
             func snapshot(_ t:Double)->[String:[Double]] {
                 b.clock=t
                 var positions=[String:[Double]]()
                 game.draw={ink,_,rect,_,_,_,_ in
                     switch ink {
-                    case .art("riverFruitBoat"):positions["fruit"]=[rect.midX]
-                    case .art("riverFlowerBoat"):positions["flowers"]=[rect.midX]
+                    case .art("riverFruitBoat"),.art("neonBoatFruit"):positions["fruit"]=[rect.midX]
+                    case .art("riverFlowerBoat"),.art("neonBoatFood"):positions["flowers"]=[rect.midX]
                     case .art("riverMist"):positions["clouds",default:[]].append(rect.midX)
                     case .pet(.hawk,.body):positions["birds",default:[]].append(rect.midX)
                     default:break
@@ -223,7 +289,7 @@ import ImageIO
             let a=snapshot(0),z=snapshot(1)
             if market {
                 precondition(a.count==2 && z["fruit"]![0]>a["fruit"]![0] && z["flowers"]![0]<a["flowers"]![0])
-                for (i,sprite) in TownSprite.tourists.enumerated() {
+                for (i,sprite) in (b.stage.zone==0 ? TownSprite.tourists:TownSprite.canalTourists).enumerated() {
                     b.cam=i==0 ? 0:b.worldWidth*0.53-game.w*0.5
                     var tracks=[Double]()
                     game.draw={ink,_,rect,_,_,_,_ in
@@ -242,21 +308,23 @@ import ImageIO
         }
         func checkMarketFloor() {
             let street=b.stage.street!
+            let span:Ink=b.stage.theme==4 ? .art("neonBridge"):.bridgeBay
+            let bank:Ink=b.stage.theme==4 ? .art("neonBank"):.art("riverBank")
             var materials=Set<Ink>()
             var cursor=0.0
             game.draw={ink,_,r,_,_,_,_ in
-                guard ink == .bridgeBay || ink == .art("riverBank") else {return}
+                guard ink == span || ink == bank else {return}
                 materials.insert(ink)
                 precondition(r.minX<=cursor && r.minY<0 && r.maxY==164)
                 cursor=r.maxX
                 let onLand=street.banks.contains{$0.contains(r.midX+b.cam)}
-                precondition(onLand == (ink == .art("riverBank")))
+                precondition(onLand == (ink == bank))
             }
             let end=b.worldWidth-game.w+13
             b.cam = -13
             while true {
                 cursor=0
-                game.drawTerrain(1,b.cam,145,street:street)
+                game.drawTerrain(b.stage.theme,b.cam,145,street:street)
                 precondition(cursor>=game.w,"Gap at market floor edge")
                 if b.cam>=end {break}
                 b.cam=min(end,b.cam+game.w*0.75)
@@ -277,10 +345,9 @@ import ImageIO
                     if let prior=tags[name] {precondition(abs(prior.midX-world.midX)<0.01)}
                     tags[name]=world
                 }
-                if name.hasPrefix("riverVendor") {
+                if name.hasPrefix("riverVendor") || vendors.contains(where:{$0.vendor.asset==name}) {
                     let x=rect.midX+b.cam
-                    precondition(abs(rect.minY-145)<1)
-                    precondition(vendors.contains{$0.vendor.asset==name && abs($0.x-x)<1})
+                    precondition(vendors.contains{$0.vendor.asset==name && abs($0.x-x)<1 && abs(rect.minY-145-$0.y)<1})
                     seen.insert(Int(x.rounded()))
                 }
             }
@@ -300,22 +367,39 @@ import ImageIO
                 } else {precondition(second.maxX<1000 && second.minY>=67)}
             } else {precondition(tags.isEmpty)}
         }
+        // Relative scroll is the same at both ends despite the different street lengths.
+        func riverFrame(camp:Bool)->[CGRect] {
+            b.load(1,visit:camp ? CampVisit(origin:1,viaGate:true):nil)
+            var views=[CGRect]()
+            game.draw={ink,_,r,_,_,_,_ in if ink == .art("vistaRiver") {views.append(r)}}
+            for height in [0.0,85.0,210.0] {
+                b.camY=height
+                for progress in [0.0,0.5,1.0] {
+                    b.cam=(b.worldWidth-game.w)*progress
+                    game.world()
+                }
+            }
+            game.draw=nil
+            precondition(views.count==9)
+            return views
+        }
+        precondition(riverFrame(camp:true)==riverFrame(camp:false),"Camp must preserve the stage 01 spires")
         for id in [1,11,21,31,41] {
             b.load(id,visit:CampVisit(origin:id,viaGate:true))
             precondition(b.camp != nil)
-            checkTraffic(id==1)
+            checkTraffic(id==1 || id==11)
             checkStreetArt()
         }
-        for id in 1...10 {
+        for id in 1...20 {
             b.load(id)
-            checkTraffic(id<=3)
-            if id>=4 {checkDistrictMotion()}
-            if (4...6).contains(id) {checkMarketFloor()}
+            checkTraffic(b.stage.district==0)
+            if b.stage.district>0 {checkDistrictMotion()}
+            if [1,4].contains(Stage(id).theme) {checkMarketFloor()}
             checkStreetArt()
         }
         b.p.reduced=false;b.clock=0
-        precondition(inspected==furnished)
-        print("PASS all 10 streets, market banks and crossings, grounded facades, furnished interiors, painted ledges, respawns, old loot, boats, tourists, birds, mist, reduced motion and district isolation")
+        precondition(inspected==furnished.union(Siam2126.solid))
+        print("PASS all 20 streets, market banks and crossings, grounded facades, furnished interiors, painted ledges, respawns, old loot, boats, tourists, birds, mist, reduced motion and district isolation")
     }
 
     static func inspect(_ game:Game) {
@@ -348,8 +432,10 @@ import ImageIO
                     precondition(layers.contains(.art(n<=3 ? "vistaRiver":"vista\(t)")))
                     if (4...6).contains(n) {
                         precondition(layers.contains(.bridgeBay) || layers.contains(.art("riverBank")))
+                    } else if (14...16).contains(n) {
+                        precondition(layers.contains(.art("neonBridge")) || layers.contains(.art("neonBank")))
                     } else {
-                        precondition(layers.contains(.art(n<=3 ? "path0":n<=10 ? "pathEarth":"path\(t)")))
+                        precondition(layers.contains(.art(n<=3 ? "path0":n<=10 ? "pathEarth":(17...20).contains(n) ? "neonRock":"path\(t)")))
                         precondition(!layers.contains(.bridgeBay) && !layers.contains(.art("riverBank")))
                     }
                     if n>3 {precondition(!layers.contains(.art("riverFerry")) && !layers.contains(.art("riverLongtail")))}

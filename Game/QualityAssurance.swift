@@ -89,7 +89,7 @@ extension Game {
         let hips=Joint(0.73*shift,26+rise)
         func place(_ part:QAPart,_ offset:Joint,_ size:Double,_ rotation:Double) {
             let frame=part.bounds
-            send(.qa(part),x+dir*scale*offset.x,base+scale*offset.y,
+            send(.qa(part,neon:b.camp?.zone==1),x+dir*scale*offset.x,base+scale*offset.y,
                  size*scale*frame.width/frame.height,size*scale,1,dir*rotation,dir<0)
         }
         // Solve from the planted ankle toward the hip. The upper end of each

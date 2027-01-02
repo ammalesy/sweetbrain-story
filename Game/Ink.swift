@@ -16,12 +16,12 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
-    case bridgeBay
+    case bridgeBay,skytrainBay
     case breath(BreathArt)
     case water(WaterArt)
     case pet(PetKind,PetPart)
     case raidBanner,raidEye,raidImpact,raidFire,nine(NineFX)
-    case oniBanner,dailyBox,dailyBottle,qa(QAPart)
+    case oniBanner,dailyBox,dailyBottle,qa(QAPart,neon:Bool=false)
     case danger(DangerMark)
     case monster(MonsterArt),wake(MonsterArt)
     case stickPlate,stickKnob
@@ -91,8 +91,8 @@ final class Paint {
         }
         if let i=cache[ink] {return i}
         switch ink {
-        case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident") || name.hasPrefix("river"):town.append(ink)
-        case .resident,.qa,.bridgeBay:town.append(ink)
+        case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident") || name.hasPrefix("river") || name.hasPrefix("neon"):town.append(ink)
+        case .resident,.qa,.bridgeBay,.skytrainBay:town.append(ink)
         default:break
         }
         let i=build(ink)
@@ -143,6 +143,7 @@ final class Paint {
     }
     private func build(_ ink:Ink)->CGImage {
         switch ink {
+        case .skytrainBay:return Skytrain.viaduct()
         case .bridgeBay:
             // One complete span, cut through the centres of two piles. This
             // lets the deck end at stone abutments without cutting a brace.
@@ -150,8 +151,8 @@ final class Paint {
             let bay=bridge.width/4
             return bridge.cropping(to:CGRect(x:bay,y:0,width:bay+2,height:bridge.height))!
         case .swordDome:return swordDomeTexture()
-        case .qa(let part):
-            return fetch(.art("campQualityAssurance")).cropping(to:part.bounds)!
+        case .qa(let part,let neon):
+            return fetch(.art(neon ? "neonQA":"campQualityAssurance")).cropping(to:part.bounds)!
         case .resident(let sprite,let part):
             return sprite.layer(part,from:fetch(.art(sprite.asset)))
         case .campSticker(let icon,let phase):return icon.texture(phase)
@@ -345,7 +346,7 @@ final class Paint {
             guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {
                 fatalError("Missing game texture \(name)")
             }
-            if StreetFoundation.facades.contains(name) {return StreetFoundation.render(im)}
+            if StreetFoundation.facades.contains(name) {return StreetFoundation.render(im,name:name,paint:self)}
             if let staff=WeaponMount.Staff.design(name) {return staff.elongated(im)}
             return im
         case .bow(let asset):

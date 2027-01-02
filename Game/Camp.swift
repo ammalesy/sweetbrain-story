@@ -23,7 +23,9 @@ struct TownSprite:Hashable {
     static let engineerRole=8 // Role 7 belongs to field travellers.
     var engineer:Bool {role==Self.engineerRole}
     static let tourists=[TownSprite(zone:0,role:9),TownSprite(zone:0,role:10)]
+    static let canalTourists=[TownSprite(zone:1,role:9),TownSprite(zone:1,role:10)]
     var asset:String {
+        if zone==1 && (9...10).contains(role) {return "neonTourist\(role-9)"}
         if zone==0 && (9...10).contains(role) {return "riverTourist\(role-9)"}
         return engineer ? "engineer":"resident\(zone)_\(role)"
     }
@@ -123,18 +125,16 @@ struct CampStreet {
             spots=[(Joint(682,0),56),(pier.perch(0),48),(Joint(1160,0),28),
                    (Joint(1644,0),52),(hall.perch(0),32),(Joint(2244,0),28),(Joint(1980,0),54)]
         case 1:
-            // Siam station has its glass lift on one side of the main gable.
-            let tuk=facade(0,473,468,Joint(82,153),[(73,417,319),(103,364,148)])
-            let station=facade(1,988,687,Joint(109,238),[(303,819,441),(130,890,276),(478,659,161)])
-            let lotus=facade(2,487,645,Joint(101,264),[(94,401,450),(100,399,303)])
-            let arrivals=Building(station,354,490),departures=Building(station,2220,494,true)
-            let shrine=Building(lotus,1290,424)
-            houses=[arrivals,Building(tuk,902,334),shrine,Building(tuk,1676,345,true),
-                    departures,Building(lotus,2790,432,true)]
-            posts=[76,712,1111,1489,1859,2591,3025]
-            goods=[143,799,1161,1530,1930,2513,3090]
-            spots=[(Joint(675,0),51),(arrivals.perch(0),43),(Joint(1260,0),28),
-                   (Joint(1650,0),51),(departures.perch(1),32),(shrine.perch(1),38),(Joint(2430,0),49)]
+            // Residential lane, drone shops and a shared rail terminal.
+            typealias S=Siam2126
+            let flats=Building(S.condo,798,495,true),arcade=Building(S.arcade,1315,344)
+            let station=Building(S.station,2310,498)
+            houses=[Building(S.home,272,344),flats,arcade,Building(S.craft,1810,342,true),
+                    station,Building(S.metro,2842,350,true)]
+            posts=[532,1046,1560,2066,2558,3108]
+            goods=[]
+            spots=[(Joint(695,0),48),(flats.perch(0),46),(Joint(1220,0),32),
+                   (Joint(1720,0),47),(station.perch(1),33),(arcade.perch(0),39),(Joint(2340,0),48)]
         case 2:
             // A low counter leads up to each tiled shop roof. Use the small
             // shrine inside the torii as the step to its upper crossbeam.

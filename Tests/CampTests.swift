@@ -174,7 +174,7 @@ import ImageIO
 
     static func checkStreet(_ game:Game,_ city:CityCamp) {
         let houses=city.street.houses,prefix="camp\(city.zone)"
-        if city.zone==0 {
+        if city.zone==0 || city.zone==1 {
             let homes=Stage(2).street!.buildings.map(\.height)
             let range=homes.min()!...homes.max()!
             for house in houses {
@@ -201,7 +201,7 @@ import ImageIO
             game.draw={ink,im,r,_,_,flip,_ in
                 guard case .art(let name)=ink else {return}
                 precondition(name != prefix+"Bridge")
-                guard name.hasPrefix(prefix+"House") else {return}
+                guard houses.contains(where:{$0.facade.asset==name}) else {return}
                 let house=houses.first{abs($0.x-r.midX-scroll)<0.001}!
                 precondition(name==house.facade.asset && r.minY==base && r.height==house.height)
                 precondition(abs(r.width-house.width)<0.001 && flip==house.mirrored)
@@ -377,7 +377,7 @@ import ImageIO
         // Check the neck, hips and far legs in both directions, including
         // the stationary performance and the reduced-motion silhouette.
         for z in 0..<5 {
-            for i in 0..<8 {
+            for i in Array(0..<8)+(z==1 ? [9,10]:[]) {
                 let npc=TownSprite(zone:z,role:i)
                 precondition(files.insert(npc.asset).inserted)
                 let raw=game.paint.fetch(.art(npc.asset))
@@ -429,9 +429,9 @@ import ImageIO
                 }
             }
         }
-        precondition(files.count==40)
+        precondition(files.count==42)
         game.paint.purge()
-        print("40 residents and travellers, 2,560 walking and stationary poses with connected joints, 80 reduced-motion poses passed")
+        print("42 residents, travellers and tourists, 2,688 walking and stationary poses with connected joints, 84 reduced-motion poses passed")
     }
 
     static func checkRenderedNameSize(_ game:Game) {
@@ -643,9 +643,13 @@ import ImageIO
                 return nil
             }
             // The modern riverfront has street lights but no hanging lanterns or curbside props.
-            let fixtures = z == 0 ? ["Post"] : ["Post","Goods","Lamp"]
-            let names = ["House0","House1","House2"] + fixtures
-            let expected = Set(names.map{"camp\(z)"+$0} + ["campQualityAssurance"])
+            let fixtures = z <= 1 ? ["Post"] : ["Post","Goods","Lamp"]
+            let names = (z==1 ? []:["House0","House1","House2"]) + fixtures
+            if z==1 {
+                precondition(game.paint.cache[.art("neonQA")] != nil)
+                precondition(city.street.houses.allSatisfy{game.paint.cache[.art($0.facade.asset)] != nil})
+            } else {precondition(game.paint.cache[.art("neonQA")]==nil)}
+            let expected = Set(names.map{"camp\(z)"+$0} + (z==1 ? []:["campQualityAssurance"]))
             precondition(Set(townAssets)==expected, "Unexpected camp assets for zone \(z): \(townAssets)")
         }
         b.x=b.gates[0].foot.x;b.y=0;game.act(.warp);game.render()

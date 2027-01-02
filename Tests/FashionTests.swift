@@ -457,11 +457,11 @@ import ImageIO
         capture(game,"Village")
         b.load(1)
         tap(.menu(.more));tap(.menu(.pause));capture(game,"SettingsTH")
-        precondition(game.tr("settings")=="ตั้งค่า / พักเกม")
+        precondition(game.tr("settings")=="ตั้งค่า")
         tap(.language(.en));capture(game,"SettingsEN")
         precondition(Game(root,store).tr("settings")=="Settings")
         for key in ["admin.trial","admin.normal"] {precondition(game.tr(key,"Roux").contains("Roux"))}
-        for i in 0...12 {precondition(!game.tr("talk.\(i)").hasPrefix("talk."))}
+        for i in 0...22 {precondition(!game.tr("talk.\(i)").hasPrefix("talk."))}
         func auto(_ command:AutoCommand) {tap(.autoConfig(command))}
         auto(.open)
         precondition(game.autoDraft==AutoOptions())

@@ -23,9 +23,11 @@ struct Traveler {
         zone=stage.zone
         foot=position
         sprite=TownSprite(zone:zone,role:7)
-        let options=Array(0...5)+[6+stage.zone]+(stage.boss==nil ? []:[11,12])
+        // In Siam, Kaew knows one landmark in each neighbourhood.
+        let greeting=stage.zone==1 ? stage.id+2:0
+        let options=[greeting]+Array(1...5)+[6+stage.zone]+(stage.boss==nil ? []:[11,12])
         lines=options
-        line=options.randomElement()!
+        line=stage.zone==1 ? greeting:options.randomElement()!
     }
     // Keep cosmetic chatter separate from the seeded combat and drop RNG.
     mutating func update(_ time:Double) {
@@ -43,7 +45,7 @@ extension Battle {
         func available(_ foot:Joint)->Bool {
             // At the map limits the camera cannot pan past the HUD.
             guard foot.x>=380 && foot.x<=stage.width-495 else {return false}
-            if foot.y==0,stage.street?.sellers.contains(where:{abs($0.x-foot.x)<112})==true {return false}
+            if stage.street?.sellers.contains(where:{abs($0.y-foot.y)<96 && abs($0.x-foot.x)<112})==true {return false}
             if foot.y==0,let hidden=secretEntrance,abs(foot.x-hidden.foot.x)<220 {return false}
             if let last=lastTravelerSpot[stage.id],(last-foot).length<145 {return false}
             if gates.contains(where:{abs($0.foot.y-foot.y)<96 && abs($0.foot.x-foot.x)<176}) {return false}

@@ -5,24 +5,34 @@ import CoreGraphics
 // elevated terraces are flat. Bake a recessed footing into the cached art
 // before mirroring it. Piers, open stalls and lookouts keep their open legs.
 enum StreetFoundation {
-    static let facades:Set<String>=[
+    static let facades:Set<String>=Siam2126.solid.union([
         "camp0House0","camp0House1","camp0House2",
         "riverPalm","riverLoft","riverBrick","riverBreeze","riverFern","riverSolar",
         "riverDuck","riverMango","riverCraft","riverSilk","riverBloom","riverBazaar",
         "riverCafe","riverRoast","riverHotel","riverLodge","riverCabin","riverGarden","riverVilla"
-    ]
+    ])
 
-    static func render(_ art:CGImage)->CGImage {
-        let w=art.width,h=art.height
+    static func render(_ art:CGImage,name:String,paint:Paint)->CGImage {
+        let w=art.width,h=art.height,continuous=Siam2126.solid.contains(name)
         return canvas(Double(w),Double(h),1) {g,bounds in
             g.draw(art,in:bounds)
+            // Mount on the solid second-storey panel, below the camp NPC.
+            if name==Siam2126.station.asset || name==Siam2126.metro.asset {
+                let panel=name==Siam2126.station.asset ? rect(189,550-290,96,96):rect(235,413-142,106,106)
+                g.draw(paint.fetch(.art("neonRailBadge")),in:panel)
+            }
+            HouseGlass.draw(name,g,bounds.height)
             guard let pixels=g.data?.assumingMemoryBound(to:UInt8.self) else {return}
             // Only trace the plinth. Windows and overhanging eaves are higher
             // than this band. Bitmap rows run from the top, drawing from below.
             let band=min(w/10,h/5),stride=g.bytesPerRow
             var foot=[CGRect]()
             for x in 0..<w {
-                if let y=(0..<band).first(where:{pixels[(h-1-$0)*stride+4*x+3]>=160}) {
+                // Neon counters have a projecting lip above a recessed plinth.
+                // Back the whole lip to avoid a slit between the two edges.
+                let rows=0..<band
+                func solid(_ y:Int)->Bool {pixels[(h-1-y)*stride+4*x+3]>=160}
+                if let y=continuous ? rows.last(where:solid):rows.first(where:solid) {
                     foot.append(CGRect(x:x,y:0,width:1,height:y+1))
                 }
             }
@@ -46,6 +56,159 @@ enum StreetFoundation {
             // Fade from the lit outside corner towards the underside of the trim.
             g.drawLinearGradient(stone,start:CGPoint(x:right,y:0),end:CGPoint(x:rim.minX,y:rim.maxY),
                                  options:[.drawsAfterEndLocation])
+        }
+    }
+}
+
+// Glaze the furnished rooms once when the facade enters the texture cache.
+// Coordinates follow the source artwork from the top left. Each row lists
+// the jambs and mullions, stopping above foreground railings and furniture.
+private enum HouseGlass {
+    static func draw(_ name:String,_ g:CGContext,_ height:CGFloat) {
+        let neon=name.hasPrefix("neon")
+        func row(_ top:CGFloat,_ bottom:CGFloat,_ edges:[CGFloat]) {
+            let h=bottom-top,y=height-bottom
+            for (left,right) in zip(edges,edges.dropFirst()) {
+                let pane=CGRect(x:left,y:y,width:right-left,height:h)
+                g.saveGState()
+                g.clip(to:pane)
+                let tint=gradient(rgb(0x89deff,neon ? 0.19:0.11),rgb(0x80adf8,0.025))
+                g.drawLinearGradient(tint,start:CGPoint(x:left,y:y+h),end:CGPoint(x:left,y:y),options:[])
+                // A single sky reflection continues across neighbouring panes.
+                let step:CGFloat=neon ? 171:215
+                for x in stride(from:edges[0]+step*0.42,through:right+h*0.65,by:step) {
+                    let a=CGPoint(x:x,y:y+h),b=CGPoint(x:x-h*0.65,y:y)
+                    for (dx,width,light) in [(0.0,0.13,0.17),(0.109,0.028,0.22)] {
+                        g.setStrokeColor(rgb(0xe0faff,light))
+                        g.setLineWidth(step*width)
+                        g.move(to:CGPoint(x:a.x+step*dx,y:a.y))
+                        g.addLine(to:CGPoint(x:b.x+step*dx,y:b.y))
+                        g.strokePath()
+                    }
+                }
+                if neon {
+                    // Two half-frames meet at each upright. The thin inner lip
+                    // catches light without whitening the view into the room.
+                    g.setStrokeColor(rgb(0x141926,0.92));g.setLineWidth(5)
+                    g.stroke(pane)
+                    g.setStrokeColor(rgb(0xd2f7ff,0.66));g.setLineWidth(1.3)
+                    g.move(to:CGPoint(x:left+3,y:y+h-2))
+                    g.addLine(to:CGPoint(x:left+3,y:y+3))
+                    g.addLine(to:CGPoint(x:right-2,y:y+3))
+                    g.strokePath()
+                }
+                g.restoreGState()
+            }
+        }
+        switch name {
+        case "neonHome":
+            row(94,213,[89,182,244,306,397])
+            row(275,404,[73,149,229,309,399])
+        case "neonFlat":
+            row(78,211,[115,161,199,281,365])
+            row(275,404,[72,160,238,317,402])
+        case "neonVilla":
+            row(90,211,[77,174,245,317,401])
+            row(273,414,[71,166,244,323,404])
+        case "neonCondo":
+            row(68,185,[125,171,222,273,302])
+            row(237,353,[125,164,218,272,302])
+            row(431,539,[93,126,164,218,273,302,324])
+        case "neonHotel":
+            for top:CGFloat in [66,240] {row(top,top+116,[130,201,273,302])}
+            row(433,540,[95,134,210,286,323])
+        case "neonLodge":
+            row(65,188,[137,210,283,304])
+            row(240,355,[136,164,224,283,304])
+            row(434,542,[88,118,158,196,232,272,306,333])
+        case "riverPalm":
+            row(143,229,[72,155,242,291,348])
+            row(143,229,[411,507])
+            row(392,514,[164,240,313,380,508])
+        case "riverLoft":
+            row(143,229,[70,113,188,238,274])
+            row(143,229,[321,375,427])
+            row(392,515,[70,130,247,313,379,508])
+        case "riverBreeze":
+            row(167,221,[76,171,257])
+            row(167,221,[300,373,449])
+            row(394,554,[60,166,262])
+            row(394,554,[304,381,461])
+        case "riverBrick":
+            row(89,221,[154,186,236,292,346,397,419])
+            row(410,555,[358,392])
+            row(425,555,[487,517])
+        case "riverFern":
+            row(168,260,[66,103,142,194,249,315,365,410,452])
+            row(405,542,[66,98,187,247,315])
+        case "riverSolar":
+            row(172,265,[67,133,182,239,303,368,400])
+            row(408,544,[72,133,195,244,303,353])
+        case "riverCabin":
+            row(106,236,[200,284,401,494,580])
+            row(236,327,[308,401,494,580])
+        case "riverVilla":
+            row(126,191,[98,162,232,326,391,441,502])
+            row(307,440,[100,162,185,286,373,503])
+        case "riverGarden":
+            row(89,176,[154,227,295,419,502,575])
+            row(294,446,[163,245,356,482,534,581])
+        case "riverHotel","riverLodge":
+            let tops:[CGFloat]=name=="riverHotel" ? [150,320,486,649]:[169,342,506,669]
+            for top in tops {
+                for x:CGFloat in [81,286,486] {row(top,top+51,[x,x+144])}
+            }
+        default:break
+        }
+    }
+}
+
+// One cached bay of the far-bank viaduct. The railhead is the top pixel.
+// Draw the bearing, sloped pier cap and footing in the same local space so
+// they stay connected while the camera moves between the road and rooftops.
+enum Skytrain {
+    static let pitch=294.0,rise=128.0
+    static let interval=60.0,speed=172.0
+    static func viaduct()->CGImage {
+        canvas(pitch,rise) {g,_ in
+            let x=pitch/2
+            func strip(_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ color:Int) {
+                g.setFillColor(rgb(color));g.fill(CGRect(x:x,y:y,width:w,height:h))
+            }
+            func beam(_ inset:Double,_ bottom:Double,_ top:Double,_ shade:Int,_ lit:Int) {
+                let path=CGMutablePath()
+                path.move(to:CGPoint(x:x-inset,y:bottom))
+                path.addLine(to:CGPoint(x:x+inset,y:bottom))
+                path.addLine(to:CGPoint(x:x+inset+27,y:top))
+                path.addLine(to:CGPoint(x:x-inset-27,y:top))
+                path.closeSubpath()
+                g.saveGState();g.addPath(path);g.clip()
+                g.drawLinearGradient(gradient(rgb(shade),rgb(lit)),start:CGPoint(x:x-30,y:top),
+                                     end:CGPoint(x:x+25,y:bottom),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+                g.restoreGState()
+            }
+            strip(x-9,2,18,88,0x282540)
+            strip(x-7,3,10,83,0x61608b)
+            strip(x-7,5,2,80,0xb2bae0)
+            strip(x+4,6,1,74,0x35f7fa)
+            strip(x-15,0,30,7,0x36304b)
+            strip(x-15,6,30,2,0xd9a75b)
+            beam(9,78,108,0xbcc4ed,0x292943)
+            beam(5,82,108,0x3a4669,0x171636)
+            beam(1,86,108,0x5ccfd9,0x43577a)
+            strip(x-37,104,74,6,0x2b2846)
+            strip(x-37,108,74,2,0xffcf83)
+            strip(0,110,pitch,18,0x231d42)
+            strip(0,112,pitch,2,0x8c6198)
+            strip(0,115,pitch,7,0x54557d)
+            strip(0,118,pitch,2,0x57e4ff)
+            for i in 0..<7 {
+                let px=Double(i)*42+4
+                strip(px,115,2,7,0x303250)
+                strip(px+5,123,25,1,0xffc895)
+            }
+            strip(0,125,pitch,1,0x616988)
+            strip(0,127,pitch,1,0xe5f9ff)
         }
     }
 }
@@ -103,16 +266,22 @@ extension Game {
         let altitude=title ? 0:b.camY/Stage.ceiling
         let zoom=[1.0,1.08,1.14,1.04][variant]
         let sw=max(1590,w+132,(h+48)*1120/457)*zoom,sh=sw*457/1120
-        let pan=theme==1 ? 0.78-0.56*offset.clamped(0,1)
+        let pan=theme==1 || theme==4 ? 0.78-0.56*offset.clamped(0,1)
                          : [0.88,0.60,0.37,0.71][variant]-0.36*offset.clamped(0,1)
-        // Raise the river view at street level in the camp. Keep the image
-        // extending below the road even as the camera climbs the buildings.
-        let lift=stage.riverBackdrop && b.camp != nil ? max(0,125-b.camY):0
+        // Bangkok shares the field's framing. Only the elevated railway
+        // in the 2126 camp needs extra clearance above the street.
+        let lift=theme==3 && b.camp != nil ? max(0,125-b.camY):0
         let cx=mid+(sw-w)*(pan-0.5),cy=midY(sh,altitude)+lift
         send(.art(stage.backdrop),cx,cy,sw,sh)
-        if stage.riverBackdrop && !title {riverTraffic(shore:cy-sh*0.076,time:time)}
-        if theme==1 && !title {riverTraffic(shore:cy-sh*0.094,time:time,market:true)}
-        if theme==2 && !title {mountainSky(time,offset,altitude)}
+        if stage.riverBackdrop && !title {
+            let shore=cy-sh*0.076
+            if theme==3 {skytrain(cx-sw/2,shore,sh/800,time)}
+            riverTraffic(shore:shore,time:time,neon:theme==3)
+        }
+        if (theme==1 || theme==4) && !title {
+            riverTraffic(shore:cy-sh*0.094,time:time,market:true,neon:theme==4)
+        }
+        if (theme==2 || theme==5) && !title {mountainSky(time,offset,altitude)}
         let cast=[0x162651,0xff9d56,0x322572,0x911449][variant]
         cover(cast,[0.09,0.12,0.18,0.11][variant])
         send(.panel(4,140,0,0x2d457a,0x142347,-1),mid,canvasCenter,w,h,0.09+0.09*altitude)
@@ -120,7 +289,7 @@ extension Game {
         // Second plane. Small moving details drift at a different speed from the skyline.
         let t=Double(stage.id)*0.77
         let speed=[13.0,4,6,52,6,5,9,4,17,86,23,34,16,5,12][theme]
-        let amount=(theme==1 || theme==2) ? 0:[1,2,3,1][variant]
+        let amount=(1...5).contains(theme) ? 0:[1,2,3,1][variant]
         for i in 0..<amount {
             let n=Double(i),distance=w+360
             let travel=(distance*(0.27+n/Double(amount))+time*speed-b.cam*0.17+t*112+distance*3).truncatingRemainder(dividingBy:distance)
@@ -143,7 +312,7 @@ extension Game {
                 cover(0xc8eaff,0.09*intensity)
             }
         }
-        let rain=storm || theme==4
+        let rain=storm
         for i in 0..<(p.reduced ? 0:rain ? 46:22) {
             let phase=Double(i)*3.3+time
             let px=(Double(i*197)+time*Double(rain ? 85:7+i%13)+sin(phase)*10).truncatingRemainder(dividingBy:w)
@@ -156,6 +325,24 @@ extension Game {
             }
         }
     }
+    // Centre each pass on the minute. The wrap half a minute later happens
+    // offscreen, so wider views don't change the timetable or train speed.
+    private func skytrain(_ origin:Double,_ shore:Double,_ scale:Double,_ time:Double) {
+        let pitch=Skytrain.pitch*scale,rise=Skytrain.rise*scale
+        let rail=shore+rise
+        let first=origin+floor(-origin/pitch)*pitch
+        for x in stride(from:first,to:w,by:pitch) {
+            send(.skytrainBay,x+pitch/2,shore+rise/2,pitch+0.6,rise)
+        }
+        let length=410*scale,height=length*132/1120
+        let elapsed=time.remainder(dividingBy:Skytrain.interval)
+        let x=origin+0.56*w+(42+elapsed*Skytrain.speed)*scale
+        guard x > -length/2-42,x < w+length/2+42 else {return}
+        send(.art("neonExpress"),x,rail+height/2-0.5,length,height)
+        light("haze",0xbcffff,x+length*0.484,rail+height*0.36,48*scale,0.83,0,0.38)
+        light("haze",0xff467f,x-length*0.484,rail+height*0.34,17*scale,0.84)
+    }
+
     // Two drifting cloud banks frame the valley. The small distant birds
     // reuse the articulated flight rig without entering the battle or pet list.
     private func mountainSky(_ time:Double,_ offset:Double,_ altitude:Double) {
@@ -184,7 +371,7 @@ extension Game {
 
     // Both lanes move against the distant bank, independent of the foreground
     // camera shake and the combat clock's random stream. Wrap only off screen.
-    private func riverTraffic(shore:Double,time:Double,market:Bool=false) {
+    private func riverTraffic(shore:Double,time:Double,market:Bool=false,neon:Bool=false) {
         let span=w+640
         func boat(_ asset:String,_ width:Double,_ height:Double,_ speed:Double,_ phase:Double,_ depth:Double) {
             let distance=phase*span+time*speed-b.cam*0.19
@@ -201,8 +388,18 @@ extension Game {
                 light("haze",0xb5faff,px,water-1-t*7+sin(n*4+wave)*2,width*(0.39-0.2*t),
                       0.89*(1-t),sign*0.07,0.072)
             }
-            send(.art(asset),x,water+height*0.48,width,height,0.97,sin(wave*0.72)*0.014,market && speed<0)
+            send(.art(asset),x,water+height*0.48,width,height,0.97,sin(wave*0.72)*0.014,(neon || market) && speed<0)
             light("haze",0xfff8ca,x+sign*width*0.37,water+1,49,0.84,sign*0.06,0.11)
+        }
+        if neon {
+            if market {
+                boat("neonBoatFood",265,60,-35,0.67,9)
+                boat("neonBoatFruit",297,72,43,0.38,64)
+            } else {
+                boat("neonFerry",306,59,-48,0.74,14)
+                boat("neonLongtail",293,49,75,0.38,70)
+            }
+            return
         }
         if market {
             boat("riverFlowerBoat",248,47,-34,0.67,4)
@@ -222,12 +419,20 @@ extension Game {
             let asset=building.facade.asset
             light("haze",0x201430,x,y+4,width,0.72,0,0.12,false,false)
             send(.art(asset),x,y+height/2,width,height,1,0,building.mirrored)
+            if asset.hasPrefix("neon") {
+                let t=time*1.75+building.x
+                let hue=asset=="neonGaruda" ? 0xff2450:0x34f4ff
+                light("haze",hue,x,y+height*0.92,width*0.74,0.10+0.055*sin(t),0,0.16)
+                if asset=="neonGaruda" {
+                    light("haze",hue,x,y+height*0.32,width*0.67,0.34+0.12*cos(t*2))
+                }
+            }
             if asset=="riverShelter" || asset=="riverTerminal" {
                 for offset in [-0.34,0,0.34] {
                     light("haze",0xffdc89,x+width*offset,y+height*0.85,103,0.46,0,0.6)
                 }
-            } else if !p.reduced && ["riverPadThai","riverSoup","riverSatay","riverGrill","riverCurry"].contains(asset) {
-                let stove=asset=="riverSoup" || asset=="riverCurry" ? -0.22 : 0.08
+            } else if !p.reduced && ["riverPadThai","riverSoup","riverSatay","riverGrill","riverCurry","neonNoodle","neonGrill"].contains(asset) {
+                let stove=asset=="riverSoup" || asset=="riverCurry" || asset=="neonNoodle" ? -0.22 : 0.08
                 let px=x+width*stove*(building.mirrored ? -1:1)
                 for i in 0..<3 {
                     let t=(time*0.48+Double(i)/3+building.x).truncatingRemainder(dividingBy:1)
@@ -244,11 +449,11 @@ extension Game {
     // Keep feet fixed while the vendor breathes or looks towards the customer.
     private func streetVendors(_ street:Riverside,_ scroll:Double,_ base:Double) {
         let height=TownSprite.humanHeight
-        guard base > -height-3,base<h else {return}
-        if b.stage.theme==1 {
+        if (b.stage.theme==1 || b.stage.theme==4) && base > -height-3 && base<h {
             // The sightseers stroll at street level independently of quest NPCs.
             let time=p.reduced ? 0:b.clock
-            for (i,sprite) in TownSprite.tourists.enumerated() {
+            let visitors=b.stage.theme==4 ? TownSprite.canalTourists:TownSprite.tourists
+            for (i,sprite) in visitors.enumerated() {
                 let phase=time*(i==0 ? 0.085:0.072)+(i==0 ? -0.6:2.65)
                 let home=i==0 ? 865.0:b.worldWidth*0.53
                 let px=home+sin(phase)*516,x=px-scroll
@@ -262,13 +467,13 @@ extension Game {
             }
         }
         for seller in street.sellers {
-            let x=seller.x-scroll
-            guard x > -60,x<w+60 else {continue}
+            let x=seller.x-scroll,feet=base+seller.y
+            guard x > -60,x<w+60,feet > -height-3,feet<h else {continue}
             let facing=abs(b.x-seller.x)<180 ? (b.x>seller.x ? 1.0:-1.0):seller.facing
             let phase=p.reduced ? 0:sin(b.age*2.1+seller.x)
             let size=height+phase*0.8
-            light("haze",0x170d20,x,base,88,0.91,0,0.18,false,false)
-            art(seller.vendor.asset,x,base+size/2,size,1,phase*0.009,facing<0)
+            light("haze",0x170d20,x,feet,88,0.91,0,0.18,false,false)
+            art(seller.vendor.asset,x,feet+size/2,size,1,phase*0.009,facing<0)
         }
     }
 
@@ -347,19 +552,24 @@ extension Game {
                 send(ink,x,top-94,step+1.5,188)
             }
         }
+        let neon=b.stage.theme==4
+        let span:Ink=neon ? .art("neonBridge"):.bridgeBay
+        let bankArt:Ink=neon ? .art("neonBank"):.art("riverBank")
+        let pitch=neon ? 920.0:333.0
         var cursor=0.0
         for bank in banks {
-            strip(.bridgeBay,cursor,bank.lowerBound,333)
-            strip(.art("riverBank"),bank.lowerBound,bank.upperBound,650)
+            strip(span,cursor,bank.lowerBound,pitch)
+            strip(bankArt,bank.lowerBound,bank.upperBound,neon ? 940:650)
             cursor=bank.upperBound
         }
-        strip(.bridgeBay,cursor,width,333)
+        strip(span,cursor,width,pitch)
         // A stone abutment with a mooring ring closes each exposed shore.
         for bank in banks {
             for edge in [bank.lowerBound,bank.upperBound] where edge>0 && edge<width {
                 let x=edge-scroll
                 guard x >= -38,x<=w+38 else {continue}
                 send(.art("riverAbutment"),x,top-91,72,197)
+                if neon {light("haze",0x35faff,x,top-34,65,0.74,0,0.25)}
             }
         }
     }
@@ -374,11 +584,11 @@ extension Game {
             }
         }
         let ground=Ink.art(Stage.terrainAsset(theme))
-        let trim=[0.15,0.10,0.08,0.12,0.11,0.13,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][theme]
+        let trim=[0.15,0.10,0.08,0.12,0.11,0.10,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][theme]
         // Anchor the top walkable strip to the physics floor. The open bays
         // between the bridge piles must show the same moving canal as above.
         let bridge=theme==1
-        let step=bridge ? 1350.0 : theme==2 ? 1390.0 : 878.0
+        let step=bridge ? 1350.0 : theme==2 ? 1390.0 : theme==5 ? 1060.0:878.0
         let overlap=bridge ? 36.0 : theme==2 ? 2.0 : 44.0
         // Keep the top strip until it has scrolled entirely below the screen.
         if base+trim*188>0 {

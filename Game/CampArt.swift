@@ -68,13 +68,13 @@ extension TownSprite {
             pair(25,57,95,86,86),pair(33,60,89,76,76)
         ],
         [
-            pair(33,55,80,91,92),pair(28,55,93,84,85),
-            [.init(.farRear,27,39,81),.init(.farFront,58,85,79,63,85,inner:Joint(60,90)),
-             .init(.rear,7,27,78),.init(.front,39,58,80,39,64,outer:Joint(60,90))],
-            pair(39,59,80,92,92),pair(32,58,89,87,88),
-            [.init(.farRear,35,50,84,39,51,inner:Joint(32,90)),.init(.farFront,66,85,82,73,85,inner:Joint(67,92)),
-             .init(.rear,18,35,83,18,39,outer:Joint(32,90)),.init(.front,50,66,80,51,74,outer:Joint(67,92))],
-            pair(28,55,92,86,86),pair(43,66,88,87,86)
+            pair(29,57,89,83,83),pair(23,56,91,81,81),
+            [.init(.farRear,30,47,78),.init(.farFront,64,84,76,68,85,inner:Joint(65,89)),
+             .init(.rear,8,30,76),.init(.front,47,64,74,47,68,outer:Joint(65,89))],
+            pair(31,59,88,81,81),pair(21,58,94,84,84),
+            [.init(.farRear,27,42,75,27,42),.init(.farFront,61,77,74,62,77),
+             .init(.rear,11,27,75),.init(.front,47,61,73,47,62)],
+            pair(22,56,97,78,78),pair(43,69,96,85,85)
         ],
         [
             pair(44,64,84,93,93),
@@ -103,19 +103,23 @@ extension TownSprite {
     ]
     var legs:[ResidentLeg] {
         if engineer {return Self.pair(15,51,88,79,79)}
+        if zone==1 && role==9 {return Self.pair(26,62,99,81,81)}
+        if zone==1 && role==10 {return Self.pair(31,57,84,80,80)}
         if role==9 {return Self.pair(17,53,96,78,78)}
         if role==10 {return Self.pair(25,53,86,73,73)}
         return Self.limbs[zone][role]
     }
     private static let collars=[
         [(63,46),(54,42),(46,46),(56,42),(66,41),(51,39),(55,40),(59,41)],
-        [(58,45),(54,42),(50,46),(56,45),(55,48),(60,52),(56,48),(57,43)],
+        [(58,44),(60,42),(51,49),(56,45),(54,39),(58,47),(54,37),(64,42)],
         [(61,45),(50,54),(51,46),(58,46),(55,46),(49,46),(58,46),(58,44)],
         [(55,47),(57,45),(64,60),(55,45),(54,49),(64,57),(57,46),(54,46)],
         [(63,42),(62,49),(60,43),(56,44),(54,45),(64,49),(58,43),(58,44)]
     ]
     var collar:Joint {
         if engineer {return Joint(0.51,0.39)}
+        if zone==1 && role==9 {return Joint(0.66,0.40)}
+        if zone==1 && role==10 {return Joint(0.63,0.42)}
         if role==9 {return Joint(0.58,0.38)}
         if role==10 {return Joint(0.54,0.41)}
         let (x,y)=Self.collars[zone][role]
@@ -136,10 +140,16 @@ extension TownSprite {
         case (0,5):return [(0,0),(22,0),(22,31),(29,32),(25,38),(41,43),(49,39),(56,46),(67,49),(100,49)]
         case (0,6):return [(0,38),(38,37),(53,39),(73,41),(100,41)]
         case (0,7):return [(0,47),(24,46),(43,41),(60,40),(80,41),(100,42)]
-        case (1,0):return [(0,52),(41,50),(53,45),(75,47),(100,47)]
-        case (1,1):return [(0,41),(44,42),(60,44),(75,45),(100,42)]
-        case (1,2):return [(0,0),(9,0),(10,36),(19,50),(40,62),(49,52),(57,56),(75,58),(100,58)]
-        case (1,5):return [(0,0),(37,0),(37,45),(53,50),(70,54),(100,54)]
+        case (1,0):return [(0,44),(35,44),(47,42),(64,46),(100,46)]
+        case (1,1):return [(0,40),(43,40),(62,43),(78,44),(100,44)]
+        case (1,2):return [(0,0),(10,0),(10,38),(27,49),(44,58),(53,50),(68,53),(100,55)]
+        case (1,3):return [(0,44),(38,45),(53,43),(69,46),(100,46)]
+        case (1,4):return [(0,37),(40,37),(52,38),(64,38),(77,41),(100,41)]
+        case (1,5):return [(0,0),(36,0),(38,37),(55,45),(69,49),(100,48)]
+        case (1,6):return [(0,33),(38,33),(56,36),(73,38),(86,36),(100,34)]
+        case (1,7):return [(0,0),(37,0),(37,36),(60,40),(74,42),(100,42)]
+        case (1,9):return [(0,35),(46,35),(63,39),(81,41),(100,41)]
+        case (1,10):return [(0,38),(37,38),(61,42),(76,43),(100,43)]
         case (2,0):return [(0,82),(25,81),(30,73),(36,60),(41,49),(49,47),(55,43),(73,46),(100,49)]
         case (2,1):return [(0,0),(36,0),(36,46),(47,55),(69,61),(100,61)]
         case (2,4):return [(0,51),(45,50),(54,46),(71,47),(100,47)]
@@ -309,7 +319,7 @@ extension Game {
             light("haze",tint,x,base+house.height*0.27,house.height*0.55,pulse)
         }
         // Leave the river visible between the modern glass buildings.
-        guard z != 0 else {return}
+        guard z != 0 && z != 1 else {return}
         let wire=neon ? 0x80c3f8:z==4 ? 0xc19b52:0x573742
         // Pin each cord to two roof finials. Interpolate their different
         // heights and let the lanterns swing around their suspension points.

@@ -50,7 +50,7 @@ extension Game {
         let state=day.flatMap{p.dailyLog(on:$0)}
         let count=state?.completed ?? 0
         frame(tr("daily.title"),"")
-        send(.qa(.head),mid-203,521,58,54)
+        send(.qa(.head,neon:b.stage.zone==1),mid-203,521,58,54)
         label(QualityAssurance.name,mid-75,521,19,violet,false,186)
         if let day,state != nil {
             let seconds=Int(ceil(Double(day+1)*86400-25200-now)).clamped(0,86400)
