@@ -234,7 +234,7 @@ extension Game {
             let z=b.stage.zone
             light("haze",0x498fcf,mid,346,345,0.36)
             light("sigil",gold,mid,353,173,0.39,p.reduced ? 0:b.clock*0.21)
-            art(TownSprite(zone:z,role:0).asset,mid,356,154)
+            residentPortrait(TownSprite(zone:z,role:0),mid,356,154)
             label(tr(history ? "quest.emptyHistory":"quest.empty"),mid,242,26,gold)
             label(tr("quest.help",tr("camp.name.\(z)"),z*10+1),mid,195,20,white,false,804)
             label(tr("quest.helpBoss"),mid,155,18,blue,false,804)
@@ -261,7 +261,7 @@ extension Game {
         box(r,259,551,403,20,0x263c63,0x111934,0x59749d)
         let npc=q.giver
         light("haze",0x71b7ff,r-203,389,145,0.36)
-        art(npc.sprite.asset,r-203,392,107)
+        residentPortrait(npc.sprite,r-203,392,107)
         label(questTitle(q),r+45,424,26,gold,false,395)
         label(questKind(q)+"   •   "+tr(npc.sprite.nameKey),r+45,387,19,white,false,392)
         label(questChapter(q),r+45,355,17,pale,false,390)
@@ -309,7 +309,7 @@ extension Game {
         light("haze",tint,l,308,273,0.4)
         light("sigil",tint,l,311,220,0.48,t*0.18)
         light("ring",tint,l,205,209,0.86,0,0.17)
-        art(npc.sprite.asset,l,313,222)
+        residentPortrait(npc.sprite,l,313,222)
         label(tr(npc.sprite.nameKey),l,177,24,tint,true,230)
         label(end ? questPlace(npc):questChapter(q),l,101,19,tint,false,268)
         box(r,389,584,134,19,0xfffbef,0xffe5bf,0xf5c687)

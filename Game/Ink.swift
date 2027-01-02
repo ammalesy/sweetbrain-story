@@ -16,17 +16,21 @@ func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect {
 }
 enum FaceExpression:Hashable {case rest,jump,pain,laugh,cry,angry}
 enum Ink:Hashable {
-    case bridgeBay,skytrainBay
+    case bridgeBay,skytrainBay,balconyNumber,skyRift,skyGrip,lanternCable
+    case skyFracture(left:Bool,right:Bool)
+    case snowflake,fujiShore(String)
     case breath(BreathArt)
     case water(WaterArt)
     case pet(PetKind,PetPart)
     case raidBanner,raidEye,raidImpact,raidFire,nine(NineFX)
-    case oniBanner,dailyBox,dailyBottle,qa(QAPart,neon:Bool=false)
+    case oniBanner,dailyBox,dailyBottle,qa(QAPart,zone:Int)
     case danger(DangerMark)
     case monster(MonsterArt),wake(MonsterArt)
     case stickPlate,stickKnob
     case campSticker(CampSticker,Int)
     case focus(Int,Int)
+    case cycle(CyclePart,dark:Bool,far:Bool,robot:Bool)
+    case walkSignal(WalkSignal),crosswalk(Int)
     case resident(TownSprite,ResidentPart)
     case art(String),head(Appearance),forged(String,Int,Bool,Bool)
     indirect case radiance(Ink,WeaponGlow)
@@ -68,6 +72,10 @@ final class Paint {
     private var townZone:Int?
     // Release architecture textures on leaving the town or riverside.
     private var streetID:Int?
+    var inOsaka:Bool {
+        guard let streetID else {return false}
+        return (24...26).contains(streetID) || (34...36).contains(streetID)
+    }
     func showTown(_ zone:Int?,street:Int?=nil) {
         guard townZone != zone || streetID != street else {return}
         for key in town {cache[key]=nil;evicted?(key)}
@@ -91,8 +99,8 @@ final class Paint {
         }
         if let i=cache[ink] {return i}
         switch ink {
-        case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident") || name.hasPrefix("river") || name.hasPrefix("neon"):town.append(ink)
-        case .resident,.qa,.bridgeBay,.skytrainBay:town.append(ink)
+        case .art(let name) where name.hasPrefix("camp") || name.hasPrefix("resident") || name.hasPrefix("river") || name.hasPrefix("neo") || name.hasPrefix("jp") || name.hasPrefix("sky"):town.append(ink)
+        case .cycle,.resident,.qa,.walkSignal,.crosswalk,.bridgeBay,.skytrainBay,.balconyNumber,.lanternCable,.fujiShore:town.append(ink)
         default:break
         }
         let i=build(ink)
@@ -144,6 +152,62 @@ final class Paint {
     private func build(_ ink:Ink)->CGImage {
         switch ink {
         case .skytrainBay:return Skytrain.viaduct()
+        case .snowflake:
+            return canvas(16,16,1) {g,_ in
+                let center=CGPoint(x:8,y:8)
+                g.drawRadialGradient(gradient(rgb(0xffffff),rgb(0xd6edff,0)),
+                    startCenter:center,startRadius:3,endCenter:center,endRadius:8,options:[.drawsBeforeStartLocation])
+            }
+        case .fujiShore(let name):
+            // Reuse the near bank in the bottom-right quadrant of the panorama.
+            // Outline follows the trees in each painting, measured from the top.
+            let lake=fetch(.art(name))
+            let edge:[(Double,Double)]=name=="vista8"
+                ? [(523,146),(515,202),(499,206),(485,231),(470,234),(430,259),(381,292)]
+                : [(535,146),(527,210),(516,225),(539,230),(512,253),(472,264),(431,292)]
+            return canvas(358,146) {g,_ in
+                g.move(to:CGPoint(x:358,y:146))
+                for (x,y) in edge {g.addLine(to:CGPoint(x:x-358,y:292-y))}
+                g.addLine(to:CGPoint(x:358,y:0))
+                g.closePath();g.clip()
+                g.draw(lake,in:CGRect(x:-358,y:0,width:716,height:292))
+            }
+        case .lanternCable:return OsakaLanterns.cable()
+        case .balconyNumber:
+            return fetch(.art("neoOak")).cropping(to:JapanStreet.balconyNumber)!
+        case .cycle(let part,let dark,let far,let robot):return part.texture(dark,far,robot)
+        case .walkSignal(let state):return state.texture()
+        case .crosswalk(let theme):return WalkSignal.pavement(fetch(.art(Stage.terrainAsset(theme))),theme:theme)
+        case .skyFracture(let left,let right):
+            return SkyCitadel.fracturedRoad(fetch(.art("path13")),left:left,right:right)
+        case .skyGrip:
+            return canvas(14,20,3){g,_ in
+                for i in 0..<4 {
+                    let y=Double(i)*4.3+3.4
+                    let box=rect(7,y,i==0 ? 9:12,5.5)
+                    g.setFillColor(rgb(0xffc18e));g.fillEllipse(in:box)
+                    g.setStrokeColor(rgb(0x582843));g.setLineWidth(1);g.strokeEllipse(in:box)
+                }
+            }
+        case .skyRift:
+            return canvas(98,112,3){g,_ in
+                for side in [-1.0,1] {
+                    g.saveGState();g.translateBy(x:49,y:0);g.scaleBy(x:side,y:1)
+                    let path=CGMutablePath()
+                    path.move(to:CGPoint(x:-1,y:1))
+                    for (x,y) in [(18,19),(18,15),(34,35),(42,57),(31,71),(32,79),(9,92),(11,98),(0,111),(-1,111)] {
+                        path.addLine(to:CGPoint(x:x,y:y))
+                    }
+                    path.closeSubpath();g.addPath(path);g.clip()
+                    g.drawLinearGradient(gradient(rgb(0x0a061b),rgb(0x661ba3)),start:CGPoint(x:12,y:49),end:CGPoint(x:41,y:53),options:[.drawsAfterEndLocation,.drawsBeforeStartLocation])
+                    g.addPath(path);g.setLineWidth(6);g.setStrokeColor(rgb(0xe6faff));g.strokePath()
+                    g.setFillColor(rgb(0xc489ff))
+                    g.move(to:CGPoint(x:30,y:75));g.addLine(to:CGPoint(x:19,y:80));g.addLine(to:CGPoint(x:9,y:92));g.fillPath()
+                    g.restoreGState()
+                }
+                // Join the two halves in the shadow behind the face.
+                g.setFillColor(rgb(0x0a061b));g.fillEllipse(in:rect(49,56,15,102))
+            }
         case .bridgeBay:
             // One complete span, cut through the centres of two piles. This
             // lets the deck end at stone abutments without cutting a brace.
@@ -151,8 +215,9 @@ final class Paint {
             let bay=bridge.width/4
             return bridge.cropping(to:CGRect(x:bay,y:0,width:bay+2,height:bridge.height))!
         case .swordDome:return swordDomeTexture()
-        case .qa(let part,let neon):
-            return fetch(.art(neon ? "neonQA":"campQualityAssurance")).cropping(to:part.bounds)!
+        case .qa(let part,let zone):
+            let sheet=zone==1 ? "neonQA":zone==2 ? "jpQA":zone==3 ? "neoQA":"campQualityAssurance"
+            return fetch(.art(sheet)).cropping(to:part.bounds)!
         case .resident(let sprite,let part):
             return sprite.layer(part,from:fetch(.art(sprite.asset)))
         case .campSticker(let icon,let phase):return icon.texture(phase)
@@ -346,6 +411,7 @@ final class Paint {
             guard let s=CGImageSourceCreateWithURL(url as CFURL,nil),let im=CGImageSourceCreateImageAtIndex(s,0,name.hasPrefix("spell") ? [kCGImageSourceShouldCacheImmediately:true] as CFDictionary:nil) else {
                 fatalError("Missing game texture \(name)")
             }
+            if let vendor=JapanStreet.vendorArt(im,name) {return vendor}
             if StreetFoundation.facades.contains(name) {return StreetFoundation.render(im,name:name,paint:self)}
             if let staff=WeaponMount.Staff.design(name) {return staff.elongated(im)}
             return im

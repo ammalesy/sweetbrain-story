@@ -50,7 +50,7 @@ extension Game {
         let state=day.flatMap{p.dailyLog(on:$0)}
         let count=state?.completed ?? 0
         frame(tr("daily.title"),"")
-        send(.qa(.head,neon:b.stage.zone==1),mid-203,521,58,54)
+        send(.qa(.head,zone:b.stage.zone),mid-203,521,58,54)
         label(QualityAssurance.name,mid-75,521,19,violet,false,186)
         if let day,state != nil {
             let seconds=Int(ceil(Double(day+1)*86400-25200-now)).clamped(0,86400)
@@ -69,7 +69,7 @@ extension Game {
             let accent=done ? 0x8af1d2:ready ? gold:violet
             box(mid,y,890,92,17,done ? 0x273f54:0x3c3768,0x171e3d,done ? 0x4b9288:ready ? 0xe3b566:0x70559c)
             box(mid-390,y,66,66,16,0x533d78,0x231b43,0x9979b7)
-            if task == .engineer {art("engineer",mid-390,y,58)}
+            if task == .engineer {residentPortrait(TownSprite(zone:b.stage.zone,role:TownSprite.engineerRole),mid-390,y,58)}
             else {symbol(task == .boss ? "crown.fill":"scope",mid-390,y,39,task == .boss ? gold:violet)}
             label(tr(task.key),mid-209,y+15,20,white,false,268)
             let progress:String

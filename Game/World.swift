@@ -180,6 +180,151 @@ enum Siam2126 {
                           garuda,noodle,grill,fruit,cafe].map(\.asset))
 }
 
+// The same measured facade is used by the camp, monster patrols and jumps.
+// Coordinates are in the trimmed sprite, measured down from its roof.
+enum JapanStreet {
+    typealias Facade=CampStreet.Facade
+    private static func face(_ name:String,_ w:Double,_ h:Double,_ rows:[Double],
+                             _ inset:Double=0.075)->Facade {
+        Facade(asset:"jp"+name,size:Joint(w,h),hook:Joint(w*inset,rows.last!+10),
+               edges:rows.map{(w*inset,w*(0.98-inset),$0)})
+    }
+    // Measure balconies on the original three-storey Osaka artwork. In
+    // particular, the camp's narrower office blocks have separate sprites.
+    static let osaka2126:[String:Facade] = {
+        var models=[String:Facade]()
+        func add(_ key:String,_ name:String,_ w:Double,_ h:Double,_ rows:[Double],_ inset:Double) {
+            let f=face(key,w,h,rows,inset)
+            models[f.asset]=Facade(asset:name,size:f.size,hook:f.hook,edges:f.edges)
+        }
+        add("Office","neoOsakaOffice",403,526,[349,192,5],0.09)
+        add("West","neoOsakaWest",396,523,[346,189,5],0.09)
+        add("Tower","neoTower",459,968,[591,318,6],0.10)
+        add("Karaoke","neoKaraoke",396,485,[326,174,6],0.16)
+        add("Hotel","neoHotel",940,850,[510,304,6],0.16)
+        add("Suite","neoSuite",486,970,[594,318,6],0.12)
+        return models
+    }()
+    static func facade(_ model:Facade,future:Bool,osaka:Bool=false)->Facade {
+        guard future,model.asset != tokyoTower.asset else {return model}
+        if osaka,let original=osaka2126[model.asset] {return original}
+        return Facade(asset:robotic(model.asset),size:model.size,hook:model.hook,edges:model.edges)
+    }
+    static func robotic(_ name:String)->String {"neo"+name.dropFirst(2)}
+    static let futureSolid=Set(solid.map(robotic)).union(osaka2126.values.map(\.asset))
+    static let balconyNumber=CGRect(x:363,y:158,width:83,height:44)
+    static let oak=face("Oak",481,444,[210,2])
+    static let blue=face("Blue",480,444,[213,2])
+    static let bike=face("Bike",482,444,[197,2])
+    static let game=face("Game",480,455,[190,2])
+    static let familo=face("Familo",481,455,[190,2])
+    static let twelve=face("Twelve",482,455,[190,2])
+    // Use Bangkok's ~214 world units per storey across town and field.
+    static let storey=214.0
+    static let office=face("Office",317,658,[417,221,3])
+    static let west=face("West",314,658,[417,221,3])
+    static let tower=face("Tower",315,658,[417,221,3])
+    // Only the entrance canopy, truss walkways and observation roofs
+    // support feet. Leave the open steelwork transparent down to the street.
+    static let tokyoTower=Facade(asset:"jpTokyoTower",size:Joint(887,1766),hook:Joint(384,493),edges:[
+        (204,683,1517),(179,708,1335),(238,649,1185),
+        (263,624,875),(306,581,741),(402,485,490)
+    ])
+    static let flats=face("Flats",316,687,[422,220,3])
+    static let east=face("East",311,687,[422,220,3])
+    static let brick=face("Brick",314,687,[422,220,3])
+    static let karaoke=face("Karaoke",469,718,[430,216,3],0.15)
+    static let hotel=face("Hotel",467,718,[430,216,3],0.15)
+    static let suite=face("Suite",470,718,[430,216,3])
+    // Only the three-storey downtown blocks share the charcoal finish.
+    // The station and street-level shops keep their original materials.
+    static let osakaHighRises=Set([office,west,tower,karaoke,hotel,suite].flatMap { model in
+        [model.asset,facade(model,future:true,osaka:true).asset]
+    })
+    static let grill=face("Grill",620,339,[2])
+    static let ramen=face("Ramen",619,338,[2])
+    static let sushi=face("Sushi",620,339,[2])
+    static let tako=face("Tako",619,366,[18])
+    static let metro=face("Metro",618,349,[2])
+    static let matcha=face("Matcha",620,353,[6])
+    static let cedar=face("Cedar",488,449,[225,9])
+    static let maple=face("Maple",486,451,[231,10])
+    static let inn=face("Inn",504,472,[239,8])
+    static let udon=face("Udon",489,470,[219,9])
+    static let pub=face("Pub",486,470,[225,10])
+    static let solid=Set([oak,blue,bike,game,familo,twelve,office,west,tower,flats,east,brick,suite,
+                          karaoke,hotel,grill,ramen,sushi,tako,metro,matcha,cedar,maple,inn,udon,pub].map(\.asset))
+}
+
+// Heights are measured from the top of each cutout. A floating terrace
+// contributes a real landing on the marble lip, even under a palace.
+enum SkyCitadel {
+    typealias Building=CampStreet.Building
+    // Gallery, two side balconies, turret parapets and the central dome.
+    static let palace=CampStreet.Facade(asset:"skyPalace",size:Joint(1706,922),hook:Joint(114,486),
+        edges:[(56,1650,665),(230,656,486),(1050,1476,486),
+               (483,586,335),(1121,1224,335),(744,963,280)])
+    static let signX=CityCamp.width/2-850
+    // The marble plinth, outstretched palm and laurel crown are one-way
+    // footholds. Keep the small landings free of monster patrols.
+    static let zeus=CampStreet.Facade(asset:"skyZeus",size:Joint(428,678),hook:.zero,
+        edges:[(54,357,512),(308,394,246),(191,237,97)])
+    static func statue(_ x:Double)->Building {Building(zeus,x,486,bottom:36)}
+    static func hall(_ kind:Int)->CampStreet.Facade {
+        let roof=[25.0,25,25,32,23,39,24,24,25][kind]
+        let balcony=[194.0,198,194,194,196,195,193,196,194][kind]
+        return .init(asset:"skyHall"+String(kind),size:Joint(402,382),hook:Joint(35,roof),
+                     edges:[(35,367,balcony),(28,374,roof)])
+    }
+    static func island(_ district:Int)->CampStreet.Facade {
+        .init(asset:"skyIsland"+String(district),size:Joint(512,280),hook:.zero,
+              edges:[(28,484,[41.0,36,33][district])])
+    }
+    // The same street plan anchors the storm crossings and the monuments.
+    static func bay(_ stage:Stage,_ index:Int)->Double {
+        (Double(index)+0.5)*stage.width/11
+    }
+    static func district(_ stage:Stage)->[Building] {
+        enum Plot {case hall(Int),upper(Int),spire(Int),steps(Int),plaza}
+        let plan:[Plot]
+        switch stage.id {
+        case 41:plan=[.hall(0),.hall(1),.steps(2),.plaza,.upper(2),.spire(1),.upper(0),.steps(3),.hall(2),.hall(0),.steps(2)]
+        case 42:plan=[.steps(3),.upper(0),.spire(0),.steps(2),.hall(1),.hall(1),.plaza,.steps(3),.upper(2),.upper(1),.hall(0)]
+        case 43:plan=[.hall(2),.upper(2),.steps(3),.spire(1),.plaza,.hall(0),.hall(0),.upper(1),.spire(2),.steps(3),.hall(1)]
+        case 44:plan=[.hall(3),.steps(2),.plaza,.steps(3),.upper(4),.spire(5),.steps(3),.plaza,.hall(4),.upper(3),.steps(2)]
+        case 45:plan=[.steps(2),.hall(4),.upper(5),.steps(3),.plaza,.steps(2),.spire(3),.upper(4),.hall(5),.plaza,.steps(3)]
+        case 46:plan=[.upper(5),.hall(4),.steps(3),.plaza,.spire(3),.upper(3),.spire(4),.plaza,.steps(2),.upper(5),.hall(3)]
+        case 47:plan=[.hall(6),.hall(6),.upper(7),.spire(8),.steps(3),.plaza,.upper(6),.steps(3),.upper(8),.hall(7),.hall(7)]
+        case 48:plan=[.steps(2),.upper(8),.spire(6),.upper(8),.hall(7),.hall(7),.plaza,.steps(3),.upper(6),.spire(7),.steps(2)]
+        case 49:plan=[.upper(7),.spire(7),.upper(6),.plaza,.steps(3),.hall(8),.steps(3),.hall(8),.upper(6),.spire(7),.hall(7)]
+        default:plan=[.hall(8),.upper(6),.spire(7),.steps(3),.hall(6),.plaza,.hall(6),.steps(3),.spire(7),.upper(6),.hall(8)]
+        }
+        var result=[Building]()
+        for (i,plot) in plan.enumerated() {
+            let x=bay(stage,i),pedestal=island(stage.district)
+            func deck(_ top:Double,_ width:Double=410) {
+                let h=width*0.38
+                let rise=h*(1-pedestal.edges[0].row/pedestal.size.y)
+                result.append(Building(pedestal,x,h,bottom:top-rise,span:width))
+            }
+            func palace(_ type:Int,_ top:Double) {
+                result.append(Building(hall(type),x,394,bottom:top))
+            }
+            switch plot {
+            case .hall(let n):palace(n,0)
+            case .upper(let n):
+                deck(262,504);palace(n,262)
+            case .spire(let n):
+                palace(n,0);deck(625,504);palace(n,625);deck(1250,350)
+            case .steps(let count):
+                for level in 1...count {deck(Double(level)*251,level==2 ? 360:430)}
+            case .plaza:break
+            }
+        }
+        return result
+    }
+}
+
 // Each silhouette contributes only its painted roof, balcony or pier deck.
 // The renderer, navigation and spawn points share those same surfaces.
 struct Riverside {
@@ -189,6 +334,7 @@ struct Riverside {
     enum Vendor:Int {
         case grill,chef,barista,noodles
         case skewers,soup,coffee,juice,rail,gifts
+        case yakiniku,ramen,sushi,matcha,mechanic,clerk,host,udon
         var isCart:Bool {self == .skewers || self == .soup || self == .juice}
         var asset:String {
             switch self {
@@ -198,14 +344,23 @@ struct Riverside {
             case .juice:return "neonJuicer"
             case .rail:return "neonConductor"
             case .gifts:return "neonMerchant"
+            case .yakiniku:return "jpChef"
+            case .ramen:return "jpCook"
+            case .sushi:return "jpMaster"
+            case .matcha:return "jpTea"
+            case .mechanic:return "jpMechanic"
+            case .clerk:return "jpClerk"
+            case .host:return "jpHost"
+            case .udon:return "jpSoup"
             default:return "riverVendor\(rawValue)"
             }
         }
     }
     struct Seller {
-        let vendor:Vendor,x:Double,y:Double,facing:Double
+        let vendor:Vendor,asset:String,x:Double,y:Double,facing:Double
         init(_ vendor:Vendor,_ shop:Building,side:Double) {
             self.vendor=vendor
+            asset=shop.facade.asset.hasPrefix("neo") && vendor.asset.hasPrefix("jp") ? JapanStreet.robotic(vendor.asset):vendor.asset
             x=shop.x+side*shop.width*0.32
             y=shop.bottom;facing = -side
         }
@@ -213,6 +368,10 @@ struct Riverside {
     let buildings:[Building],ledges:[Ledge],patrols:[Ledge],sellers:[Seller]
     let summit:Double
     let banks:[ClosedRange<Double>]
+    let futureJapan:Bool
+    private(set) var skyPlazas=[Double]()
+    private(set) var lanternBridge:Double?
+    private(set) var crossings=[Double](),cherries=[Double]()
 
     // The heavy waterfront structures share land. Measure their actual
     // footprints, including the full deck under raised cafes. Adjacent
@@ -234,9 +393,11 @@ struct Riverside {
         }
         return banks
     }
-    static let streets=(1...20).map{Riverside($0)}
+    static let streets=(1...50).map{Riverside($0)}
 
     private init(_ id:Int) {
+        let future=(31...40).contains(id)
+        futureJapan=future
         var blocks=[Building](),vendors=[Seller]()
         func face(_ name:String,_ w:Double,_ h:Double,_ edges:[(Double,Double,Double)])->Facade {
             Facade(asset:"river"+name,size:Joint(w,h),hook:Joint(0,0),edges:edges)
@@ -407,6 +568,178 @@ struct Riverside {
             place(lookout,3060,238,true)
             place(cafe,3970,224,true)
             place(lookout,4760,252,on:cliff,span:738)
+        case 41...50:
+            let stage=Stage(id)
+            blocks=SkyCitadel.district(stage)
+            skyPlazas=(0..<11).map{SkyCitadel.bay(stage,$0)}.filter {x in !blocks.contains{$0.x==x}}
+        case 21...40:
+            typealias J=JapanStreet
+            let futureOsaka=(34...36).contains(id)
+            // A plot is either a solid storefront or open space. Leave a
+            // dedicated sightline for crossings, cherry trees and the boss.
+            func tenant(_ facade:Facade,_ x:Double,_ height:Double,_ vendor:Vendor?=nil,
+                        mirror:Bool=false) {
+                let building=place(J.facade(facade,future:future),x,height,mirror)
+                if let vendor {vendors.append(Seller(vendor,building,side:blocks.count%2==0 ? 1:-1))}
+            }
+            // A row shares a street line, a palette and a narrow party-wall gap.
+            // Measure by painted width so differently sized siblings stay together.
+            func row(_ left:Double,_ faces:[Facade]) {
+                var edge=left
+                for (index,face) in faces.enumerated() {
+                    let h=Double(face.edges.count)*J.storey
+                    let model=J.facade(face,future:future,osaka:futureOsaka)
+                    let width=model.size.x*h/model.size.y
+                    let reverse=index%2==1 && (face.asset==J.oak.asset || face.asset==J.blue.asset || face.asset==J.brick.asset)
+                    place(model,edge+width/2,h,reverse)
+                    edge+=width+8
+                }
+            }
+            switch future && !futureOsaka ? id-10:id {
+            case 21:
+                row(65,[J.oak,J.oak,J.oak])
+                row(1570,[J.flats,J.east,J.flats])
+                row(2585,[J.blue,J.blue])
+                crossings=[3951]
+                tenant(J.bike,4480,410,.mechanic)
+                tenant(J.familo,4950,410,.clerk)
+                tenant(J.game,5415,410)
+                tenant(J.metro,5960,218)
+                tenant(J.ramen,6500,222,.ramen)
+            case 22:
+                tenant(J.metro,350,226)
+                tenant(J.twelve,958,410,.clerk)
+                tenant(J.bike,1460,410,.mechanic)
+                crossings=[2195,4829]
+                row(2445,[J.brick,J.brick,J.brick])
+                row(3500,[J.blue,J.blue])
+                row(5140,[J.east,J.flats,J.east])
+                row(6110,[J.oak,J.oak])
+            case 23:
+                row(85,[J.blue,J.blue,J.blue])
+                row(1560,[J.east,J.flats,J.east,J.flats])
+                row(2820,[J.oak,J.oak])
+                // Keep the entrance at street scale (~240 units up to the canopy).
+                tenant(J.tokyoTower,4187,1680)
+                crossings=[4829]
+                tenant(J.game,5300,410)
+                tenant(J.bike,5760,410,.mechanic)
+                tenant(J.familo,6220,410,.clerk)
+                tenant(J.grill,6680,223,.yakiniku)
+                tenant(J.sushi,7110,206,.sushi)
+            case 24:
+                row(35,[J.office,J.west])
+                row(682,[J.hotel,J.karaoke,J.suite])
+                crossings=[2195]
+                tenant(J.tako,2650,239,.ramen)
+                tenant(J.sushi,3100,219,.sushi)
+                tenant(J.grill,3550,229,.yakiniku)
+                tenant(J.ramen,4000,223,.ramen)
+                tenant(J.matcha,4450,215,.matcha)
+                tenant(J.metro,5020,225)
+                tenant(J.twelve,5630,410,.clerk)
+            case 25:
+                tenant(J.metro,330,223)
+                tenant(J.ramen,940,222,.ramen)
+                tenant(J.grill,1450,229,.yakiniku)
+                tenant(J.matcha,1970,202,.matcha)
+                tenant(J.tako,2490,244,.ramen)
+                tenant(J.sushi,3020,220,.sushi)
+                tenant(J.familo,3650,410,.clerk)
+                tenant(J.game,4160,410)
+                row(4460,[J.suite,J.karaoke,J.hotel,J.suite])
+            case 26:
+                tenant(J.twelve,235,410,.clerk)
+                row(469,[J.tower,J.tower])
+                row(1128,[J.karaoke,J.hotel])
+                crossings=[2195]
+                // A complete street bay between two stone quays. The bridge
+                // replaces the road at y=0 so no extra platform can catch feet.
+                lanternBridge=3073
+                tenant(J.metro,3800,228)
+                tenant(J.matcha,4340,220,.matcha)
+                tenant(J.sushi,4810,219,.sushi)
+                tenant(J.ramen,5270,225,.ramen)
+                tenant(J.tako,5730,248,.ramen)
+                tenant(J.grill,6190,235,.yakiniku)
+            case 34:
+                row(55,[J.office,J.west])
+                row(1120,[J.hotel,J.karaoke,J.suite])
+                crossings=[3073]
+                tenant(J.tako,3472,208,.ramen)
+                tenant(J.sushi,3848,208,.sushi)
+                tenant(J.grill,4238,208,.yakiniku)
+                tenant(J.ramen,4629,208,.ramen)
+                tenant(J.matcha,5012,208,.matcha)
+                tenant(J.metro,5396,216)
+                tenant(J.twelve,5801,384,.clerk)
+            case 35:
+                tenant(J.metro,260,223)
+                tenant(J.ramen,730,222,.ramen)
+                tenant(J.grill,1190,229,.yakiniku)
+                tenant(J.matcha,1630,202,.matcha)
+                tenant(J.tako,2070,244,.ramen)
+                tenant(J.sushi,2530,220,.sushi)
+                tenant(J.familo,3050,410,.clerk)
+                tenant(J.game,3520,410)
+                row(4040,[J.suite,J.karaoke,J.hotel,J.suite])
+            case 36:
+                row(45,[J.tower,J.tower])
+                row(705,[J.karaoke,J.hotel])
+                crossings=[2195]
+                lanternBridge=3073
+                tenant(J.twelve,3750,410,.clerk)
+                tenant(J.metro,4194,228)
+                tenant(J.matcha,4610,220,.matcha)
+                tenant(J.sushi,5030,219,.sushi)
+                tenant(J.ramen,5460,225,.ramen)
+                tenant(J.tako,5895,248,.ramen)
+                tenant(J.grill,6330,235,.yakiniku)
+            case 27:
+                tenant(J.cedar,345,353)
+                tenant(J.maple,875,375)
+                tenant(J.cedar,1420,340,mirror:true)
+                tenant(J.inn,1970,392,.host)
+                cherries=[2470,4720]
+                tenant(J.maple,3000,350,mirror:true)
+                tenant(J.cedar,3590,377)
+                tenant(J.inn,4160,406,.host)
+                tenant(J.udon,5290,362,.udon)
+                tenant(J.pub,5850,376,.host)
+                tenant(J.udon,6460,383,.udon)
+            case 28:
+                tenant(J.udon,385,372,.udon)
+                tenant(J.pub,945,363,.host)
+                cherries=[1500,5360]
+                tenant(J.inn,2080,410,.host)
+                tenant(J.cedar,2650,360)
+                tenant(J.maple,3190,382)
+                tenant(J.cedar,3740,370,mirror:true)
+                tenant(J.inn,4280,392,.host)
+                tenant(J.maple,4820,358,mirror:true)
+                tenant(J.cedar,5940,372)
+                tenant(J.inn,6620,412,.host)
+            case 29:
+                tenant(J.cedar,335,356)
+                tenant(J.inn,885,400,.host)
+                tenant(J.maple,1430,368)
+                cherries=[1980,4260,6380]
+                tenant(J.cedar,2560,365,mirror:true)
+                tenant(J.maple,3140,377,mirror:true)
+                tenant(J.inn,3710,417,.host)
+                tenant(J.pub,4810,368,.host)
+                tenant(J.udon,5360,391,.udon)
+                tenant(J.pub,5880,355,.host)
+                tenant(J.udon,6930,380,.udon)
+            default: // Open the central snowfield for the stage 30 boss.
+                tenant(J.udon,365,358,.udon)
+                tenant(J.pub,945,369,.host)
+                cherries=[1520,3660]
+                tenant(J.inn,2040,400,.host)
+                tenant(J.cedar,3180,356)
+                tenant(J.maple,4220,374)
+                tenant(J.inn,4870,419,.host)
+            }
         default:
             typealias S=Siam2126
             // Place the tenant and its attendant together. Only light street
@@ -528,8 +861,9 @@ struct Riverside {
         banks=[1,4].contains(Stage(id).theme) ? Self.marketBanks(blocks,stalls:stallCenters,width:Stage(id).width):[]
         sellers=vendors
         let floors=blocks.flatMap(\.surfaces)
-        ledges=floors
-        summit=floors.map(\.y).max()!
+        let statues=Stage(id).theme==13 ? skyPlazas.map(SkyCitadel.statue):[]
+        ledges=floors+statues.flatMap(\.surfaces)
+        summit=ledges.map(\.y).max()!
         // Keep 22 ground monsters and reserve the boss slot on the summit map.
         // On tall streets keep each roof staffed, then distribute the remaining
         // patrols among the lower balconies. Split long ranges on low streets.
@@ -569,6 +903,16 @@ struct Stage {
     var street:Riverside? {id<=Riverside.streets.count ? Riverside.streets[id-1]:nil}
     // Bangkok's camp uses the same skyline as the first field of its zone.
     var riverBackdrop:Bool {theme==0 || theme==3}
+    var fuji:Bool {theme==8 || theme==11}
+    var japanBoat:String? {
+        switch theme {
+        case 7:return "jpYakatabune"
+        case 8:return "jpFujiFerry"
+        case 10:return "neoSakuraCruise"
+        case 11:return "neoFujiFerry"
+        default:return nil
+        }
+    }
     var backdrop:String {theme==0 ? "vistaRiver":"vista\(theme)"}
     var path:String {Self.terrainAsset(theme)}
     static func terrainAsset(_ theme:Int)->String {
@@ -601,47 +945,17 @@ struct Stage {
     }
     // Keep the original Moon Citadel width so existing ground loot remains reachable.
     var originalWidth:Double {boss != nil && id != 50 ? 1770:1910+Double((id*73)%6)*88+Double(zone)*50}
-    var width:Double {3*originalWidth}
+    // Preserve the old extent only when reading pre-redesign drops.
+    var width:Double {3*(zone==3 ? Stage(id-10).originalWidth:originalWidth)}
     static let ceiling=4.0*374
-    var summit:Double {
-        if let street {return street.summit}
-        let route=Self.routes[(id-1)%10]
-        let original=route.enumerated().map { i,h in h+(zone*17+i*id)%21-10 }
-        return Double(original.max()!)*4
-    }
+    var summit:Double {Riverside.streets[id-1].summit}
     static let enemyLimit=40
     // The last slot stays reserved while a defeated boss is on cooldown.
     var count:Int { Self.enemyLimit-(boss == nil ? 0:1) }
     // The last map has a campaign objective instead of a forward gate.
     var hasNext:Bool {id<50}
     static let finalKillGoal=25
-    // Staggered climbing routes have an overlapping landing strip at every
-    // transition. No speed buff or double jump is needed to reach a summit.
-    var platforms:[Ledge] {
-        if let street {return street.ledges}
-        let route=Self.routes[(id-1)%10]
-        let count=Int(width/550),peak=(id*7+3)%count
-        let high=summit,steps=Int(ceil(high/158))
-        var result=[Ledge]()
-        for col in 0..<count {
-            let center=(Double(col)+0.5)*width/Double(count)
-            let pattern=route[(col+id)%route.count]
-            let rows=col==peak ? steps:3+(pattern+col*5+id)%(steps-3)
-            for row in 1...rows {
-                let sign=(col+row+id)%2==0 ? 1.0 : -1.0
-                let offset=sign*Double(72+(row*13+col*7+id)%29)
-                let height=Double(row)*high/Double(steps)
-                let span=Double(282+(col*31+row*17+id*11)%62)
-                result.append(Ledge(x:center+offset,y:height,w:span))
-            }
-        }
-        return result
-    }
-    static let routes:[[Int]] = [
-        [149,258,150,225],[238,131,254,149,269],[123,213,295,174],
-        [173,268,134,250,165],[266,155,228,290],[145,277,202,122,244],
-        [189,130,245,172],[152,249,143,229,303],[132,250,164,260,133],[154,279,158]
-    ]
+    var platforms:[Ledge] {Riverside.streets[id-1].ledges}
     static let names = [
         "กรุงเทพฯ ริมเจ้าพระยา","บางกอกยามเช้า","สะพานพระนคร",
         "ท่าน้ำอัมพวา","ตลาดน้ำกลางคลอง","คลองเรือดอกไม้",
@@ -649,7 +963,7 @@ struct Stage {
         "บางกอก 2126","สถานีมหานคร","เจ้าพระยานีออน",
         "ตลาดน้ำโฮโลแกรม","ท่าเรือแสงบัว","คลองพลาสมา",
         "สันเขาวงแหวน","ดอยม่านพลัง","เจดีย์เหนือเมฆ","รังครุฑจักรกล",
-        "โตเกียวบานสะพรั่ง","รางรถไฟยามเช้า","หอคอยโตเกียว",
+        "โตเกียวบานสะพรั่ง","ตรอกบ้านพักยามเช้า","หอคอยโตเกียว",
         "โอซาก้ายามเย็น","คลองโดทงโบริ","สะพานโคมแดง",
         "ทะเลสาบคาวากุจิ","เจดีย์ใต้เงาฟูจิ","ไหล่เขาซากุระ","ประตูโอนิแห่งฟูจิ",
         "โตเกียว 2126","รางรถไฟโฟตอน","หอคอยแสงแดง",

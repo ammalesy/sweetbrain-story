@@ -27,6 +27,17 @@ import Foundation
     static func main() {
         for fps in [30,60,120] {
             let b=battle(fps==60 ? 3:1)
+            // Force the highest observation deck, independent of the random guide spawn.
+            for map in [23,33] {
+                b.load(map)
+                let deck=b.ledges.max{$0.y<$1.y}!
+                b.traveler=Traveler(b.stage,at:Joint(deck.x,deck.y))
+                let guide=QuestNPC(field:map)
+                b.route=QuestRoute(0,.person(guide));run(b,fps)
+                precondition(b.nearbyQuestNPC==guide && b.grounded && b.y==deck.y)
+                b.route=QuestRoute(0,.person(QuestNPC(field:map+1)));run(b,fps)
+                precondition(b.stage.id==map+1 && b.nearbyQuestNPC==QuestNPC(field:map+1))
+            }
             for zone in 0..<5 {
                 let first=zone*10+1
                 b.load(first,visit:CampVisit(origin:first,viaGate:true))

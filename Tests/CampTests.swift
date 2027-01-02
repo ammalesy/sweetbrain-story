@@ -186,7 +186,26 @@ import ImageIO
                 precondition(b.x-a.x>(a.width+b.width)/2+30)
             }
         }
-        precondition(houses.count==6 && city.ledges.count==[14,14,14,20,16][city.zone])
+        precondition(houses.count==[6,6,8,8,4][city.zone] && city.ledges.count==[14,14,18,18,12][city.zone])
+        if city.zone==4 {
+            let palace=houses[1]
+            precondition(palace.facade.asset=="skyPalace" && palace.x==CityCamp.width/2)
+            precondition(palace.width>1100 && palace.height>600 && palace.surfaces.count==6)
+            precondition(houses.allSatisfy{$0.height>420})
+            precondition(SkyCitadel.signX==CityCamp.width/2-850)
+            precondition(SkyCitadel.signX-100>houses[0].x+houses[0].width/2)
+            precondition(SkyCitadel.signX+100<palace.x-palace.width/2)
+        }
+        if (2...3).contains(city.zone) {
+            precondition(houses.allSatisfy{$0.x>=$0.width/2 && $0.x+$0.width/2<=CityCamp.width})
+            precondition(houses.map{$0.facade.asset}==["jpOffice","jpWest","jpFlats","jpEast","jpOak","jpOak","jpGrill","jpMetro"].map{city.zone==3 ? JapanStreet.robotic($0):$0})
+            for i in [0,2,4] {
+                let a=houses[i],b=houses[i+1]
+                let gap=b.x-a.x-(a.width+b.width)/2
+                precondition((0...12).contains(gap) && a.height==b.height)
+                precondition(a.height==JapanStreet.storey*Double(a.surfaces.count))
+            }
+        }
         for (a,b) in zip(houses,houses.dropFirst()) {
             precondition(a.hook(1).x < b.hook(-1).x)
             for left in a.surfaces {
@@ -231,14 +250,14 @@ import ImageIO
                 }
             }
         }
-        print("Zone \(city.zone): all 6 facades grounded, all \(city.ledges.count) walking surfaces backed by building pixels")
+        print("Zone \(city.zone): all \(houses.count) facades grounded, all \(city.ledges.count) walking surfaces backed by building pixels")
     }
 
     static func checkTown(_ game:Game,_ city:CityCamp) {
         let b=game.b,z=city.zone
         let seed=b.seed,foot=city.people.map(\.foot)
         checkStreet(game,city)
-        let upstairs=[[1,4],[1,4,5],[1,4],[2,4,5],[1,4,5]]
+        let upstairs=[[1,4],[1,4,5],[1,4],[1,4],[1,4,5]]
         precondition(city.people.filter{$0.home.y>0}.map(\.sprite.role)==upstairs[z])
         precondition(city.people.filter{$0.sprite.animal}.count==2)
         let hostsEngineer=z==0 || z==2
@@ -285,7 +304,7 @@ import ImageIO
         for l in city.ledges {
             let lower=city.ledges.filter{$0.y<l.y && abs($0.x-l.x)<(l.w+$0.w)*0.5}.max{$0.y<$1.y}
             let y=lower?.y ?? 0
-            let tallAwning=z==0 && y==0 && city.street.houses.contains {
+            let tallAwning=(z>=2 && l.y-y>PlatformMotion.singleRise) || z==0 && y==0 && city.street.houses.contains {
                 $0.facade.asset=="camp0House2" && $0.surfaces.first?.x==l.x
             }
             let maxRise=tallAwning ? PlatformMotion.doubleRise:PlatformMotion.singleRise
@@ -298,7 +317,7 @@ import ImageIO
                 b.y=y;b.vx=0;b.vy=0;b.grounded=true;b.jump()
                 var secondJump=tallAwning
                 for _ in 0...fps*2 {
-                    if secondJump && b.y>=112 && b.vy>0 {b.jump();secondJump=false}
+                    if secondJump && b.y>=y+112 && b.vy>0 {b.jump();secondJump=false}
                     b.tick(dt);if b.grounded {break}
                 }
                 precondition(b.grounded && b.y==l.y && b.y-b.camY<180,
@@ -322,6 +341,9 @@ import ImageIO
         for _ in 0..<120 {b.tick(1.0/60)}
         precondition(still==city.people.map{$0.foot.x})
         b.p.reduced=false
+        // The roaming Engineer can reach the gate during the jump sweep.
+        // Put the walker at home to test the unobstructed gate controls.
+        if hostsEngineer {city.people[CityCamp.engineerIndex].foot=city.people[CityCamp.engineerIndex].home}
         for language in Language.allCases {
             game.act(.menu(.pause));game.act(.language(language));game.act(.resume)
             precondition(game.language==language && b.screen == .field)
@@ -377,7 +399,7 @@ import ImageIO
         // Check the neck, hips and far legs in both directions, including
         // the stationary performance and the reduced-motion silhouette.
         for z in 0..<5 {
-            for i in Array(0..<8)+(z==1 ? [9,10]:[]) {
+            for i in Array(0..<8)+(z==1 ? [9,10]:z==2 ? [TownSprite.engineerRole]:[]) {
                 let npc=TownSprite(zone:z,role:i)
                 precondition(files.insert(npc.asset).inserted)
                 let raw=game.paint.fetch(.art(npc.asset))
@@ -392,23 +414,32 @@ import ImageIO
                 }
                 for dir in [-1.0,1] {
                     game.b.p.reduced=true
+                    let urban=(z==2 || z==3) && !npc.animal
                     var still=0
                     game.draw={ink,_,r,turn,_,flip,_ in
-                        precondition(ink == .art(npc.asset) && r.height==npc.height && r.minY==200)
+                        if urban {
+                            guard case .resident(let who,_)=ink else {preconditionFailure()}
+                            precondition(who==npc)
+                        } else {precondition(ink == .art(npc.asset) && r.height==npc.height && r.minY==200)}
                         precondition(turn==0 && flip==(dir<0))
                         still+=1
                     }
                     game.residentArt(npc,505,200,dir,1)
                     game.draw=nil
                     game.b.p.reduced=false
-                    precondition(still==1)
+                    precondition(still==(urban ? count+2:1))
                     for frame in 0..<32 {
                         var bounds=CGRect.null,soles=CGRect.null,parts=[ResidentPart:Double]()
                         var pixels=[ResidentPart:Set<Int>]()
                         game.draw={ink,image,r,turn,_,flip,_ in
                             if case .resident(_,let part)=ink {
                                 parts[part]=turn
-                                if part == .body || part == .head {precondition(r.height==npc.height)}
+                                if part == .body || part == .head {
+                                    if urban {
+                                        let span=part == .head ? npc.collar.y:1-npc.collar.y
+                                        precondition(abs(r.height*span-(part == .head ? 49:HeroPose.height-49))<0.001)
+                                    } else {precondition(r.height==npc.height)}
+                                }
                                 else {soles=soles.union(r)}
                                 pixels[part]=coverage(image,r,turn,flip)
                             }
@@ -423,15 +454,36 @@ import ImageIO
                         for (part,mask) in pixels where part != .body {
                             precondition(!mask.isDisjoint(with:pixels[.body]!),"Detached \(npc) \(part) frame \(frame)")
                         }
-                        precondition(abs(bounds.height-npc.height)<npc.height*0.05 && abs(bounds.midX-505)<npc.height*0.15,"\(npc) frame \(frame) bounds \(bounds)")
+                        if urban {
+                            let visible=pixels.values.reduce(into:Set<Int>()){$0.formUnion($1)}
+                            let rows=visible.map{$0/192}
+                            precondition(abs(Double(rows.max()!-rows.min()!+1)-HeroPose.height)<5)
+                            precondition(pixels[.head]!.count>1200 && pixels[.body]!.count>720)
+                        } else {
+                            precondition(abs(bounds.height-npc.height)<npc.height*0.05 && abs(bounds.midX-505)<npc.height*0.15,"\(npc) frame \(frame) bounds \(bounds)")
+                        }
                         precondition(abs(soles.minY-200)<(npc.performer ? 23:npc.winged ? 9:npc.height*0.035),"\(npc) frame \(frame) soles \(soles.minY)")
                     }
                 }
             }
         }
-        precondition(files.count==42)
+        for rider in 0...1 {
+            for robot in [false,true] {
+                for step in 0..<162 {
+                    let near=CyclePose(distance:Double(step),rider:rider,robot:robot,far:false)
+                    let far=CyclePose(distance:Double(step),rider:rider,robot:robot,far:true)
+                    precondition((near.pedal.toward(far.pedal,0.5)-near.hub).length<0.0001)
+                    for pose in [near,far] {
+                        precondition(abs((pose.knee-pose.hip).length-CyclePose.thigh)<0.0001)
+                        precondition(abs((pose.knee-pose.ankle).length-CyclePose.calf)<0.0001)
+                        precondition(pose.knee.x>pose.hip.x && pose.pedal.y>0.06)
+                    }
+                }
+            }
+        }
+        precondition(files.count==43)
         game.paint.purge()
-        print("42 residents, travellers and tourists, 2,688 walking and stationary poses with connected joints, 84 reduced-motion poses passed")
+        print("43 residents, travellers and tourists, 2,752 walking and stationary poses with connected joints, 86 reduced-motion poses passed")
     }
 
     static func checkRenderedNameSize(_ game:Game) {
@@ -643,13 +695,17 @@ import ImageIO
                 return nil
             }
             // The modern riverfront has street lights but no hanging lanterns or curbside props.
-            let fixtures = z <= 1 ? ["Post"] : ["Post","Goods","Lamp"]
-            let names = (z==1 ? []:["House0","House1","House2"]) + fixtures
-            if z==1 {
-                precondition(game.paint.cache[.art("neonQA")] != nil)
+            let fixtures = z<=1 ? ["Post"]:[]
+            let names = (z==0 ? ["House0","House1","House2"]:[]) + fixtures
+            if z==4 {
+                precondition(city.street.houses.allSatisfy{game.paint.cache[.art($0.facade.asset)] != nil})
+                precondition(game.paint.cache[.art("skySign")] != nil)
+            }
+            if (1...3).contains(z) {
+                precondition(game.paint.cache[.art(z==1 ? "neonQA":z==2 ? "jpQA":"neoQA")] != nil)
                 precondition(city.street.houses.allSatisfy{game.paint.cache[.art($0.facade.asset)] != nil})
             } else {precondition(game.paint.cache[.art("neonQA")]==nil)}
-            let expected = Set(names.map{"camp\(z)"+$0} + (z==1 ? []:["campQualityAssurance"]))
+            let expected = Set(names.map{"camp\(z)"+$0} + ((1...3).contains(z) ? []:["campQualityAssurance"]))
             precondition(Set(townAssets)==expected, "Unexpected camp assets for zone \(z): \(townAssets)")
         }
         b.x=b.gates[0].foot.x;b.y=0;game.act(.warp);game.render()

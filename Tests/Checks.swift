@@ -18,13 +18,15 @@ import CoreGraphics
             let s=stage.id
             if s%2==0 {precondition(stage.pair==Stage(s-1).pair)}
             precondition(Set(stage.pair).count==2)
-            precondition(stage.width==stage.originalWidth*3 && stage.platforms.map(\.y).max()==stage.summit)
+            let layout=(31...40).contains(s) ? Stage(s-10):stage
+            precondition(stage.width==layout.originalWidth*3 && stage.platforms.map(\.y).max()==stage.summit)
             if s<=3 {precondition(stage.platforms.count==[14,18,11][s-1])}
-            else if s<=20 {
+            else {
                 let street=stage.street!
-                precondition(stage.platforms.count==street.buildings.reduce(0){$0+$1.surfaces.count})
+                let statues=(44...46).contains(s) ? street.skyPlazas.count*3:0
+                precondition(stage.platforms.count==statues+street.buildings.reduce(0){$0+$1.surfaces.count})
                 precondition(street.patrols.count==stage.count-22)
-            } else {precondition(stage.platforms.count>=30)}
+            }
             precondition(stage.platforms.allSatisfy{$0.y>0 && $0.y<Stage.ceiling && $0.x-$0.w/2>0 && $0.x+$0.w/2<stage.width})
             for j in 0..<4 {
                 var p=Profile(job:j)
@@ -208,6 +210,26 @@ import CoreGraphics
             }
         }
         let game=Game(URL(fileURLWithPath:"Art",isDirectory:true),store)
+        for id in [10,13,15,21,22] {
+            let mob=Foe(id,40,500,0,250)
+            for direction in [-1.0,1] {
+                mob.face=direction
+                var names=[String]()
+                game.draw={key,_,_,_,_,mirror,_ in
+                    guard case .art(let name)=key,name.hasPrefix("foe") else {return}
+                    precondition(mirror==(direction>0))
+                    names.append(name)
+                }
+                game.creature(mob,400,90,150)
+                game.draw=nil
+                let prefix="foe"+String(id)+"_"
+                if id==10 {
+                    precondition(names==["3","3","1","0","2","2"].map{prefix+$0})
+                } else {
+                    precondition(names.first==prefix+"inner" && names.contains(prefix+"2"))
+                }
+            }
+        }
         checkRigs(game)
         func snapshot(_ name:String,_ height:Double=600,_ drawing:(()->Void)?=nil) {
             let image=canvas(game.w,height,1.5) {ctx,_ in

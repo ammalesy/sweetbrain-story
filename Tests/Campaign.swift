@@ -323,7 +323,8 @@ import Foundation
             var now=1000.0
             let b=Battle(p,seed:41,now:{now})
             let original=stage.boss != nil && n != 50 ? 1770.0:1910+Double((n*73)%6)*88+Double(stage.zone)*50
-            precondition(stage.width==3*original && Stage.ceiling==1496)
+            precondition(stage.originalWidth==original && Stage.ceiling==1496)
+            precondition(stage.width==(stage.zone==3 ? Stage(n-10).width:3*original))
             let summit=b.ledges.max{$0.y<$1.y}!
             precondition(summit.y==stage.summit)
             platforms+=b.ledges.count
@@ -382,7 +383,13 @@ import Foundation
             // Every other map still has a single-jump path to each landing.
             for ledge in b.ledges {
                 let lower=b.ledges.filter{$0.y<ledge.y && abs($0.x-ledge.x)<($0.w+ledge.w)*0.5}.max{$0.y<$1.y}
-                b.x=lower.map{($0.x+ledge.x)/2} ?? ledge.x
+                // Jump over the actual common span, even on narrow, off-centre
+                // landings such as Zeus's outstretched hand.
+                b.x=lower.map{
+                    let west=max($0.x-$0.w/2,ledge.x-ledge.w/2)
+                    let east=min($0.x+$0.w/2,ledge.x+ledge.w/2)
+                    return (west+east)/2
+                } ?? ledge.x
                 b.y=lower?.y ?? 0;b.grounded=true;b.vx=0;b.vy=0
                 let high=stage.street != nil && ledge.y-b.y>PlatformMotion.singleRise
                 b.jump()

@@ -22,12 +22,13 @@ struct Traveler {
     init(_ stage:Stage,at position:Joint) {
         zone=stage.zone
         foot=position
-        sprite=TownSprite(zone:zone,role:7)
-        // In Siam, Kaew knows one landmark in each neighbourhood.
-        let greeting=stage.zone==1 ? stage.id+2:0
+        sprite=TownSprite(zone:zone,role:7,mountainGuide:(27...30).contains(stage.id))
+        // Local guides introduce a landmark before the shared dialogue pool.
+        let localGuide=(1...3).contains(stage.zone)
+        let greeting=localGuide ? stage.id+2:0
         let options=[greeting]+Array(1...5)+[6+stage.zone]+(stage.boss==nil ? []:[11,12])
         lines=options
-        line=stage.zone==1 ? greeting:options.randomElement()!
+        line=localGuide ? greeting:options.randomElement()!
     }
     // Keep cosmetic chatter separate from the seeded combat and drop RNG.
     mutating func update(_ time:Double) {

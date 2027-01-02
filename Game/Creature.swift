@@ -113,7 +113,7 @@ private struct CreaturePose {
         let mouth=max(air*0.30,open*(f.cast>0 ? 1:1-eased(follow,0.37,1)))
         voice=max(mouth*relax,recoil)
     }
-    func part(_ i:Int,_ at:Joint,_ height:Double,_ angle:Double=0,_ u:Double=0.5,_ v:Double=0.5,_ flip:Bool=false) {
+    func part(_ i:Int,_ at:Joint,_ height:Double,_ angle:Double=0,_ u:Double=0.5,_ v:Double=0.5,_ flip:Bool=false,inner:Bool=false) {
         var pivot=at,turn=angle
         if i==0 {pivot=pivot+rest.head;turn+=rest.nod}
         if i==1 {pivot=pivot+rest.chest}
@@ -145,7 +145,7 @@ private struct CreaturePose {
         }
         if i==0 && id>=25 && id != Species.axiom {
             rig.bossHead(id,pivot,height,turn,voice)
-        } else {rig.part(prefix+String(i),pivot,height,turn,u,v,1,flip)}
+        } else {rig.part(prefix+(inner ? "inner":String(i)),pivot,height,turn,u,v,1,flip)}
     }
     var sway:Double {sin(gait.phase*2*Double.pi)*gait.weight}
     var tilt:Double {0.041*sway-0.12*wind+0.17*hit}
@@ -234,9 +234,26 @@ private struct CreaturePose {
         part(0,Joint(-4.7,85)+drift*0.66,29,lean-0.02*brace+0.032*hit)
         arm(true)
     }
+    func koban() {
+        // One pair of walking feet under a seamless belly. The raised
+        // forepaws pivot at the chest, clear of the eyes and the bell.
+        let chest=Joint(reach*0.5,32+0.65*abs(sway))
+        foot(3,-11.8,0.5,20,6,0.44)
+        foot(3,11.8,0,20,6,0.44)
+        part(1,chest,41,tilt)
+        part(0,Joint(-3+reach,70.5-2*hit),57,tilt*0.72)
+        let beckon=rig.game.p.reduced ? 0:sin(time*3.8)
+        for side in [-1.0,1] {
+            let shoulder=chest+Joint(14.5*side-0.5,0.7).rotated(tilt)+rest.chest
+            let sweep=side*(0.13*sway+0.09*beckon+rest.swing)
+            let angle=tilt+sweep+(side>0 ? -0.39:0.04)+0.49*hit-0.12*wind
+            part(2,shoulder,side>0 ? 24:22.5,angle,0.67,0.23)
+        }
+    }
     func biped() {
         if id==Species.axiom {axiom();return}
-        let large=id==27,short=id==10 || id==15,up=id==10
+        if id==MonsterArt.koban.rawValue {koban();return}
+        let large=id==27,short=id==15
         let spread=large ? 13.0:11,leg=large ? 34.0:short ? 22.0:28
         let center=Joint(reach*0.56,large ? 44:short ? 33:39)
         let hh=large ? 51.0:short ? 57.0:52.0
@@ -244,9 +261,16 @@ private struct CreaturePose {
         func arm(_ near:Bool) {
             let side=near ? 1.0:-1
             let root=center+Joint(side*(large ? 18:14),large ? 12:8).rotated(tilt)
-            let pitch=up ? 0.08-0.47*sin(time*4)+0.42*hit:
-                -0.14+side*0.38*sway+(near ? 0.62:-0.31)*wind-(near ? 1.02:0.38)*hit+air*0.62
-            part(2,root+rest.chest,length*(near ? 1:0.89),pitch+side*rest.swing,up ? 0.70:0.64,up ? 0.18:0.82)
+            let pitch = -0.14+side*0.38*sway+(near ? 0.62:-0.31)*wind-(near ? 1.02:0.38)*hit+air*0.62
+            if id==13 || id==15 || id==21 || id==22 {
+                // The far fist presents its palm. Both arms point forward in
+                // the same local frame, then the whole rig turns as one.
+                let pivot=root+Joint(side*2,0)+rest.chest
+                let angle=tilt+0.24+pitch*0.82+side*(0.09+rest.swing)
+                part(2,pivot,length*(near ? 1:0.96),angle,near ? 0.72:0.71,0.80,inner:!near)
+            } else {
+                part(2,root+rest.chest,length*(near ? 1:0.89),pitch+side*rest.swing,0.64,0.82)
+            }
         }
         arm(false)
         foot(3,-spread,0.5,leg,10,0.45)

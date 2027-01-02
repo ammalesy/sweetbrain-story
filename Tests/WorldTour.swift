@@ -38,11 +38,54 @@ import ImageIO
             verifyInterior(ctx.data!.assumingMemoryBound(to:UInt8.self),art.width,art.height,name)
         }
         var inspected=Set<String>()
-        for id in 1...20 {
+        let originalPaint=Paint(game.paint.root)
+        for id in 1...50 {
+            game.paint.showTown(nil,street:id)
+            precondition(game.paint.inOsaka == [24,25,26,34,35,36].contains(id))
             var old=Profile(job:0)
             let item=Gear(slot:0,level:1,rarity:1)
             old.highest=id;old.stage=id
             let street=Stage(id).street!
+            let layout=street.futureJapan ? id-10:id
+            func model(_ name:String)->String {
+                if name.hasPrefix("neoOsaka") {return "jp"+name.dropFirst("neoOsaka".count)}
+                return JapanStreet.futureSolid.contains(name) ? "jp"+name.dropFirst(3):name
+            }
+            if street.futureJapan {
+                let before=Stage(layout).street!
+                if (34...36).contains(id) {
+                    precondition(street.buildings.map{model($0.facade.asset)}.sorted()==before.buildings.map{$0.facade.asset}.sorted())
+                    precondition(street.crossings.count==before.crossings.count)
+                    for a in street.buildings {
+                        precondition(a.x>=a.width/2 && a.x+a.width/2<=Stage(id).width)
+                        precondition(abs(a.width-a.facade.size.x*a.scale)<0.001)
+                        if a.facade.asset=="neoHotel" {precondition(a.width>700 && a.height==642)}
+                    }
+                } else {
+                    precondition(street.buildings.count==before.buildings.count && street.crossings==before.crossings)
+                    for (a,b) in zip(street.buildings,before.buildings) {
+                        precondition(model(a.facade.asset)==b.facade.asset && a.x==b.x && a.height==b.height)
+                        precondition(a.surfaces.map(\.y)==b.surfaces.map(\.y))
+                    }
+                }
+                precondition(street.sellers.allSatisfy{$0.asset==JapanStreet.robotic($0.vendor.asset)})
+                let oldEdge=3*Stage(id).originalWidth
+                if oldEdge>Stage(id).width+50 {
+                    var prior=old
+                    prior.piles=[GearPile(x:oldEdge-50,y:0,items:[item])]
+                    precondition(prior.valid)
+                    let restored=Battle(prior,seed:11)
+                    guard let drop=restored.p.piles.first else {preconditionFailure()}
+                    precondition(drop.x<Stage(id).width && drop.y==0 && drop.items==[item])
+                    restored.x=drop.x;restored.y=0
+                    restored.collectGear()
+                    precondition(restored.p.piles.isEmpty && restored.p.bag.contains(item))
+                }
+            }
+            precondition((street.lanternBridge != nil)==(layout==26))
+            if let x=street.lanternBridge {
+                precondition(street.buildings.allSatisfy{abs($0.x-x)>$0.width/2+439})
+            }
             if [1,4].contains(Stage(id).theme) {
                 let stalls:Set<String>=["riverGrill","riverSatay","riverPadThai","riverSoup",
                                         "riverCurry","riverTea","riverDessert","neonGrill","neonNoodle","neonFruit"]
@@ -81,7 +124,12 @@ import ImageIO
                 for x in xs {
                     let name=pillars[x]!.last!.facade.asset
                     let category:String
-                    switch name {
+                    switch model(name) {
+                    case "jpOak","jpBlue","jpFlats","jpEast","jpBrick","jpInn","jpMaple","jpCedar":category="home"
+                    case "jpMetro":category="metro"
+                    case "jpTokyoTower":category="landmark"
+                    case "jpGame","jpBike","jpFamilo","jpTwelve":category="shops"
+                    case "jpOffice","jpWest","jpSuite","jpTower","jpKaraoke","jpHotel":category="downtown"
                     case "neonHome","neonFlat","neonCondo","neonVilla":category="home"
                     case "neonStation","neonMetro":category="rail"
                     case "neonPier":category="pier"
@@ -123,7 +171,54 @@ import ImageIO
                     precondition(names.contains("riverView") || id==9)
                 }
             }
-            if id>=11 {
+            if id>=41 {
+                precondition(street.buildings.allSatisfy{$0.facade.asset.hasPrefix("sky")})
+                precondition(!street.skyPlazas.isEmpty && street.summit>=1200)
+                if id==50 {precondition(street.skyPlazas==[Stage(id).width/2])}
+            } else if id>=21 {
+                let names=street.buildings.map{model($0.facade.asset)}
+                let landmarks=street.buildings.filter{$0.facade.asset==JapanStreet.tokyoTower.asset}
+                precondition(landmarks.count==(layout==23 ? 1:0))
+                precondition(names.allSatisfy{JapanStreet.solid.contains($0) || $0==JapanStreet.tokyoTower.asset})
+                if let tower=landmarks.first {
+                    precondition((235...245).contains(tower.surfaces.first!.y))
+                    precondition(tower.bottom==0 && tower.height>2*3*JapanStreet.storey)
+                    precondition(tower.surfaces.count==6 && tower.surfaces.last?.y==street.summit)
+                    precondition(street.summit<Stage.ceiling && street.summit>1100)
+                    precondition(tower.surfaces.allSatisfy{$0.supports(tower.x)})
+                }
+                precondition(field.traveler.line==id+2)
+                precondition(!street.crossings.isEmpty == [21,22,23,24,26].contains(layout))
+                precondition(!street.cherries.isEmpty == (layout>=27))
+                if layout<=26 {
+                    let groups=[["jpOak"],["jpBlue"],["jpEast","jpFlats"],["jpBrick"],["jpOffice","jpWest"],["jpTower"],["jpHotel","jpKaraoke","jpSuite"]]
+                    for group in groups {
+                        let row=street.buildings.filter{group.contains(model($0.facade.asset))}
+                        precondition(row.count != 1)
+                        for building in row {
+                            precondition(building.x>=building.width/2 && building.x+building.width/2<=Stage(id).width)
+                            let levels=group==["jpOak"] || group==["jpBlue"] ? 2:3
+                            precondition(building.surfaces.count==levels && building.height==214*Double(levels))
+                        }
+                        for (a,b) in zip(row,row.dropFirst()) {
+                            precondition(abs(b.x-a.x-(a.width+b.width)/2-8)<0.01)
+                        }
+                    }
+                }
+                for x in street.crossings {
+                    precondition(street.buildings.allSatisfy{abs($0.x-x)>$0.width/2+205})
+                }
+                for language in Language.allCases {
+                    let key="talk.\(id+2)"
+                    precondition(NSLocalizedString(key,bundle:language.resources(game.paint.root),comment:"") != key)
+                }
+                let counters=["jpBike","jpFamilo","jpTwelve","jpGrill","jpMatcha","jpRamen",
+                              "jpTako","jpSushi","jpUdon","jpPub","jpInn"]
+                for shop in street.buildings where counters.contains(model(shop.facade.asset)) {
+                    precondition(street.sellers.filter{abs($0.x-shop.x)<shop.width/2}.count==1)
+                }
+                if (24...26).contains(layout) { precondition(street.sellers.count>=5) }
+            } else if id>=11 {
                 let rail=street.buildings.map{$0.facade.asset}.filter{terminals.contains($0)}
                 precondition(rail.count==(id<=13 ? [1,3,2][id-11]:0))
                 let counters:Set<String>=["neonStation","neonMetro","neonNoodle","neonGrill","neonFruit","neonCafe","neonCraft","neonSilk"]
@@ -147,13 +242,19 @@ import ImageIO
             for block in street.buildings {
                 let art=game.paint.fetch(.art(block.facade.asset))
                 precondition(block.facade.size==Joint(Double(art.width),Double(art.height)))
+                if game.paint.inOsaka {
+                    let original=originalPaint.fetch(.art(block.facade.asset))
+                    let same=CFEqual(art.dataProvider!.data!,original.dataProvider!.data!)
+                    let tall=block.height==3*JapanStreet.storey
+                    precondition(same == !tall,"Unexpected Osaka finish on \(block.facade.asset) in \(id)")
+                }
                 let name=id>10 ? block.facade.asset:String(block.facade.asset.dropFirst("river".count))
                 if id>3 || furnished.contains(name) {
                     let ctx=CGContext(data:nil,width:art.width,height:art.height,bitsPerComponent:8,bytesPerRow:art.width*4,
                                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
                     ctx.draw(art,in:CGRect(x:0,y:0,width:art.width,height:art.height))
                     let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
-                    if (furnished.contains(name) || Siam2126.solid.contains(name)) && inspected.insert(name).inserted {
+                    if (furnished.contains(name) || Siam2126.solid.contains(name) || JapanStreet.solid.contains(name) || JapanStreet.futureSolid.contains(name)) && inspected.insert(name).inserted {
                         verifyInterior(bytes,art.width,art.height,name)
                     }
                     for edge in block.facade.edges {
@@ -163,7 +264,7 @@ import ImageIO
                                          "Unsupported edge at \(block.facade.asset) (\(x),\(row))")
                         }
                     }
-                    if block.bottom>0 {
+                    if block.bottom>0 && !block.facade.asset.hasPrefix("skyIsland") {
                         precondition(street.ledges.contains{$0.supports(block.x) && abs($0.y-block.bottom)<15})
                     }
                 }
@@ -333,21 +434,28 @@ import ImageIO
             game.draw=nil;b.cam=0
         }
         func checkStreetArt() {
-            var tags=[String:CGRect](),seen=Set<Int>()
+            var tags=[String:CGRect](),seen=Set<Int>(),riders=Set<String>(),poles=Set<Int>()
+            var paintCenters=Set<Double>()
             let vendors=b.camp==nil ? b.stage.street?.sellers ?? [] : []
             let end=max(0,b.worldWidth-game.w)
             b.cam=0
             game.draw={ink,_,rect,_,_,_,_ in
+                if ink == .crosswalk(b.stage.theme) {
+                    precondition(rect.width==922 && rect.height==188)
+                    paintCenters.insert((rect.midX+b.cam).rounded())
+                }
+                if case .walkSignal=ink {poles.insert(Int((rect.midX+b.cam).rounded()))}
                 guard case .art(let name)=ink else {return}
+                if name.hasPrefix("jpRider") || name.hasPrefix("neoRider") {riders.insert(name)}
                 if name.hasPrefix("bkkTag") {
                     precondition(rect.maxY<145 && rect.minY>45)
                     let world=rect.offsetBy(dx:b.cam,dy:0)
                     if let prior=tags[name] {precondition(abs(prior.midX-world.midX)<0.01)}
                     tags[name]=world
                 }
-                if name.hasPrefix("riverVendor") || vendors.contains(where:{$0.vendor.asset==name}) {
+                if name.hasPrefix("riverVendor") || vendors.contains(where:{$0.asset==name}) {
                     let x=rect.midX+b.cam
-                    precondition(vendors.contains{$0.vendor.asset==name && abs($0.x-x)<1 && abs(rect.minY-145-$0.y)<1})
+                    precondition(vendors.contains{$0.asset==name && abs($0.x-x)<1 && abs(rect.minY-145-$0.y)<1})
                     seen.insert(Int(x.rounded()))
                 }
             }
@@ -358,6 +466,10 @@ import ImageIO
             }
             game.draw=nil;b.cam=0
             precondition(seen==Set(vendors.map{Int($0.x.rounded())}))
+            precondition(riders==(b.camp?.zone==2 ? ["jpRider0","jpRider1"]:b.camp?.zone==3 ? ["neoRider0","neoRider1"]:[]))
+            let crossings=b.camp==nil ? b.stage.street?.crossings ?? []:[]
+            precondition(poles.count==2*crossings.count && paintCenters==Set(crossings))
+            for x in crossings {precondition(poles.contains(Int(x)-181) && poles.contains(Int(x)+181))}
             if b.stage.theme==0 {
                 precondition(tags.count==2)
                 let first=tags["bkkTagBKK1"]!,second=tags["bkkTagGang"]!
@@ -390,19 +502,138 @@ import ImageIO
             checkTraffic(id==1 || id==11)
             checkStreetArt()
         }
-        for id in 1...20 {
+        for id in 1...40 {
             b.load(id)
-            checkTraffic(b.stage.district==0)
-            if b.stage.district>0 {checkDistrictMotion()}
+            checkTraffic(b.stage.district==0 && id<=20)
+            if b.stage.district>0 && id<=20 {checkDistrictMotion()}
             if [1,4].contains(Stage(id).theme) {checkMarketFloor()}
             checkStreetArt()
         }
         b.p.reduced=false;b.clock=0
-        precondition(inspected==furnished.union(Siam2126.solid))
-        print("PASS all 20 streets, market banks and crossings, grounded facades, furnished interiors, painted ledges, respawns, old loot, boats, tourists, birds, mist, reduced motion and district isolation")
+        let campOnly:Set<String>=["neoOffice","neoWest"]
+        precondition(inspected==furnished.union(Siam2126.solid).union(JapanStreet.solid).union(JapanStreet.futureSolid.subtracting(campOnly)))
+        precondition([0,4,4.25,6,7,11,12].map{WalkSignal(clock:$0)} == [.walk,.dark,.walk,.dark,.stop,.stop,.walk])
+        print("PASS all 50 streets, market banks and crossings, grounded facades, furnished interiors, painted ledges, respawns, old loot, boats, tourists, birds, mist, reduced motion and district isolation")
+    }
+
+    static func skyChecks(_ game:Game) {
+        let b=game.b
+        let old=b.p.reduced
+        let oldClock=b.clock
+        defer {game.draw=nil;b.p.reduced=old;b.age=0;b.clock=oldClock}
+        var art=[String:CGRect](),inks=[Ink]()
+        var flakes=[CGRect]()
+        var lamps=[(Joint,Double)]()
+        game.draw={ink,_,r,angle,_,_,_ in
+            inks.append(ink)
+            if ink == .snowflake {flakes.append(r)}
+            if case .art(let name)=ink {art[name]=r}
+            if ink == .art("jpChochin") {
+                lamps.append((Joint(r.midX,r.midY)+Joint(0,r.height/2).rotated(angle),angle))
+            }
+        }
+        func render(_ age:Double,_ reduced:Bool=false) {
+            b.age=age;b.clock=age;b.p.reduced=reduced
+            inks=[];art=[:];lamps=[];flakes=[]
+            game.world()
+        }
+        for id in [26,36] {
+            b.load(id);b.cam=b.stage.street!.lanternBridge!-game.mid
+            render(0)
+            let rest=lamps
+            precondition(rest.count==12 && inks.contains(.lanternCable))
+            render(0.72)
+            precondition(lamps.count==12 && lamps[0].1 != rest[0].1)
+            for (a,b) in zip(rest,lamps) {
+                precondition((a.0-b.0).length<0.001 && abs(b.1)<0.17)
+            }
+            render(1,true)
+            precondition(lamps.allSatisfy{$0.1==0})
+        }
+        for id in [24,25,26,34,35,36] {
+            b.load(id)
+            let hotel=b.stage.street!.buildings.first{$0.facade.asset.hasSuffix("Hotel")}!
+            b.cam=hotel.x-game.mid
+            render(1)
+            let sign=inks.contains {if case .label("APU Hotel",_,_,_)=$0 {return true};return false}
+            precondition(!sign && art[hotel.facade.asset] != nil)
+            precondition(hotel.facade.asset==(id>=34 ? "neoHotel":"jpHotel"))
+        }
+        let cruises=["jpYakatabune","jpFujiFerry","neoSakuraCruise","neoFujiFerry"]
+        for id in 21...40 {
+            for camp in [false,true] where !camp || id==21 || id==31 {
+                b.load(id,visit:camp ? CampVisit(origin:id,viaGate:true):nil)
+                b.cam=0;b.camY=0
+                let fuji=(27...30).contains(id) || (37...40).contains(id)
+                let river=(24...26).contains(id) || (34...36).contains(id)
+                render(0)
+                precondition(!flakes.isEmpty==fuji)
+                if river || fuji {
+                    let hull=cruises[(id>=34 ? 2:0)+(fuji ? 1:0)]
+                    let initial=art[hull]!,snow=flakes
+                    precondition(initial.minY>175 && inks.filter{$0 == .art(hull)}.count==2)
+                    precondition(inks.firstIndex(of:.art(b.stage.backdrop))! < inks.firstIndex(of:.art(hull))!)
+                    if fuji {
+                        precondition(inks.lastIndex(of:.art(hull))! < inks.firstIndex(of:.fujiShore(b.stage.backdrop))!)
+                    }
+                    render(0.25)
+                    precondition(art[hull]!.midX>initial.midX)
+                    if fuji {precondition(flakes != snow)}
+                    render(8,true)
+                    precondition(art[hull]==initial && flakes.isEmpty)
+                } else {
+                    precondition(cruises.allSatisfy{art[$0]==nil})
+                }
+                let name=id<=30 ? "skyFlight0":"skyFlight1"
+                render(5)
+                let plane=art[name]!
+                render(6);precondition(art[name]!.midX>plane.midX)
+                render(65);precondition(art[name]==plane)
+                render(42);precondition(art[name]==nil)
+                render(5,true);precondition(art[name]==nil)
+            }
+        }
+        b.load(41,visit:CampVisit(origin:41,viaGate:true))
+        b.cam=SkyCitadel.signX-game.mid
+        render(16);precondition(art["skySign"] != nil && art["skyFlight2"] != nil)
+        for id in 41...50 {
+            b.load(id)
+            let plaza=b.stage.street!.skyPlazas.first!
+            b.cam=plaza-game.mid
+            render(14)
+            if id<44 {precondition(art["skyFlight2"] != nil && art["skyGate"] != nil)}
+            else if id<47 {
+                precondition(art["skyZeus"] != nil)
+                precondition(inks.contains(.skyFracture(left:false,right:true)) || inks.contains(.skyFracture(left:true,right:true)))
+                precondition(inks.contains(.skyFracture(left:true,right:false)) || inks.contains(.skyFracture(left:true,right:true)))
+                precondition(!inks.contains(.panel(24,16,3,0xbefaff,0x1169cd,0x70eaff)))
+                for x in b.stage.street!.skyPlazas {
+                    let statue=SkyCitadel.statue(x)
+                    precondition(statue.surfaces.count==3)
+                    for surface in statue.surfaces {
+                        precondition(b.ledges.contains{$0.x==surface.x && $0.y==surface.y && $0.w==surface.w})
+                    }
+                }
+            }
+            else {precondition(art["skyFlight3"] != nil)}
+            precondition(inks.contains(.skyRift)==(id==50))
+        }
+        for pass in [12.0,72.0] {
+            for (i,offset) in [1.0,2.0,3.0].enumerated() {
+                render(pass+offset)
+                let head=art["skyPeek"+String(i)]!
+                precondition(abs(head.midX-game.mid)<7 && (40...49).contains(head.height))
+                precondition(inks.filter{$0 == .skyGrip}.count==2)
+            }
+            render(pass+4.1);precondition(inks.contains(.skyRift) && !inks.contains(.skyGrip))
+            render(pass+4.5);precondition(!inks.contains(.skyRift))
+            render(pass+1,true);precondition(!inks.contains(.skyRift))
+        }
+        print("Japanese cruises, Fuji snowfall, flights, airships, Astra Pro, storm spans and two complete Engineer appearances passed")
     }
 
     static func inspect(_ game:Game) {
+        skyChecks(game)
         riverChecks(game)
         let b=game.b
         b.p.highest=50

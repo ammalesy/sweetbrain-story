@@ -17,7 +17,11 @@ struct CampVisit:Codable,Equatable {
 
 struct TownSprite:Hashable {
     let zone:Int,role:Int
+    // The mountain guide retains the original costume cut and rig.
+    var mountainGuide=false
+    var cityHuman:Bool {(zone==2 || zone==3) && !animal && !mountainGuide}
     static let humanHeight=HeroPose.height
+    static let headFraction=49.0/humanHeight
     // The animal rigs and their footholds were authored at these sizes.
     static let animalHeight=122.0
     static let engineerRole=8 // Role 7 belongs to field travellers.
@@ -27,7 +31,8 @@ struct TownSprite:Hashable {
     var asset:String {
         if zone==1 && (9...10).contains(role) {return "neonTourist\(role-9)"}
         if zone==0 && (9...10).contains(role) {return "riverTourist\(role-9)"}
-        return engineer ? "engineer":"resident\(zone)_\(role)"
+        if engineer {return zone==2 ? "jpEngineer":"engineer"}
+        return "resident\(zone)_\(role)"
     }
     var nameKey:String {engineer ? "advance.name":"camp.local.\(zone).\(role)"}
     var animal:Bool {role==5 || role==((zone==2 || zone==4) ? 1:2)}
@@ -135,48 +140,30 @@ struct CampStreet {
             goods=[]
             spots=[(Joint(695,0),48),(flats.perch(0),46),(Joint(1220,0),32),
                    (Joint(1720,0),47),(station.perch(1),33),(arcade.perch(0),39),(Joint(2340,0),48)]
-        case 2:
-            // A low counter leads up to each tiled shop roof. Use the small
-            // shrine inside the torii as the step to its upper crossbeam.
-            let shop=facade(0,535,408,Joint(82,84),[(145,421,313),(59,494,133)])
-            let inn=facade(1,869,705,Joint(109,160),[(113,802,415),(92,811,195),(198,713,62)])
-            let torii=facade(2,578,421,Joint(107,65),[(199,400,225),(107,495,49)])
-            let tea=Building(shop,1380,334),stage=Building(inn,1938,433,true)
-            houses=[Building(torii,322,330),Building(inn,860,426),tea,stage,
-                    Building(shop,2445,328,true),Building(torii,2917,313,true)]
-            posts=[61,571,1142,1638,2213,2676,3110]
-            goods=[172,656,1070,1561,1792,2298,2610]
-            spots=[(Joint(640,0),52),(tea.perch(1),57),(Joint(955,0),52),
-                   (Joint(1520,0),54),(stage.perch(1),32),(Joint(1240,0),48),(Joint(2410,0),51)]
-        case 3:
-            let arcade=facade(0,538,399,Joint(70,137),[(112,418,205),(190,357,67)])
-            // The two side roofs stop at the clock, leaving the dial clear.
-            let clock=facade(1,875,679,Joint(112,226),[
-                (46,829,441),(313,562,307),(82,274,222),(601,784,222),(298,579,92)
-            ])
-            let train=facade(2,558,501,Joint(77,223),[(178,492,386),(68,515,220),(344,467,88)])
-            let east=Building(train,262,378),dawn=Building(clock,820,480)
-            let dusk=Building(clock,1951,490,true)
-            houses=[east,dawn,Building(arcade,1390,318),dusk,
-                    Building(arcade,2506,308,true),Building(train,2932,365,true)]
-            posts=[47,490,1156,1623,2283,2722,3112]
-            goods=[119,591,1085,1551,2207,2640,3051]
-            spots=[(Joint(603,0),49),(Joint(934,0),52),(dawn.perch(3),34),
-                   (Joint(1410,0),52),(dusk.perch(4),24),(east.perch(1),42),(Joint(2430,0),53)]
+        case 2,3:
+            // Office block, apartment lane, yakiniku and the subway entrance.
+            typealias J=JapanStreet
+            let high=3*J.storey,low=2*J.storey
+            func block(_ facade:Facade,_ x:Double,_ height:Double,_ mirror:Bool=false)->Building {
+                Building(J.facade(facade,future:zone==3),x,height,mirror)
+            }
+            let office=block(J.office,184,high),tower=block(J.west,500,high)
+            let flats=block(J.flats,874,high),east=block(J.east,1175,high)
+            let home=block(J.oak,1585,low),neighbor=block(J.oak,2057,low,true)
+            houses=[office,tower,flats,east,home,neighbor,block(J.grill,2495,181),block(J.metro,2900,181)]
+            posts=[]
+            goods=[]
+            spots=[(Joint(640,0),52),(flats.perch(1),57),(Joint(955,0),52),
+                   (Joint(1520,0),54),(tower.perch(2),32),(Joint(1240,0),48),(Joint(2410,0),51)]
         default:
-            // The central opening in the crystal arch is empty. Only the
-            // narrow pedestal below it and the winged crown support feet.
-            let observatory=facade(0,449,423,Joint(55,194),[(66,378,344),(35,409,193),(157,292,73)])
-            let palace=facade(1,854,709,Joint(158,269),[(182,672,452),(239,615,259),(349,505,143)])
-            let arch=facade(2,456,468,Joint(64,177),[(183,271,365),(55,397,176)])
-            let deck=Building(observatory,765,382),west=Building(palace,1327,486)
-            let east=Building(palace,2412,489,true)
-            houses=[Building(arch,322,368),deck,west,Building(arch,1871,375,true),
-                    east,Building(observatory,2930,379,true)]
-            posts=[73,546,998,1650,2080,2720,3115]
-            goods=[132,474,936,1518,1732,2177,2642]
-            spots=[(Joint(652,0),53),(east.perch(2),19),(Joint(1130,0),50),
-                   (Joint(1737,0),49),(west.perch(1),32),(deck.perch(1),49),(Joint(2450,0),52)]
+            let middle=CityCamp.width/2
+            let west=Building(SkyCitadel.hall(0),middle-1332,426)
+            let east=Building(SkyCitadel.hall(2),middle+850,446)
+            houses=[west,Building(SkyCitadel.palace,middle,646),east,
+                    Building(SkyCitadel.hall(0),middle+1332,426,true)]
+            posts=[];goods=[]
+            spots=[(Joint(550,0),53),(east.perch(1),19),(Joint(1130,0),50),
+                   (Joint(1737,0),49),(west.perch(1),32),(west.perch(0),49),(Joint(2450,0),52)]
         }
     }
 }
@@ -213,7 +200,7 @@ final class CityCamp {
     var engineer=EngineerMotion()
     static let engineerIndex=7
     static let width=3150.0
-    static let top=580.0
+    let top:Double
     let zone:Int
     let visit:CampVisit
     let ledges:[Ledge]
@@ -240,6 +227,7 @@ final class CityCamp {
         let street=CampStreet(z)
         self.street=street
         ledges=street.houses.flatMap(\.surfaces)
+        top=max(580,ledges.map(\.y).max() ?? 0)
         people=street.spots.enumerated().map { Resident(z,$0.offset,$0.element.home,$0.element.radius) }
         // Keep the seven local quest chains at their original indices.
         if z==0 || z==2 {

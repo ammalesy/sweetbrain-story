@@ -1,6 +1,119 @@
 import Foundation
 import CoreGraphics
 
+// Positions in a facing-right bicycle, measured in fractions of its height.
+// A common crank drives both legs even on the return lane. Solve the forward
+// knee from two fixed bones so the ankle never slides off the moving pedal.
+struct CyclePose {
+    let hub,hip,pedal,ankle,knee:Joint
+    let pitch:Double
+    static let radius=0.072,thigh=0.194,calf=0.193
+    init(distance:Double,rider:Int,robot:Bool,far:Bool) {
+        let turn = -distance*2*Double.pi/162 + (far ? Double.pi:0)
+        let axle=Joint(robot ? -0.019:-0.042,robot ? 0.155:0.145)
+        let seat=Joint(rider==0 ? -0.118:-0.153,0.476)
+        let foot=axle+Joint(cos(turn),sin(turn))*Self.radius
+        let angle=0.08+0.18*cos(turn-0.5)
+        let end=foot+Joint(-0.023,0.039).rotated(angle)
+        let v=end-seat,d=v.length
+        let along=(d*d+Self.thigh*Self.thigh-Self.calf*Self.calf)/(2*d)
+        let bend=sqrt(max(0,Self.thigh*Self.thigh-along*along))
+        knee=seat+v*(along/d)+Joint(-v.y,v.x)*(bend/d)
+        hub=axle;hip=seat;pedal=foot;ankle=end;pitch=angle
+    }
+}
+
+enum CyclePart:Hashable {
+    case thigh,calf,shoe,crank,trousers(Int)
+    // Cache one connected cloth silhouette per crank angle. Both seams
+    // turn around the kneecap, while the inside folds compress on flexion.
+    static let frames=48
+    static func trousers(_ frame:Int,_ navy:Bool,_ far:Bool)->CGImage {
+        let pose=CyclePose(distance:Double(frame)*162/Double(frames),rider:navy ? 1:0,robot:false,far:far)
+        let hip=pose.hip,k=pose.knee,a=pose.ankle
+        let upper=(k-hip)*(1/CyclePose.thigh),lower=(a-k)*(1/CyclePose.calf)
+        let u=upper.rotated(.pi/2),v=lower.rotated(.pi/2)
+        let bend=(u+v)*(1/(u+v).length)
+        let inside=k-bend*(0.042+0.012*(u-v).length)
+        let rim=navy ? 0x111228:0x493246,shadow=navy ? 0x1c2343:0xbb9080
+        let cloth=navy ? 0x4c6086:0xffefdb,shine=navy ? 0x899ac0:0xfffff6
+        return canvas(80,96,2) {g,bounds in
+            func point(_ q:Joint)->CGPoint {CGPoint(x:40+160*q.x,y:8+160*q.y)}
+            let outline=CGMutablePath()
+            outline.move(to:point(hip+u*0.053))
+            outline.addQuadCurve(to:point(k+u*0.042),control:point(hip.toward(k,0.55)+u*0.050))
+            outline.addCurve(to:point(k+v*0.041),control1:point(k+u*0.042+upper*0.029),
+                             control2:point(k+v*0.041-lower*0.029))
+            outline.addQuadCurve(to:point(a+v*0.030),control:point(k.toward(a,0.55)+v*0.041))
+            outline.addLine(to:point(a-v*0.031))
+            outline.addQuadCurve(to:point(inside+lower*0.018),control:point(k.toward(a,0.58)-v*0.043))
+            outline.addQuadCurve(to:point(inside-upper*0.022),control:point(inside))
+            outline.addQuadCurve(to:point(hip-u*0.055),control:point(hip.toward(k,0.42)-u*0.064))
+            outline.addCurve(to:point(hip+u*0.053),control1:point(hip-u*0.058-upper*0.061),
+                             control2:point(hip+u*0.042-upper*0.065))
+            outline.closeSubpath()
+            g.saveGState();g.addPath(outline);g.clip()
+            g.drawLinearGradient(gradient(rgb(shadow),rgb(cloth)),start:point(inside),
+                                 end:point(k+bend*0.022),options:[.drawsAfterEndLocation,.drawsBeforeStartLocation])
+            func fold(_ p:Joint,_ q:Joint,_ r:Joint,_ color:Int,_ alpha:Double) {
+                g.move(to:point(p));g.addQuadCurve(to:point(q),control:point(r))
+                g.addLine(to:point(p-lower*0.014));g.setFillColor(rgb(color,alpha));g.fillPath()
+            }
+            fold(hip+u*0.025,k+u*0.016,hip.toward(k,0.47)+u*0.052,shine,0.55)
+            fold(k+v*0.034,a+v*0.014,k.toward(a,0.43)+v*0.046,shine,0.57)
+            fold(inside,k+upper*0.009,inside+u*0.018,rim,0.62)
+            fold(inside+lower*0.023,k+lower*0.054,k+lower*0.026-v*0.036,rim,0.43)
+            fold(hip-u*0.05,hip+upper*0.079,hip+upper*0.025-u*0.012,rim,0.32)
+            g.setLineWidth(2.4);g.setStrokeColor(rgb(cloth))
+            g.move(to:point(a-lower*0.014-v*0.04));g.addLine(to:point(a-lower*0.014+v*0.04));g.strokePath()
+            g.setLineWidth(0.8);g.setStrokeColor(rgb(rim,0.78))
+            g.move(to:point(a-lower*0.023-v*0.04));g.addLine(to:point(a-lower*0.023+v*0.04));g.strokePath()
+            if far {g.setFillColor(rgb(0x180f34,0.38));g.fill(bounds)}
+            g.restoreGState();g.addPath(outline);g.setStrokeColor(rgb(rim));g.setLineWidth(1.15)
+            g.setLineJoin(.round);g.strokePath()
+        }
+    }
+
+
+    func texture(_ dark:Bool,_ far:Bool,_ robot:Bool)->CGImage {
+        if case .trousers(let frame)=self {return Self.trousers(frame,dark,far)}
+        let shoe=self == .shoe,crank=self == .crank
+        let navy=dark && !robot
+        let rim=navy ? 0x110f21:0x422e3e
+        let highlight=navy ? 0x49567b:robot ? 0xf5fcff:0xfffaed
+        let shadow=navy ? 0x151933:robot ? 0x978aaf:0xc69e8a
+        let accent=dark ? 0x42eaff:0xff6ac5
+        return canvas(52,20,3) {g,bounds in
+            func plate(_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ radius:Double,_ top:Int,_ bottom:Int) {
+                let box=rect(x,y,w,h)
+                let path=CGPath(roundedRect:box,cornerWidth:radius,cornerHeight:radius,transform:nil)
+                g.saveGState();g.addPath(path);g.clip()
+                g.drawLinearGradient(gradient(rgb(top),rgb(bottom)),start:CGPoint(x:x,y:box.maxY),end:CGPoint(x:x,y:box.minY),options:[])
+                g.restoreGState();g.addPath(path);g.setLineWidth(1.15)
+                g.setStrokeColor(rgb(rim));g.strokePath()
+            }
+            if crank {
+                plate(26,10,50,9,4,0xe3e1de,0x413e50)
+                plate(7,10,11,11,5,0xd9d6cd,0x312b38)
+                plate(46,10,10,16,3,0x393447,0x130d22)
+            } else if shoe {
+                plate(25,10,46,15,7,highlight,shadow)
+                plate(25,4,48,5,2,robot ? accent:0xf3d8b0,0x65546a)
+                plate(29,14,11,6,2,robot ? accent:highlight,shadow)
+            } else {
+                let upper=self == .thigh
+                plate(26,10,50,upper ? 18:15,7,highlight,shadow)
+                if !upper {plate(44,10,6,16,2,highlight,shadow)}
+                if robot {
+                    plate(23,10,21,3,1,0xffffff,accent)
+                    plate(upper ? 43:8,10,12,12,6,accent,0x292036)
+                }
+            }
+            if far {g.setBlendMode(.sourceAtop);g.setFillColor(rgb(0x180f34,0.36));g.fill(bounds)}
+        }
+    }
+}
+
 enum ResidentPart:Hashable {case head,body,rear,front,farRear,farFront}
 
 // Coordinates on the original art are percentages measured from the upper left.
@@ -77,13 +190,17 @@ extension TownSprite {
             pair(22,56,97,78,78),pair(43,69,96,85,85)
         ],
         [
-            pair(44,64,84,93,93),
-            [.init(.farRear,33,46,86,33,48),.init(.farFront,62,81,84,64,81,inner:Joint(60,91)),
-             .init(.rear,15,33,83),.init(.front,46,62,80,48,64,outer:Joint(60,91))],
-            pair(28,50,74,88,88),pair(45,65,83,94,93),pair(46,63,79,96,96),
-            [.init(.farRear,30,47,80,27,50),.init(.farFront,67,84,79,69,84,inner:Joint(65,91)),
-             .init(.rear,9,30,77,9,27),.init(.front,47,67,79,50,69,outer:Joint(65,91))],
-            pair(37,60,88,88,88),pair(34,56,83,90,90)
+            pair(27,58,97,82,82),
+            [.init(.farRear,19,37,64,14,35,inner:Joint(14,80)),
+             .init(.farFront,69,82,62,66,80,inner:Joint(66,86)),
+             .init(.rear,0,19,64,0,18,outer:Joint(14,80)),
+             .init(.front,51,69,62,54,71,outer:Joint(66,86))],
+            pair(14,52,98,76,76),pair(24,53,98,83,83),pair(22,45,73,78,78),
+            [.init(.farRear,19,40,63,17,36,inner:Joint(16,80)),
+             .init(.farFront,67,81,64,61,80,inner:Joint(61,86)),
+             .init(.rear,0,19,63,0,16,outer:Joint(16,80)),
+             .init(.front,47,67,64,49,66,outer:Joint(61,86))],
+            pair(13,50,99,78,78),pair(28,59,98,76,76)
         ],
         [
             pair(40,58,76,87,87),pair(23,53,89,83,83),
@@ -102,6 +219,20 @@ extension TownSprite {
         ]
     ]
     var legs:[ResidentLeg] {
+        // Follow each shoe out to the toe. Keep the gap between ankles
+        // clear so the lifting foot carries the entire painted sole.
+        if zone==2 && cityHuman {
+            switch role {
+            case 0:return [.init(.rear,27,55,82,0,62,inner:Joint(26,89),outer:Joint(56,94)),
+                           .init(.front,55,91,82,62,100,inner:Joint(58,94))]
+            case 2:return [.init(.rear,14,50,76,0,46),.init(.front,50,88,76,46,100)]
+            case 3:return [.init(.rear,26,55,83,0,56),.init(.front,55,88,83,56,100)]
+            case 4:return [.init(.rear,29,49,65,16,46,inner:Joint(23,84)),.init(.front,49,72,65,46,81,outer:Joint(70,81))]
+            case 6:return [.init(.rear,13,51,78,0,46),.init(.front,51,90,78,46,100)]
+            case 7:return [.init(.rear,24,53,76,8,53),.init(.front,53,92,76,53,100)]
+            default:break
+            }
+        }
         if engineer {return Self.pair(15,51,88,79,79)}
         if zone==1 && role==9 {return Self.pair(26,62,99,81,81)}
         if zone==1 && role==10 {return Self.pair(31,57,84,80,80)}
@@ -112,7 +243,7 @@ extension TownSprite {
     private static let collars=[
         [(63,46),(54,42),(46,46),(56,42),(66,41),(51,39),(55,40),(59,41)],
         [(58,44),(60,42),(51,49),(56,45),(54,39),(58,47),(54,37),(64,42)],
-        [(61,45),(50,54),(51,46),(58,46),(55,46),(49,46),(58,46),(58,44)],
+        [(62,32),(72,39),(55,31),(59,33),(61,30),(69,43),(57,31),(64,31)],
         [(55,47),(57,45),(64,60),(55,45),(54,49),(64,57),(57,46),(54,46)],
         [(63,42),(62,49),(60,43),(56,44),(54,45),(64,49),(58,43),(58,44)]
     ]
@@ -150,10 +281,12 @@ extension TownSprite {
         case (1,7):return [(0,0),(37,0),(37,36),(60,40),(74,42),(100,42)]
         case (1,9):return [(0,35),(46,35),(63,39),(81,41),(100,41)]
         case (1,10):return [(0,38),(37,38),(61,42),(76,43),(100,43)]
-        case (2,0):return [(0,82),(25,81),(30,73),(36,60),(41,49),(49,47),(55,43),(73,46),(100,49)]
-        case (2,1):return [(0,0),(36,0),(36,46),(47,55),(69,61),(100,61)]
-        case (2,4):return [(0,51),(45,50),(54,46),(71,47),(100,47)]
-        case (2,5):return [(0,0),(37,0),(37,38),(50,48),(78,55),(100,48)]
+        case (2,0):return [(0,50),(26,46),(45,32),(78,32),(100,28)]
+        case (2,1):return [(0,0),(59,0),(59,31),(73,43),(92,40),(100,37)]
+        case (2,3):return [(0,30),(29,37),(46,33),(71,32),(88,37),(100,40)]
+        case (2,4):return [(0,40),(11,39),(15,34),(27,34),(42,29),(61,31),(73,32),(80,29),(100,29)]
+        case (2,7) where cityHuman:return [(0,25),(31,25),(43,26),(59,29),(72,29),(91,29),(100,26)]
+        case (2,5):return [(0,0),(43,0),(48,26),(62,36),(88,45),(100,35)]
         case (3,0):return [(0,54),(39,49),(56,47),(72,49),(100,52)]
         case (3,1):return [(0,41),(38,43),(52,45),(73,48),(100,46)]
         case (3,2):return [(0,0),(32,0),(32,54),(53,63),(100,65)]
@@ -191,7 +324,7 @@ extension TownSprite {
             for (x,y) in neckline {
                 let u=Double(x)/100
                 let edgeWeight=eased(abs(u-collar.x),0.09,0.25)
-                let underlap=animal ? 0.032*(1-edgeWeight):0.026+0.012*edgeWeight
+                let underlap=(animal || cityHuman) ? 0.032*(1-edgeWeight):0.026+0.012*edgeWeight
                 let overlap=part == .body && y>0 ? underlap:0
                 ctx.addLine(to:CGPoint(x:u*size.width,y:(1-Double(y)/100+overlap)*size.height))
             }
@@ -236,50 +369,114 @@ private struct StagePose {
 }
 
 extension Game {
-    func residentArt(_ sprite:TownSprite,_ x:Double,_ y:Double,_ direction:Double,_ age:Double,_ gait:Gait=Gait(),speaking:Bool=false) {
-        let height=sprite.height,flip=direction<0
-        if p.reduced {art(sprite.asset,x,y+height/2,height,1,0,flip);return}
+    func residentArt(_ sprite:TownSprite,_ x:Double,_ y:Double,_ direction:Double,_ age:Double,_ gait:Gait=Gait(),speaking:Bool=false,portraitHeight:Double?=nil) {
+        let height=portraitHeight ?? sprite.height,flip=direction<0
+        let urban=sprite.cityHuman,still=p.reduced || portraitHeight != nil
+        if still && !urban {art(sprite.asset,x,y+height/2,height,1,0,flip);return}
         let im=paint.fetch(.art(sprite.asset)),scale=height/Double(im.height)
-        let width=Double(im.width)*scale
+        // The player has a 49-point head on a 108-point rig. Keep the
+        // original face aspect and attach the larger head at the collar.
+        // Scale both legs with the shorter torso so feet stay planted.
+        let fraction=urban ? TownSprite.headFraction:sprite.collar.y
+        let torso=urban ? height*(1-fraction)/(1-sprite.collar.y):height
+        let scaleX=scale*(urban && sprite.zone==2 ? (sprite.engineer ? 1.08:1.17):1)
+        let scaleY=torso/Double(im.height)
+        let width=Double(im.width)*scaleX
+        let headHeight=urban ? height*fraction/sprite.collar.y:height
+        let headWidth=urban ? Double(im.width)*headHeight/Double(im.height):width
         let pose=StagePose(sprite,age),beat=age*(sprite.large ? 1.6:sprite.small ? 3.3:2.1)
-        let pace=gait.phase*2 * Double.pi,weight=gait.weight
+        let pace=gait.phase*2 * Double.pi,weight=still ? 0:gait.weight
         let size=CGSize(width:im.width,height:im.height)
-        let ground=y+pose.lift
-        let sway=0.012*sin(beat)+0.018*sin(pace)*weight+pose.lean
-        let tilt=0.024*sin(beat-0.6)+pose.nod+(speaking ? 0.036*sin(beat*3):0)
-        let bob=height*(0.002*sin(beat)+0.004*cos(2*pace)*weight-0.003)
+        let ground=y+(still ? 0:pose.lift)
+        let sway=still ? 0:0.012*sin(beat)+0.018*sin(pace)*weight+pose.lean
+        let tilt=still ? 0:0.024*sin(beat-0.6)+pose.nod+(speaking ? 0.036*sin(beat*3):0)
+        let bob=still ? 0:height*(0.002*sin(beat)+0.004*cos(2*pace)*weight-0.003)
         // Work in facing-right, foot-relative space. Transfer the weight at
         // the pelvis, then rotate the neck in the torso's local coordinate frame.
         let hip=Joint(0,height*(sprite.animal ? 0.25:0.17))
         func body(_ p:Joint)->Joint {hip+(p-hip).rotated(sway)+Joint(0,bob)}
-        let spine=body(Joint(0,height/2))
-        let neck=body(Joint((sprite.collar.x-0.5)*width,(1-sprite.collar.y)*height))
-        let head=neck+(spine-neck).rotated(tilt)
+        let spine=body(Joint(0,torso/2))
+        let neck=body(Joint((sprite.collar.x-0.5)*width,(1-sprite.collar.y)*torso))
+        let pivot=Joint((0.5-sprite.collar.x)*headWidth,(sprite.collar.y-0.5)*headHeight)
+        let head=neck+pivot.rotated(sway+tilt)
         func place(_ part:ResidentPart,_ center:Joint,_ w:Double,_ h:Double,_ angle:Double) {
             send(.resident(sprite,part),x+direction*center.x,ground+center.y,w,h,1,direction*angle,flip)
         }
 
         for leg in sprite.legs {
             let frame=leg.frame(size)
-            let socket=Joint((leg.socket-0.5)*width,(1-leg.top/100)*height)
+            let socket=Joint((leg.socket-0.5)*width,(1-leg.top/100)*torso)
             let joint=body(socket)
             // Diagonal legs move together, staggered slightly on the far side.
             let phase=(leg.rear ? 0.5:0)+(leg.far ? 0.57:0)
             let step=gait.foot(phase,sprite.stride,0.5,min(height*0.036,socket.y*0.31))*weight
-            let kick=max(0,leg.rear ? -pose.kick:pose.kick)*(1-weight)
+            let kick=still ? 0:max(0,leg.rear ? -pose.kick:pose.kick)*(1-weight)
             let lever=max(height*0.19,socket.y+height*0.045)
             let pitch=atan2(step.x,lever)*(sprite.animal ? 0.76:0.58)+kick*(leg.rear ? -0.15:0.15)
             let lift=step.y+kick*min(5,socket.y*0.49)
             // Pin the top of each segment to the moving hip. Flex on the
             // swing and let the rounded end slide up behind the hem.
             let pivot=Joint(joint.x,socket.y+lift)
-            let center=Joint((frame.midX-size.width/2)*scale,frame.midY*scale)
+            let center=Joint((frame.midX-size.width/2)*scaleX,frame.midY*scaleY)
             let travel=min(height*(sprite.animal ? 0.006:0.013),(lever-socket.y)*abs(sin(pitch)))
             let at=pivot+(center-socket).rotated(pitch)+Joint(pitch<0 ? -travel:travel,0)
-            place(leg.part,at,frame.width*scale,frame.height*scale,pitch)
+            place(leg.part,at,frame.width*scaleX,frame.height*scaleY,pitch)
         }
-        place(.body,spine,width,height,sway)
-        place(.head,head,width,height,sway+tilt)
+        place(.body,spine,width,torso,sway)
+        place(.head,head,headWidth,headHeight,sway+tilt)
+    }
+
+    func residentPortrait(_ sprite:TownSprite,_ x:Double,_ center:Double,_ height:Double) {
+        residentArt(sprite,x,center-height/2,1,0,portraitHeight:height)
+    }
+
+    // The far leg passes behind the frame, the near leg in front of it.
+    func cyclist(_ i:Int,_ x:Double,_ y:Double,_ travel:Double,_ robot:Bool) {
+        let flip=i==1,dir=flip ? -1.0:1.0
+        let height=flip ? 158.0:155.0
+        let name=(robot ? "neoRider":"jpRider")+String(i)
+        light("haze",0x1a1426,x,y,164,0.9,0,0.15,false,false)
+        for far in [true,false] {
+            let frames=CyclePart.frames
+            let frame=(Int((travel*Double(frames)/162).rounded())%frames+frames)%frames
+            let distance=robot ? travel:Double(frame)*162/Double(frames)
+            let pose=CyclePose(distance:distance,rider:i,robot:robot,far:far)
+            func stamp(_ part:CyclePart,_ c:Joint,_ width:Double,_ depth:Double,_ angle:Double) {
+                send(.cycle(part,dark:flip,far:far,robot:robot),x+dir*c.x*height,y+c.y*height,
+                     width*height,depth*height,1,dir*angle,flip)
+            }
+            func link(_ part:CyclePart,_ a:Joint,_ b:Joint,_ pad:Double,_ depth:Double) {
+                stamp(part,a.toward(b,0.5),(b-a).length+pad,depth,(b-a).angle)
+            }
+            link(.crank,pose.hub,pose.pedal,0.022,0.029)
+            if robot {
+                link(.calf,pose.knee,pose.ankle,0.048,0.092)
+                link(.thigh,pose.hip,pose.knee,0.085,0.102)
+            } else {
+                stamp(.trousers(frame),Joint(0,0.25),0.50,0.60,0)
+            }
+            stamp(.shoe,pose.pedal+Joint(0,0.021).rotated(pose.pitch),0.134,0.065,pose.pitch)
+            guard far else {continue}
+            art(name,x,y+height/2,height,1,0,flip)
+            for side in [-1.0,1] {
+                let hub=x+dir*height*(side*0.284+(flip ? -0.013:0.005))
+                let phase=side-travel/(height*0.165)
+                send(.panel(4,4,0,0xffd583,0xffd583,-1),hub+dir*height*0.13*cos(phase),
+                     y+height*(0.164+0.13*sin(phase)),1.8,4,0.88,dir*phase)
+            }
+        }
+    }
+
+    private func commuters(_ scroll:Double,_ base:Double,_ time:Double,_ robot:Bool) {
+        let length=CityCamp.width+240
+        for i in 0...1 {
+            let backwards=i==1
+            let travel=(time*(backwards ? 114:128)+(backwards ? 674:450))
+                .truncatingRemainder(dividingBy:length)-120
+            let x=(backwards ? CityCamp.width-travel:travel)-scroll
+            guard x > -90,x<w+90 else {continue}
+            cyclist(i,x,base+(backwards ? 6:17),travel,robot)
+        }
     }
 
     func campTown(_ city:CityCamp,_ scroll:Double,_ base:Double) {
@@ -296,12 +493,18 @@ extension Game {
         for x in city.street.goods {
             art(prefix+"Goods",x-scroll,base+30,68,1,0,x>1300)
         }
-        let tile=CityCamp.width/4,trim=[0.15,0.12,0.16,0.12,0.12][z]
+        let tile=CityCamp.width/4,trim=[0.15,0.12,0.16,0.16,0.12][z]
         if base>0 {fill(mid,base/2-15,w,base,0x1c1834)}
         for i in 0..<4 {
             send(.art(city.skyline.path),(Double(i)+0.5)*tile-scroll,base-90+trim*180,tile+47,180)
         }
         if z==0 {concreteTags(scroll,base)}
+        if (z==2 || z==3),let grill=city.street.houses.first(where:{$0.facade.asset==JapanStreet.facade(JapanStreet.grill,future:z==3).asset}) {
+            let x=grill.x+56-scroll
+            light("haze",0x170d20,x,base+4,88,0.91,0,0.18,false,false)
+            art(z==3 ? "neoChef":"jpChef",x,base+TownSprite.humanHeight/2,TownSprite.humanHeight,1,0.008*sin(time*2))
+            commuters(scroll,base,time,z==3)
+        }
     }
 
     private func streetFronts(_ city:CityCamp,_ scroll:Double,_ base:Double,_ time:Double) {
@@ -314,37 +517,14 @@ extension Game {
             let x=house.x-scroll
             guard x+house.width/2>0,x-house.width/2<w,base+house.height>0 else {continue}
             light("haze",0x301436,x,base+4,house.width,0.8,0,0.14,false,false)
-            send(.art(house.facade.asset),x,base+house.height/2,house.width,house.height,1,0,house.mirrored)
+            drawFacade(house,x,base)
             let pulse=0.21+0.08*sin(time*1.7+house.x)
             light("haze",tint,x,base+house.height*0.27,house.height*0.55,pulse)
         }
-        // Leave the river visible between the modern glass buildings.
-        guard z != 0 && z != 1 else {return}
-        let wire=neon ? 0x80c3f8:z==4 ? 0xc19b52:0x573742
-        // Pin each cord to two roof finials. Interpolate their different
-        // heights and let the lanterns swing around their suspension points.
-        for (a,b) in zip(houses,houses.dropFirst()) {
-            let left=a.hook(1),right=b.hook(-1)
-            guard left.x-scroll<w,right.x-scroll>0 else {continue}
-            let span=right.x-left.x,sag=min(36,span*0.095)
-            func cord(_ t:Double)->Joint {
-                left.toward(right,t)+Joint(-scroll,base-4*t*(1-t)*sag)
-            }
-            let segments=span>265 ? 10:6
-            var last=cord(0)
-            for i in 1...segments {
-                let next=cord(Double(i)/Double(segments)),d=next-last
-                send(.panel(4,4,0,wire,wire,-1),(last.x+next.x)/2,(last.y+next.y)/2,
-                     hypot(d.x,d.y)+1,2.2,0.92,atan2(d.y,d.x))
-                if i%2==1 {
-                    let phase=left.x+Double(i)*0.83
-                    let angle=p.reduced ? 0:0.105*sin(time*1.7+phase)
-                    let center=next+Joint(0,-18).rotated(angle)
-                    art("camp\(z)Lamp",center.x,center.y,38,1,angle)
-                    light("haze",tint,center.x,center.y,61,0.43+0.1*sin(time*2+phase))
-                }
-                last=next
-            }
+        if z==4 {
+            let x=SkyCitadel.signX-scroll
+            art("skySign",x,base+223,458)
+            light("haze",0xb479ff,x,base+315,139,0.28+0.13*sin(time*2.3))
         }
     }
 
@@ -487,6 +667,39 @@ extension Game {
             let center=min(425+hudRise,y-5)
             stickerBurst(icon,x,center,72,age)
             placed.append(rect(x,center,70,70))
+        }
+    }
+}
+
+// City counter staff are single sprites. Match the player's head height
+// without stretching faces, trays or the feet at the floor contact.
+extension JapanStreet {
+    static func vendorArt(_ im:CGImage,_ name:String)->CGImage? {
+        let chin:Double
+        switch name {
+        case "jpChef","jpMechanic":chin=0.355
+        case "jpTea","jpClerk","jpCook":chin=0.38
+        case "jpMaster":chin=0.36
+        default:return nil
+        }
+        let h=Double(im.height),w=Double(im.width)
+        let target=TownSprite.headFraction,headScale=target/chin
+        // Scale through the collar gradually to avoid a seam at the shoulders.
+        return canvas(ceil(w*headScale),h,1) {g,r in
+            let upper=h*(1-target)+0.025*h,lower=upper-0.105*h
+            let bodyScale=(1-target)/(1-chin)
+            func band(_ y:Double,_ end:Double,_ blend:Double) {
+                let width=w*(1.09+(headScale-1.09)*blend)
+                let height=h*(bodyScale+(headScale-bodyScale)*blend)
+                g.saveGState()
+                g.clip(to:CGRect(x:0,y:y,width:r.width,height:end-y))
+                g.draw(im,in:CGRect(x:(r.width-width)/2,y:h*(1-target)-height*(1-chin),width:width,height:height))
+                g.restoreGState()
+            }
+            let bottom=floor(lower),top=ceil(upper)
+            band(0,bottom,0)
+            for y in stride(from:bottom,to:top,by:1) {band(y,y+1,eased(y,bottom,top))}
+            band(top,h,1)
         }
     }
 }

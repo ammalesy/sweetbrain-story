@@ -187,7 +187,7 @@ extension Battle {
     // tower at the same altitude must be descended before climbing again.
     private func routeStep(_ goal:Joint)->ClimbStep? {
         guard var upper=ledges.first(where:{$0.y==goal.y && $0.supports(goal.x)}) else {return nil}
-        if stage.street != nil,camp==nil {return climb(to:upper,from:y)}
+        if usesStreetClimbs {return climb(to:upper,from:y)}
         while upper.y>y {
             let lower=ledges.filter{$0.y<upper.y && upper.y-$0.y<182 &&
                 abs($0.x-upper.x)<($0.w+upper.w)*0.5-16}.max{$0.y<$1.y}

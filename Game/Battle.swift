@@ -188,7 +188,7 @@ final class Foe {
     var gearLevel:Int {boss ? Gear.bossLevel(species):level}
     // A stride spans one complete pair of steps in standing heights.
     static let strides:[Int:Double]=[
-        0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.58,11:0.57,12:0.64,
+        0:0.56,2:0.69,3:0.56,4:0.52,7:0.55,9:0.76,10:0.32,11:0.57,12:0.64,
         13:0.60,14:0.52,15:0.45,16:0.77,17:0.46,18:0.60,21:0.55,22:0.64,25:0.62,27:0.52,Species.axiom:0.42
     ]
     var revealed=false
@@ -417,9 +417,9 @@ final class Battle {
         if stage.street != nil,camp==nil,!inSecret,!p.piles.isEmpty {
             // Keep equipment left on the former floating platforms collectible.
             p.piles=p.piles.map { pile in
-                guard pile.y>0 else {return pile}
-                let floor=ledges.filter{$0.supports(pile.x) && $0.y<=pile.y}.map(\.y).max() ?? 0
-                return GearPile(x:pile.x,y:floor,items:pile.items)
+                let x=pile.x>stage.width ? stage.width-45:pile.x
+                let floor=ledges.filter{$0.supports(x) && $0.y<=pile.y}.map(\.y).max() ?? 0
+                return GearPile(x:x,y:floor,items:pile.items)
             }
         }
         gates=inSecret ? [Gate(to:stage.id,foot:Joint(380,0),passage:.exit)]:camp?.gates ?? stage.gates(on:ledges)

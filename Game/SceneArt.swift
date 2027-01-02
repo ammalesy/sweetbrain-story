@@ -1,11 +1,64 @@
 import Foundation
 import CoreGraphics
 
+extension SkyCitadel {
+    // Cut the actual end tiles inside the outer columns. Never stroke a
+    // closed shape over the floor, which would leave a vertical splice.
+    static func fracturedRoad(_ tile:CGImage,left:Bool,right:Bool)->CGImage {
+        let inset=108.0
+        let w=Double(tile.width),h=Double(tile.height)
+        let start=left ? inset:0,end=right ? w-inset:w
+        return canvas(end-start,h,1) {g,r in
+            g.draw(tile,in:CGRect(x:-start,y:0,width:w,height:h))
+            for mirror in [false,true] where mirror ? right:left {
+                g.saveGState()
+                g.translateBy(x:mirror ? r.width:0,y:h)
+                g.scaleBy(x:mirror ? -1:1,y:-1)
+                let cut=CGMutablePath()
+                cut.move(to:CGPoint(x:34,y:-1))
+                let points=mirror
+                    ? [(27,9),(39,16),(14,32),(16,45),(8,53),(12,67),(42,78),(35,89),(64,99),(50,121),(71,132),(60,149),(89,176)]
+                    : [(13,15),(19,22),(6,37),(12,43),(9,54),(28,61),(19,69),(44,82),(37,95),(54,107),(45,117),(78,137),(69,146),(91,176)]
+                for (x,y) in points {cut.addLine(to:CGPoint(x:x,y:y))}
+                g.setLineJoin(.bevel)
+                for (width,color) in [(11.0,0x121425),(6.0,0x344460),(2.0,0x91ddff)] {
+                    g.setLineWidth(width);g.setStrokeColor(rgb(color,0.85))
+                    g.addPath(cut);g.strokePath()
+                }
+                cut.addLine(to:CGPoint(x:-1,y:h+1))
+                cut.addLine(to:CGPoint(x:-1,y:-1))
+                g.setBlendMode(.clear);g.addPath(cut);g.fillPath()
+                g.restoreGState()
+            }
+        }
+    }
+}
+
 // The perspective skirting slopes up at the back, while the street and
 // elevated terraces are flat. Bake a recessed footing into the cached art
 // before mirroring it. Piers, open stalls and lookouts keep their open legs.
 enum StreetFoundation {
-    static let facades:Set<String>=Siam2126.solid.union([
+    // Grade only the cached Osaka high-rises. Keep the light from amber
+    // interiors, coloured signs and bright neon against charcoal cladding.
+    private static func charcoal(_ pixels:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int,_ stride:Int) {
+        for y in 0..<h {
+            var p=pixels.advanced(by:y*stride)
+            for _ in 0..<w {
+                let r=Int(p[0]),g=Int(p[1]),b=Int(p[2])
+                let peak=max(r,g,b),chroma=peak-min(r,g,b)
+                let warm=min((r-b)*4,(r-72)*3)
+                let glow=min((peak-142)*3,(chroma-34)*4)
+                let keep=min(256,max(0,warm,glow,(peak-224)*6))
+                let luma=(3*r+6*g+b)/10
+                let black=luma*(256-keep)/256
+                p[0]=UInt8((r*keep+black*72)/256)
+                p[1]=UInt8((g*keep+black*80)/256)
+                p[2]=UInt8((b*keep+black*96)/256)
+                p=p.advanced(by:4)
+            }
+        }
+    }
+    static let facades:Set<String>=Siam2126.solid.union(JapanStreet.solid).union(JapanStreet.futureSolid).union([
         "camp0House0","camp0House1","camp0House2",
         "riverPalm","riverLoft","riverBrick","riverBreeze","riverFern","riverSolar",
         "riverDuck","riverMango","riverCraft","riverSilk","riverBloom","riverBazaar",
@@ -13,7 +66,7 @@ enum StreetFoundation {
     ])
 
     static func render(_ art:CGImage,name:String,paint:Paint)->CGImage {
-        let w=art.width,h=art.height,continuous=Siam2126.solid.contains(name)
+        let w=art.width,h=art.height,continuous=Siam2126.solid.contains(name) || JapanStreet.solid.contains(name) || JapanStreet.futureSolid.contains(name)
         return canvas(Double(w),Double(h),1) {g,bounds in
             g.draw(art,in:bounds)
             // Mount on the solid second-storey panel, below the camp NPC.
@@ -23,6 +76,9 @@ enum StreetFoundation {
             }
             HouseGlass.draw(name,g,bounds.height)
             guard let pixels=g.data?.assumingMemoryBound(to:UInt8.self) else {return}
+            if paint.inOsaka && JapanStreet.osakaHighRises.contains(name) {
+                charcoal(pixels,w,h,g.bytesPerRow)
+            }
             // Only trace the plinth. Windows and overhanging eaves are higher
             // than this band. Bitmap rows run from the top, drawing from below.
             let band=min(w/10,h/5),stride=g.bytesPerRow
@@ -163,6 +219,170 @@ private enum HouseGlass {
     }
 }
 
+// A signal is visual scenery. No contact volume or influence on auto travel.
+enum WalkSignal:Int {
+    case stop,walk,dark
+    init(clock:Double) {
+        let phase=clock.truncatingRemainder(dividingBy:12)
+        if phase>=7 {self = .stop}
+        else if phase>=4 && Int(phase*4)%2==0 {self = .dark}
+        else {self = .walk}
+    }
+
+    // Paint into the asphalt once, in the same texture as the kerb and
+    // drain covers. Perspective converges towards the rear of the sidewalk.
+    static func pavement(_ path:CGImage,theme:Int)->CGImage {
+        canvas(Double(path.width),Double(path.height),1) {g,r in
+            g.draw(path,in:r)
+            let sx=r.width/922,sy=r.height/241
+            g.translateBy(x:r.midX,y:r.height)
+            g.scaleBy(x:sx,y:-sy)
+            // Wet granite reflects the lanterns under the paint. Keep the
+            // stripes on the top plane, clear of the vertical kerb.
+            let wet=theme==7 || theme==10
+            if !wet {
+                // Carry the bare aggregate across the break in the tactile strip.
+                g.saveGState()
+                g.clip(to:CGRect(x:-175,y:37,width:350,height:26))
+                g.scaleBy(x:1,y:-1)
+                g.draw(path,in:CGRect(x:-461,y:-273,width:922,height:241))
+                g.restoreGState()
+            }
+            let front:Double=wet ? 88:81
+            for lane in -4...4 {
+                let x=Double(lane)*37
+                g.move(to:CGPoint(x:(x-11)*0.91,y:6))
+                g.addLine(to:CGPoint(x:(x+11)*0.91,y:6))
+                g.addLine(to:CGPoint(x:x+12,y:front))
+                g.addLine(to:CGPoint(x:x-12,y:front))
+                g.closePath()
+            }
+            g.clip()
+            g.setBlendMode(.screen)
+            g.setFillColor(rgb(theme>=9 ? 0xbefaff:0xf5f2df,wet ? 0.63:0.72))
+            g.fill(CGRect(x:-166,y:5,width:332,height:front-4))
+            if wet {
+                g.setBlendMode(.multiply)
+                g.setAlpha(0.32)
+                g.saveGState()
+                g.scaleBy(x:1,y:-1)
+                g.draw(path,in:CGRect(x:-461,y:-241,width:922,height:241))
+                g.restoreGState()
+                g.setAlpha(1)
+            }
+            // Flecks of weathered paint are fixed to the world, never the camera.
+            g.setBlendMode(.normal)
+            g.setFillColor(rgb(0x514f52,0.26))
+            for i in 0..<440 {
+                let x=Double((i*193)%653)/2-163
+                let y=Double((i*113+i*i)%223)/3+6
+                g.fillEllipse(in:rect(x,y,i%5==0 ? 1.8:0.85,1.4))
+            }
+        }
+    }
+
+    func texture()->CGImage {
+        canvas(56,206,2) {g,_ in
+            func housing(_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ r:Double,_ color:Int) {
+                let path=CGPath(roundedRect:rect(x,y,w,h),cornerWidth:r,cornerHeight:r,transform:nil)
+                g.addPath(path);g.setFillColor(rgb(color));g.fillPath()
+            }
+            housing(28,72,12,144,4,0x273042)
+            housing(27,72,8,142,3,0x8194ac)
+            housing(25,71,2,140,1,0xe4eef8)
+            housing(28,6,23,12,3,0x364254)
+            housing(28,13,16,7,2,0x526477)
+            housing(28,150,53,107,7,0x202535)
+            housing(28,151,49,102,5,0x7d90a4)
+            for walk in [false,true] {
+                let y=walk ? 126.0:176.0
+                housing(28,y,45,47,5,0x0b1321)
+                housing(28,y+21,47,5,2,0x354155)
+                let lit=walk ? self == .walk:self == .stop
+                let color=rgb(lit ? (walk ? 0x51ffbc:0xff5846):0x2b3848)
+                g.saveGState()
+                if lit {g.setShadow(offset:.zero,blur:5,color:color)}
+                g.setFillColor(color);g.setStrokeColor(color)
+                g.setLineWidth(3.6);g.setLineCap(.round);g.setLineJoin(.round)
+                let x=walk ? 30.0:28.0
+                g.fillEllipse(in:rect(x,y+12,7,7))
+                func limb(_ points:[(Double,Double)]) {
+                    g.beginPath()
+                    for (i,p) in points.enumerated() {
+                        let v=CGPoint(x:28+p.0,y:y+p.1)
+                        if i==0 {g.move(to:v)} else {g.addLine(to:v)}
+                    }
+                    g.strokePath()
+                }
+                if walk {
+                    limb([(-10,-1),(-6,5),(1,6),(5,1),(10,0)])
+                    limb([(-10,-15),(-3,-5),(4,-8),(8,-15)])
+                    g.setLineWidth(6);limb([(1,5),(-3,-5)])
+                } else {
+                    limb([(-7,-3),(-7,5),(7,5),(7,-3)])
+                    limb([(-4,-15),(-4,-3),(4,-3),(4,-15)])
+                    g.setLineWidth(7);limb([(0,5),(0,-4)])
+                }
+                g.restoreGState()
+            }
+        }
+    }
+}
+
+// Two festoons share a centre post. Every lantern swings about its own
+// attachment on the static cable, with a small delay along the span.
+enum OsakaLanterns {
+    static let span=390.0,drop=26.0
+    static func pivot(_ i:Int)->Joint {
+        let u=(Double(i%6)+0.5)/6
+        return Joint((i<6 ? u-1:u)*span,154-4*drop*u*(1-u))
+    }
+    static func cable()->CGImage {
+        canvas(820,182) { g,_ in
+            g.setLineCap(.round)
+            for start in [20.0,410] {
+                for (dy,color,weight) in [(0.0,0x241026,4.0),(0.8,0xf4b95e,1.2)] {
+                    g.move(to:CGPoint(x:start,y:154+dy))
+                    g.addQuadCurve(to:CGPoint(x:start+span,y:154+dy),
+                                   control:CGPoint(x:start+span/2,y:154+dy-2*drop))
+                    g.setStrokeColor(rgb(color));g.setLineWidth(weight);g.strokePath()
+                }
+            }
+            for x in [20.0,410,800] {
+                func trim(_ y:Double,_ w:Double,_ h:Double,_ a:Int,_ b:Int) {
+                    let path=CGPath(roundedRect:rect(x,y,w,h),cornerWidth:1.5,cornerHeight:1.5,transform:nil)
+                    g.saveGState();g.addPath(path);g.clip()
+                    g.drawLinearGradient(gradient(rgb(a),rgb(b)),start:CGPoint(x:x-w/4,y:0),
+                                         end:CGPoint(x:x+w/2,y:0),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+                    g.restoreGState();g.addPath(path);g.setStrokeColor(rgb(0x371321));g.setLineWidth(1.3);g.strokePath()
+                }
+                trim(87,11,144,0xda3922,0x600e14)
+                trim(28,18,34,0x893422,0x451223)
+                for y in [44.0,151,158] {trim(y,17,5,0xffde72,0xb75d13)}
+                g.setFillColor(rgb(0xffcc5e));g.setStrokeColor(rgb(0x55211e))
+                g.addEllipse(in:rect(x,166,12,13));g.drawPath(using:.fillStroke)
+            }
+        }
+    }
+}
+
+extension Game {
+    private func crossing(_ x:Double,_ base:Double) {
+        guard x > -205,x<w+205,base > -206 else {return}
+        let state=WalkSignal(clock:p.reduced ? 0:b.clock)
+        let foot=base+6
+        for side in [-1.0,1] {
+            let pole=x+side*181
+            light("haze",0x0c1421,pole,foot,50,0.89,0,0.20,false,false)
+            send(.walkSignal(state),pole,foot+103,56,206)
+            if state != .dark {
+                let green=state == .walk
+                light("haze",green ? 0x29ffbc:0xff3424,pole,foot+(green ? 126:176),82,0.46)
+            }
+        }
+    }
+}
+
 // One cached bay of the far-bank viaduct. The railhead is the top pixel.
 // Draw the bearing, sloped pier cap and footing in the same local space so
 // they stay connected while the camera moves between the road and rooftops.
@@ -260,19 +480,146 @@ extension Game {
     }
 
     // The scenery runs in world time and never touches the combat random stream.
+    // One pass per map minute in both Japanese eras, including their camps.
+    // Use the scene clock so pausing or reducing motion never queues actions.
+    private func airTraffic(_ stage:Stage,_ altitude:Double) {
+        guard !p.reduced else {return}
+        let kind:Int
+        switch stage.theme {
+        case 6...8:kind=0
+        case 9...11:kind=1
+        case 12:kind=2
+        case 14:kind=3
+        default:return
+        }
+        let jet=kind<2
+        let t=b.age.truncatingRemainder(dividingBy:60)
+        let duration=[14.0,11,36,29][kind]
+        guard t<duration else {return}
+        let height=[46.0,49,135,144][kind]
+        let name="skyFlight"+String(kind)
+        let im=paint.fetch(.art(name))
+        let width=height*Double(im.width)/Double(im.height)
+        let progress=t/duration
+        let x=(w+width+84)*progress-width/2-42
+        let y=h*(jet ? 0.84:0.77)-altitude*66+(jet ? (progress-0.5)*48:sin(t*0.55)*9)
+        send(.art(name),x,y,width,height,jet ? 0.87:0.96,jet ? 0.034:0.009*sin(t*0.55))
+        if kind==1 || kind==3 {
+            light("haze",kind==1 ? 0x42eaff:0xba84ff,x-0.46*width,y-3,height,0.54+0.14*sin(t*6),0,0.45)
+        }
+    }
+
+    private func skyLandmarks(_ street:Riverside,_ scroll:Double,_ base:Double) {
+        let stage=b.stage,time=p.reduced ? 0:b.age
+        for plaza in street.skyPlazas {
+            let x=plaza-scroll
+            guard abs(x-mid)<mid+280 else {continue}
+            if stage.id==50 {
+                engineerRift(x,base+222)
+            } else if stage.theme==13 {
+                let statue=SkyCitadel.statue(plaza)
+                let y=base+statue.bottom
+                light("haze",0x83bdff,x,y+254,429,0.52)
+                drawFacade(statue,x,y)
+                light("haze",0xffda64,x-91,y+408,108,0.55+0.25*sin(time*3.5))
+            } else {
+                art("skyGate",x,base+228,468)
+                light("haze",stage.theme==12 ? 0xffda90:0x9acfff,x,base+235,215,0.28+0.12*sin(time*2))
+            }
+        }
+    }
+
+    // A small, world-anchored tear. No effect objects, timers or hit boxes
+    // survive the animation. It is never drawn in the secret room or raid.
+    private func engineerRift(_ x:Double,_ y:Double) {
+        guard !p.reduced else {return}
+        let t=b.age.truncatingRemainder(dividingBy:60)-12
+        guard t>=0,t<4.4 else {return}
+        let open=eased(t,0,0.52)*(1-eased(t,3.91,4.40))
+        let flash=eased(t,3.59,3.71)*(1-eased(t,3.71,4.00))
+        let laugh=eased(t,2.40,2.62)
+        let look=eased(t,1.34,1.58)
+        let turn=(look*2-1)*(1-laugh)
+        let lift=eased(t,0.33,0.66)
+        let vanish=1-eased(t,3.66,3.76)
+        let width=98*open
+        light("haze",0x9a4dff,x,y,146,0.63*open)
+        send(.skyRift,x,y,width,112*(0.54+open*0.46))
+        let head=TownSprite(zone:0,role:TownSprite.engineerRole)
+        let size=head.height*head.collar.y+2
+        let nod=sin(t*16)*laugh
+        if lift*vanish>0 {
+            let cx=x+turn*6,cy=y+lift*13-11+nod*3
+            let expression=laugh>0.5 ? 2:look>0.5 ? 1:0
+            art("skyPeek"+String(expression),cx,cy,size,lift*vanish,0.08*turn+0.065*nod)
+            for side in [-1.0,1] {
+                send(.skyGrip,x+side*width*0.32,y-9+nod,14,20,lift*vanish,side*0.14,side>0)
+            }
+        }
+        if flash>0 {
+            light("haze",0xffffff,x,y,115,flash)
+            light("haze",0x84eeff,x,y,172,flash,0,0.09)
+        }
+    }
+
+    // A shattered viaduct with a conductive span in each missing bay.
+    // Its light surface stays at y=0 for existing foot traffic and AUTO.
+    private func thunderRoad(_ street:Riverside,_ scroll:Double,_ base:Double) {
+        guard base > -24 else {return}
+        let time=p.reduced ? 0:b.age
+        func pavement(_ from:Double,_ end:Double) {
+            let count=max(1,Int(((end-from)/825).rounded()))
+            let length=(end-from)/Double(count)
+            for i in 0..<count {
+                let x=from+length*(Double(i)+0.5)-scroll
+                guard abs(x-mid)<mid+length*0.55 else {continue}
+                let left=i==0 && from>0,right=i==count-1 && end<b.stage.width
+                let tile:Ink=left || right ? .skyFracture(left:left,right:right):.art("path13")
+                send(tile,x,base-71.44,length+3,188)
+            }
+        }
+        var left=0.0
+        for gap in street.skyPlazas {
+            let x=gap-scroll
+            pavement(left,gap-160)
+            left=gap+160
+            if abs(x-mid)>mid+250 {continue}
+            let pulse=0.78+0.15*sin(time*3.2)
+            light("haze",0x157dff,x,base-6,446,pulse,0,0.21)
+            for sign in [-1.0,1] {
+                light("haze",0x80eaff,x+sign*171,base,81,pulse)
+            }
+            send(.flare("fork",0x52dfff),x,base-6,58,384,pulse,.pi/2,false,true)
+        }
+        pavement(left,b.stage.width)
+    }
+
     func sky(_ stage:Stage,_ offset:Double,_ title:Bool=false) {
         let theme=stage.theme,variant=stage.variant
         let time=p.reduced ? 0:b.clock
         let altitude=title ? 0:b.camY/Stage.ceiling
         let zoom=[1.0,1.08,1.14,1.04][variant]
-        let sw=max(1590,w+132,(h+48)*1120/457)*zoom,sh=sw*457/1120
+        // Frame the whole summit above the lake even on the closest variant.
+        let sw=stage.fuji ? max(w+64,(h+12)*1120/457)*(1+(zoom-1)*0.2)
+                          : max(1590,w+132,(h+48)*1120/457)*zoom
+        let sh=sw*457/1120
         let pan=theme==1 || theme==4 ? 0.78-0.56*offset.clamped(0,1)
                          : [0.88,0.60,0.37,0.71][variant]-0.36*offset.clamped(0,1)
         // Bangkok shares the field's framing. Only the elevated railway
         // in the 2126 camp needs extra clearance above the street.
         let lift=theme==3 && b.camp != nil ? max(0,125-b.camY):0
-        let cx=mid+(sw-w)*(pan-0.5),cy=midY(sh,altitude)+lift
+        // The two lake horizons sit lower than Osaka's. Keep a strip of water
+        // above the road, easing back to the normal framing as the player climbs.
+        let bankFraction=stage.fuji ? (theme==11 ? 0.245:0.205):0.133
+        let lakeLift=stage.fuji ? max(0,216+sh*bankFraction-midY(sh,0))*(1-eased(b.camY,0,110)):0
+        let cx=mid+(sw-w)*(pan-0.5),cy=midY(sh,altitude)+lift+lakeLift
         send(.art(stage.backdrop),cx,cy,sw,sh)
+        if let ship=stage.japanBoat,!title {
+            riverTraffic(shore:cy-sh*bankFraction,time:p.reduced ? 0:b.age,japanBoat:ship)
+            if stage.fuji {
+                send(.fujiShore(stage.backdrop),cx+sw/4,cy-sh/4,sw/2,sh/2)
+            }
+        }
         if stage.riverBackdrop && !title {
             let shore=cy-sh*0.076
             if theme==3 {skytrain(cx-sw/2,shore,sh/800,time)}
@@ -289,7 +636,9 @@ extension Game {
         // Second plane. Small moving details drift at a different speed from the skyline.
         let t=Double(stage.id)*0.77
         let speed=[13.0,4,6,52,6,5,9,4,17,86,23,34,16,5,12][theme]
-        let amount=(1...5).contains(theme) ? 0:[1,2,3,1][variant]
+        if theme>=6 {airTraffic(stage,altitude)}
+        if stage.fuji {return} // Snow falls in front of the buildings.
+        let amount=theme==0 ? [1,2,3,1][variant]:0
         for i in 0..<amount {
             let n=Double(i),distance=w+360
             let travel=(distance*(0.27+n/Double(amount))+time*speed-b.cam*0.17+t*112+distance*3).truncatingRemainder(dividingBy:distance)
@@ -318,7 +667,7 @@ extension Game {
             let px=(Double(i*197)+time*Double(rain ? 85:7+i%13)+sin(phase)*10).truncatingRemainder(dividingBy:w)
             let py=h-(Double(i*87)+time*Double(rain ? 515+i%33:16+i%27)).truncatingRemainder(dividingBy:h)
             if rain {send(.panel(3,3,0,tint,tint,-1),px,py,18,1.35,0.52,-1.41)}
-            else if theme==6 || theme==8 {
+            else if theme==6 {
                 send(.flare("haze",0xffb6ce),px,py,18,8,0.82,phase)
             } else {
                 light(i%3==0 ? "star":"haze",tint,px,py,Double(8+i%8),0.56+0.27*sin(phase),phase)
@@ -371,7 +720,7 @@ extension Game {
 
     // Both lanes move against the distant bank, independent of the foreground
     // camera shake and the combat clock's random stream. Wrap only off screen.
-    private func riverTraffic(shore:Double,time:Double,market:Bool=false,neon:Bool=false) {
+    private func riverTraffic(shore:Double,time:Double,market:Bool=false,neon:Bool=false,japanBoat:String?=nil) {
         let span=w+640
         func boat(_ asset:String,_ width:Double,_ height:Double,_ speed:Double,_ phase:Double,_ depth:Double) {
             let distance=phase*span+time*speed-b.cam*0.19
@@ -381,6 +730,14 @@ extension Game {
             let wave=time*2.6+phase*10
             let water=shore-depth+sin(wave)*1.5
             light("haze",0x173560,x,water-2,width*1.2,0.65,0,0.09,false,false)
+            if japanBoat != nil {
+                let tint=asset=="neoSakuraCruise" ? 0xff68dd:(asset=="neoFujiFerry" ? 0x62edff:0xffb45a)
+                for i in 0..<5 {
+                    let n=Double(i)
+                    light("haze",tint,x+sin(wave+n*2.3)*width*0.09,water-3-n*3,
+                          width*(0.78-n*0.10),0.49-n*0.08,0,0.037)
+                }
+            }
             // Split the wake behind the stern into short sunlit crests.
             for i in 0..<6 {
                 let n=Double(i),t=(time*0.62+n/6).truncatingRemainder(dividingBy:1)
@@ -388,8 +745,15 @@ extension Game {
                 light("haze",0xb5faff,px,water-1-t*7+sin(n*4+wave)*2,width*(0.39-0.2*t),
                       0.89*(1-t),sign*0.07,0.072)
             }
-            send(.art(asset),x,water+height*0.48,width,height,0.97,sin(wave*0.72)*0.014,(neon || market) && speed<0)
+            send(.art(asset),x,water+height*0.48,width,height,0.97,sin(wave*0.72)*0.014,(neon || market || japanBoat != nil) && speed<0)
             light("haze",0xfff8ca,x+sign*width*0.37,water+1,49,0.84,sign*0.06,0.11)
+        }
+        if let ship=japanBoat {
+            let hull=paint.fetch(.art(ship))
+            let ratio=Double(hull.height)/Double(hull.width)
+            boat(ship,142,142*ratio,-37,0.71,7)
+            boat(ship,232,232*ratio,53,0.33,30)
+            return
         }
         if neon {
             if market {
@@ -410,16 +774,64 @@ extension Game {
         boat("riverLongtail",232,72,63,0.38,84)
     }
 
+    private func fujiSnow(_ time:Double,_ base:Double) {
+        // Deterministic layers drift independently of combat RNG and shake.
+        func wrap(_ n:Double,_ span:Double)->Double {n-floor(n/span)*span}
+        let count=min(78,max(36,Int(w*h/15400)))
+        for i in 0..<count {
+            let phase=Double(i)*2.39996,near=i%3==0
+            let depth=near ? 0.74:0.36
+            let fall=(near ? 35.0:19.0)+Double(i*7%13)
+            let v=Double((i*337+i*i*43)%997)/997
+            let y=h+6-wrap(v*(h+12)+time*fall+b.camY*depth,h+12)
+            guard y>base-8 else {continue}
+            let u=Double((i*613+i*i*19)%991)/991
+            let wind=sin(time*0.84+phase)*14+time*(near ? 8:5)
+            let x=wrap(u*(w+12)+wind-b.cam*depth,w+12)-6
+            let size=(near ? 6.6:4.1)+sin(phase)*0.8
+            let alpha=(near ? 0.86:0.63)*eased(y,base-8,base+47)
+            send(.snowflake,x,y,size,size,alpha)
+        }
+    }
+
+    func drawFacade(_ building:CampStreet.Building,_ x:Double,_ y:Double) {
+        let asset=building.facade.asset
+        send(.art(asset),x,y+building.height/2,building.width,building.height,1,0,building.mirrored)
+        // Mirror the home and its balconies, but keep the illuminated digits legible.
+        if building.mirrored && asset=="neoOak" {
+            let sign=JapanStreet.balconyNumber,s=building.scale
+            send(.balconyNumber,x+building.width/2-sign.midX*s,y+building.height-sign.midY*s,
+                 sign.width*s,sign.height*s)
+        }
+    }
+
     private func riverStreet(_ street:Riverside,_ scroll:Double,_ base:Double) {
         let time=p.reduced ? 0:b.clock
+        for (i,worldX) in street.cherries.enumerated() {
+            let x=worldX-scroll,height=i%2==0 ? 347.0:307.0
+            if x > -215,x<w+215 {art(street.futureJapan ? "neoCherry":"jpCherry",x,base+height/2,height,1,0,i%2==1)}
+        }
         for building in street.buildings {
             let x=building.x-scroll,y=base+building.bottom
             let width=building.width,height=building.height
             guard x+width/2>0,x-width/2<w,y+height>0,y<h else {continue}
             let asset=building.facade.asset
-            light("haze",0x201430,x,y+4,width,0.72,0,0.12,false,false)
-            send(.art(asset),x,y+height/2,width,height,1,0,building.mirrored)
-            if asset.hasPrefix("neon") {
+            if !asset.hasPrefix("skyIsland") {
+                light("haze",0x201430,x,y+4,width,0.72,0,0.12,false,false)
+            }
+            drawFacade(building,x,y)
+            if asset==JapanStreet.tokyoTower.asset {
+                let beacon=y+height-14
+                let pulse=p.reduced ? 0.5:pow(max(0,cos(time*3.2)),4)
+                if street.futureJapan {
+                    for deck in building.surfaces {
+                        light("haze",0x3fdaff,x,base+deck.y-12,deck.w*1.18,0.44+0.16*pulse,0,0.10)
+                    }
+                }
+                light("haze",0xff3820,x,beacon,79,0.36+0.6*pulse)
+                light("haze",0xffe1a3,x,beacon,26,0.48+0.5*pulse)
+            }
+            if asset.hasPrefix("neo") {
                 let t=time*1.75+building.x
                 let hue=asset=="neonGaruda" ? 0xff2450:0x34f4ff
                 light("haze",hue,x,y+height*0.92,width*0.74,0.10+0.055*sin(t),0,0.16)
@@ -431,7 +843,7 @@ extension Game {
                 for offset in [-0.34,0,0.34] {
                     light("haze",0xffdc89,x+width*offset,y+height*0.85,103,0.46,0,0.6)
                 }
-            } else if !p.reduced && ["riverPadThai","riverSoup","riverSatay","riverGrill","riverCurry","neonNoodle","neonGrill"].contains(asset) {
+            } else if !p.reduced && ["riverPadThai","riverSoup","riverSatay","riverGrill","riverCurry","neonNoodle","neonGrill","jpRamen","jpGrill","jpUdon","jpTako","neoGrill","neoRamen","neoUdon","neoTako"].contains(asset) {
                 let stove=asset=="riverSoup" || asset=="riverCurry" || asset=="neonNoodle" ? -0.22 : 0.08
                 let px=x+width*stove*(building.mirrored ? -1:1)
                 for i in 0..<3 {
@@ -473,7 +885,7 @@ extension Game {
             let phase=p.reduced ? 0:sin(b.age*2.1+seller.x)
             let size=height+phase*0.8
             light("haze",0x170d20,x,feet,88,0.91,0,0.18,false,false)
-            art(seller.vendor.asset,x,feet+size/2,size,1,phase*0.009,facing<0)
+            art(seller.asset,x,feet+size/2,size,1,phase*0.009,facing<0)
         }
     }
 
@@ -576,7 +988,9 @@ extension Game {
 
     func drawTerrain(_ theme:Int,_ scroll:Double,_ base:Double,street:Riverside?=nil) {
         if let street {
+            if theme>=12 {skyLandmarks(street,scroll,base)}
             riverStreet(street,scroll,base)
+            if theme==13 {thunderRoad(street,scroll,base);return}
             if !street.banks.isEmpty {
                 marketGround(street.banks,scroll,base)
                 streetVendors(street,scroll,base)
@@ -584,21 +998,51 @@ extension Game {
             }
         }
         let ground=Ink.art(Stage.terrainAsset(theme))
-        let trim=[0.15,0.10,0.08,0.12,0.11,0.10,0.16,0.12,0.09,0.12,0.10,0.09,0.12,0.12,0.12][theme]
+        let trim=[0.15,0.10,0.08,0.12,0.11,0.10,0.16,0.15,0.17,0.16,0.15,0.17,0.12,0.12,0.12][theme]
         // Anchor the top walkable strip to the physics floor. The open bays
         // between the bridge piles must show the same moving canal as above.
         let bridge=theme==1
         let step=bridge ? 1350.0 : theme==2 ? 1390.0 : theme==5 ? 1060.0:878.0
         let overlap=bridge ? 36.0 : theme==2 ? 2.0 : 44.0
+        let canal=street?.lanternBridge.map{$0-scroll}
         // Keep the top strip until it has scrolled entirely below the screen.
         if base+trim*188>0 {
-            if !bridge && base>10 {fill(mid,(base-10)/2,w,base-10,0x171226)}
-            for i in Int(floor(scroll/step))...Int(floor((scroll+w)/step)) {
-                send(ground,(Double(i)+0.5)*step-scroll,base-94+trim*188,step+overlap,188)
+            if !bridge && base>10 {
+                // Leave a window through the arch to the same parallax river.
+                let left=canal.map{($0-step/2+29).clamped(0,w)} ?? w
+                let right=canal.map{($0+step/2-29).clamped(0,w)} ?? w
+                if left>0 {fill(left/2,(base-10)/2,left,base-10,0x171226)}
+                if right<w {fill((right+w)/2,(base-10)/2,w-right,base-10,0x171226)}
+            }
+            let margin=canal==nil ? 0:overlap/2
+            for i in Int(floor((scroll-margin)/step))...Int(floor((scroll+w+margin)/step)) {
+                let center=(Double(i)+0.5)*step
+                if center==street?.lanternBridge {continue}
+                let crossing=street?.crossings.contains(center)==true
+                send(crossing ? .crosswalk(theme):ground,center-scroll,base-94+trim*188,step+overlap,188)
+            }
+        }
+        if let x=canal,abs(x-mid)<mid+step/2,base > -190 {
+            send(.lanternCable,x,base+91,820,182)
+            send(.art("jpLanternBridge"),x,base+16,step+6,330)
+            let time=p.reduced ? 0:b.clock
+            for i in 0..<12 {
+                let pivot=Joint(x,base)+OsakaLanterns.pivot(i)
+                let phase=Double(i)*0.51
+                let turn=p.reduced ? 0:0.117*sin(time*2.4-phase)+0.047*sin(time*1.37+phase)
+                let lamp=pivot+Joint(0,-31).rotated(turn)
+                art("jpChochin",lamp.x,lamp.y,62,1,turn)
+                let pulse=0.39+0.06*cos(time*2.3+phase)
+                light("haze",0xff8126,lamp.x,lamp.y+3,79,pulse)
+                light("haze",theme==10 ? 0x51e9ff:0xff7816,lamp.x,base,52,pulse,0,0.43)
             }
         }
         if theme==0 {concreteTags(scroll,base)}
-        if let street {streetVendors(street,scroll,base);return}
+        if let street {
+            for x in street.crossings {crossing(x-scroll,base)}
+            streetVendors(street,scroll,base)
+            return
+        }
         for l in b.ledges where base+l.y > -25 && base+l.y<h+82 && abs(l.x-scroll-mid)<mid+l.w {
             send(ground,l.x-scroll,base+l.y-24+trim*48,l.w+4,48)
         }
@@ -616,6 +1060,7 @@ extension Game {
             sky(st,b.cam/max(1,st.width-w))
             if b.burst>0 {cover(0x100b39,(p.reduced ? 0.22:0.66)*sin(b.burst/0.68*Double.pi))}
             drawTerrain(st.theme,scroll,base,street:street)
+            if st.fuji && !p.reduced {fujiSnow(now,base)}
         }
         func drawGate(_ gate:Gate) {
             let tx=gate.foot.x-scroll,ty=base+gate.foot.y+62

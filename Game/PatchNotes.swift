@@ -89,7 +89,7 @@ extension Game {
     }
     func patchMenu() {
         let reader=patches
-        let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.0.7"
+        let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.0.8"
         frame(tr("patch.title"),tr("patch.installed",installed,Game.clientBuild))
         if reader.request != nil {label(tr("patch.loading"),mid,296,22,pale);return}
         orb(.patch(.refresh),"arrow.clockwise",mid+336,518,44,0xa5e7ff)

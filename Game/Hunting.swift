@@ -35,8 +35,10 @@ extension Battle {
         guard let goal=ledges.first(where:{$0.y==foe.base && $0.supports(foe.home)}) else {return nil}
         return climb(to:goal,from:y)
     }
+    // The upper floors of Tokyo and the sky palace require double jumps.
+    var usesStreetClimbs:Bool {camp.map{$0.zone>=2} ?? (stage.street != nil)}
     func climb(to goal:Ledge,from y:Double,at startX:Double?=nil)->ClimbStep? {
-        let riverside=stage.street != nil && camp==nil
+        let riverside=usesStreetClimbs
         let limit=riverside ? PlatformMotion.doubleRise:PlatformMotion.singleRise
         var upper=goal
         while upper.y>y+1 {

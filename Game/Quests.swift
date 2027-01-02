@@ -6,7 +6,7 @@ struct QuestNPC:Hashable {
     let zone:Int,role:Int
     let map:Int?
     var engineer:Bool {map==nil && role==CityCamp.engineerIndex}
-    var sprite:TownSprite {TownSprite(zone:zone,role:engineer ? TownSprite.engineerRole:role)}
+    var sprite:TownSprite {TownSprite(zone:zone,role:engineer ? TownSprite.engineerRole:role,mountainGuide:(27...30).contains(map ?? 0))}
     init(_ zone:Int,_ role:Int) {self.zone=zone;self.role=role;map=nil}
     init(field:Int) {zone=Stage(field).zone;role=7;map=field}
 }

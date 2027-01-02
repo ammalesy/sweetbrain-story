@@ -569,7 +569,8 @@ struct Profile: Codable {
               Set(worn.map(\.slot)).count==worn.count,worn.allSatisfy({$0.level<=level}) else {return false}
         for (map,piles) in fieldLoot ?? [:] {
             guard (1...50).contains(map) || ((-50 ... -10).contains(map) && Stage(-map).boss != nil) else {return false}
-            let width=Stage(abs(map)).width
+            let stage=Stage(abs(map))
+            let width=max(stage.width,3*stage.originalWidth)
             for pile in piles {
                 if map<0 && pile.y != 0 {return false}
                 guard (0...width).contains(pile.x),(0...Stage.ceiling).contains(pile.y),
