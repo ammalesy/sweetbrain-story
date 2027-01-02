@@ -145,7 +145,7 @@ import Foundation
             heard=[];game.act(action);game.act(action)
             precondition(heard==[.event(.success)],"Unexpected sound for \(action): \(heard)")
         }
-        game.act(.watch(.inspect));use(.watch(.use))
+        game.act(.watch(.inspect));use(.watch(.use(1)))
         for item in [WalkPrize.base,.job,.box,.gearBox] {
             game.act(.activity(.select(item)));use(.activity(.confirm(item)))
             game.walking.resetPanel()

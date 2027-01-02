@@ -17,9 +17,9 @@ import ImageIO
         var visitor=Profile(job:0)
         visitor.highest=43;visitor.stage=41;visitor.coins=3000
         for count in 0..<3 {
-            precondition(visitor.buyWatch(on:2,accountDay:2,accountCount:count,pass:true) && visitor.useWatch())
+            precondition(visitor.buyWatch(on:2,accountDay:2,accountCount:count,pass:true))
         }
-        precondition(visitor.expMultiplier==6)
+        precondition(visitor.useWatch(3,pass:true) && visitor.expMultiplier==6)
         for id in [505,40,42] {
             let q=Quest.byID[id]!
             precondition(visitor.transact(q,at:q.giver))

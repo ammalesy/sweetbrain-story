@@ -263,20 +263,53 @@ import ImageIO
         tap(.watch(.offer));tap(.watch(.buy));tap(.diamonds(.acknowledge));tap(.resume)
         tap(.menu(.bag));tap(.category(true));checkBounds()
         snapshot(game,"EngineerBag")
-        tap(.watch(.inspect));tap(.watch(.cancel))
-        game.act(.watch(.use))
+        tap(.watch(.inspect));snapshot(game,"EngineerUse")
+        precondition(!game.buttons.contains{$0.action == .watch(.select(2))})
+        let inBag=b.p.watch
+        for n in [Int.min,0,2,3,4,Int.max] {
+            precondition(!b.p.useWatch(n) && b.p.watch==inBag)
+            if n != 2 {precondition(!b.p.useWatch(n,pass:true) && b.p.watch==inBag)}
+            game.act(.watch(.select(n)));game.act(.watch(.use(n)))
+            precondition(game.watchPrompt == .use(1) && b.p.watch==inBag)
+        }
+        tap(.watch(.cancel))
+        game.act(.watch(.use(1)))
         precondition(b.p.watch?.count==2 && b.p.expMultiplier==1)
-        tap(.watch(.inspect));tap(.watch(.use));game.act(.watch(.use))
-        precondition(b.p.expMultiplier==2 && b.p.watch?.time=="0:40:00" && b.p.watch?.count==1)
-        b.tick(1);precondition(b.p.watch?.remaining==2399)
-        tap(.resume);b.timers(599);precondition(b.p.watch?.time=="0:30:00")
+        tap(.watch(.inspect));tap(.watch(.use(1)));game.act(.watch(.use(1)))
+        precondition(b.p.expMultiplier==2 && b.p.watch?.time=="1:00:00" && b.p.watch?.count==1)
+        b.tick(1);precondition(b.p.watch?.remaining==3599)
+        tap(.resume);b.timers(599);precondition(b.p.watch?.time=="0:50:00")
         game.suspend()
         let reopened=try CloudSave.open(suite)
         precondition(reopened.load(2)?.watch==b.p.watch)
         tap(.resume);tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect))
-        checkBounds();snapshot(game,"EngineerUse")
-        tap(.watch(.use));tap(.resume)
-        precondition(b.p.expMultiplier==4 && b.p.watch?.remaining==2400 && b.p.watch?.count==0)
+        checkBounds()
+        // A new selection replaces ×2 only on confirmation. Keep the original timer on cancel or error.
+        tap(.watch(.cancel));tap(.resume)
+        store.accountWarpUntil=b.now()+60
+        tap(.menu(.shop));tap(.watch(.offer));tap(.watch(.buy));tap(.diamonds(.acknowledge));tap(.resume)
+        b.timers(2700)
+        precondition(b.p.watch?.time=="0:05:00" && b.p.watch?.count==2)
+        tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect))
+        snapshot(game,"EngineerFiveLeft")
+        let fiveLeft=b.p.watch
+        precondition(!b.p.useWatch(3,pass:true) && b.p.watch==fiveLeft)
+        checkBounds();tap(.watch(.select(2)));snapshot(game,"EngineerTwo")
+        precondition(!game.buttons.contains{$0.action == .watch(.select(3))})
+        precondition(b.p.watch==fiveLeft)
+        tap(.watch(.cancel))
+        precondition(b.p.watch==fiveLeft && store.load(2)?.watch==fiveLeft)
+        tap(.watch(.inspect))
+        precondition(game.watchPrompt == .use(1))
+        tap(.watch(.select(2)))
+        elapsed+=60
+        game.act(.watch(.use(2)));game.render()
+        precondition(!b.warpAllowed() && b.p.watch==fiveLeft && store.load(2)?.watch==fiveLeft)
+        precondition(!game.buttons.contains{$0.action == .watch(.use(2))})
+        precondition(game.buttons.contains{$0.action == .watch(.select(1))})
+        store.accountWarpUntil=b.now()+90000
+        tap(.watch(.select(2)));tap(.watch(.use(2)));game.act(.watch(.use(2)));tap(.resume)
+        precondition(b.p.expMultiplier==4 && b.p.watch?.remaining==1800 && b.p.watch?.count==0)
         precondition(!game.stockedItems.contains(.watch))
         snapshot(game,"EngineerHUD")
         let clean=b.p
@@ -296,10 +329,26 @@ import ImageIO
         for i in [3,7,10] {b.buffs[i]=0}
         b.timers(7.5);elapsed+=86400
         game.words=Language.en.resources(game.paint.root)
-        tap(.menu(.shop));tap(.watch(.offer));snapshot(game,"EngineerBuyEN");tap(.watch(.buy));tap(.diamonds(.acknowledge));tap(.resume)
-        precondition(b.p.watch?.remaining==2392.5 && b.p.coins==1000)
-        tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect));tap(.watch(.use));tap(.resume)
-        precondition(b.p.expMultiplier==6 && b.p.watch?.remaining==2400)
+        b.p.coins=4100
+        tap(.menu(.shop))
+        for i in 0..<3 {
+            tap(.watch(.offer))
+            if i==0 {snapshot(game,"EngineerBuyEN")}
+            tap(.watch(.buy));tap(.diamonds(.acknowledge))
+        }
+        tap(.resume)
+        precondition(b.p.watch?.remaining==1792.5 && b.p.coins==2000 && b.p.watch?.count==3)
+        tap(.menu(.bag));tap(.category(true));tap(.watch(.inspect))
+        let fourActive=b.p.watch
+        elapsed+=3600
+        precondition(!b.warpAllowed() && !b.p.useWatch(3) && b.p.watch==fourActive)
+        store.accountWarpUntil=b.now()+1
+        tap(.watch(.select(3)));checkBounds();snapshot(game,"EngineerUseSix")
+        game.act(.watch(.use(1)))
+        precondition(b.p.watch==fourActive && game.watchPrompt == .use(3))
+        tap(.watch(.use(3)));game.act(.watch(.use(3)));tap(.resume)
+        elapsed+=1
+        precondition(!b.warpAllowed() && b.p.expMultiplier==6 && b.p.watch?.remaining==1200 && b.p.watch?.count==0)
         let restore=try CloudSave.open(UUID().uuidString)
         defer {CloudSave.erase(restore)}
         let cloud=try CloudSave.restore(CloudSave(store).encode(),to:restore,revision:1)
@@ -307,7 +356,7 @@ import ImageIO
         precondition(cloud.loadOrCreate(0).watch==nil && cloud.loadOrCreate(0).expMultiplier==1)
         precondition(!other.buyWatch(on:20801,accountDay:cloud.lastWatchDay(for:1)))
         precondition(other.buyWatch(on:20802,accountDay:cloud.lastWatchDay(for:1)) && other.coins==0)
-        // At ×6, preserve the current timer and add 40 minutes per watch.
+        // Without a pass, replace a running ×6 with a single ×2. A double tap spends only one.
         let beforeExtra=b.p
         let extraKey="WatchExtra-"+UUID().uuidString
         let extraDefaults=UserDefaults(suiteName:extraKey)!
@@ -320,37 +369,47 @@ import ImageIO
         let extraGame=Game(URL(fileURLWithPath:"Art",isDirectory:true),extraStore)
         extraGame.play(2)
         extraGame.act(.menu(.bag));extraGame.act(.category(true));extraGame.act(.watch(.inspect))
-        snapshot(extraGame,"EngineerExtend")
-        precondition(extraGame.buttons.contains{$0.action == .watch(.use)})
-        extraGame.act(.watch(.use));extraGame.act(.watch(.use));extraGame.act(.resume)
-        var extended=extraGame.p
-        precondition(extended.expMultiplier==6 && extended.watch?.time=="1:10:00" && extended.watch?.count==0)
-        precondition(extraStore.load(2)?.watch==extended.watch)
-        extended.coins=100_000
-        for day in 20803...20806 {
-            precondition(extended.buyWatch(on:day,accountDay:day-1) && extended.useWatch())
-            precondition(extended.expMultiplier==6 && extended.valid)
+        snapshot(extraGame,"EngineerReplaceSix")
+        precondition(extraGame.buttons.contains{$0.action == .watch(.use(1))})
+        precondition(!extraGame.buttons.contains{$0.action == .watch(.select(2))})
+        precondition(extraGame.p.watch==initial.watch && initial.watch?.time=="0:10:00")
+        extraGame.act(.watch(.use(1)));extraGame.act(.watch(.use(1)))
+        precondition(extraGame.p.expMultiplier==2 && extraGame.p.watch?.time=="1:00:00")
+        precondition(extraGame.p.watch?.count==0 && extraStore.load(2)?.watch==extraGame.p.watch)
+        // Cover every switch, including the same tier, with spare stock and partial seconds left.
+        for old in 1...3 {
+            var running=Profile(job:2)
+            running.coins=20_000
+            for day in 1...7 {precondition(running.buyWatch(on:day,accountDay:day-1))}
+            precondition(running.useWatch(old,pass:true))
+            running.watch?.tick(75.5)
+            for (i,seconds) in [3600.0,1800.0,1200.0].enumerated() {
+                let n=i+1
+                var changed=running
+                precondition(changed.useWatch(n,pass:n>1))
+                precondition(changed.valid && changed.expMultiplier==2*n && changed.watch?.remaining==seconds)
+                precondition(changed.watch?.count==7-old-n && changed.watch?.day==7)
+            }
         }
-        precondition(extended.watch?.time=="3:50:00")
-        let data=try JSONEncoder().encode(extended)
-        let loaded=try JSONDecoder().decode(Profile.self,from:data)
-        precondition(loaded.valid && loaded.watch==extended.watch)
-        extended.watch?.tick(7200)
-        precondition(extended.watch?.time=="1:50:00" && extended.valid)
-        extended.watch?.tick(6600)
-        precondition(extended.expMultiplier==1 && extended.valid)
         var legacy=beforeExtra
-        legacy.watch=try JSONDecoder().decode(EngineerWatch.self,from:Data(#"{"day":20801,"count":1,"stacks":6,"remaining":7100}"#.utf8))
-        precondition(legacy.valid && legacy.expMultiplier==6 && legacy.useWatch())
-        precondition(legacy.watch?.remaining==9500 && legacy.valid && legacy.expMultiplier==6)
-        // A longer legacy timer resets on both upgrades, including the first use that reaches ×6.
-        for stacks in 1...2 {
-            let data=Data(#"{"day":20801,"count":1,"stacks":\#(stacks),"remaining":5000}"#.utf8)
-            legacy.watch=try JSONDecoder().decode(EngineerWatch.self,from:data)
-            precondition(legacy.watch?.remaining==5000 && legacy.useWatch())
-            precondition(legacy.expMultiplier==(stacks+1)*2 && legacy.watch?.remaining==2400)
+        for json in [#"{"day":20801,"count":1,"stacks":6,"remaining":7100}"#,
+                     #"{"day":20801,"count":1,"stacks":3,"remaining":7200,"extraTime":6600}"#] {
+            let prior=try JSONDecoder().decode(EngineerWatch.self,from:Data(json.utf8))
+            legacy.watch=prior
+            precondition(legacy.valid && legacy.expMultiplier==6 && legacy.watch==prior)
+            let loaded=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(legacy))
+            precondition(loaded.valid && loaded.watch==prior)
+            precondition(legacy.useWatch() && legacy.expMultiplier==2 && legacy.watch?.remaining==3600)
             precondition(legacy.watch?.count==0 && legacy.valid)
         }
+        // An expired buff can still be replaced while its selection sheet is open.
+        extraGame.b.p=initial
+        extraGame.act(.watch(.inspect))
+        extraGame.b.timers(600)
+        extraGame.render()
+        precondition(extraGame.p.expMultiplier==1 && extraGame.buttons.contains{$0.action == .watch(.use(1))})
+        extraGame.act(.watch(.use(1)))
+        precondition(extraGame.p.expMultiplier==2 && extraGame.p.watch?.remaining==3600)
         var saved=b.p
         saved.level=40;saved.mastery.level=45
         func base(_ p:Profile)->Int {Experience.base[..<p.level].reduce(0,+)+p.baseXP}
@@ -387,14 +446,16 @@ import ImageIO
         let capped=Battle(rewards,seed:5)
         capped.reward(Foe(0,1,1200,0,0),persist:false)
         precondition(capped.p.level==100 && capped.p.mastery.level==120 && capped.p.valid)
-        b.timers(2399.75);precondition(b.p.expMultiplier==6)
+        b.timers(1199.75);precondition(b.p.expMultiplier==6 && !b.p.useWatch())
         b.timers(0.25);precondition(b.p.expMultiplier==1 && b.p.watch?.stacks==0 && b.p.watch?.day==20801)
         precondition(store.load(2)?.expMultiplier==1 && store.lastWatchDay(for:3)==20801)
         precondition(b.p.buyWatch(on:20802,accountDay:20801) && b.p.useWatch() && b.p.expMultiplier==2)
         var countdown=b.p.watch!
-        for _ in 0..<288000 {countdown.tick(1.0/120)}
+        for _ in 0..<431999 {countdown.tick(1.0/120)}
+        precondition(countdown.multiplier==2 && countdown.time=="0:00:01")
+        countdown.tick(1.0/120)
         precondition(countdown.remaining==0 && countdown.multiplier==1 && countdown.valid)
-        print("PASS Engineer Watch: Bangkok midnight, four slots, cloud, price, double taps, pause, 40 min ×2 → ×4 → ×6, extra time, expiry, kills, quests, bottles, level caps")
+        print("PASS Engineer Watch: Bangkok midnight, four slots, cloud, price, double taps, pause, ×2 60 min / ×4 30 min / ×6 20 min, pass, stock, all 9 replacements, cancel, legacy, expiry, kills, quests, bottles, level caps")
     }
     static func main() {
         try! engineerWatch()
